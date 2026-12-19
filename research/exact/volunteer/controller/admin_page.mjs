@@ -86,6 +86,14 @@ button,.btnlink{font:inherit;font-size:13px;font-weight:500;padding:6px 11px;bor
 button:hover,.btnlink:hover{background:var(--sub);text-decoration:none}
 button.main{background:var(--acc);color:var(--acc-fg);border-color:var(--acc)}
 button.main:hover{filter:brightness(1.06)}
+button.danger{border-color:var(--bad);color:var(--bad);background:transparent}
+button.danger:hover{background:var(--bad-bg)}
+.banner{margin:0 0 12px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--sub);display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.banner.show{display:flex}
+.banner.bad{border-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+.banner.ok{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
+.banner-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.reason-line{font-size:11px;color:var(--mute);margin-top:3px;max-width:280px;line-height:1.3}
 button.sm{padding:3px 8px;font-size:12px}
 button.active-toggle{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
 button:disabled{opacity:.5;cursor:not-allowed}
@@ -104,6 +112,18 @@ td,th{text-align:left;padding:7px 9px;border-top:1px solid var(--line);vertical-
 th{color:var(--mute);font-weight:600;font-size:12px;border-top:0;background:var(--sub);position:sticky;top:0;z-index:1;white-space:nowrap}
 tbody tr:hover{background:var(--sub)}
 .btns{display:flex;flex-wrap:wrap;gap:5px}
+
+/* Background CI cards */
+.ci-active{display:flex;flex-direction:column;gap:8px}
+.ci-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--acc);background:var(--acc-bg)}
+.ci-card.queued{border-color:var(--warn);background:var(--warn-bg)}
+.ci-main{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.ci-step{font-size:12px;color:var(--fg);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.ci-recent{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ci-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:var(--sub);color:var(--fg);text-decoration:none}
+.ci-chip:hover{border-color:var(--acc);text-decoration:none}
+.dot.acc{background:var(--acc);animation:pulse-acc 1.6s infinite}
+@keyframes pulse-acc{0%{box-shadow:0 0 0 0 rgba(96,165,250,.55)}70%{box-shadow:0 0 0 6px rgba(96,165,250,0)}100%{box-shadow:0 0 0 0 rgba(96,165,250,0)}}
 
 /* Toast notification */
 #toast{position:fixed;right:18px;bottom:18px;max-width:min(460px,calc(100vw - 36px));padding:10px 12px;border-radius:9px;background:var(--card);border:1px solid var(--line);box-shadow:0 10px 28px rgba(0,0,0,.35);z-index:60;display:none;align-items:flex-start;gap:10px}
@@ -184,21 +204,37 @@ tbody tr:hover{background:var(--sub)}
         <h2>Start a Search</h2>
         <div class="fix" style="margin:2px 0 0">Pick N and click Start — automatically builds/reuses <span class="mono">check42</span>, pins the campaign on <span class="mono">vol/ledger</span>, and distributes work across healthy forks.</div>
       </div>
-      <button id="hero-pause" class="pause-btn" type="button">Pause scheduler</button>
+      <button id="hero-pause" class="pause-btn" type="button" title="Stops new assignments; running jobs finish & collect normally.">Pause scheduler</button>
     </div>
+    <div class="fix" id="hero-status" style="margin:0 0 12px;padding:7px 10px;border-radius:6px;background:var(--sub);border:1px solid var(--line);color:var(--fg)">Loading status…</div>
+    <div id="hero-alert" class="banner"></div>
     <div class="presets" id="presets">
       <button class="preset" type="button" data-id="DRYRUN-N24" data-n="24" data-p="0" data-wu="1" data-awu="1">DRYRUN (N=24)</button>
       <button class="preset active" type="button" data-id="N36-pilot" data-n="36" data-p="0" data-wu="16" data-awu="8">N=36</button>
-      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="16" data-awu="8">N=42</button>
-      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="16" data-awu="8">N=48</button>
-      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="16" data-awu="8">N=50</button>
+      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="8" data-awu="8">N=42</button>
+      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="4">N=48</button>
+      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="4" data-awu="4">N=50</button>
     </div>
     <div class="hero-controls">
       <label class="hero-n">Length N<input id="qs-n" type="number" min="4" max="60" value="36"></label>
       <label style="min-width:140px;max-width:200px">Campaign ID<input id="qs-id" value="N36-pilot" class="mono"></label>
       <button class="cta" id="qs-start" type="button">Start search (N=36)</button>
-      <button id="runnow-kpi" type="button">Run scheduler now</button>
+      <button id="runnow-kpi" type="button" title="Safe mid-sprint: leaves busy forks untouched and assigns open WUs to any idle forks.">Dispatch idle forks</button>
+      <button id="cancel-all" class="danger" type="button" style="display:none">Cancel all active</button>
     </div>
+    <div class="fix" style="margin:8px 0 0">Pausing stops new assignments only — already-running jobs finish and collect normally.</div>
+  </section>
+
+  <!-- Background CIs (live + reload-persistent) -->
+  <section id="ci-section">
+    <h2><span>Background CIs</span><span class="fix" id="ci-summary" style="margin:0;font-weight:400">vol-build · vol-campaign · vol-collect · vol-audit</span></h2>
+    <div id="ci-active" class="ci-active"></div>
+    <details class="subdet" id="ci-recent-det" style="margin-top:10px;display:none">
+      <summary><span id="ci-recent-sum">Recent completed runs</span></summary>
+      <div class="subbody">
+        <div id="ci-recent" class="ci-recent"></div>
+      </div>
+    </details>
   </section>
 
   <!-- Fork Health Table -->
@@ -206,7 +242,7 @@ tbody tr:hover{background:var(--sub)}
     <h2><span>Fork Health</span><span class="fix" style="margin:0;font-weight:400">Load-balanced across healthy active forks</span></h2>
     <div class="wrap">
       <table>
-        <thead><tr><th>Fork</th><th>Health</th><th>Current job</th><th>Today / budget</th><th>7-day record</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Fork</th><th>Health</th><th>Current job</th><th>Runs today</th><th>7-day record</th><th>Actions</th></tr></thead>
         <tbody id="forks"></tbody>
       </table>
     </div>
@@ -395,8 +431,10 @@ $('toast-close').onclick = () => { clearTimeout(toastTimer); $('toast').classNam
 async function cmd(body, okText, btn) {
   if (btn) btn.disabled = true;
   say('Working…', 'busy');
+  let res = null;
   try {
     const r = await api('command', body);
+    res = r;
     if (r.error) say(r.error, true);
     else say(r.detail || okText || 'Done', r.ok === false);
   } catch (e) {
@@ -405,6 +443,7 @@ async function cmd(body, okText, btn) {
     if (btn) btn.disabled = false;
   }
   refresh();
+  return res;
 }
 
 let savedCampaign = '';
@@ -453,24 +492,30 @@ $('qs-n').oninput = () => {
     qsPreset.N = n;
     if (!$('qs-id').dataset.touched) {
       $('qs-id').value = n === 36 ? 'N36-pilot' : n === 24 ? 'DRYRUN-N24' : 'N' + n;
-      qsPreset.wu_size = n === 24 ? 1 : 16;
-      qsPreset.assignment_wus = n === 24 ? 1 : 8;
+      if (n <= 24) { qsPreset.wu_size = 1; qsPreset.assignment_wus = 1; }
+      else if (n >= 48) { qsPreset.wu_size = 4; qsPreset.assignment_wus = 4; }
+      else if (n >= 42) { qsPreset.wu_size = 8; qsPreset.assignment_wus = 8; }
+      else { qsPreset.wu_size = 16; qsPreset.assignment_wus = 8; }
     }
   }
   updateStartLabel();
 };
 $('qs-id').oninput = () => { $('qs-id').dataset.touched = '1'; };
-$('qs-start').onclick = () => {
+$('qs-start').onclick = async () => {
   const n = Number($('qs-n').value);
   const id = $('qs-id').value.trim();
-  cmd({
-    cmd: 'start-search',
-    id,
-    N: n,
-    P: qsPreset.P || 0,
-    wu_size: n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.wu_size || 16),
-    assignment_wus: n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.assignment_wus || 8),
-  }, 'Search started', $('qs-start'));
+  const wu_size = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.wu_size || 16);
+  const assignment_wus = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.assignment_wus || 8);
+  if (wu_size * assignment_wus > 256) {
+    say('wu_size * assignment_wus must be <= 256 (vol-run limit).', true);
+    return;
+  }
+  await cmd({ cmd: 'start-search', id, N: n, P: qsPreset.P || 0, wu_size, assignment_wus }, 'Search started', $('qs-start'));
+};
+$('cancel-all').onclick = () => {
+  if (confirm('Pause the scheduler and cancel ALL active assignments across all forks?')) {
+    cmd({ cmd: 'cancel-all' }, 'All active assignments cancelled', $('cancel-all'));
+  }
 };
 $('hero-pause').onclick = () => cmd({ cmd: 'settings', settings: { paused: !schedPaused } }, schedPaused ? 'Scheduler resumed' : 'Scheduler paused', $('hero-pause'));
 
@@ -606,14 +651,130 @@ async function refresh() {
     $('kpi-lastpass').textContent = 'Last pass: ' + relTime(st.last_pass);
     $('kpi-lastpass').title = st.last_pass || '';
 
-    // Map live assignments by fork repo
+    // Map live assignments by fork repo (case-insensitive)
     const liveByRepo = new Map();
+    const liveProg = s.live_progress || {};
     let liveCount = 0;
     for (const a of s.assignments) {
       if (['dispatched', 'running', 'collecting'].includes(a.state)) {
         liveCount++;
-        liveByRepo.set(a.repo, a);
+        liveByRepo.set(String(a.repo).toLowerCase(), a);
       }
+    }
+
+    // Live Background CIs (reload-persistent from server state)
+    const ciRuns = Array.isArray(s.ci_runs) ? s.ci_runs : [];
+    const pendingCi = s.pending_ci || null;
+    const activeCis = ciRuns.filter(r => r.status !== 'completed');
+    const doneCis = ciRuns.filter(r => r.status === 'completed');
+    const ciActiveEl = $('ci-active');
+    ciActiveEl.replaceChildren();
+    const fmtDur = iso => {
+      const t = Date.parse(iso || '');
+      if (!Number.isFinite(t)) return '';
+      const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
+      return sec < 60 ? sec + 's' : Math.floor(sec / 60) + 'm ' + (sec % 60) + 's';
+    };
+    if (pendingCi && !activeCis.some(r => r.workflow === pendingCi.workflow)) {
+      const card = el('div', undefined, 'ci-card queued');
+      const left = el('div', undefined, 'ci-main');
+      const pSpan = pill('dispatching', 'warn');
+      pSpan.prepend(el('span', undefined, 'dot acc'));
+      left.append(pSpan, el('strong', pendingCi.workflow), el('span', 'Dispatching ' + pendingCi.workflow + (pendingCi.campaign ? ' for ' + pendingCi.campaign : '') + '…', 'ci-step'));
+      card.append(left, el('span', fmtDur(pendingCi.at), 'mono mute'));
+      ciActiveEl.append(card);
+    }
+    for (const r of activeCis) {
+      const card = el('div', undefined, 'ci-card' + (r.status === 'queued' ? ' queued' : ''));
+      const left = el('div', undefined, 'ci-main');
+      const pSpan = pill(r.status === 'queued' ? 'queued' : 'in_progress', r.status === 'queued' ? 'warn' : 'acc');
+      pSpan.prepend(el('span', undefined, 'dot acc'));
+      left.append(pSpan, el('strong', r.workflow));
+      const stepTxt = r.current_step
+        ? (r.step_total ? 'Step ' + (r.step_num || 0) + '/' + r.step_total + ': ' : '') + r.current_step
+        : (r.status === 'queued' ? 'Queued…' : 'Running…');
+      left.append(el('span', stepTxt, 'ci-step'));
+      const right = el('div', undefined, 'ci-main');
+      const dur = fmtDur(r.created_at);
+      if (dur) right.append(el('span', dur, 'mono mute'));
+      right.append(linkEl(r.html_url, 'Watch logs ↗', 'btnlink sm'));
+      card.append(left, right);
+      ciActiveEl.append(card);
+    }
+    if (!ciActiveEl.children.length) {
+      ciActiveEl.append(el('div', 'No background workflows running right now.', 'fix'));
+    }
+    const ciRecentDet = $('ci-recent-det');
+    const ciRecentEl = $('ci-recent');
+    ciRecentEl.replaceChildren();
+    if (doneCis.length) {
+      ciRecentDet.style.display = 'block';
+      const latestFailed = doneCis[0].conclusion && doneCis[0].conclusion !== 'success';
+      $('ci-recent-sum').textContent = 'Recent completed runs (' + doneCis.length + (latestFailed ? ' · latest failed' : '') + ')';
+      if (latestFailed && !ciRecentDet.dataset.touched) ciRecentDet.open = true;
+      for (const r of doneCis) {
+        const ok = r.conclusion === 'success';
+        const chip = linkEl(r.html_url, (ok ? '✓ ' : '✗ ') + r.workflow + ' · ' + relTime(r.updated_at || r.created_at), 'ci-chip');
+        chip.title = (r.title || r.workflow) + ' (' + (r.conclusion || r.status) + ')';
+        chip.className = 'ci-chip ' + (ok ? 'ok' : 'bad');
+        ciRecentEl.append(chip);
+      }
+    } else {
+      ciRecentDet.style.display = 'none';
+    }
+
+    // Hero live status banner + recovery / completion banners + Cancel all visibility
+    const cancelAllBtn = $('cancel-all');
+    cancelAllBtn.style.display = liveCount > 0 ? 'inline-flex' : 'none';
+    if (liveCount > 0) cancelAllBtn.textContent = 'Cancel all active (' + liveCount + ')';
+
+    const heroAlert = $('hero-alert');
+    heroAlert.replaceChildren();
+    heroAlert.className = 'banner';
+    const latestBuild = ciRuns.find(r => r.workflow === 'vol-build');
+    const isComplete = Boolean(p && p.n_wus > 0 && p.open === 0 && p.accepted >= p.n_wus);
+    if (!p && latestBuild && latestBuild.status === 'completed' && latestBuild.conclusion && latestBuild.conclusion !== 'success') {
+      heroAlert.className = 'banner bad show';
+      heroAlert.append(el('span', 'Last vol-build failed — campaign ' + (savedCampaign || '—') + ' is not ready yet.'));
+      const actions = el('div', undefined, 'banner-actions');
+      actions.append(linkEl(latestBuild.html_url, 'View failure logs ↗', 'btnlink sm'));
+      actions.append(button('Retry build', b => {
+        const id = savedCampaign || $('qs-id').value.trim();
+        const n = Number($('qs-n').value) || 36;
+        cmd({ cmd: 'start-search', id, N: n, P: qsPreset.P || 0,
+          wu_size: n <= 24 ? 1 : (qsPreset.wu_size || 16),
+          assignment_wus: n <= 24 ? 1 : (qsPreset.assignment_wus || 8),
+          force_rebuild: true }, 'Retrying vol-build', b);
+      }, 'danger'));
+      heroAlert.append(actions);
+    } else if (isComplete) {
+      heroAlert.className = 'banner ok show';
+      heroAlert.append(el('span', '✓ Campaign ' + (savedCampaign || '') + ' complete! All ' + p.accepted + ' work units accepted.'));
+      if (s.repo && savedCampaign) {
+        const actions = el('div', undefined, 'banner-actions');
+        const base = 'https://github.com/' + s.repo + '/blob/vol/ledger/research/exact/volunteer/ledger/' + encodeURIComponent(savedCampaign);
+        actions.append(linkEl(base + '/state.json', 'state.json ↗', 'btnlink sm'));
+        actions.append(linkEl(base + '/results.ndjson', 'results.ndjson ↗', 'btnlink sm'));
+        heroAlert.append(actions);
+      }
+      $('kpi-pace').textContent = '✓ Completed — 0 open';
+    }
+
+    const activeBuild = activeCis.find(r => r.workflow === 'vol-build');
+    if (activeBuild) {
+      const stepInfo = activeBuild.current_step
+        ? ' (' + (activeBuild.step_total ? 'Step ' + (activeBuild.step_num || 0) + '/' + activeBuild.step_total + ': ' : '') + activeBuild.current_step + ')'
+        : '';
+      $('hero-status').textContent = 'vol-build running' + stepInfo + ' — forks will start automatically when done.';
+    } else if (pendingCi) {
+      $('hero-status').textContent = 'Dispatching ' + pendingCi.workflow + (pendingCi.campaign ? ' for ' + pendingCi.campaign : '') + '… forks will start automatically once ready.';
+    } else if (isComplete) {
+      $('hero-status').textContent = '✓ Completed: ' + (savedCampaign || '—') + ' — ' + p.accepted + '/' + p.n_wus + ' WUs accepted.';
+    } else {
+      const stateWord = schedPaused ? 'Paused' : 'Active';
+      const wuSummary = p ? ' — ' + p.accepted + '/' + p.n_wus + ' WUs accepted' : '';
+      const runSummary = liveCount ? ', ' + liveCount + (liveCount === 1 ? ' fork running' : ' forks running') : ', no forks running';
+      $('hero-status').textContent = stateWord + ': ' + (savedCampaign || 'none') + wuSummary + runSummary;
     }
 
     // KPI 3 & 4
@@ -637,18 +798,32 @@ async function refresh() {
 
       const h = forkHealth(f);
       const healthTd = el('td');
-      healthTd.append(pill(h.label + (f.suspended_reason ? ': ' + f.suspended_reason : ''), h.cls));
+      healthTd.append(pill(h.label, h.cls));
+      if (f.suspended_reason) {
+        healthTd.append(el('div', f.suspended_reason, 'reason-line'));
+      }
 
       const jobTd = el('td');
-      const live = liveByRepo.get(f.repo);
+      const live = liveByRepo.get(String(f.repo).toLowerCase());
       if (live) {
-        let wusTxt = ''; try { wusTxt = ' [' + JSON.parse(live.wus).join(',') + ']'; } catch {}
-        jobTd.append(pill(live.state + wusTxt, 'acc'));
+        const wrap = el('div');
+        wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;align-items:center';
+        if (live.campaign) wrap.append(pill(live.campaign, 'mute'));
+        let wusTxt = ''; try { wusTxt = ' WUs ' + JSON.parse(live.wus).join(','); } catch {}
+        wrap.append(pill(live.state + wusTxt, 'acc'));
+        const pr = liveProg[live.id];
+        if (pr && pr.total_parts > 0) {
+          wrap.append(el('span', pr.done_parts + '/' + pr.total_parts + ' parts', 'mono mute'));
+        }
+        if (live.run_id) {
+          wrap.append(linkEl('https://github.com/' + live.repo + '/actions/runs/' + live.run_id, 'View run ↗', 'mono'));
+        }
+        jobTd.append(wrap);
       } else {
         jobTd.append(el('span', 'Idle', 'mute'));
       }
 
-      const dayTd = el('td', f.runs_today + ' / ' + f.budget_runs_per_day, 'mono');
+      const dayTd = el('td', String(f.runs_today), 'mono');
       const weekTxt = f.done7 + ' ok, ' + f.failed7 + ' fail, ' + f.expired7 + ' exp' + (f.minutes7 ? ' · ' + Math.round(f.minutes7) + 'm avg' : '');
       const weekTd = el('td', weekTxt, f.failed7 + f.expired7 > f.done7 ? 'warn' : '');
 

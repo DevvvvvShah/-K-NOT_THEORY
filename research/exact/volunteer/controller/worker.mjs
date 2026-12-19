@@ -559,7 +559,7 @@ async function collected(request, env, ctx) {
     await finish(env, a.id, 'failed', outcome);
     await log(env, 'error', `${a.repo}: collection failed (${outcome.reason})`);
   }
-  if (ctx?.waitUntil) ctx.waitUntil(schedule(env));
+  if (ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true }));
   return json({ ok: true });
 }
 
@@ -631,7 +631,8 @@ let infoMemo = null;   // {t, url, info}
 async function campaignInfo(env, set) {
   const url = campaignUrls(env, set).campaignUrl;
   const t = now(env);
-  if (infoMemo && infoMemo.url === url && t - infoMemo.t < 600 * 1000) return infoMemo.info;
+  const ttl = infoMemo && infoMemo.info !== null ? 600 * 1000 : 15 * 1000;
+  if (infoMemo && infoMemo.url === url && t - infoMemo.t < ttl) return infoMemo.info;
   let info = null;
   try {
     const c = await getJson(url);
@@ -901,8 +902,8 @@ export async function schedule(env, opts = {}) {
   }
   // 3b. Stuck states. A run that GitHub never started, a run that ended without a webhook, a collect that never answered.
   await unstick(env, t);
-  // A paused fork (for example Actions were off) is tried again after a while.
-  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
+  // A system-paused fork (for example Actions were off) is tried again after a while; admin-paused forks stay paused.
+  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
 
   // Ensure env.REPO itself is registered as a contributing fork if the App is already installed on it
   // (never overrides an existing row, so admin pause/suspend/budget settings are preserved).
@@ -928,7 +929,7 @@ export async function schedule(env, opts = {}) {
   for (const f of forks) {
     // A manual dispatch (opts.only) serves one fork and ignores its daily budget.
     if (opts.only) { if (f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue; }
-    else if (f.runs_today >= f.budget_runs_per_day) continue;
+    else if (f.budget_runs_per_day > 0 && f.runs_today >= f.budget_runs_per_day) continue;
     // A fork older than min_commit would run a workflow that vol-collect refuses: ask its owner to sync it
     // (the page shows a "Sync fork" link), and check again at every pass.
     // The volunteer paused the fork by disabling the vol-run workflow: no work until it is enabled again.

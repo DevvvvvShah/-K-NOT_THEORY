@@ -1451,3 +1451,125 @@ test('main repo (env.REPO): accepted as a contributing fork, auto-registered, di
   await schedule(env, {});
   assert.equal(forks().find(f => f.repo === REPO).state, 'paused');
 });
+
+test('budget: 0 means unlimited (default), positive value caps runs_today; /admin/api/state includes live_progress', async () => {
+  withAdmin();
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  assert.equal(all('SELECT budget_runs_per_day FROM forks')[0].budget_runs_per_day, 0);
+  // Seed 8 finished runs today; unlimited (0) still dispatches!
+  for (let i = 0; i < 8; i++) {
+    const id = String(i + 1).padStart(32, '0');
+    env.DB.raw.exec(`INSERT INTO assignments (id, campaign, repo, wus, state, created, finished)
+      VALUES ('${id}', 'C', 'alice/-K-NOT_THEORY', '[${i}]', 'done', '${new Date(T0 - 60e3).toISOString()}', '${new Date(T0 - 30e3).toISOString()}')`);
+  }
+  assert.equal((await schedule(env, {})).assigned, 1);
+  // Check live_progress is returned by /admin/api/state
+  const live = all(`SELECT id FROM assignments WHERE state = 'dispatched'`)[0];
+  env.DB.raw.exec(`UPDATE progress SET state = 'done' WHERE assignment = '${live.id}' AND R = (SELECT MIN(R) FROM progress WHERE assignment = '${live.id}')`);
+  const st = await (await adminReq('/admin/api/state')).json();
+  assert.ok(st.live_progress && st.live_progress[live.id]);
+  assert.equal(st.live_progress[live.id].done_parts, 1);
+  assert.ok(st.live_progress[live.id].total_parts >= 1);
+  // Finish that assignment, set cap = 6, verify it is now blocked
+  env.DB.raw.exec(`UPDATE assignments SET state = 'done', finished = '${new Date(T0).toISOString()}' WHERE id = '${live.id}'`);
+  env.DB.raw.exec(`DELETE FROM live_wus WHERE assignment = '${live.id}'`);
+  await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'fork', repo: 'alice/-K-NOT_THEORY', action: 'budget', budget: 6 } });
+  assert.equal((await schedule(env, {})).assigned, 0);
+});
+
+test('/admin/api/state: ci_runs shows live step progress and pending_ci persists until run appears', async () => {
+  withAdmin();
+  // 1. start-search dispatches vol-build -> pending_ci saved in D1
+  const r = await (await adminReq('/admin/api/command', {
+    method: 'POST', body: { cmd: 'start-search', id: 'N42', N: 42, P: 0, wu_size: 16, assignment_wus: 8 },
+  })).json();
+  assert.equal(r.ok, true);
+  assert.equal(r.fast, false);
+  const rawPending = all(`SELECT v FROM settings WHERE k = 'pending_ci'`)[0]?.v;
+  assert.ok(rawPending, 'expected pending_ci in settings');
+  assert.equal(JSON.parse(rawPending).workflow, 'vol-build');
+
+  // 2. Before GitHub lists the run, /admin/api/state exposes pending_ci
+  extraRoutes([[/\/actions\/runs\?per_page=15$/, () => reply({ workflow_runs: [] })]]);
+  let st = await (await adminReq('/admin/api/state')).json();
+  assert.equal(st.pending_ci?.workflow, 'vol-build');
+  assert.deepEqual(st.ci_runs, []);
+
+  // 3. Once GitHub lists the in_progress vol-build.yml run, ci_runs has live step progress and pending_ci clears
+  const createdAt = new Date(T0 + 1000).toISOString();
+  extraRoutes([
+    [/\/actions\/runs\?per_page=15$/, () => reply({ workflow_runs: [
+      { id: 555, path: '.github/workflows/vol-build.yml', display_title: 'vol-build', status: 'in_progress', conclusion: null, created_at: createdAt, updated_at: createdAt, html_url: `https://github.com/${REPO}/actions/runs/555` },
+      { id: 554, path: '.github/workflows/pages.yml', display_title: 'pages', status: 'completed', conclusion: 'success', created_at: createdAt, updated_at: createdAt, html_url: `https://github.com/${REPO}/actions/runs/554` },
+    ] })],
+    [/\/actions\/runs\/555\/jobs\?per_page=10$/, () => reply({ jobs: [{
+      name: 'build', status: 'in_progress',
+      steps: [
+        { number: 1, name: 'resolve commit', status: 'completed' },
+        { number: 2, name: 'build check42', status: 'in_progress' },
+        { number: 3, name: 'publish release', status: 'queued' },
+      ],
+    }] })],
+  ]);
+  st = await (await adminReq('/admin/api/state')).json();
+  assert.equal(st.pending_ci, null, 'pending_ci should clear once matching run appears');
+  assert.equal(st.ci_runs.length, 1, 'non-vol-* workflows should be filtered out');
+  assert.equal(st.ci_runs[0].workflow, 'vol-build');
+  assert.equal(st.ci_runs[0].current_step, 'build check42');
+  assert.equal(st.ci_runs[0].step_num, 2);
+  assert.equal(st.ci_runs[0].step_total, 3);
+});
+
+test('admin: rejects wu_size * assignment_wus > 256; cancel-all pauses scheduler and cancels active runs', async () => {
+  withAdmin();
+  // 1. start-search rejects > 256 parts per run
+  let r = await (await adminReq('/admin/api/command', {
+    method: 'POST', body: { cmd: 'start-search', id: 'N48', N: 48, P: 0, wu_size: 32, assignment_wus: 16 },
+  })).json();
+  assert.match(r.error, /256/);
+  // campaign also rejects > 256 parts per run
+  r = await (await adminReq('/admin/api/command', {
+    method: 'POST', body: { cmd: 'campaign', spec: { action: 'new', id: 'N48', N: 48, P: 0, wu_size: 32, assignment_wus: 16 } },
+  })).json();
+  assert.match(r.error, /256/);
+
+  // 2. cancel-all pauses scheduler and cancels all live assignments
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  assert.equal((await schedule(env, {})).assigned, 2);
+  r = await (await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'cancel-all' } })).json();
+  assert.equal(r.ok, true);
+  assert.equal(r.cancelled, 2);
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'paused'`)[0].v, '1');
+  assert.equal(all(`SELECT * FROM assignments WHERE state IN ('dispatched','running','collecting')`).length, 0);
+  assert.equal(all('SELECT * FROM live_wus').length, 0);
+});
+
+test('/collected respects paused = 1; admin-paused fork stays paused past retry window', async () => {
+  withAdmin();
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  // Dispatch 1 assignment to alice, then pause scheduler
+  assert.equal((await schedule(env, { only: 'alice/-K-NOT_THEORY' })).assigned, 1);
+  const a = all('SELECT * FROM assignments')[0];
+  env.DB.raw.exec(`INSERT OR REPLACE INTO settings (k, v) VALUES ('paused', '1')`);
+  const waiting = [];
+  const res = await worker.fetch(new Request('https://c.example/collected', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.COLLECTOR_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assignment: a.id, accepted: true, error: false, reason: '', wus_accepted: JSON.parse(a.wus), wus_unfinished: [], wus_disputed: [] }),
+  }), env, { waitUntil: p => waiting.push(p) });
+  assert.equal(res.status, 200);
+  await Promise.all(waiting);
+  assert.equal(all(`SELECT * FROM assignments WHERE state IN ('dispatched','running','collecting')`).length, 0, 'paused scheduler must not dispatch on /collected');
+
+  // Admin-paused fork stays paused past 6h; system-paused fork auto-resumes
+  env.DB.raw.exec(`DELETE FROM settings WHERE k = 'paused'`);
+  await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'fork', repo: 'alice/-K-NOT_THEORY', action: 'pause' } });
+  const old = new Date(T0 - 8 * 3600e3).toISOString();
+  env.DB.raw.exec(`UPDATE forks SET updated = '${old}' WHERE repo = 'alice/-K-NOT_THEORY'`);
+  env.DB.raw.exec(`UPDATE forks SET state = 'paused', suspended_reason = 'dispatch failed (status 403)', updated = '${old}' WHERE repo = 'bob/-K-NOT_THEORY'`);
+  await schedule(env, {});
+  assert.equal(forks().find(f => f.repo === 'alice/-K-NOT_THEORY').state, 'paused', 'admin-paused fork must stay paused');
+  assert.equal(forks().find(f => f.repo === 'bob/-K-NOT_THEORY').state, 'active', 'system-paused fork should auto-resume');
+});

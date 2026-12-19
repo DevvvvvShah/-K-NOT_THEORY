@@ -186,6 +186,81 @@ export async function selfCheck(env, H, origin) {
 
 // --- the state shown on the page ---------------------------------------------------------------------------
 
+const CI_WORKFLOWS = new Map([
+  ['vol-build.yml', 'vol-build'],
+  ['vol-campaign.yml', 'vol-campaign'],
+  ['vol-collect.yml', 'vol-collect'],
+  ['vol-audit.yml', 'vol-audit'],
+]);
+
+function matchCiWorkflow(path) {
+  const base = String(path || '').split('@')[0].split('/').pop();
+  return CI_WORKFLOWS.get(base) || null;
+}
+
+async function fetchCiRuns(env, H) {
+  try {
+    const tok = await H.ownToken(env);
+    const r = await H.gh('GET', `/repos/${env.REPO}/actions/runs?per_page=15`, tok);
+    if (r.status !== 200 || !Array.isArray(r.data?.workflow_runs)) return [];
+    const matched = [];
+    for (const run of r.data.workflow_runs) {
+      const wf = matchCiWorkflow(run.path);
+      if (!wf) continue;
+      matched.push({
+        id: run.id,
+        workflow: wf,
+        title: run.display_title || run.name || wf,
+        status: run.status || 'queued',
+        conclusion: run.conclusion || null,
+        created_at: run.created_at || null,
+        updated_at: run.updated_at || null,
+        html_url: run.html_url || `https://github.com/${env.REPO}/actions/runs/${run.id}`,
+        job_name: null,
+        current_step: null,
+        step_num: null,
+        step_total: null,
+      });
+      if (matched.length >= 10) break;
+    }
+    let inspected = 0;
+    for (const item of matched) {
+      if (item.status === 'completed' || inspected >= 3) continue;
+      inspected++;
+      try {
+        const jr = await H.gh('GET', `/repos/${env.REPO}/actions/runs/${item.id}/jobs?per_page=10`, tok);
+        if (jr.status === 200 && Array.isArray(jr.data?.jobs) && jr.data.jobs.length) {
+          const job = jr.data.jobs.find(j => j.status === 'in_progress') || jr.data.jobs[0];
+          item.job_name = job.name || null;
+          const steps = Array.isArray(job.steps) ? job.steps : [];
+          item.step_total = steps.length || null;
+          const cur = steps.find(s => s.status === 'in_progress');
+          if (cur) {
+            item.current_step = cur.name || 'Running…';
+            item.step_num = cur.number || (steps.indexOf(cur) + 1);
+          } else {
+            const done = [...steps].reverse().find(s => s.status === 'completed');
+            if (done) {
+              item.current_step = done.name || 'Finishing…';
+              item.step_num = done.number || (steps.indexOf(done) + 1);
+            } else {
+              item.current_step = 'Queued…';
+              item.step_num = 0;
+            }
+          }
+        } else {
+          item.current_step = 'Queued…';
+        }
+      } catch {
+        item.current_step = 'Queued…';
+      }
+    }
+    return matched;
+  } catch {
+    return [];
+  }
+}
+
 async function state(env, H) {
   const set = await H.getSettings(env);
   const t = env.CLOCK ? env.CLOCK() : Date.now();
@@ -201,6 +276,16 @@ async function state(env, H) {
     H.iso(t - 24 * 3600 * 1000), ...Array(4).fill(H.iso(t - 7 * 24 * 3600 * 1000)));
   const assignments = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
       FROM assignments ORDER BY created DESC LIMIT 60`);
+  const liveIds = assignments.filter(a => ['dispatched', 'running', 'collecting'].includes(a.state)).map(a => a.id);
+  const live_progress = {};
+  if (liveIds.length) {
+    const placeholders = liveIds.map(() => '?').join(',');
+    for (const row of await H.rows(env, `SELECT assignment, COUNT(*) AS total_parts,
+        SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done_parts
+        FROM progress WHERE assignment IN (${placeholders}) GROUP BY assignment`, ...liveIds)) {
+      live_progress[row.assignment] = { total_parts: Number(row.total_parts) || 0, done_parts: Number(row.done_parts) || 0 };
+    }
+  }
   const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
   let pace = null;
   try {
@@ -209,7 +294,24 @@ async function state(env, H) {
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
     pace = { n_wus: st.n_wus, accepted: st.accepted, open: (st.need0 || []).length, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
   } catch { /* shown as unknown */ }
-  return { settings: set, forks, assignments, events, pace, alerts: !!env.ALERT_WEBHOOK, urls: H.campaignUrls(env, set), repo: env.REPO };
+  const ci_runs = await fetchCiRuns(env, H);
+  let pending_ci = null;
+  if (set.pending_ci) {
+    try {
+      const pc = JSON.parse(set.pending_ci);
+      const pcAt = Date.parse(pc.at || '');
+      const expired = !Number.isFinite(pcAt) || t - pcAt > 3 * 60 * 1000;
+      const seen = ci_runs.some(r => r.workflow === pc.workflow && r.created_at && Date.parse(r.created_at) >= pcAt - 10 * 1000);
+      if (expired || seen) {
+        await H.setSetting(env, 'pending_ci', '');
+      } else {
+        pending_ci = pc;
+      }
+    } catch {
+      await H.setSetting(env, 'pending_ci', '');
+    }
+  }
+  return { settings: set, forks, assignments, live_progress, ci_runs, pending_ci, events, pace, alerts: !!env.ALERT_WEBHOOK, urls: H.campaignUrls(env, set), repo: env.REPO };
 }
 
 /** The campaigns on the ledger branch, with N, P and M, so that the operator can pick one. */
@@ -291,11 +393,13 @@ async function command(env, H, who, body) {
       if (!f) return { error: 'no such fork' };
       if (body.action === 'pause' || body.action === 'suspend') {
         await H.exec(env, 'UPDATE forks SET state = ?, suspended_reason = ?, updated = ? WHERE installation_id = ?',
-          body.action === 'pause' ? 'paused' : 'suspended', `by the operator`, H.iso(env.CLOCK ? env.CLOCK() : Date.now()), f.installation_id);
+          body.action === 'pause' ? 'paused' : 'suspended',
+          body.action === 'pause' ? 'paused by admin' : 'by the operator',
+          H.iso(env.CLOCK ? env.CLOCK() : Date.now()), f.installation_id);
       } else if (body.action === 'resume') {
         await H.exec(env, "UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE installation_id = ?", H.iso(env.CLOCK ? env.CLOCK() : Date.now()), f.installation_id);
       } else if (body.action === 'budget') {
-        const n = intOr(body.budget, 0, 48); if (Number.isNaN(n)) return { error: 'budget: 0 to 48 runs a day' };
+        const n = intOr(body.budget, 0, 1000); if (Number.isNaN(n)) return { error: 'budget: 0 (unlimited) to 1000 runs a day' };
         await H.exec(env, 'UPDATE forks SET budget_runs_per_day = ? WHERE installation_id = ?', n, f.installation_id);
       } else if (body.action === 'check') {
         const c = await H.checkFork(env, f.installation_id, f.repo);
@@ -357,9 +461,16 @@ async function command(env, H, who, body) {
         if (spec.min_commit === 'main') spec.min_commit = sha;
         if (spec.source_commit === 'main') spec.source_commit = sha;
       }
+      if (spec.wu_size !== undefined && spec.assignment_wus !== undefined &&
+          Number(spec.wu_size) * Number(spec.assignment_wus) > 256) {
+        return { error: 'wu_size * assignment_wus must be <= 256 (vol-run limit)' };
+      }
       const text = JSON.stringify(spec);
       if (text.length > 3000) return { error: 'spec too long' };
       const r = await H.gh('POST', `/repos/${env.REPO}/actions/workflows/vol-campaign.yml/dispatches`, await H.ownToken(env), { ref: 'main', inputs: { spec: text } });
+      if (r.status === 204) {
+        await H.setSetting(env, 'pending_ci', JSON.stringify({ workflow: 'vol-campaign', campaign: spec.id, at: H.iso(H.now(env)) }));
+      }
       await say(`campaign ${spec.action} ${spec.id}: ${text.slice(0, 200)} (status ${r.status})`);
       return r.status === 204
         ? { ok: true, detail: `vol-campaign started; the campaign file changes in about a minute. ${spec.min_commit ? 'min_commit = ' + spec.min_commit.slice(0, 12) : ''}` }
@@ -379,6 +490,7 @@ async function command(env, H, who, body) {
       if (!Number.isInteger(P) || (P !== 0 && P !== 1)) return { error: 'P must be 0 or 1' };
       if (!Number.isInteger(wu_size) || wu_size < 1 || wu_size > 4096) return { error: 'wu_size must be 1..4096' };
       if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > 64) return { error: 'assignment_wus must be 1..64' };
+      if (wu_size * assignment_wus > 256) return { error: 'wu_size * assignment_wus must be <= 256 (vol-run limit)' };
       await H.setSetting(env, 'campaign', id);
       await H.setSetting(env, 'paused', '');
       let existing = null;
@@ -403,10 +515,30 @@ async function command(env, H, who, body) {
       const create_spec = JSON.stringify({ id, N, P, wu_size, assignment_wus });
       const r = await H.gh('POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await H.ownToken(env),
         { ref: 'main', inputs: { source_commit: '', pin_campaigns: '', create_spec } });
+      if (r.status === 204) {
+        await H.setSetting(env, 'pending_ci', JSON.stringify({ workflow: 'vol-build', campaign: id, at: H.iso(H.now(env)) }));
+      }
       await say(`start-search ${id} (vol-build dispatched, status ${r.status}): ${create_spec}`);
       return r.status === 204
         ? { ok: true, fast: false, detail: `Preparing ${id} (building/pinning check42 via vol-build); forks will start automatically once ready.` }
         : { error: `GitHub answered ${r.status}: ${String(r.data?.message || '').slice(0, 120)}` };
+    }
+    case 'cancel-all': {
+      await H.setSetting(env, 'paused', '1');
+      const live = await H.rows(env, `SELECT id, repo, run_id, state FROM assignments WHERE state IN ('dispatched', 'running', 'collecting')`);
+      let cancelled = 0;
+      for (const a of live) {
+        if (a.run_id) {
+          try {
+            const f = await H.one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
+            if (f) await H.gh('POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await H.installationToken(env, f.installation_id));
+          } catch { /* dead/deleted fork must not block cancelling the rest */ }
+        }
+        await H.finish(env, a.id, 'failed', { reason: 'cancelled by operator (cancel all)' });
+        cancelled++;
+      }
+      await say(`cancel-all: paused scheduler and cancelled ${cancelled} active assignment(s)`);
+      return { ok: true, cancelled, detail: `Paused scheduler and cancelled ${cancelled} active assignment(s).` };
     }
     // One work unit of the test campaign to one fork: the whole chain, end to end, in a few minutes.
     case 'dryrun': {

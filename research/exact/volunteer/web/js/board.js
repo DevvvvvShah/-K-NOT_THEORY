@@ -227,7 +227,7 @@ function tackling(a) {
   const parts = Object.keys(a.parts || {}).map(Number);
   const what = [el('span', {}, `${a.wus.length > 1 ? 'Work units' : 'Work unit'} `, el('b', {}, ranges(a.wus)))];
   if (parts.length) what.push(el('span', {}, 'parts ', el('b', {}, ranges(parts)), i?.M ? ` of ${i.M}` : ''));
-  if (i?.N) what.push(el('span', {}, `closed paths of ${i.N} steps`));
+  if (i?.N && (!a.campaign || a.campaign === i.id)) what.push(el('span', {}, `closed paths of ${i.N} steps`));
   if (a.campaign && a.campaign !== i?.id) what.push(el('span', {}, `campaign ${a.campaign}`));
   return el('p', { class: 'tackling' }, ...what.flatMap((w, k) => (k ? [' · ', w] : [w])));
 }
@@ -448,7 +448,16 @@ async function getJson(url) {
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
 }
+let lastLedgerCampaign = null;
+function activeStatusUrl() {
+  const id = control?.campaign || control?.info?.id || '';
+  if (/^[A-Za-z0-9-]{1,40}$/.test(id) && /\/ledger\/[^/]+\/status\.json$/.test(config.statusUrl)) {
+    return config.statusUrl.replace(/\/ledger\/[^/]+\/status\.json$/, `/ledger/${encodeURIComponent(id)}/status.json`);
+  }
+  return config.statusUrl;
+}
 async function pollControl() {
+  let campChanged = false;
   try {
     const next = await getJson(`${config.controllerUrl}/status`);
     fresh.clear();
@@ -462,6 +471,8 @@ async function pollControl() {
         }
       }
     }
+    const nextCamp = next?.campaign || next?.info?.id || null;
+    if (nextCamp && nextCamp !== lastLedgerCampaign) campChanged = true;
     control = next;
   } catch { control = null; }
   firstPoll = false;
@@ -472,9 +483,12 @@ async function pollControl() {
   drawCourse();
   drawMine();
   window.__board = Object.assign(window.__board || {}, { polled: (window.__board?.polled || 0) + 1 });
+  if (campChanged) await pollLedger();
 }
 async function pollLedger() {
-  try { ledger = await getJson(config.statusUrl); } catch { ledger = null; }
+  const id = control?.campaign || control?.info?.id || null;
+  if (id && /^[A-Za-z0-9-]{1,40}$/.test(id)) lastLedgerCampaign = id;
+  try { ledger = await getJson(activeStatusUrl()); } catch { ledger = null; }
   drawCampaign();
   drawMine();
 }

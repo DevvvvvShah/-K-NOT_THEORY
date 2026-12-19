@@ -88,6 +88,14 @@ button,.btnlink{font:inherit;font-size:13px;font-weight:500;padding:6px 11px;bor
 button:hover,.btnlink:hover{background:var(--sub);text-decoration:none}
 button.main{background:var(--acc);color:var(--acc-fg);border-color:var(--acc)}
 button.main:hover{filter:brightness(1.06)}
+button.danger{border-color:var(--bad);color:var(--bad);background:transparent}
+button.danger:hover{background:var(--bad-bg)}
+.banner{margin:0 0 12px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--sub);display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.banner.show{display:flex}
+.banner.bad{border-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+.banner.ok{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
+.banner-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.reason-line{font-size:11px;color:var(--mute);margin-top:3px;max-width:280px;line-height:1.3}
 button.sm{padding:3px 8px;font-size:12px}
 button.active-toggle{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
 button:disabled{opacity:.5;cursor:not-allowed}
@@ -106,6 +114,18 @@ td,th{text-align:left;padding:7px 9px;border-top:1px solid var(--line);vertical-
 th{color:var(--mute);font-weight:600;font-size:12px;border-top:0;background:var(--sub);position:sticky;top:0;z-index:1;white-space:nowrap}
 tbody tr:hover{background:var(--sub)}
 .btns{display:flex;flex-wrap:wrap;gap:5px}
+
+/* Background CI cards */
+.ci-active{display:flex;flex-direction:column;gap:8px}
+.ci-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--acc);background:var(--acc-bg)}
+.ci-card.queued{border-color:var(--warn);background:var(--warn-bg)}
+.ci-main{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.ci-step{font-size:12px;color:var(--fg);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.ci-recent{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ci-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:var(--sub);color:var(--fg);text-decoration:none}
+.ci-chip:hover{border-color:var(--acc);text-decoration:none}
+.dot.acc{background:var(--acc);animation:pulse-acc 1.6s infinite}
+@keyframes pulse-acc{0%{box-shadow:0 0 0 0 rgba(96,165,250,.55)}70%{box-shadow:0 0 0 6px rgba(96,165,250,0)}100%{box-shadow:0 0 0 0 rgba(96,165,250,0)}}
 
 /* Toast notification */
 #toast{position:fixed;right:18px;bottom:18px;max-width:min(460px,calc(100vw - 36px));padding:10px 12px;border-radius:9px;background:var(--card);border:1px solid var(--line);box-shadow:0 10px 28px rgba(0,0,0,.35);z-index:60;display:none;align-items:flex-start;gap:10px}
@@ -186,21 +206,37 @@ tbody tr:hover{background:var(--sub)}
         <h2>Start a Search</h2>
         <div class="fix" style="margin:2px 0 0">Pick N and click Start — automatically builds/reuses <span class="mono">check42</span>, pins the campaign on <span class="mono">vol/ledger</span>, and distributes work across healthy forks.</div>
       </div>
-      <button id="hero-pause" class="pause-btn" type="button">Pause scheduler</button>
+      <button id="hero-pause" class="pause-btn" type="button" title="Stops new assignments; running jobs finish & collect normally.">Pause scheduler</button>
     </div>
+    <div class="fix" id="hero-status" style="margin:0 0 12px;padding:7px 10px;border-radius:6px;background:var(--sub);border:1px solid var(--line);color:var(--fg)">Loading status…</div>
+    <div id="hero-alert" class="banner"></div>
     <div class="presets" id="presets">
       <button class="preset" type="button" data-id="DRYRUN-N24" data-n="24" data-p="0" data-wu="1" data-awu="1">DRYRUN (N=24)</button>
       <button class="preset active" type="button" data-id="N36-pilot" data-n="36" data-p="0" data-wu="16" data-awu="8">N=36</button>
-      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="16" data-awu="8">N=42</button>
-      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="16" data-awu="8">N=48</button>
-      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="16" data-awu="8">N=50</button>
+      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="8" data-awu="8">N=42</button>
+      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="4">N=48</button>
+      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="4" data-awu="4">N=50</button>
     </div>
     <div class="hero-controls">
       <label class="hero-n">Length N<input id="qs-n" type="number" min="4" max="60" value="36"></label>
       <label style="min-width:140px;max-width:200px">Campaign ID<input id="qs-id" value="N36-pilot" class="mono"></label>
       <button class="cta" id="qs-start" type="button">Start search (N=36)</button>
-      <button id="runnow-kpi" type="button">Run scheduler now</button>
+      <button id="runnow-kpi" type="button" title="Safe mid-sprint: leaves busy forks untouched and assigns open WUs to any idle forks.">Dispatch idle forks</button>
+      <button id="cancel-all" class="danger" type="button" style="display:none">Cancel all active</button>
     </div>
+    <div class="fix" style="margin:8px 0 0">Pausing stops new assignments only — already-running jobs finish and collect normally.</div>
+  </section>
+
+  <!-- Background CIs (live + reload-persistent) -->
+  <section id="ci-section">
+    <h2><span>Background CIs</span><span class="fix" id="ci-summary" style="margin:0;font-weight:400">vol-build · vol-campaign · vol-collect · vol-audit</span></h2>
+    <div id="ci-active" class="ci-active"></div>
+    <details class="subdet" id="ci-recent-det" style="margin-top:10px;display:none">
+      <summary><span id="ci-recent-sum">Recent completed runs</span></summary>
+      <div class="subbody">
+        <div id="ci-recent" class="ci-recent"></div>
+      </div>
+    </details>
   </section>
 
   <!-- Fork Health Table -->
@@ -208,7 +244,7 @@ tbody tr:hover{background:var(--sub)}
     <h2><span>Fork Health</span><span class="fix" style="margin:0;font-weight:400">Load-balanced across healthy active forks</span></h2>
     <div class="wrap">
       <table>
-        <thead><tr><th>Fork</th><th>Health</th><th>Current job</th><th>Today / budget</th><th>7-day record</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Fork</th><th>Health</th><th>Current job</th><th>Runs today</th><th>7-day record</th><th>Actions</th></tr></thead>
         <tbody id="forks"></tbody>
       </table>
     </div>
@@ -397,8 +433,10 @@ $('toast-close').onclick = () => { clearTimeout(toastTimer); $('toast').classNam
 async function cmd(body, okText, btn) {
   if (btn) btn.disabled = true;
   say('Working…', 'busy');
+  let res = null;
   try {
     const r = await api('command', body);
+    res = r;
     if (r.error) say(r.error, true);
     else say(r.detail || okText || 'Done', r.ok === false);
   } catch (e) {
@@ -407,6 +445,7 @@ async function cmd(body, okText, btn) {
     if (btn) btn.disabled = false;
   }
   refresh();
+  return res;
 }
 
 let savedCampaign = '';
@@ -455,24 +494,30 @@ $('qs-n').oninput = () => {
     qsPreset.N = n;
     if (!$('qs-id').dataset.touched) {
       $('qs-id').value = n === 36 ? 'N36-pilot' : n === 24 ? 'DRYRUN-N24' : 'N' + n;
-      qsPreset.wu_size = n === 24 ? 1 : 16;
-      qsPreset.assignment_wus = n === 24 ? 1 : 8;
+      if (n <= 24) { qsPreset.wu_size = 1; qsPreset.assignment_wus = 1; }
+      else if (n >= 48) { qsPreset.wu_size = 4; qsPreset.assignment_wus = 4; }
+      else if (n >= 42) { qsPreset.wu_size = 8; qsPreset.assignment_wus = 8; }
+      else { qsPreset.wu_size = 16; qsPreset.assignment_wus = 8; }
     }
   }
   updateStartLabel();
 };
 $('qs-id').oninput = () => { $('qs-id').dataset.touched = '1'; };
-$('qs-start').onclick = () => {
+$('qs-start').onclick = async () => {
   const n = Number($('qs-n').value);
   const id = $('qs-id').value.trim();
-  cmd({
-    cmd: 'start-search',
-    id,
-    N: n,
-    P: qsPreset.P || 0,
-    wu_size: n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.wu_size || 16),
-    assignment_wus: n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.assignment_wus || 8),
-  }, 'Search started', $('qs-start'));
+  const wu_size = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.wu_size || 16);
+  const assignment_wus = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.assignment_wus || 8);
+  if (wu_size * assignment_wus > 256) {
+    say('wu_size * assignment_wus must be <= 256 (vol-run limit).', true);
+    return;
+  }
+  await cmd({ cmd: 'start-search', id, N: n, P: qsPreset.P || 0, wu_size, assignment_wus }, 'Search started', $('qs-start'));
+};
+$('cancel-all').onclick = () => {
+  if (confirm('Pause the scheduler and cancel ALL active assignments across all forks?')) {
+    cmd({ cmd: 'cancel-all' }, 'All active assignments cancelled', $('cancel-all'));
+  }
 };
 $('hero-pause').onclick = () => cmd({ cmd: 'settings', settings: { paused: !schedPaused } }, schedPaused ? 'Scheduler resumed' : 'Scheduler paused', $('hero-pause'));
 
@@ -608,14 +653,130 @@ async function refresh() {
     $('kpi-lastpass').textContent = 'Last pass: ' + relTime(st.last_pass);
     $('kpi-lastpass').title = st.last_pass || '';
 
-    // Map live assignments by fork repo
+    // Map live assignments by fork repo (case-insensitive)
     const liveByRepo = new Map();
+    const liveProg = s.live_progress || {};
     let liveCount = 0;
     for (const a of s.assignments) {
       if (['dispatched', 'running', 'collecting'].includes(a.state)) {
         liveCount++;
-        liveByRepo.set(a.repo, a);
+        liveByRepo.set(String(a.repo).toLowerCase(), a);
       }
+    }
+
+    // Live Background CIs (reload-persistent from server state)
+    const ciRuns = Array.isArray(s.ci_runs) ? s.ci_runs : [];
+    const pendingCi = s.pending_ci || null;
+    const activeCis = ciRuns.filter(r => r.status !== 'completed');
+    const doneCis = ciRuns.filter(r => r.status === 'completed');
+    const ciActiveEl = $('ci-active');
+    ciActiveEl.replaceChildren();
+    const fmtDur = iso => {
+      const t = Date.parse(iso || '');
+      if (!Number.isFinite(t)) return '';
+      const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
+      return sec < 60 ? sec + 's' : Math.floor(sec / 60) + 'm ' + (sec % 60) + 's';
+    };
+    if (pendingCi && !activeCis.some(r => r.workflow === pendingCi.workflow)) {
+      const card = el('div', undefined, 'ci-card queued');
+      const left = el('div', undefined, 'ci-main');
+      const pSpan = pill('dispatching', 'warn');
+      pSpan.prepend(el('span', undefined, 'dot acc'));
+      left.append(pSpan, el('strong', pendingCi.workflow), el('span', 'Dispatching ' + pendingCi.workflow + (pendingCi.campaign ? ' for ' + pendingCi.campaign : '') + '…', 'ci-step'));
+      card.append(left, el('span', fmtDur(pendingCi.at), 'mono mute'));
+      ciActiveEl.append(card);
+    }
+    for (const r of activeCis) {
+      const card = el('div', undefined, 'ci-card' + (r.status === 'queued' ? ' queued' : ''));
+      const left = el('div', undefined, 'ci-main');
+      const pSpan = pill(r.status === 'queued' ? 'queued' : 'in_progress', r.status === 'queued' ? 'warn' : 'acc');
+      pSpan.prepend(el('span', undefined, 'dot acc'));
+      left.append(pSpan, el('strong', r.workflow));
+      const stepTxt = r.current_step
+        ? (r.step_total ? 'Step ' + (r.step_num || 0) + '/' + r.step_total + ': ' : '') + r.current_step
+        : (r.status === 'queued' ? 'Queued…' : 'Running…');
+      left.append(el('span', stepTxt, 'ci-step'));
+      const right = el('div', undefined, 'ci-main');
+      const dur = fmtDur(r.created_at);
+      if (dur) right.append(el('span', dur, 'mono mute'));
+      right.append(linkEl(r.html_url, 'Watch logs ↗', 'btnlink sm'));
+      card.append(left, right);
+      ciActiveEl.append(card);
+    }
+    if (!ciActiveEl.children.length) {
+      ciActiveEl.append(el('div', 'No background workflows running right now.', 'fix'));
+    }
+    const ciRecentDet = $('ci-recent-det');
+    const ciRecentEl = $('ci-recent');
+    ciRecentEl.replaceChildren();
+    if (doneCis.length) {
+      ciRecentDet.style.display = 'block';
+      const latestFailed = doneCis[0].conclusion && doneCis[0].conclusion !== 'success';
+      $('ci-recent-sum').textContent = 'Recent completed runs (' + doneCis.length + (latestFailed ? ' · latest failed' : '') + ')';
+      if (latestFailed && !ciRecentDet.dataset.touched) ciRecentDet.open = true;
+      for (const r of doneCis) {
+        const ok = r.conclusion === 'success';
+        const chip = linkEl(r.html_url, (ok ? '✓ ' : '✗ ') + r.workflow + ' · ' + relTime(r.updated_at || r.created_at), 'ci-chip');
+        chip.title = (r.title || r.workflow) + ' (' + (r.conclusion || r.status) + ')';
+        chip.className = 'ci-chip ' + (ok ? 'ok' : 'bad');
+        ciRecentEl.append(chip);
+      }
+    } else {
+      ciRecentDet.style.display = 'none';
+    }
+
+    // Hero live status banner + recovery / completion banners + Cancel all visibility
+    const cancelAllBtn = $('cancel-all');
+    cancelAllBtn.style.display = liveCount > 0 ? 'inline-flex' : 'none';
+    if (liveCount > 0) cancelAllBtn.textContent = 'Cancel all active (' + liveCount + ')';
+
+    const heroAlert = $('hero-alert');
+    heroAlert.replaceChildren();
+    heroAlert.className = 'banner';
+    const latestBuild = ciRuns.find(r => r.workflow === 'vol-build');
+    const isComplete = Boolean(p && p.n_wus > 0 && p.open === 0 && p.accepted >= p.n_wus);
+    if (!p && latestBuild && latestBuild.status === 'completed' && latestBuild.conclusion && latestBuild.conclusion !== 'success') {
+      heroAlert.className = 'banner bad show';
+      heroAlert.append(el('span', 'Last vol-build failed — campaign ' + (savedCampaign || '—') + ' is not ready yet.'));
+      const actions = el('div', undefined, 'banner-actions');
+      actions.append(linkEl(latestBuild.html_url, 'View failure logs ↗', 'btnlink sm'));
+      actions.append(button('Retry build', b => {
+        const id = savedCampaign || $('qs-id').value.trim();
+        const n = Number($('qs-n').value) || 36;
+        cmd({ cmd: 'start-search', id, N: n, P: qsPreset.P || 0,
+          wu_size: n <= 24 ? 1 : (qsPreset.wu_size || 16),
+          assignment_wus: n <= 24 ? 1 : (qsPreset.assignment_wus || 8),
+          force_rebuild: true }, 'Retrying vol-build', b);
+      }, 'danger'));
+      heroAlert.append(actions);
+    } else if (isComplete) {
+      heroAlert.className = 'banner ok show';
+      heroAlert.append(el('span', '✓ Campaign ' + (savedCampaign || '') + ' complete! All ' + p.accepted + ' work units accepted.'));
+      if (s.repo && savedCampaign) {
+        const actions = el('div', undefined, 'banner-actions');
+        const base = 'https://github.com/' + s.repo + '/blob/vol/ledger/research/exact/volunteer/ledger/' + encodeURIComponent(savedCampaign);
+        actions.append(linkEl(base + '/state.json', 'state.json ↗', 'btnlink sm'));
+        actions.append(linkEl(base + '/results.ndjson', 'results.ndjson ↗', 'btnlink sm'));
+        heroAlert.append(actions);
+      }
+      $('kpi-pace').textContent = '✓ Completed — 0 open';
+    }
+
+    const activeBuild = activeCis.find(r => r.workflow === 'vol-build');
+    if (activeBuild) {
+      const stepInfo = activeBuild.current_step
+        ? ' (' + (activeBuild.step_total ? 'Step ' + (activeBuild.step_num || 0) + '/' + activeBuild.step_total + ': ' : '') + activeBuild.current_step + ')'
+        : '';
+      $('hero-status').textContent = 'vol-build running' + stepInfo + ' — forks will start automatically when done.';
+    } else if (pendingCi) {
+      $('hero-status').textContent = 'Dispatching ' + pendingCi.workflow + (pendingCi.campaign ? ' for ' + pendingCi.campaign : '') + '… forks will start automatically once ready.';
+    } else if (isComplete) {
+      $('hero-status').textContent = '✓ Completed: ' + (savedCampaign || '—') + ' — ' + p.accepted + '/' + p.n_wus + ' WUs accepted.';
+    } else {
+      const stateWord = schedPaused ? 'Paused' : 'Active';
+      const wuSummary = p ? ' — ' + p.accepted + '/' + p.n_wus + ' WUs accepted' : '';
+      const runSummary = liveCount ? ', ' + liveCount + (liveCount === 1 ? ' fork running' : ' forks running') : ', no forks running';
+      $('hero-status').textContent = stateWord + ': ' + (savedCampaign || 'none') + wuSummary + runSummary;
     }
 
     // KPI 3 & 4
@@ -639,18 +800,32 @@ async function refresh() {
 
       const h = forkHealth(f);
       const healthTd = el('td');
-      healthTd.append(pill(h.label + (f.suspended_reason ? ': ' + f.suspended_reason : ''), h.cls));
+      healthTd.append(pill(h.label, h.cls));
+      if (f.suspended_reason) {
+        healthTd.append(el('div', f.suspended_reason, 'reason-line'));
+      }
 
       const jobTd = el('td');
-      const live = liveByRepo.get(f.repo);
+      const live = liveByRepo.get(String(f.repo).toLowerCase());
       if (live) {
-        let wusTxt = ''; try { wusTxt = ' [' + JSON.parse(live.wus).join(',') + ']'; } catch {}
-        jobTd.append(pill(live.state + wusTxt, 'acc'));
+        const wrap = el('div');
+        wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;align-items:center';
+        if (live.campaign) wrap.append(pill(live.campaign, 'mute'));
+        let wusTxt = ''; try { wusTxt = ' WUs ' + JSON.parse(live.wus).join(','); } catch {}
+        wrap.append(pill(live.state + wusTxt, 'acc'));
+        const pr = liveProg[live.id];
+        if (pr && pr.total_parts > 0) {
+          wrap.append(el('span', pr.done_parts + '/' + pr.total_parts + ' parts', 'mono mute'));
+        }
+        if (live.run_id) {
+          wrap.append(linkEl('https://github.com/' + live.repo + '/actions/runs/' + live.run_id, 'View run ↗', 'mono'));
+        }
+        jobTd.append(wrap);
       } else {
         jobTd.append(el('span', 'Idle', 'mute'));
       }
 
-      const dayTd = el('td', f.runs_today + ' / ' + f.budget_runs_per_day, 'mono');
+      const dayTd = el('td', String(f.runs_today), 'mono');
       const weekTxt = f.done7 + ' ok, ' + f.failed7 + ' fail, ' + f.expired7 + ' exp' + (f.minutes7 ? ' · ' + Math.round(f.minutes7) + 'm avg' : '');
       const weekTd = el('td', weekTxt, f.failed7 + f.expired7 > f.done7 ? 'warn' : '');
 
@@ -985,6 +1160,81 @@ async function selfCheck(env, H, origin) {
 
 // --- the state shown on the page ---------------------------------------------------------------------------
 
+const CI_WORKFLOWS = new Map([
+  ['vol-build.yml', 'vol-build'],
+  ['vol-campaign.yml', 'vol-campaign'],
+  ['vol-collect.yml', 'vol-collect'],
+  ['vol-audit.yml', 'vol-audit'],
+]);
+
+function matchCiWorkflow(path) {
+  const base = String(path || '').split('@')[0].split('/').pop();
+  return CI_WORKFLOWS.get(base) || null;
+}
+
+async function fetchCiRuns(env, H) {
+  try {
+    const tok = await H.ownToken(env);
+    const r = await H.gh('GET', `/repos/${env.REPO}/actions/runs?per_page=15`, tok);
+    if (r.status !== 200 || !Array.isArray(r.data?.workflow_runs)) return [];
+    const matched = [];
+    for (const run of r.data.workflow_runs) {
+      const wf = matchCiWorkflow(run.path);
+      if (!wf) continue;
+      matched.push({
+        id: run.id,
+        workflow: wf,
+        title: run.display_title || run.name || wf,
+        status: run.status || 'queued',
+        conclusion: run.conclusion || null,
+        created_at: run.created_at || null,
+        updated_at: run.updated_at || null,
+        html_url: run.html_url || `https://github.com/${env.REPO}/actions/runs/${run.id}`,
+        job_name: null,
+        current_step: null,
+        step_num: null,
+        step_total: null,
+      });
+      if (matched.length >= 10) break;
+    }
+    let inspected = 0;
+    for (const item of matched) {
+      if (item.status === 'completed' || inspected >= 3) continue;
+      inspected++;
+      try {
+        const jr = await H.gh('GET', `/repos/${env.REPO}/actions/runs/${item.id}/jobs?per_page=10`, tok);
+        if (jr.status === 200 && Array.isArray(jr.data?.jobs) && jr.data.jobs.length) {
+          const job = jr.data.jobs.find(j => j.status === 'in_progress') || jr.data.jobs[0];
+          item.job_name = job.name || null;
+          const steps = Array.isArray(job.steps) ? job.steps : [];
+          item.step_total = steps.length || null;
+          const cur = steps.find(s => s.status === 'in_progress');
+          if (cur) {
+            item.current_step = cur.name || 'Running…';
+            item.step_num = cur.number || (steps.indexOf(cur) + 1);
+          } else {
+            const done = [...steps].reverse().find(s => s.status === 'completed');
+            if (done) {
+              item.current_step = done.name || 'Finishing…';
+              item.step_num = done.number || (steps.indexOf(done) + 1);
+            } else {
+              item.current_step = 'Queued…';
+              item.step_num = 0;
+            }
+          }
+        } else {
+          item.current_step = 'Queued…';
+        }
+      } catch {
+        item.current_step = 'Queued…';
+      }
+    }
+    return matched;
+  } catch {
+    return [];
+  }
+}
+
 async function state(env, H) {
   const set = await H.getSettings(env);
   const t = env.CLOCK ? env.CLOCK() : Date.now();
@@ -1000,6 +1250,16 @@ async function state(env, H) {
     H.iso(t - 24 * 3600 * 1000), ...Array(4).fill(H.iso(t - 7 * 24 * 3600 * 1000)));
   const assignments = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
       FROM assignments ORDER BY created DESC LIMIT 60`);
+  const liveIds = assignments.filter(a => ['dispatched', 'running', 'collecting'].includes(a.state)).map(a => a.id);
+  const live_progress = {};
+  if (liveIds.length) {
+    const placeholders = liveIds.map(() => '?').join(',');
+    for (const row of await H.rows(env, `SELECT assignment, COUNT(*) AS total_parts,
+        SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done_parts
+        FROM progress WHERE assignment IN (${placeholders}) GROUP BY assignment`, ...liveIds)) {
+      live_progress[row.assignment] = { total_parts: Number(row.total_parts) || 0, done_parts: Number(row.done_parts) || 0 };
+    }
+  }
   const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
   let pace = null;
   try {
@@ -1008,7 +1268,24 @@ async function state(env, H) {
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
     pace = { n_wus: st.n_wus, accepted: st.accepted, open: (st.need0 || []).length, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
   } catch { /* shown as unknown */ }
-  return { settings: set, forks, assignments, events, pace, alerts: !!env.ALERT_WEBHOOK, urls: H.campaignUrls(env, set), repo: env.REPO };
+  const ci_runs = await fetchCiRuns(env, H);
+  let pending_ci = null;
+  if (set.pending_ci) {
+    try {
+      const pc = JSON.parse(set.pending_ci);
+      const pcAt = Date.parse(pc.at || '');
+      const expired = !Number.isFinite(pcAt) || t - pcAt > 3 * 60 * 1000;
+      const seen = ci_runs.some(r => r.workflow === pc.workflow && r.created_at && Date.parse(r.created_at) >= pcAt - 10 * 1000);
+      if (expired || seen) {
+        await H.setSetting(env, 'pending_ci', '');
+      } else {
+        pending_ci = pc;
+      }
+    } catch {
+      await H.setSetting(env, 'pending_ci', '');
+    }
+  }
+  return { settings: set, forks, assignments, live_progress, ci_runs, pending_ci, events, pace, alerts: !!env.ALERT_WEBHOOK, urls: H.campaignUrls(env, set), repo: env.REPO };
 }
 
 /** The campaigns on the ledger branch, with N, P and M, so that the operator can pick one. */
@@ -1090,11 +1367,13 @@ async function command(env, H, who, body) {
       if (!f) return { error: 'no such fork' };
       if (body.action === 'pause' || body.action === 'suspend') {
         await H.exec(env, 'UPDATE forks SET state = ?, suspended_reason = ?, updated = ? WHERE installation_id = ?',
-          body.action === 'pause' ? 'paused' : 'suspended', `by the operator`, H.iso(env.CLOCK ? env.CLOCK() : Date.now()), f.installation_id);
+          body.action === 'pause' ? 'paused' : 'suspended',
+          body.action === 'pause' ? 'paused by admin' : 'by the operator',
+          H.iso(env.CLOCK ? env.CLOCK() : Date.now()), f.installation_id);
       } else if (body.action === 'resume') {
         await H.exec(env, "UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE installation_id = ?", H.iso(env.CLOCK ? env.CLOCK() : Date.now()), f.installation_id);
       } else if (body.action === 'budget') {
-        const n = intOr(body.budget, 0, 48); if (Number.isNaN(n)) return { error: 'budget: 0 to 48 runs a day' };
+        const n = intOr(body.budget, 0, 1000); if (Number.isNaN(n)) return { error: 'budget: 0 (unlimited) to 1000 runs a day' };
         await H.exec(env, 'UPDATE forks SET budget_runs_per_day = ? WHERE installation_id = ?', n, f.installation_id);
       } else if (body.action === 'check') {
         const c = await H.checkFork(env, f.installation_id, f.repo);
@@ -1156,9 +1435,16 @@ async function command(env, H, who, body) {
         if (spec.min_commit === 'main') spec.min_commit = sha;
         if (spec.source_commit === 'main') spec.source_commit = sha;
       }
+      if (spec.wu_size !== undefined && spec.assignment_wus !== undefined &&
+          Number(spec.wu_size) * Number(spec.assignment_wus) > 256) {
+        return { error: 'wu_size * assignment_wus must be <= 256 (vol-run limit)' };
+      }
       const text = JSON.stringify(spec);
       if (text.length > 3000) return { error: 'spec too long' };
       const r = await H.gh('POST', `/repos/${env.REPO}/actions/workflows/vol-campaign.yml/dispatches`, await H.ownToken(env), { ref: 'main', inputs: { spec: text } });
+      if (r.status === 204) {
+        await H.setSetting(env, 'pending_ci', JSON.stringify({ workflow: 'vol-campaign', campaign: spec.id, at: H.iso(H.now(env)) }));
+      }
       await say(`campaign ${spec.action} ${spec.id}: ${text.slice(0, 200)} (status ${r.status})`);
       return r.status === 204
         ? { ok: true, detail: `vol-campaign started; the campaign file changes in about a minute. ${spec.min_commit ? 'min_commit = ' + spec.min_commit.slice(0, 12) : ''}` }
@@ -1178,6 +1464,7 @@ async function command(env, H, who, body) {
       if (!Number.isInteger(P) || (P !== 0 && P !== 1)) return { error: 'P must be 0 or 1' };
       if (!Number.isInteger(wu_size) || wu_size < 1 || wu_size > 4096) return { error: 'wu_size must be 1..4096' };
       if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > 64) return { error: 'assignment_wus must be 1..64' };
+      if (wu_size * assignment_wus > 256) return { error: 'wu_size * assignment_wus must be <= 256 (vol-run limit)' };
       await H.setSetting(env, 'campaign', id);
       await H.setSetting(env, 'paused', '');
       let existing = null;
@@ -1202,10 +1489,30 @@ async function command(env, H, who, body) {
       const create_spec = JSON.stringify({ id, N, P, wu_size, assignment_wus });
       const r = await H.gh('POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await H.ownToken(env),
         { ref: 'main', inputs: { source_commit: '', pin_campaigns: '', create_spec } });
+      if (r.status === 204) {
+        await H.setSetting(env, 'pending_ci', JSON.stringify({ workflow: 'vol-build', campaign: id, at: H.iso(H.now(env)) }));
+      }
       await say(`start-search ${id} (vol-build dispatched, status ${r.status}): ${create_spec}`);
       return r.status === 204
         ? { ok: true, fast: false, detail: `Preparing ${id} (building/pinning check42 via vol-build); forks will start automatically once ready.` }
         : { error: `GitHub answered ${r.status}: ${String(r.data?.message || '').slice(0, 120)}` };
+    }
+    case 'cancel-all': {
+      await H.setSetting(env, 'paused', '1');
+      const live = await H.rows(env, `SELECT id, repo, run_id, state FROM assignments WHERE state IN ('dispatched', 'running', 'collecting')`);
+      let cancelled = 0;
+      for (const a of live) {
+        if (a.run_id) {
+          try {
+            const f = await H.one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
+            if (f) await H.gh('POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await H.installationToken(env, f.installation_id));
+          } catch { /* dead/deleted fork must not block cancelling the rest */ }
+        }
+        await H.finish(env, a.id, 'failed', { reason: 'cancelled by operator (cancel all)' });
+        cancelled++;
+      }
+      await say(`cancel-all: paused scheduler and cancelled ${cancelled} active assignment(s)`);
+      return { ok: true, cancelled, detail: `Paused scheduler and cancelled ${cancelled} active assignment(s).` };
     }
     // One work unit of the test campaign to one fork: the whole chain, end to end, in a few minutes.
     case 'dryrun': {
@@ -1910,7 +2217,7 @@ async function collected(request, env, ctx) {
     await finish(env, a.id, 'failed', outcome);
     await log(env, 'error', `${a.repo}: collection failed (${outcome.reason})`);
   }
-  if (ctx?.waitUntil) ctx.waitUntil(schedule(env));
+  if (ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true }));
   return json({ ok: true });
 }
 
@@ -1982,7 +2289,8 @@ let infoMemo = null;   // {t, url, info}
 async function campaignInfo(env, set) {
   const url = campaignUrls(env, set).campaignUrl;
   const t = now(env);
-  if (infoMemo && infoMemo.url === url && t - infoMemo.t < 600 * 1000) return infoMemo.info;
+  const ttl = infoMemo && infoMemo.info !== null ? 600 * 1000 : 15 * 1000;
+  if (infoMemo && infoMemo.url === url && t - infoMemo.t < ttl) return infoMemo.info;
   let info = null;
   try {
     const c = await getJson(url);
@@ -2252,8 +2560,8 @@ export async function schedule(env, opts = {}) {
   }
   // 3b. Stuck states. A run that GitHub never started, a run that ended without a webhook, a collect that never answered.
   await unstick(env, t);
-  // A paused fork (for example Actions were off) is tried again after a while.
-  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
+  // A system-paused fork (for example Actions were off) is tried again after a while; admin-paused forks stay paused.
+  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
 
   // Ensure env.REPO itself is registered as a contributing fork if the App is already installed on it
   // (never overrides an existing row, so admin pause/suspend/budget settings are preserved).
@@ -2279,7 +2587,7 @@ export async function schedule(env, opts = {}) {
   for (const f of forks) {
     // A manual dispatch (opts.only) serves one fork and ignores its daily budget.
     if (opts.only) { if (f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue; }
-    else if (f.runs_today >= f.budget_runs_per_day) continue;
+    else if (f.budget_runs_per_day > 0 && f.runs_today >= f.budget_runs_per_day) continue;
     // A fork older than min_commit would run a workflow that vol-collect refuses: ask its owner to sync it
     // (the page shows a "Sync fork" link), and check again at every pass.
     // The volunteer paused the fork by disabling the vol-run workflow: no work until it is enabled again.

@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS forks (
   repo TEXT UNIQUE,
   owner TEXT,
   state TEXT,
-  budget_runs_per_day INTEGER DEFAULT 6,
+  budget_runs_per_day INTEGER DEFAULT 0, -- 0 = unlimited
   suspended_reason TEXT,
   created TEXT,
   default_branch TEXT DEFAULT 'main',  -- the branch the workflow is started on
