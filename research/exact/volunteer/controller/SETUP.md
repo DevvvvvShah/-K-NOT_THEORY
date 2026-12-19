@@ -151,20 +151,34 @@ On `chai314/-K-NOT_THEORY` → **Settings** → **Secrets and variables** → **
 
 ---
 
-## Step 7: Build `check42`, Verify `/status`, and Test on a Fork
+## Step 7: Start a Search (1-Click) and Test on a Fork
 
-1. **Build the pinned `check42` binary**:
-   - GitHub → `chai314/-K-NOT_THEORY` → **Actions** → **vol-build** → **Run workflow** with `source_commit` set to the full 40-char SHA of `main`.
-   - Copy the printed `check42` block (`url` and `sha256`).
-2. **Verify the Worker and `/admin` panel**:
-   - Open `https://pandmonium-controller.chai-piequals3.workers.dev/status` — it should return JSON without asking for login.
-   - Open `https://pandmonium-controller.chai-piequals3.workers.dev/admin`, enter your `ADMIN_TOKEN`, and confirm **Setup check** shows all green ticks (`Everything is set up`).
-3. **Update / pin campaigns on `vol/ledger`**:
-   - Run **Actions → `vol-campaign`** on `chai314/-K-NOT_THEORY` (or use `/admin` if enabled) to pin `check42` (`url` and `sha256`), create `DRYRUN-N24`, or update `min_commit` after changing `.github/workflows/vol-run.yml`.
-4. **End-to-end test with a second GitHub account**:
-   - Fork `https://github.com/chai314/-K-NOT_THEORY/fork` from the second account and enable **Actions** in the fork.
-   - Install the GitHub App on that fork only.
-   - Confirm the fork appears in the D1 `forks` table (or `/status`) and watch the scheduler assign work: `vol-run` (fork) → GitHub Artifact Attestation → `vol-collect` (`chai314/-K-NOT_THEORY`) → commit to `vol/ledger` → live update on `https://chai314.github.io/-K-NOT_THEORY/compute/`.
+No manual GitHub Actions runs or SHA/URL copy-pasting needed.
+
+### 7A. Open `/admin` and click **Start search**
+1. Open `https://pandmonium-controller.chai-piequals3.workers.dev/admin` and sign in with your `ADMIN_TOKEN`.
+2. Expand **Setup check** if it opened automatically — fix any red `✗` before starting.
+3. In the **Start a Search** card at the top:
+   - Pick a preset (`DRYRUN (N=24)`, `N=36`, `N=42`, `N=48`, `N=50`) or type any `N` (`4..60`).
+   - Click **`Start search (N=…)`**.
+   - What happens automatically:
+     - If the campaign is already open and pinned, work is dispatched to healthy forks **immediately**.
+     - Otherwise, the controller dispatches `vol-build.yml` (idempotent — reuses an existing `check42-<commit12>` release in ~10s if already built, or builds once in ~5–10m), auto-creates/pins the campaign on `vol/ledger`, and starts scheduling forks as soon as the webhook fires.
+
+### 7B. Connect a fork (end-to-end test)
+1. Sign in to a **second GitHub account** (or ask a friend).
+2. Open `https://github.com/chai314/-K-NOT_THEORY/fork` and click **Create fork** (must be **public**).
+3. In the fork, click the **Actions** tab → **I understand my workflows, go ahead and enable them**.
+4. Install the GitHub App on that fork only:
+   - Open `https://github.com/apps/pandmonium-runner/installations/new`
+   - Choose the second account → **Only select repositories** → pick `<second-account>/-K-NOT_THEORY` → **Install**.
+5. Back in `/admin`:
+   - Confirm the fork appears under **Fork Health** as `Healthy` (click **Check** if needed).
+   - Click **Dry run** on that fork to test a single N=24 part (~1 min), or let the scheduler assign open work units from your active search.
+6. Watch the live loop complete automatically:
+   1. **Fork's Actions tab**: `vol-run` runs and uploads an attested `result.json`.
+   2. **`chai314/-K-NOT_THEORY` Actions tab**: `vol-collect` verifies the attestation and commits to `vol/ledger`.
+   3. **Live dashboard**: `https://chai314.github.io/-K-NOT_THEORY/compute/` updates automatically.
 
 ### Volunteer Credit Badge
 

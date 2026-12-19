@@ -1,49 +1,71 @@
 name: vol-build
 
 # Builds check42 once, in our repository, for the forks to download (FORKS.md, section 4.1).
-# Each fork used to build check42 itself, which cost 3-10 minutes per run. This workflow builds it
-# from a commit of main, signs it with GitHub's artifact attestation, and publishes it as a release
-# asset. The owner then pins its URL and sha256 in the campaign's runner block (runner.check42).
-# vol-run.yml downloads the asset and refuses it unless its sha256 is the pinned one, and
-# vol-collect refuses a result that names any other binary.
-#
-# The forks run on GitHub's hosted runners, whose CPUs differ from run to run. So the binary is
-# built with -march=x86-64-v2 (SSE4.2 and POPCNT, which every hosted runner has) instead of the
-# -march=native of lakefile.toml. That one flag is the only change to the sources of the commit.
+# Idempotent: if release check42-<commit12> already exists, it reuses its sha256 asset without
+# rebuilding. Optionally creates and/or pins campaigns on vol/ledger in the same run so /admin's
+# 1-click "Start search" button needs zero manual copy-pasting.
 on:
   workflow_dispatch:
     inputs:
-      source_commit: { description: "commit of main to build check42 from (40 hex digits)", required: true, type: string }
+      source_commit: { description: "commit of main to build check42 from (40 hex digits; blank = HEAD of main)", required: false, default: "", type: string }
+      pin_campaigns: { description: "comma-separated campaign IDs on vol/ledger to pin and open", required: false, default: "", type: string }
+      create_spec: { description: "optional JSON spec to create/open a campaign: {id,N,P,wu_size,assignment_wus}", required: false, default: "", type: string }
 
 permissions:
-  contents: write      # the release
+  contents: write      # the release and vol/ledger commit
   id-token: write      # the attestation
   attestations: write
 
 concurrency: { group: vol-build, cancel-in-progress: false }
+
+env:
+  VOLUNTEER: research/exact/volunteer
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - name: check the input
+      - name: resolve commit and check existing release
         id: check
         env:
+          GH_TOKEN: ${{ github.token }}
           IN_COMMIT: ${{ inputs.source_commit }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          [[ $IN_COMMIT != *$'\n'* && $IN_COMMIT =~ ^[0-9a-f]{40}$ ]] || { echo "source_commit must be 40 hex digits"; exit 1; }
-          echo "commit=$IN_COMMIT" >> "$GITHUB_OUTPUT"
-          echo "tag=check42-${IN_COMMIT:0:12}" >> "$GITHUB_OUTPUT"
+          if [ -z "$IN_COMMIT" ]; then
+            COMMIT=$(git ls-remote "https://github.com/$REPO.git" refs/heads/main | awk '{print $1}')
+            [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || { echo "could not resolve HEAD of main"; exit 1; }
+          else
+            [[ $IN_COMMIT != *$'\n'* && $IN_COMMIT =~ ^[0-9a-f]{40}$ ]] || { echo "source_commit must be 40 hex digits"; exit 1; }
+            COMMIT="$IN_COMMIT"
+          fi
+          TAG="check42-${COMMIT:0:12}"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "url=https://github.com/$REPO/releases/download/$TAG/$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" -R "$REPO" > /dev/null 2>&1; then
+            echo "Release $TAG already exists; reusing it."
+            mkdir -p reuse
+            gh release download "$TAG" -R "$REPO" -p "$TAG.sha256" -D reuse --clobber
+            SHA=$(awk '{print $1}' "reuse/$TAG.sha256" | head -n1 | tr -d '[:space:]')
+            [[ $SHA =~ ^[0-9a-f]{64}$ ]] || { echo "invalid sha256 in $TAG.sha256"; exit 1; }
+            echo "exists=1" >> "$GITHUB_OUTPUT"
+            echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=0" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/checkout@v7
+        if: steps.check.outputs.exists != '1'
         with:
           ref: ${{ steps.check.outputs.commit }}
           path: src
 
       # The commit must be on main, as runner.source_commit must be.
       - name: check that the commit is on main
+        if: steps.check.outputs.exists != '1'
         working-directory: src
         env:
           COMMIT: ${{ steps.check.outputs.commit }}
@@ -54,6 +76,7 @@ jobs:
 
       # Lean from the official release, version read from ci/lean-toolchain, digest checked.
       - name: install Lean (version read from ci/lean-toolchain, official release from GitHub)
+        if: steps.check.outputs.exists != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,6 +93,7 @@ jobs:
           echo /opt/lean/lean-${LEAN_VERSION}-linux/bin >> "$GITHUB_PATH"
 
       - name: build check42 for any x86-64-v2 CPU
+        if: steps.check.outputs.exists != '1'
         working-directory: src/research/exact/lean44/ci
         run: |
           set -euo pipefail
@@ -80,6 +104,7 @@ jobs:
           lake build check42
 
       - name: name the binary and hash it
+        if: steps.check.outputs.exists != '1'
         id: bin
         env:
           TAG: ${{ steps.check.outputs.tag }}
@@ -93,11 +118,13 @@ jobs:
           cat "out/$TAG.sha256"
 
       - uses: actions/attest-build-provenance@v4
+        if: steps.check.outputs.exists != '1'
         with:
           subject-path: out/${{ steps.check.outputs.tag }}
 
       # A tag that exists already is never overwritten: a pinned URL must keep its bytes.
       - name: publish the release
+        if: steps.check.outputs.exists != '1'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.check.outputs.tag }}
@@ -112,12 +139,138 @@ jobs:
           gh release create "$TAG" -R "$REPO" --target "$COMMIT" --title "$TAG" \
             --notes "check42 built from $COMMIT with -march=x86-64-v2. sha256 $SHA. Signed with a GitHub artifact attestation." \
             "out/$TAG" "out/$TAG.sha256"
-          url="https://github.com/$REPO/releases/download/$TAG/$TAG"
+
+      - name: record check42 outputs
+        id: final
+        env:
+          EXISTS: ${{ steps.check.outputs.exists }}
+          COMMIT: ${{ steps.check.outputs.commit }}
+          URL: ${{ steps.check.outputs.url }}
+          OLD_SHA: ${{ steps.check.outputs.sha256 }}
+          NEW_SHA: ${{ steps.bin.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          SHA=$([ "$EXISTS" = "1" ] && echo "$OLD_SHA" || echo "$NEW_SHA")
+          [[ $SHA =~ ^[0-9a-f]{64}$ ]] || { echo "missing check42 sha256"; exit 1; }
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
           {
             echo "### Pin this in the campaign's runner block"
             echo
+            if [ "$EXISTS" = "1" ]; then echo "_(reused existing release)_"; echo; fi
             echo '```json'
             echo "\"source_commit\": \"$COMMIT\","
-            echo "\"check42\": { \"url\": \"$url\", \"sha256\": \"$SHA\" }"
+            echo "\"check42\": { \"url\": \"$URL\", \"sha256\": \"$SHA\" }"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v7
+        if: inputs.create_spec != '' || inputs.pin_campaigns != ''
+        with:
+          ref: main
+          path: code
+          sparse-checkout: |
+            research/exact/volunteer/py
+            research/exact/lean44/L42/Targets.lean
+
+      - uses: actions/checkout@v7
+        if: inputs.create_spec != '' || inputs.pin_campaigns != ''
+        with:
+          ref: vol/ledger
+          path: ledger
+          sparse-checkout: |
+            research/exact/volunteer/campaigns
+            research/exact/volunteer/ledger
+
+      - name: auto-create and/or auto-pin campaigns on vol/ledger
+        if: inputs.create_spec != '' || inputs.pin_campaigns != ''
+        env:
+          CREATE_SPEC: ${{ inputs.create_spec }}
+          PIN_CAMPAIGNS: ${{ inputs.pin_campaigns }}
+          COMMIT: ${{ steps.check.outputs.commit }}
+          URL: ${{ steps.check.outputs.url }}
+          SHA: ${{ steps.final.outputs.sha256 }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          W=$GITHUB_WORKSPACE
+          TOUCHED=$(python3 -I - <<'PY'
+          import json, os, re, subprocess, sys
+          W = os.environ["GITHUB_WORKSPACE"]
+          V = os.environ["VOLUNTEER"]
+          commit = os.environ["COMMIT"]
+          url = os.environ["URL"]
+          sha = os.environ["SHA"]
+          repo = os.environ["REPO"]
+          camp_dir = f"{W}/ledger/{V}/campaigns"
+          cli = f"{W}/code/{V}/py/vol_cli.py"
+          targets = f"{W}/code/research/exact/lean44/L42/Targets.lean"
+          touched = []
+
+          cs = os.environ.get("CREATE_SPEC", "").strip()
+          if cs:
+              spec = json.loads(cs)
+              assert isinstance(spec, dict) and len(cs) < 2000, "create_spec must be a small JSON object"
+              cid = spec.get("id")
+              assert isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9-]{1,40}", cid), "bad campaign id"
+              ints = {"N": (4, 60), "P": (0, 1), "wu_size": (1, 4096), "assignment_wus": (1, 64), "max_jobs": (1, 20), "deadline_hours": (1, 24)}
+              extra = set(spec) - (set(ints) | {"id"})
+              assert not extra, f"unknown create_spec fields: {sorted(extra)}"
+              for k, (lo, hi) in ints.items():
+                  if k in spec:
+                      assert type(spec[k]) is int and lo <= spec[k] <= hi, f"bad {k}"
+              cpath = f"{camp_dir}/{cid}/campaign.json"
+              if not os.path.exists(cpath):
+                  for k in ("N", "wu_size"):
+                      assert k in spec, f"new campaign requires {k}"
+                  args = ["campaign-new", "--id", cid, "--repo", repo, "--out", camp_dir, "--targets", targets,
+                          "--N", str(spec["N"]), "--wu-size", str(spec["wu_size"]),
+                          "--source-commit", commit, "--min-commit", commit,
+                          "--check42-url", url, "--check42-sha256", sha]
+                  for k in ("P", "assignment_wus", "max_jobs", "deadline_hours"):
+                      if k in spec:
+                          args += ["--" + k.replace("_", "-"), str(spec[k])]
+                  subprocess.run([sys.executable, "-I", cli, *args], check=True)
+              else:
+                  args = ["campaign-update", "--campaign", cpath,
+                          "--source-commit", commit, "--min-commit", commit,
+                          "--check42-url", url, "--check42-sha256", sha, "--open", "yes"]
+                  for k in ("assignment_wus", "max_jobs", "deadline_hours"):
+                      if k in spec:
+                          args += ["--" + k.replace("_", "-"), str(spec[k])]
+                  subprocess.run([sys.executable, "-I", cli, *args], check=True)
+              touched.append(cid)
+
+          pins = os.environ.get("PIN_CAMPAIGNS", "").strip()
+          if pins:
+              for raw in pins.split(","):
+                  cid = raw.strip()
+                  if not cid:
+                      continue
+                  assert re.fullmatch(r"[A-Za-z0-9-]{1,40}", cid), f"bad pin campaign id: {cid}"
+                  cpath = f"{camp_dir}/{cid}/campaign.json"
+                  assert os.path.exists(cpath), f"no campaign {cid} on vol/ledger"
+                  subprocess.run([sys.executable, "-I", cli, "campaign-update", "--campaign", cpath,
+                                  "--source-commit", commit, "--min-commit", commit,
+                                  "--check42-url", url, "--check42-sha256", sha, "--open", "yes"], check=True)
+                  if cid not in touched:
+                      touched.append(cid)
+
+          print(" ".join(touched))
+          PY
+          )
+          if [ -z "$TOUCHED" ]; then exit 0; fi
+          cd ledger
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for cid in $TOUCHED; do
+            python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" transition \
+              --campaign "$W/ledger/$VOLUNTEER/campaigns/$cid/campaign.json" \
+              --ledger "$W/ledger/$VOLUNTEER/ledger" > /dev/null
+            git add -A "$VOLUNTEER/campaigns/$cid"
+          done
+          for cid in $TOUCHED; do
+            bash "$W/code/$VOLUNTEER/py/push_ledger.sh" . vol/ledger "vol: pin $cid to ${COMMIT:0:12} (run $GITHUB_RUN_ID)" "$VOLUNTEER" -- \
+              python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" transition \
+                --campaign "$W/ledger/$VOLUNTEER/campaigns/$cid/campaign.json" --ledger "$W/ledger/$VOLUNTEER/ledger"
+          done
+          echo "Auto-pinned campaigns: $TOUCHED" >> "$GITHUB_STEP_SUMMARY"

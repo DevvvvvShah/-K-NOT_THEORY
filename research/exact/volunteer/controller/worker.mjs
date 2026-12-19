@@ -249,8 +249,11 @@ async function checkFork(env, installationId, fullName) {
   const r = await gh('GET', `/repos/${fullName}`, await installationToken(env, installationId));
   if (r.status !== 200 || !r.data) return { ok: false, why: `cannot read it (status ${r.status})` };
   const d = r.data;
-  if (d.fork !== true) return { ok: false, why: 'not a fork' };
-  if (!d.parent || String(d.parent.full_name).toLowerCase() !== String(env.REPO).toLowerCase()) return { ok: false, why: 'not a fork of ' + env.REPO };
+  const isMainRepo = String(d.full_name).toLowerCase() === String(env.REPO).toLowerCase();
+  if (!isMainRepo) {
+    if (d.fork !== true) return { ok: false, why: 'not a fork' };
+    if (!d.parent || String(d.parent.full_name).toLowerCase() !== String(env.REPO).toLowerCase()) return { ok: false, why: 'not a fork of ' + env.REPO };
+  }
   if (d.private !== false) return { ok: false, why: 'not public' };
   return { ok: true, info: { repo: d.full_name, owner: d.owner?.login || d.full_name.split('/')[0], branch: d.default_branch || 'main' } };
 }
@@ -373,7 +376,16 @@ async function runCompleted(env, a, run) {
 async function onWorkflowRun(env, p, ctx) {
   const run = p.workflow_run;
   const repoFull = p.repository?.full_name || run?.repository?.full_name;
-  if (!run || String(run.path || '').split('@')[0] !== WORKFLOW_PATH) return;
+  if (!run) return;
+  const wfPath = String(run.path || '').split('@')[0];
+  // When vol-build or vol-campaign finishes in our own repo, fan out work to ready forks immediately.
+  if (repoFull === env.REPO && p.action === 'completed' && run.conclusion === 'success' &&
+      (wfPath.endsWith('/vol-build.yml') || wfPath.endsWith('/vol-campaign.yml') || wfPath === 'vol-build.yml' || wfPath === 'vol-campaign.yml')) {
+    await log(env, 'workflow', `${wfPath} completed; running scheduler`);
+    if (ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true }));
+    return;
+  }
+  if (wfPath !== WORKFLOW_PATH) return;
   const a = await assignmentOfRun(env, run, repoFull);
   if (!a || !LIVE.includes(a.state) || !Number.isInteger(run.id)) return;
   if (a.state === 'collecting') return;
@@ -698,6 +710,8 @@ async function forkCurrent(env, f, minCommit) {
     const r = await gh('GET', `/repos/${f.repo}/compare/${minCommit}...${branch}`, await installationToken(env, f.installation_id));
     if (r.status !== 200) return null;
     if (!(r.data?.status === 'ahead' || r.data?.status === 'identical')) return false;
+    // The main repo itself is always in the history of main.
+    if (String(f.repo).toLowerCase() === String(env.REPO).toLowerCase()) return true;
     // Newer than min_commit is not enough: the branch must also be a commit of our main. A fork with commits
     // of its own runs a workflow file that vol-collect refuses, again and again. Asked of our repository
     // (cross-fork compare, base main, head owner:branch): "behind" or "identical" means the fork's branch
@@ -890,6 +904,10 @@ export async function schedule(env, opts = {}) {
   // A paused fork (for example Actions were off) is tried again after a while.
   await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
 
+  // Ensure env.REPO itself is registered as a contributing fork if the App is already installed on it
+  // (never overrides an existing row, so admin pause/suspend/budget settings are preserved).
+  await ensureOwnFork(env);
+
   // 4. Forks without a live assignment and under their daily budget, least recently served first.
   const forks = await rows(env, `
     SELECT f.installation_id, f.repo, f.state, f.default_branch, f.budget_runs_per_day,
@@ -1001,6 +1019,32 @@ export async function schedule(env, opts = {}) {
     }
   }
   return { assigned };
+}
+
+// Auto-register the main repository (env.REPO) as a contributing fork when the App is installed on it.
+// Uses INSERT OR IGNORE so any existing row (paused, suspended, custom budget) is never overwritten.
+async function ensureOwnFork(env) {
+  if (!env.REPO) return;
+  try {
+    const existing = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', env.REPO);
+    if (existing) return;
+    if (ownInstallation === null) {
+      const ir = await gh('GET', `/repos/${env.REPO}/installation`, await appJwt(env));
+      if (ir.status !== 200 || !ir.data?.id) return;
+      ownInstallation = ir.data.id;
+    }
+    const tok = await installationToken(env, ownInstallation);
+    const rr = await gh('GET', `/repos/${env.REPO}`, tok);
+    if (rr.status !== 200 || !rr.data?.full_name || rr.data.private !== false) return;
+    const t = iso(now(env));
+    const repo = rr.data.full_name;
+    const owner = rr.data.owner?.login || repo.split('/')[0];
+    const branch = rr.data.default_branch || 'main';
+    await exec(env, `INSERT OR IGNORE INTO forks (installation_id, repo, owner, state, created, default_branch, updated)
+                     VALUES (?, ?, ?, 'active', ?, ?, ?)`, ownInstallation, repo, owner, t, branch, t);
+    const added = await one(env, 'SELECT state FROM forks WHERE installation_id = ? AND lower(repo) = lower(?)', ownInstallation, repo);
+    if (added) await log(env, 'fork', `${repo} joined (main repo)`);
+  } catch { /* non-fatal */ }
 }
 
 // The helpers that the /admin routes (admin.mjs) use.

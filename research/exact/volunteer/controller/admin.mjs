@@ -365,6 +365,49 @@ async function command(env, H, who, body) {
         ? { ok: true, detail: `vol-campaign started; the campaign file changes in about a minute. ${spec.min_commit ? 'min_commit = ' + spec.min_commit.slice(0, 12) : ''}` }
         : { error: `GitHub answered ${r.status}: ${String(r.data?.message || '').slice(0, 120)}` };
     }
+    // 1-click "Start search": select + unpause the campaign, schedule immediately if already pinned/open,
+    // or dispatch idempotent vol-build.yml to auto-create/pin it on vol/ledger (webhook schedules when done).
+    case 'start-search': {
+      const id = String(body.id || '').trim();
+      const N = Number(body.N);
+      const P = body.P === undefined ? 0 : Number(body.P);
+      const wu_size = body.wu_size === undefined ? 16 : Number(body.wu_size);
+      const assignment_wus = body.assignment_wus === undefined ? 8 : Number(body.assignment_wus);
+      const forceRebuild = Boolean(body.force_rebuild);
+      if (!H.CAMPAIGN_ID_RE.test(id)) return { error: 'bad campaign id (letters, digits, hyphens; 1-40 chars)' };
+      if (!Number.isInteger(N) || N < 4 || N > 60) return { error: 'N must be an integer between 4 and 60' };
+      if (!Number.isInteger(P) || (P !== 0 && P !== 1)) return { error: 'P must be 0 or 1' };
+      if (!Number.isInteger(wu_size) || wu_size < 1 || wu_size > 4096) return { error: 'wu_size must be 1..4096' };
+      if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > 64) return { error: 'assignment_wus must be 1..64' };
+      await H.setSetting(env, 'campaign', id);
+      await H.setSetting(env, 'paused', '');
+      let existing = null;
+      if (!forceRebuild) {
+        try {
+          const tok = await H.ownToken(env);
+          const cr = await H.gh('GET', `/repos/${env.REPO}/contents/research/exact/volunteer/campaigns/${encodeURIComponent(id)}/campaign.json?ref=vol/ledger`, tok);
+          if (cr.status === 200 && cr.data?.content) {
+            existing = JSON.parse(atob(String(cr.data.content).replace(/\s+/g, '')));
+          }
+        } catch { existing = null; }
+      }
+      const pinPrefix = `https://github.com/${env.REPO}/releases/download/`;
+      const ready = existing && existing.open === true && existing.runner && existing.runner.min_commit &&
+        existing.runner.check42 && typeof existing.runner.check42.url === 'string' &&
+        existing.runner.check42.url.startsWith(pinPrefix);
+      if (ready) {
+        const sr = await H.schedule(env);
+        await say(`start-search ${id} (fast path, already pinned): assigned ${sr.assigned || 0}`);
+        return { ok: true, fast: true, assigned: sr.assigned || 0, detail: `Started ${id} and scheduled across ready forks (${sr.assigned || 0} assigned).` };
+      }
+      const create_spec = JSON.stringify({ id, N, P, wu_size, assignment_wus });
+      const r = await H.gh('POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await H.ownToken(env),
+        { ref: 'main', inputs: { source_commit: '', pin_campaigns: '', create_spec } });
+      await say(`start-search ${id} (vol-build dispatched, status ${r.status}): ${create_spec}`);
+      return r.status === 204
+        ? { ok: true, fast: false, detail: `Preparing ${id} (building/pinning check42 via vol-build); forks will start automatically once ready.` }
+        : { error: `GitHub answered ${r.status}: ${String(r.data?.message || '').slice(0, 120)}` };
+    }
     // One work unit of the test campaign to one fork: the whole chain, end to end, in a few minutes.
     case 'dryrun': {
       if (!REPO_RE.test(body.repo || '')) return { error: 'bad repository' };

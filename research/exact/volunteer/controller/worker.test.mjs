@@ -1363,3 +1363,91 @@ test('/admin: ADMIN_TOKEN login form, cookie session, bearer auth, wrong token, 
   assert.equal(out.status, 303);
   assert.match(out.headers.get('Set-Cookie') || '', /Max-Age=0/);
 });
+
+test('start-search: dispatches vol-build when campaign is missing/unpinned, schedules immediately when pinned', async () => {
+  withAdmin();
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  // Case 1: unpinned/new campaign -> dispatches vol-build.yml with create_spec
+  gh.calls.length = 0;
+  let r = await (await adminReq('/admin/api/command', {
+    method: 'POST', body: { cmd: 'start-search', id: 'N42', N: 42, P: 0, wu_size: 16, assignment_wus: 8 },
+  })).json();
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.fast, false);
+  const buildCall = gh.calls.find(c => /vol-build\.yml\/dispatches$/.test(c.url));
+  assert.ok(buildCall, 'expected vol-build.yml dispatch');
+  const spec = JSON.parse(buildCall.body.inputs.create_spec);
+  assert.deepEqual(spec, { id: 'N42', N: 42, P: 0, wu_size: 16, assignment_wus: 8 });
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'campaign'`)[0].v, 'N42');
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'paused'`)[0]?.v || '', '');
+
+  // Case 2: campaign already exists, open=true, pinned check42 -> fast path schedules immediately
+  const pinnedCamp = {
+    open: true,
+    runner: {
+      min_commit: 'a'.repeat(40),
+      source_commit: 'a'.repeat(40),
+      check42: { url: `https://github.com/${REPO}/releases/download/check42-aaaaaaaaaaaa/check42-aaaaaaaaaaaa`, sha256: 'b'.repeat(64) },
+    },
+  };
+  extraRoutes([[/\/contents\/research\/exact\/volunteer\/campaigns\/N36-pilot\/campaign\.json/, () =>
+    reply({ content: Buffer.from(JSON.stringify(pinnedCamp)).toString('base64') })]]);
+  gh.calls.length = 0;
+  r = await (await adminReq('/admin/api/command', {
+    method: 'POST', body: { cmd: 'start-search', id: 'N36-pilot', N: 36, P: 0, wu_size: 16, assignment_wus: 8 },
+  })).json();
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.fast, true);
+  assert.equal(r.assigned, 1);
+  assert.equal(gh.calls.filter(c => /vol-build\.yml\/dispatches$/.test(c.url)).length, 0);
+});
+
+test('webhook: successful vol-build.yml completion triggers schedule immediately', async () => {
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  const waiting = [];
+  const body = JSON.stringify({
+    action: 'completed',
+    repository: { full_name: REPO },
+    workflow_run: { id: 999, path: '.github/workflows/vol-build.yml', conclusion: 'success' },
+  });
+  const res = await worker.fetch(new Request('https://c.example/webhook', {
+    method: 'POST', body, headers: { 'X-Hub-Signature-256': sign(body), 'X-GitHub-Event': 'workflow_run' },
+  }), env, { waitUntil: p => waiting.push(p) });
+  assert.equal(res.status, 200);
+  await Promise.all(waiting);
+  assert.equal(all('SELECT repo FROM assignments').length, 1);
+  assert.ok(dispatchesTo(/vol-run\.yml\/dispatches$/).length >= 1);
+});
+
+test('main repo (env.REPO): accepted as a contributing fork, auto-registered, dispatched vol-run, and collected', async () => {
+  // 1. Auto-registration on schedule() when env.REPO is already installed (with fork: false)
+  gh.repos[REPO] = repoInfo(REPO, { fork: false, parent: undefined, private: false, default_branch: 'main' });
+  const r = await schedule(env, {});
+  assert.equal(r.assigned, 1);
+  assert.deepEqual(forks().map(f => ({ repo: f.repo, state: f.state })), [{ repo: REPO, state: 'active' }]);
+  assert.equal(dispatchesTo(/chai314\/-K-NOT_THEORY\/actions\/workflows\/vol-run\.yml\/dispatches$/).length, 1);
+
+  // 2. vol-run.yml completion on env.REPO dispatches vol-collect.yml (not ignored!)
+  const a = all('SELECT * FROM assignments')[0];
+  gh.calls.length = 0;
+  const runBody = JSON.stringify({
+    action: 'completed',
+    repository: { full_name: REPO },
+    workflow_run: {
+      id: 777,
+      path: '.github/workflows/vol-run.yml',
+      display_title: `knot ${a.id}`,
+      conclusion: 'success',
+    },
+  });
+  const res = await worker.fetch(new Request('https://c.example/webhook', {
+    method: 'POST', body: runBody, headers: { 'X-Hub-Signature-256': sign(runBody), 'X-GitHub-Event': 'workflow_run' },
+  }), env, { waitUntil: () => {} });
+  assert.equal(res.status, 200);
+  assert.equal(gh.calls.filter(c => /vol-collect\.yml\/dispatches$/.test(c.url)).length, 1);
+
+  // 3. Explicit admin pause on env.REPO is NOT overwritten by ensureOwnFork on subsequent schedule()
+  env.DB.raw.exec(`UPDATE forks SET state = 'paused', suspended_reason = 'manual' WHERE repo = '${REPO}'`);
+  await schedule(env, {});
+  assert.equal(forks().find(f => f.repo === REPO).state, 'paused');
+});
