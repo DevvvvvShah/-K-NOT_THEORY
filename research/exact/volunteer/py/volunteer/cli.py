@@ -91,6 +91,8 @@ def cmd_campaign_update(a: argparse.Namespace) -> int:
         runner.pop("check42", None)   # a binary pinned for another commit would be refused by vol-run
     if a.open is not None:
         c.open = a.open == "yes"
+    if a.repo:
+        c.repo = a.repo
     c.runner = runner
     camp.save(c, path)      # validates
     print(json.dumps({"id": c.id, "open": c.open, "runner": runner}, sort_keys=True))
@@ -191,6 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("campaign-update", help="change the runner block of a campaign")
     s.add_argument("--campaign", required=True)
+    s.add_argument("--repo")
     s.add_argument("--source-commit")
     s.add_argument("--min-commit")
     s.add_argument("--assignment-wus", type=int)

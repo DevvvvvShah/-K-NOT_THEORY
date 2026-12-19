@@ -229,15 +229,15 @@ jobs:
                   for k in ("P", "assignment_wus", "max_jobs", "deadline_hours"):
                       if k in spec:
                           args += ["--" + k.replace("_", "-"), str(spec[k])]
-                  subprocess.run([sys.executable, "-I", cli, *args], check=True)
+                  subprocess.run([sys.executable, "-I", cli, *args], stdout=sys.stderr, check=True)
               else:
-                  args = ["campaign-update", "--campaign", cpath,
+                  args = ["campaign-update", "--campaign", cpath, "--repo", repo,
                           "--source-commit", commit, "--min-commit", commit,
                           "--check42-url", url, "--check42-sha256", sha, "--open", "yes"]
                   for k in ("assignment_wus", "max_jobs", "deadline_hours"):
                       if k in spec:
                           args += ["--" + k.replace("_", "-"), str(spec[k])]
-                  subprocess.run([sys.executable, "-I", cli, *args], check=True)
+                  subprocess.run([sys.executable, "-I", cli, *args], stdout=sys.stderr, check=True)
               touched.append(cid)
 
           pins = os.environ.get("PIN_CAMPAIGNS", "").strip()
@@ -249,9 +249,9 @@ jobs:
                   assert re.fullmatch(r"[A-Za-z0-9-]{1,40}", cid), f"bad pin campaign id: {cid}"
                   cpath = f"{camp_dir}/{cid}/campaign.json"
                   assert os.path.exists(cpath), f"no campaign {cid} on vol/ledger"
-                  subprocess.run([sys.executable, "-I", cli, "campaign-update", "--campaign", cpath,
+                  subprocess.run([sys.executable, "-I", cli, "campaign-update", "--campaign", cpath, "--repo", repo,
                                   "--source-commit", commit, "--min-commit", commit,
-                                  "--check42-url", url, "--check42-sha256", sha, "--open", "yes"], check=True)
+                                  "--check42-url", url, "--check42-sha256", sha, "--open", "yes"], stdout=sys.stderr, check=True)
                   if cid not in touched:
                       touched.append(cid)
 

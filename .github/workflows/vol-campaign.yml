@@ -82,7 +82,7 @@ jobs:
               keys = ("N", "P", "wu_size", "source_commit", "min_commit", "assignment_wus", "max_jobs", "deadline_hours", "check42_url", "check42_sha256")
           else:
               assert os.path.exists(f"{camp_dir}/{cid}/campaign.json"), f"no campaign {cid}"
-              args = ["campaign-update", "--campaign", f"{camp_dir}/{cid}/campaign.json"]
+              args = ["campaign-update", "--campaign", f"{camp_dir}/{cid}/campaign.json", "--repo", os.environ["REPO"]]
               keys = ("source_commit", "min_commit", "assignment_wus", "max_jobs", "deadline_hours", "check42_url", "check42_sha256", "open")
           for k in keys:
               if k in spec: args += [flag(k), str(spec[k])]
