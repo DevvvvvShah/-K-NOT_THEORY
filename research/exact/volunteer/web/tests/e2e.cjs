@@ -121,7 +121,7 @@ async function main() {
       assert.match(await page.textContent('#part-explain'), /every closed path of 36 steps.*256 parts.*5_2 \(36\), 6_1 \(40\)/s);
 
       step = 'join links';
-      assert.equal(await page.getAttribute('#link-fork', 'href'), 'https://github.com/srinjoysom11/-K-NOT_THEORY/fork');
+      assert.equal(await page.getAttribute('#link-fork', 'href'), 'https://github.com/chai314/-K-NOT_THEORY/fork');
       assert.match(await page.getAttribute('#link-install', 'href'), /^https:\/\/github\.com\/apps\/pandmonium\/installations\/new$/);
       assert.equal(await page.getAttribute('#link-actions', 'aria-disabled'), 'true', 'the Actions link waits for a name');
       await page.fill('#gh-user', 'octocat');

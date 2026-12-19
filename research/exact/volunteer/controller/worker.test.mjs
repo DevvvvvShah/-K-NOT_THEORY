@@ -13,7 +13,7 @@ const { resetAdminCaches } = process.env.BUNDLE ? mod : await import('./admin.mj
 
 const SCHEMA = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 const T0 = Date.parse('2026-12-02T12:00:00Z');
-const REPO = 'srinjoysom11/-K-NOT_THEORY';
+const REPO = 'chai314/-K-NOT_THEORY';
 const CONTROLLER = 'https://pandmonium-controller.example.workers.dev';
 
 // --- fake D1 -------------------------------------------------------------------------------------

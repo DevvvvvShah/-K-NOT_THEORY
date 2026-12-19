@@ -148,7 +148,7 @@ class TestCampaignStep(TempDirCase):
         out = self.tmp / "out.txt"
         out.write_text("")
         r = bash(step_script("vol-run.yml", "read the campaign and list the parts"),
-                 {"CAMPAIGN": "C", "WUS": wus, "ORDER": order, "OURS": "srinjoysom11/-K-NOT_THEORY", "GITHUB_OUTPUT": str(out),
+                 {"CAMPAIGN": "C", "WUS": wus, "ORDER": order, "OURS": "chai314/-K-NOT_THEORY", "GITHUB_OUTPUT": str(out),
                   "PATH": fake_tools(self.tmp, campaign)}, cwd=self.tmp)
         return r, dict(line.split("=", 1) for line in out.read_text().splitlines() if "=" in line)
 
@@ -177,7 +177,7 @@ class TestCampaignStep(TempDirCase):
         self.assertEqual([len(b) for b in bins], [3, 3, 2])
 
     def test_pinned_binary(self):
-        url = "https://github.com/srinjoysom11/-K-NOT_THEORY/releases/download/check42-dddddddddddd/check42-dddddddddddd"
+        url = "https://github.com/chai314/-K-NOT_THEORY/releases/download/check42-dddddddddddd/check42-dddddddddddd"
         r, o = self.run_step(self.campaign(check42={"url": url, "sha256": "a" * 64}), "0")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual((o["pinned"], o["pin_url"], o["pin_sha256"]), ("1", url, "a" * 64))
@@ -187,7 +187,7 @@ class TestCampaignStep(TempDirCase):
 
 
 class TestPinnedDownload(TempDirCase):
-    URL = "https://github.com/srinjoysom11/-K-NOT_THEORY/releases/download/t/f"
+    URL = "https://github.com/chai314/-K-NOT_THEORY/releases/download/t/f"
 
     def run_step(self, asset, sha):
         return bash(step_script("vol-run.yml", "download the pinned check42"),

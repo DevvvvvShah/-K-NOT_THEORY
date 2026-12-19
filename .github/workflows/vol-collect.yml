@@ -20,7 +20,7 @@ permissions: { contents: write }
 concurrency: { group: "vol-collect-${{ inputs.assignment }}", cancel-in-progress: false }
 
 env:
-  OURS: srinjoysom11/-K-NOT_THEORY
+  OURS: chai314/-K-NOT_THEORY
   VOLUNTEER: research/exact/volunteer
 
 jobs:
