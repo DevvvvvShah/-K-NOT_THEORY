@@ -376,16 +376,18 @@ async function command(env, H, who, body) {
     }
     case 'schedule': {
       const r = await H.schedule(env, {});
-      await say(`ran the scheduler: ${r.assigned} assigned${r.error ? ', ' + r.error : ''}`);
-      return r;
+      const why = !r.assigned && !r.error && r.reasons?.length ? r.reasons.join('; ') : '';
+      await say(`ran the scheduler: ${r.assigned} assigned${r.error ? ', ' + r.error : why ? ' (' + why + ')' : ''}`);
+      return why ? { ...r, detail: `0 assigned: ${why}` } : r;
     }
     case 'dispatch': {
       if (!REPO_RE.test(body.repo || '')) return { error: 'bad repository' };
       const wus = String(body.wus || '').split(',').map(x => x.trim()).filter(Boolean).map(Number);
       if (wus.some(w => !Number.isInteger(w) || w < 0)) return { error: 'work units: a list like 4,5,6' };
       const r = await H.schedule(env, { only: body.repo, wus });
-      await say(`dispatch to ${body.repo}${wus.length ? ' wus ' + wus.join(',') : ''}: ${r.assigned ? 'sent' : 'nothing sent'}`);
-      if (!r.assigned && !r.error) r.error = 'nothing sent: the fork is not active, already has a live assignment, or none of those work units is open and free';
+      const why = !r.assigned && !r.error && r.reasons?.length ? r.reasons.join('; ') : '';
+      await say(`dispatch to ${body.repo}${wus.length ? ' wus ' + wus.join(',') : ''}: ${r.assigned ? 'sent' : 'nothing sent'}${why ? ' (' + why + ')' : ''}`);
+      if (!r.assigned && !r.error) r.error = why ? `nothing sent: ${why}` : 'nothing sent: the fork is not active, already has a live assignment, or none of those work units is open and free';
       return r;
     }
     case 'fork': {
@@ -408,9 +410,25 @@ async function command(env, H, who, body) {
         let minCommit = null;
         try { minCommit = (await H.getJson(H.campaignUrls(env, await H.getSettings(env)).campaignUrl)).runner?.min_commit; } catch { /* not checked */ }
         const full = await H.one(env, 'SELECT installation_id, repo, default_branch FROM forks WHERE installation_id = ?', f.installation_id);
-        const cur = await H.forkCurrent(env, full, minCommit);
+        let cur = await H.forkCurrent(env, full, minCommit);
+        let syncNote = '';
+        if (cur === false && typeof H.syncFork === 'function') {
+          const sr = await H.syncFork(env, full);
+          if (sr.ok) {
+            await H.exec(env, "UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE installation_id = ?", H.iso(H.now(env)), f.installation_id);
+            await say(`${f.repo}: auto-synced with upstream`);
+            cur = true;
+            syncNote = '; auto-synced with upstream';
+          } else {
+            syncNote = sr.status === 403
+              ? '; auto-sync denied (grant Contents+Workflows write on App)'
+              : sr.status === 409
+                ? '; auto-sync conflict (fork has own commits)'
+                : `; auto-sync failed (status ${sr.status})`;
+          }
+        }
         const detail = (w.status === 200 ? `public fork of ${env.REPO}; vol-run.yml is ${w.data.state}` : `public fork, but vol-run.yml cannot be read (status ${w.status}): Actions may be off in the fork`)
-          + (cur === false ? '; the fork is OLDER than min_commit: its owner must press "Sync fork"' : cur === 'own' ? '; the fork has COMMITS OF ITS OWN: its owner must discard them ("Sync fork", "Discard commits")' : cur === null ? '; could not compare with min_commit' : '; up to date with min_commit');
+          + (cur === false ? `; the fork is OLDER than min_commit${syncNote}: its owner must press "Sync fork"` : cur === 'own' ? '; the fork has COMMITS OF ITS OWN: its owner must discard them ("Sync fork", "Discard commits")' : cur === null ? '; could not compare with min_commit' : `${syncNote}; up to date with min_commit`);
         return { ok: w.status === 200 && w.data.state === 'active' && cur !== false, detail };
       } else return { error: 'unknown action' };
       await say(`${f.repo}: ${body.action}${body.action === 'budget' ? ' ' + body.budget : ''}`);
@@ -509,8 +527,15 @@ async function command(env, H, who, body) {
         existing.runner.check42.url.startsWith(pinPrefix);
       if (ready) {
         const sr = await H.schedule(env);
-        await say(`start-search ${id} (fast path, already pinned): assigned ${sr.assigned || 0}`);
-        return { ok: true, fast: true, assigned: sr.assigned || 0, detail: `Started ${id} and scheduled across ready forks (${sr.assigned || 0} assigned).` };
+        const why = !sr.assigned && sr.reasons?.length ? sr.reasons.join('; ') : '';
+        await say(`start-search ${id} (fast path, already pinned): assigned ${sr.assigned || 0}${why ? ' (' + why + ')' : ''}`);
+        return {
+          ok: true,
+          fast: true,
+          assigned: sr.assigned || 0,
+          ...(why ? { reasons: sr.reasons } : {}),
+          detail: `Started ${id} and scheduled across ready forks (${sr.assigned || 0} assigned${why ? ': ' + why : ''}).`,
+        };
       }
       const create_spec = JSON.stringify({ id, N, P, wu_size, assignment_wus });
       const r = await H.gh('POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await H.ownToken(env),

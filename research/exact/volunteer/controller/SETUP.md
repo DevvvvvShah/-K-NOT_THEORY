@@ -70,8 +70,8 @@ On GitHub (`chai314`): **Settings** → **Developer settings** → **GitHub Apps
 | Webhook → Active | ticked |
 | Webhook URL | `https://pandmonium-controller.chai-piequals3.workers.dev/webhook` |
 | Webhook secret | a long random string (save as `WEBHOOK_SECRET` for Step 4) |
-| Repository permissions | **Actions: Read and write**, **Metadata: Read-only** *(nothing else)* |
-| Subscribe to events | **Workflow run**, **Workflow job** |
+| Repository permissions | **Actions: Read and write**, **Metadata: Read-only** *(optional for auto-syncing forks: **Contents: Read and write**, **Workflows: Read and write**)* |
+| Subscribe to events | **Workflow run**, **Workflow job** *(optional for auto-syncing forks on push to `main`: **Push**)* |
 | Where can this GitHub App be installed? | **Any account** |
 
 After clicking **Create GitHub App**:

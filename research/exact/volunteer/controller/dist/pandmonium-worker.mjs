@@ -1350,16 +1350,18 @@ async function command(env, H, who, body) {
     }
     case 'schedule': {
       const r = await H.schedule(env, {});
-      await say(`ran the scheduler: ${r.assigned} assigned${r.error ? ', ' + r.error : ''}`);
-      return r;
+      const why = !r.assigned && !r.error && r.reasons?.length ? r.reasons.join('; ') : '';
+      await say(`ran the scheduler: ${r.assigned} assigned${r.error ? ', ' + r.error : why ? ' (' + why + ')' : ''}`);
+      return why ? { ...r, detail: `0 assigned: ${why}` } : r;
     }
     case 'dispatch': {
       if (!REPO_RE.test(body.repo || '')) return { error: 'bad repository' };
       const wus = String(body.wus || '').split(',').map(x => x.trim()).filter(Boolean).map(Number);
       if (wus.some(w => !Number.isInteger(w) || w < 0)) return { error: 'work units: a list like 4,5,6' };
       const r = await H.schedule(env, { only: body.repo, wus });
-      await say(`dispatch to ${body.repo}${wus.length ? ' wus ' + wus.join(',') : ''}: ${r.assigned ? 'sent' : 'nothing sent'}`);
-      if (!r.assigned && !r.error) r.error = 'nothing sent: the fork is not active, already has a live assignment, or none of those work units is open and free';
+      const why = !r.assigned && !r.error && r.reasons?.length ? r.reasons.join('; ') : '';
+      await say(`dispatch to ${body.repo}${wus.length ? ' wus ' + wus.join(',') : ''}: ${r.assigned ? 'sent' : 'nothing sent'}${why ? ' (' + why + ')' : ''}`);
+      if (!r.assigned && !r.error) r.error = why ? `nothing sent: ${why}` : 'nothing sent: the fork is not active, already has a live assignment, or none of those work units is open and free';
       return r;
     }
     case 'fork': {
@@ -1382,9 +1384,25 @@ async function command(env, H, who, body) {
         let minCommit = null;
         try { minCommit = (await H.getJson(H.campaignUrls(env, await H.getSettings(env)).campaignUrl)).runner?.min_commit; } catch { /* not checked */ }
         const full = await H.one(env, 'SELECT installation_id, repo, default_branch FROM forks WHERE installation_id = ?', f.installation_id);
-        const cur = await H.forkCurrent(env, full, minCommit);
+        let cur = await H.forkCurrent(env, full, minCommit);
+        let syncNote = '';
+        if (cur === false && typeof H.syncFork === 'function') {
+          const sr = await H.syncFork(env, full);
+          if (sr.ok) {
+            await H.exec(env, "UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE installation_id = ?", H.iso(H.now(env)), f.installation_id);
+            await say(`${f.repo}: auto-synced with upstream`);
+            cur = true;
+            syncNote = '; auto-synced with upstream';
+          } else {
+            syncNote = sr.status === 403
+              ? '; auto-sync denied (grant Contents+Workflows write on App)'
+              : sr.status === 409
+                ? '; auto-sync conflict (fork has own commits)'
+                : `; auto-sync failed (status ${sr.status})`;
+          }
+        }
         const detail = (w.status === 200 ? `public fork of ${env.REPO}; vol-run.yml is ${w.data.state}` : `public fork, but vol-run.yml cannot be read (status ${w.status}): Actions may be off in the fork`)
-          + (cur === false ? '; the fork is OLDER than min_commit: its owner must press "Sync fork"' : cur === 'own' ? '; the fork has COMMITS OF ITS OWN: its owner must discard them ("Sync fork", "Discard commits")' : cur === null ? '; could not compare with min_commit' : '; up to date with min_commit');
+          + (cur === false ? `; the fork is OLDER than min_commit${syncNote}: its owner must press "Sync fork"` : cur === 'own' ? '; the fork has COMMITS OF ITS OWN: its owner must discard them ("Sync fork", "Discard commits")' : cur === null ? '; could not compare with min_commit' : `${syncNote}; up to date with min_commit`);
         return { ok: w.status === 200 && w.data.state === 'active' && cur !== false, detail };
       } else return { error: 'unknown action' };
       await say(`${f.repo}: ${body.action}${body.action === 'budget' ? ' ' + body.budget : ''}`);
@@ -1483,8 +1501,15 @@ async function command(env, H, who, body) {
         existing.runner.check42.url.startsWith(pinPrefix);
       if (ready) {
         const sr = await H.schedule(env);
-        await say(`start-search ${id} (fast path, already pinned): assigned ${sr.assigned || 0}`);
-        return { ok: true, fast: true, assigned: sr.assigned || 0, detail: `Started ${id} and scheduled across ready forks (${sr.assigned || 0} assigned).` };
+        const why = !sr.assigned && sr.reasons?.length ? sr.reasons.join('; ') : '';
+        await say(`start-search ${id} (fast path, already pinned): assigned ${sr.assigned || 0}${why ? ' (' + why + ')' : ''}`);
+        return {
+          ok: true,
+          fast: true,
+          assigned: sr.assigned || 0,
+          ...(why ? { reasons: sr.reasons } : {}),
+          detail: `Started ${id} and scheduled across ready forks (${sr.assigned || 0} assigned${why ? ': ' + why : ''}).`,
+        };
       }
       const create_spec = JSON.stringify({ id, N, P, wu_size, assignment_wus });
       const r = await H.gh('POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await H.ownToken(env),
@@ -2081,6 +2106,44 @@ async function noteWebhook(env, event) {
   } catch { /* old database */ }
 }
 
+/** Sync a fork's default branch with upstream main via GitHub's merge-upstream API. */
+async function syncFork(env, f) {
+  if (!f?.repo || String(f.repo).toLowerCase() === String(env.REPO || '').toLowerCase()) {
+    return { ok: true, skipped: true };
+  }
+  try {
+    const r = await gh('POST', `/repos/${f.repo}/merge-upstream`, await installationToken(env, f.installation_id),
+      { branch: f.default_branch || 'main' });
+    const message = String(r.data?.message || '');
+    return { ok: r.status === 200, status: r.status, message };
+  } catch (e) {
+    return { ok: false, status: 0, message: String(e?.message || e) };
+  }
+}
+
+/** Proactively sync all active/needs_sync forks when main is updated. */
+async function onPushMain(env) {
+  const list = await rows(env, `SELECT installation_id, repo, state, default_branch FROM forks WHERE state IN ('active', 'needs_sync')`);
+  let synced = 0, failed = 0;
+  for (const f of list) {
+    if (String(f.repo).toLowerCase() === String(env.REPO || '').toLowerCase()) continue;
+    const sr = await syncFork(env, f);
+    if (sr.ok) {
+      synced++;
+      if (f.state === 'needs_sync') {
+        await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE installation_id = ?`,
+          iso(now(env)), f.installation_id);
+      }
+    } else {
+      failed++;
+    }
+  }
+  if (synced || failed) {
+    await log(env, 'fork', `main push: auto-synced ${synced} fork(s)${failed ? `, ${failed} failed` : ''}`);
+  }
+  await schedule(env, { event: true });
+}
+
 async function webhook(request, env, ctx) {
   const raw = new Uint8Array(await request.arrayBuffer());
   if (raw.length > MAX_BODY) return json({ error: 'too large' }, 413);
@@ -2095,6 +2158,9 @@ async function webhook(request, env, ctx) {
   else if (event === 'installation_repositories') { await onInstallationRepositories(env, p); if ((p.repositories_added || []).length) soon(); }
   else if (event === 'workflow_run') await onWorkflowRun(env, p, ctx);
   else if (event === 'workflow_job') await onWorkflowJob(env, p);
+  else if (event === 'push' && String(p.repository?.full_name || '').toLowerCase() === String(env.REPO || '').toLowerCase() && p.ref === 'refs/heads/main') {
+    if (ctx?.waitUntil) ctx.waitUntil(onPushMain(env)); else await onPushMain(env);
+  }
   return json({ ok: true });
 }
 
@@ -2577,6 +2643,8 @@ export async function schedule(env, opts = {}) {
       AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.repo = f.repo AND a.state IN ('dispatched','running','collecting'))
     ORDER BY last_served IS NOT NULL, last_served, f.installation_id`, iso(t - 24 * 3600 * 1000));
   let assigned = 0;
+  const reasons = [];
+  if (!forks.length) reasons.push('no idle active forks');
   // Work units that are live in an assignment, or were accepted and are still listed open by status.json.
   // Read once per pass, not once per fork. `taken` is read again only after a batch failed, because then
   // another pass was faster.
@@ -2587,7 +2655,10 @@ export async function schedule(env, opts = {}) {
   for (const f of forks) {
     // A manual dispatch (opts.only) serves one fork and ignores its daily budget.
     if (opts.only) { if (f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue; }
-    else if (f.budget_runs_per_day > 0 && f.runs_today >= f.budget_runs_per_day) continue;
+    else if (f.budget_runs_per_day > 0 && f.runs_today >= f.budget_runs_per_day) {
+      reasons.push(`${f.repo}: daily budget ${f.runs_today}/${f.budget_runs_per_day} reached`);
+      continue;
+    }
     // A fork older than min_commit would run a workflow that vol-collect refuses: ask its owner to sync it
     // (the page shows a "Sync fork" link), and check again at every pass.
     // The volunteer paused the fork by disabling the vol-run workflow: no work until it is enabled again.
@@ -2598,32 +2669,62 @@ export async function schedule(env, opts = {}) {
           'paused by its owner (the vol-run workflow is disabled)', iso(now(env)), f.installation_id);
         await log(env, 'fork', `${f.repo} was paused by its owner`);
       }
+      reasons.push(`${f.repo}: owner_paused`);
       continue;
     }
     if (f.state === 'owner_paused') {
-      if (off !== false) continue;
+      if (off !== false) {
+        reasons.push(`${f.repo}: owner_paused`);
+        continue;
+      }
       await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE installation_id = ?`, iso(now(env)), f.installation_id);
       await log(env, 'fork', `${f.repo} was resumed by its owner`);
       f.state = 'active';
     }
     // A fork older than min_commit, or with commits of its own, would run a workflow that vol-collect refuses:
     // ask its owner to sync it (the page shows how), and check again at every pass.
-    const cur = await forkCurrent(env, f, r.min_commit);
-    if (cur === false || cur === 'own') {
-      const why = cur === 'own'
-        ? 'the fork has own commits on its branch: press "Sync fork", then "Discard commits"'
-        : 'older than min_commit: press "Sync fork" on GitHub';
+    let cur = await forkCurrent(env, f, r.min_commit);
+    if (cur === false) {
+      const sr = await syncFork(env, f);
+      if (sr.ok) {
+        await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE installation_id = ?`,
+          iso(now(env)), f.installation_id);
+        await log(env, 'fork', `${f.repo}: auto-synced with upstream`);
+        f.state = 'active';
+        cur = true;
+      } else {
+        const why = sr.status === 403
+          ? 'auto-sync denied (grant Contents+Workflows write on App) or press "Sync fork" on GitHub'
+          : sr.status === 409
+            ? 'auto-sync conflict (fork has own commits): press "Sync fork", then "Discard commits"'
+            : 'older than min_commit: press "Sync fork" on GitHub';
+        if (f.state !== 'needs_sync') {
+          await exec(env, `UPDATE forks SET state = 'needs_sync', suspended_reason = ?, updated = ? WHERE installation_id = ?`,
+            why, iso(now(env)), f.installation_id);
+          await log(env, 'needs_sync', `${f.repo}: ${why}`);
+        } else {
+          await exec(env, `UPDATE forks SET suspended_reason = ?, updated = ? WHERE installation_id = ?`,
+            why, iso(now(env)), f.installation_id);
+        }
+        reasons.push(`${f.repo}: needs_sync`);
+        continue;
+      }
+    }
+    if (cur === 'own') {
+      const why = 'the fork has own commits on its branch: press "Sync fork", then "Discard commits"';
       if (f.state !== 'needs_sync') {
         await exec(env, `UPDATE forks SET state = 'needs_sync', suspended_reason = ?, updated = ? WHERE installation_id = ?`,
           why, iso(now(env)), f.installation_id);
-        await log(env, 'needs_sync', cur === 'own'
-          ? `${f.repo}: the fork has commits of its own; its owner must discard them`
-          : `${f.repo}: the fork is older than the trusted workflow; its owner must sync it`);
+        await log(env, 'needs_sync', `${f.repo}: the fork has commits of its own; its owner must discard them`);
       }
+      reasons.push(`${f.repo}: needs_sync`);
       continue;
     }
     if (f.state === 'needs_sync') {
-      if (cur !== true) continue;
+      if (cur !== true) {
+        reasons.push(`${f.repo}: needs_sync`);
+        continue;
+      }
       await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE installation_id = ?`, iso(now(env)), f.installation_id);
       await log(env, 'fork', `${f.repo} is synced and active again`);
     }
@@ -2638,7 +2739,10 @@ export async function schedule(env, opts = {}) {
         const w = Number.isInteger(opts.wus?.[0]) ? opts.wus[0] : 0;
         wus = w >= 0 && w * c.wu_size < c.M && !taken.has(w) ? [w] : [];
       }
-      if (!wus.length) break;
+      if (!wus.length) {
+        reasons.push(`${f.repo}: no open WUs left`);
+        break;
+      }
       const id = randomId();
       const created = iso(now(env));
       try {
@@ -2646,11 +2750,28 @@ export async function schedule(env, opts = {}) {
           q(env, `INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests) VALUES (?, ?, ?, ?, 'dispatched', ?, ?, 1, 0)`,
             id, c.id, f.repo, JSON.stringify(wus), created, iso(now(env) + r.deadline_hours * 3600 * 1000)),
           ...wus.map(w => q(env, 'INSERT INTO live_wus (campaign, wu, assignment) VALUES (?, ?, ?)', c.id, w, id)),
-          ...partsOf(c, wus).map(R => q(env, `INSERT INTO progress (assignment, R, state, updated) VALUES (?, ?, 'pending', ?)`, id, R, created)),
         ]);
         made = { id, wus };
         for (const w of wus) taken.add(w);
-      } catch { /* a work unit or the fork was taken by another pass: read the table again, or skip */ }
+        const prog = partsOf(c, wus).map(R => q(env, `INSERT INTO progress (assignment, R, state, updated) VALUES (?, ?, 'pending', ?)`, id, R, created));
+        for (let i = 0; i < prog.length; i += 50) {
+          await env.DB.batch(prog.slice(i, i + 50));
+        }
+      } catch (e) {
+        if (made) {
+          // Assignment/live_wus already succeeded; progress insert failed — do not retry assignment creation.
+          const msg = String(e?.message || e);
+          await log(env, 'error', `${f.repo}: progress insert failed for ${made.id.slice(0, 8)}: ${msg}`);
+          break;
+        }
+        if (attempt === 2) {
+          const msg = String(e?.message || e);
+          reasons.push(`${f.repo}: batch error (${msg.slice(0, 120)})`);
+          if (!/UNIQUE constraint/i.test(msg)) {
+            await log(env, 'error', `${f.repo}: assignment batch failed: ${msg}`);
+          }
+        }
+      }
     }
     if (!made) continue;
     if (costs === null) costs = await partCosts(env, c.id);
@@ -2675,9 +2796,10 @@ export async function schedule(env, opts = {}) {
       await finish(env, made.id, 'failed', { reason: why });
       await exec(env, `UPDATE forks SET state = 'paused', suspended_reason = ?, updated = ? WHERE installation_id = ?`, why, iso(now(env)), f.installation_id);
       await log(env, 'paused', `${f.repo}: ${why}`);
+      reasons.push(`${f.repo}: ${why}`);
     }
   }
-  return { assigned };
+  return { assigned, reasons };
 }
 
 // Auto-register the main repository (env.REPO) as a contributing fork when the App is installed on it.
@@ -2708,7 +2830,7 @@ async function ensureOwnFork(env) {
 
 // The helpers that the /admin routes (admin.mjs) use.
 const H = { gh, appJwt, installationToken, ownToken, checkFork, finish, log, rows, one, exec, iso, now, json, schedule,
-  getSettings, setSetting, campaignUrls, getJson, CAMPAIGN_ID_RE, LIVE, alert, forkCurrent, collectInputs, maxAssignmentWus,
+  getSettings, setSetting, campaignUrls, getJson, CAMPAIGN_ID_RE, LIVE, alert, forkCurrent, syncFork, collectInputs, maxAssignmentWus,
   MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN };
 
 // --- entry points -------------------------------------------------------------------------------------------

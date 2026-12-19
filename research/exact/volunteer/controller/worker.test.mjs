@@ -1573,3 +1573,86 @@ test('/collected respects paused = 1; admin-paused fork stays paused past retry 
   assert.equal(forks().find(f => f.repo === 'alice/-K-NOT_THEORY').state, 'paused', 'admin-paused fork must stay paused');
   assert.equal(forks().find(f => f.repo === 'bob/-K-NOT_THEORY').state, 'active', 'system-paused fork should auto-resume');
 });
+
+test('auto-sync: behind fork is synced via merge-upstream and dispatched in the same schedule() pass', async () => {
+  const MIN = 'b'.repeat(40);
+  gh.campaign.runner.min_commit = MIN;
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  env.DB.raw.exec(`UPDATE forks SET state = 'needs_sync', suspended_reason = 'older than min_commit' WHERE repo = 'alice/-K-NOT_THEORY'`);
+  const baseFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes(`/repos/alice/-K-NOT_THEORY/compare/${MIN}...main`)) {
+      gh.calls.push({ method: init.method || 'GET', url: u });
+      return new Response(JSON.stringify({ status: 'behind' }), { status: 200 });
+    }
+    if (u.endsWith('/repos/alice/-K-NOT_THEORY/merge-upstream')) {
+      gh.calls.push({ method: init.method || 'GET', url: u, body: init.body ? JSON.parse(init.body) : undefined });
+      return new Response(JSON.stringify({ message: 'Successfully fetched and fast-forwarded from upstream.' }), { status: 200 });
+    }
+    return baseFetch(url, init);
+  };
+  const r = await schedule(env, {});
+  assert.equal(r.assigned, 1, 'synced fork should receive work in the same pass');
+  const syncCall = gh.calls.find(c => c.method === 'POST' && c.url.endsWith('/repos/alice/-K-NOT_THEORY/merge-upstream'));
+  assert.ok(syncCall, 'expected POST merge-upstream');
+  assert.equal(syncCall.body?.branch, 'main');
+  const f = forks().find(x => x.repo === 'alice/-K-NOT_THEORY');
+  assert.equal(f.state, 'active');
+  assert.equal(f.suspended_reason, null);
+});
+
+test('auto-sync: 403 and 409 from merge-upstream fall back to needs_sync with descriptive reason', async () => {
+  const MIN = 'b'.repeat(40);
+  gh.campaign.runner.min_commit = MIN;
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  const baseFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes(`/compare/${MIN}...main`)) {
+      return new Response(JSON.stringify({ status: 'behind' }), { status: 200 });
+    }
+    if (u.endsWith('/repos/alice/-K-NOT_THEORY/merge-upstream')) {
+      return new Response(JSON.stringify({ message: 'Resource not accessible by integration' }), { status: 403 });
+    }
+    if (u.endsWith('/repos/bob/-K-NOT_THEORY/merge-upstream')) {
+      return new Response(JSON.stringify({ message: 'Conflict' }), { status: 409 });
+    }
+    return baseFetch(url, init);
+  };
+  const r = await schedule(env, {});
+  assert.equal(r.assigned, 0);
+  const alice = forks().find(x => x.repo === 'alice/-K-NOT_THEORY');
+  const bob = forks().find(x => x.repo === 'bob/-K-NOT_THEORY');
+  assert.equal(alice.state, 'needs_sync');
+  assert.match(alice.suspended_reason, /403|Contents\+Workflows/);
+  assert.equal(bob.state, 'needs_sync');
+  assert.match(bob.suspended_reason, /conflict|Discard commits/i);
+});
+
+test('auto-sync: push webhook on main proactively calls merge-upstream on installed forks', async () => {
+  await addFork(1, REPO);
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  const baseFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/merge-upstream')) {
+      gh.calls.push({ method: init.method || 'GET', url: u, body: init.body ? JSON.parse(init.body) : undefined });
+      return new Response(JSON.stringify({ message: 'ok' }), { status: 200 });
+    }
+    return baseFetch(url, init);
+  };
+  const waiting = [];
+  const raw = JSON.stringify({ ref: 'refs/heads/main', repository: { full_name: REPO } });
+  const res = await worker.fetch(new Request('https://c.example/webhook', {
+    method: 'POST',
+    headers: { 'X-GitHub-Event': 'push', 'X-Hub-Signature-256': sign(raw), 'Content-Type': 'application/json' },
+    body: raw,
+  }), env, { waitUntil: p => waiting.push(p) });
+  assert.equal(res.status, 200);
+  await Promise.all(waiting);
+  const syncCalls = gh.calls.filter(c => c.method === 'POST' && c.url.endsWith('/merge-upstream'));
+  assert.equal(syncCalls.length, 1, 'should sync external fork and skip env.REPO');
+  assert.match(syncCalls[0].url, /\/repos\/alice\/-K-NOT_THEORY\/merge-upstream$/);
+});
