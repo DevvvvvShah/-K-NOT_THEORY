@@ -42,7 +42,7 @@ Nothing secret goes into the repository. All secrets are entered directly into t
    - *(CLI alternative: run `npx wrangler deploy` from `research/exact/volunteer/controller/` after filling in `wrangler.toml`.)*
    - Note your Worker URL (no trailing slash), e.g.:
      ```text
-     https://pandmonium-controller.<YOUR-SUBDOMAIN>.workers.dev
+     https://pandmonium-controller.chai-piequals3.workers.dev
      ```
 3. **Bind D1 to the Worker**:
    - Worker → **Settings** → **Bindings** → **Add** → **D1 database**.
@@ -50,7 +50,7 @@ Nothing secret goes into the repository. All secrets are entered directly into t
    - Database: `pandmonium`
 4. **Add Cron Trigger**:
    - Worker → **Settings** → **Trigger Events** → **Add Cron Trigger**.
-   - Schedule: `*/5 * * * *` (every 5 minutes; the actual dispatch interval is controlled from `/admin`).
+   - Schedule: `*/15 * * * *` (every 15 minutes — ~96 runs/day out of the 100,000/day free limit; `*/30 * * * *` or `*/5 * * * *` also work since webhooks already trigger scheduling immediately).
 
 ---
 
@@ -68,7 +68,7 @@ On GitHub (`chai314`): **Settings** → **Developer settings** → **GitHub Apps
 | Setup URL | `https://chai314.github.io/-K-NOT_THEORY/compute/?installed=1` (tick **Redirect on update**) |
 | Request user authorization (OAuth) during installation | unticked |
 | Webhook → Active | ticked |
-| Webhook URL | `https://pandmonium-controller.<YOUR-SUBDOMAIN>.workers.dev/webhook` |
+| Webhook URL | `https://pandmonium-controller.chai-piequals3.workers.dev/webhook` |
 | Webhook secret | a long random string (save as `WEBHOOK_SECRET` for Step 4) |
 | Repository permissions | **Actions: Read and write**, **Metadata: Read-only** *(nothing else)* |
 | Subscribe to events | **Workflow run**, **Workflow job** |
@@ -84,18 +84,14 @@ After clicking **Create GitHub App**:
 
 ---
 
-## Step 3: Lock `/admin` with Cloudflare Access (Zero Trust)
+## Step 3: *(Optional)* Zero Trust — Not Needed with `ADMIN_TOKEN`
 
-Only `/admin` should be behind login. `/webhook`, `/status`, `/progress`, `/collected`, and `/badge/*.svg` must remain public.
+You can **skip Cloudflare Zero Trust** completely (no card/bank details needed). Instead, set an `ADMIN_TOKEN` secret on the Worker in Step 4:
 
-1. Cloudflare Dashboard → **Zero Trust** (choose any team name, e.g., `chai314-pandmonium`; free plan is sufficient).
-2. **Access** → **Applications** → **Add an application** → **Self-hosted**:
-   - Application name: `PanDMONium control`
-   - Domain: `pandmonium-controller.<YOUR-SUBDOMAIN>.workers.dev`
-   - Path: **`admin`**
-   - Policy: Name `operators`, Action **Allow**, Include **Emails** → add your operator email(s).
-   - Login method: **One-time PIN** (on by default) or GitHub login.
-3. Save, reopen the application, and copy the **Application Audience (AUD) Tag**.
+- Opening `https://pandmonium-controller.chai-piequals3.workers.dev/admin` shows a password prompt for `ADMIN_TOKEN`.
+- Entering the secret sets an `HttpOnly; Secure; SameSite=Strict` session cookie (stored as a SHA-256 hash — rotating `ADMIN_TOKEN` immediately logs out all browsers).
+- You can also call `/admin/api/*` with `Authorization: Bearer <ADMIN_TOKEN>` and `X-Admin: 1`.
+- Cloudflare Access (`ACCESS_TEAM`, `ACCESS_AUD`, `ADMIN_EMAILS`) remains supported if you ever choose to add it later.
 
 ---
 
@@ -109,12 +105,12 @@ Worker (`pandmonium-controller`) → **Settings** → **Variables and Secrets**.
 |---|---|
 | `REPO` | `chai314/-K-NOT_THEORY` |
 | `APP_ID` | App ID from Step 2 |
-| `CONTROLLER_URL` | `https://pandmonium-controller.<YOUR-SUBDOMAIN>.workers.dev` *(no trailing `/`)* |
+| `CONTROLLER_URL` | `https://pandmonium-controller.chai-piequals3.workers.dev` *(no trailing `/`)* |
 | `CAMPAIGN_URL` | `https://raw.githubusercontent.com/chai314/-K-NOT_THEORY/vol/ledger/research/exact/volunteer/campaigns/N36-pilot/campaign.json` |
 | `STATUS_URL` | `https://raw.githubusercontent.com/chai314/-K-NOT_THEORY/vol/ledger/research/exact/volunteer/ledger/N36-pilot/status.json` |
-| `ACCESS_TEAM` | your Zero Trust team name only (e.g. `chai314-pandmonium`, not the full domain) |
-| `ACCESS_AUD` | AUD Tag from Step 3 |
-| `ADMIN_EMAILS` | comma-separated operator email(s) matching Step 3 |
+| `ACCESS_TEAM` | *(optional — leave blank if skipping Zero Trust)* |
+| `ACCESS_AUD` | *(optional — leave blank if skipping Zero Trust)* |
+| `ADMIN_EMAILS` | *(optional — leave blank if skipping Zero Trust)* |
 
 ### Secrets
 
@@ -122,6 +118,7 @@ Generate a fresh random string for `COLLECTOR_TOKEN` (reuse the exact same value
 
 | Name | Value |
 |---|---|
+| `ADMIN_TOKEN` | new long random secret used to sign in to `/admin` |
 | `APP_PRIVATE_KEY` | full contents of the `.pem` file from Step 2 (including BEGIN/END lines) |
 | `WEBHOOK_SECRET` | webhook secret from Step 2 |
 | `COLLECTOR_TOKEN` | new long random string |
@@ -136,7 +133,7 @@ On `chai314/-K-NOT_THEORY` → **Settings** → **Secrets and variables** → **
 | Kind | Name | Value |
 |---|---|---|
 | Variable | `VOL_APP_ID` | App ID from Step 2 |
-| Variable | `VOL_CONTROLLER_URL` | `https://pandmonium-controller.<YOUR-SUBDOMAIN>.workers.dev` *(no trailing `/`)* |
+| Variable | `VOL_CONTROLLER_URL` | `https://pandmonium-controller.chai-piequals3.workers.dev` *(no trailing `/`)* |
 | Secret | `VOL_APP_KEY` | full contents of the `.pem` file from Step 2 |
 | Secret | `VOL_CONTROLLER_TOKEN` | exact same string as `COLLECTOR_TOKEN` in Step 4 |
 | Secret | `VOL_SECRET` | random secret used by `vol-audit.yml` |
@@ -154,30 +151,25 @@ On `chai314/-K-NOT_THEORY` → **Settings** → **Secrets and variables** → **
 
 ---
 
-## Step 7: Build `check42`, Verify `/admin`, and Test on a Fork
+## Step 7: Build `check42`, Verify `/status`, and Test on a Fork
 
 1. **Build the pinned `check42` binary**:
    - GitHub → `chai314/-K-NOT_THEORY` → **Actions** → **vol-build** → **Run workflow** with `source_commit` set to the full 40-char SHA of `main`.
    - Copy the printed `check42` block (`url` and `sha256`).
-2. **Verify the controller panel**:
-   - Open `https://pandmonium-controller.<YOUR-SUBDOMAIN>.workers.dev/admin`.
-   - Sign in via Cloudflare Access. Every item in **Setup check** should show a green tick (`Everything is set up`).
-   - Confirm that `/status` is publicly readable without login.
-3. **Create / pin `DRYRUN-N24` (and update `N36-pilot`)**:
-   - Under **Campaign files** on `/admin`:
-     - Click **Make the dry-run campaign** (if `DRYRUN-N24` is not already on `vol/ledger`).
-     - Click **Pin check42** and paste the `url` and `sha256` from `vol-build`.
-     - Click **Move min_commit to main** after any change to `.github/workflows/vol-run.yml`.
+2. **Verify the Worker and `/admin` panel**:
+   - Open `https://pandmonium-controller.chai-piequals3.workers.dev/status` — it should return JSON without asking for login.
+   - Open `https://pandmonium-controller.chai-piequals3.workers.dev/admin`, enter your `ADMIN_TOKEN`, and confirm **Setup check** shows all green ticks (`Everything is set up`).
+3. **Update / pin campaigns on `vol/ledger`**:
+   - Run **Actions → `vol-campaign`** on `chai314/-K-NOT_THEORY` (or use `/admin` if enabled) to pin `check42` (`url` and `sha256`), create `DRYRUN-N24`, or update `min_commit` after changing `.github/workflows/vol-run.yml`.
 4. **End-to-end test with a second GitHub account**:
    - Fork `https://github.com/chai314/-K-NOT_THEORY/fork` from the second account and enable **Actions** in the fork.
    - Install the GitHub App on that fork only.
-   - Confirm the fork appears under **Forks** on `/admin` and click **Check** → **Dry run**.
-   - Watch the full pipeline: `vol-run` (fork) → GitHub Artifact Attestation → `vol-collect` (`chai314/-K-NOT_THEORY`) → commit to `vol/ledger` → live update on `https://chai314.github.io/-K-NOT_THEORY/compute/`.
+   - Confirm the fork appears in the D1 `forks` table (or `/status`) and watch the scheduler assign work: `vol-run` (fork) → GitHub Artifact Attestation → `vol-collect` (`chai314/-K-NOT_THEORY`) → commit to `vol/ledger` → live update on `https://chai314.github.io/-K-NOT_THEORY/compute/`.
 
 ### Volunteer Credit Badge
 
 Once active, any contributor can embed their live work-unit count in Markdown:
 
 ```markdown
-![PanDMONium work units](https://pandmonium-controller.<YOUR-SUBDOMAIN>.workers.dev/badge/<GITHUB-USER>.svg)
+![PanDMONium work units](https://pandmonium-controller.chai-piequals3.workers.dev/badge/<GITHUB-USER>.svg)
 ```

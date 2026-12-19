@@ -383,14 +383,104 @@ async function command(env, H, who, body) {
 const HEADERS = {
   'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
 };
+const ADMIN_COOKIE = 'pandmonium_admin';
+const LOGIN_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+async function sha256Hex(s) {
+  const buf = await crypto.subtle.digest('SHA-256', enc.encode(String(s)));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function timingSafeEq(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function readCookie(request, name) {
+  const raw = request.headers.get('Cookie') || '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    if (part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return '';
+}
+
+async function tokenCookieValue(env) {
+  return sha256Hex(`pandmonium-admin-cookie:${env.ADMIN_TOKEN}`);
+}
+
+export async function tokenUser(env, request) {
+  const secret = String(env.ADMIN_TOKEN || '');
+  if (!secret) return null;
+  const auth = request.headers.get('Authorization') || '';
+  if (auth.startsWith('Bearer ')) {
+    const [given, expected] = await Promise.all([sha256Hex(auth.slice(7).trim()), sha256Hex(secret)]);
+    return timingSafeEq(given, expected) ? 'admin' : null;
+  }
+  const cookie = readCookie(request, ADMIN_COOKIE);
+  if (cookie) {
+    const expected = await tokenCookieValue(env);
+    return timingSafeEq(cookie, expected) ? 'admin' : null;
+  }
+  return null;
+}
+
+function loginPage(msg) {
+  const err = msg ? `<p class="err">${msg}</p>` : '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PanDMONium admin</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111317;color:#e8eaf0;font:15px/1.5 system-ui,-apple-system,sans-serif}
+form{width:min(360px,90vw);padding:24px;border:1px solid #2a2f3a;border-radius:10px;background:#181b22}
+h1{margin:0 0 8px;font-size:18px}p{margin:0 0 14px;color:#9aa3b2;font-size:13px}.err{color:#ff7b72}
+input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #303642;border-radius:6px;background:#0d0f14;color:#fff;font:14px ui-monospace,monospace}
+button{width:100%;margin-top:12px;padding:10px;border:0;border-radius:6px;background:#2f81f7;color:#fff;font-weight:600;cursor:pointer}
+button:hover{background:#388bfd}</style></head>
+<body><form method="post" action="/admin/login"><h1>PanDMONium admin</h1>
+<p>Enter the controller's <code>ADMIN_TOKEN</code> secret.</p>${err}
+<input type="password" name="token" placeholder="ADMIN_TOKEN" autocomplete="current-password" required autofocus>
+<button type="submit">Sign in</button></form></body></html>`;
+}
 
 export async function admin(request, env, H) {
   const url = new URL(request.url);
-  if (!env.ACCESS_TEAM || !env.ACCESS_AUD || !env.ADMIN_EMAILS) {
-    return new Response('The control panel is off: set ACCESS_TEAM, ACCESS_AUD and ADMIN_EMAILS (SETUP.md, step 6).', { status: 503, headers: HEADERS });
+  const hasAccess = Boolean(env.ACCESS_TEAM && env.ACCESS_AUD && env.ADMIN_EMAILS);
+  const hasToken = Boolean(String(env.ADMIN_TOKEN || ''));
+  if (!hasAccess && !hasToken) {
+    return new Response('The control panel is off: set ADMIN_TOKEN (or ACCESS_TEAM, ACCESS_AUD and ADMIN_EMAILS) in Worker settings.', { status: 503, headers: HEADERS });
   }
-  const who = await accessUser(env, request);
-  if (!who) return new Response('Not logged in, or not an operator.', { status: 403, headers: HEADERS });
+  const isHttps = url.protocol === 'https:';
+  const secureFlag = isHttps ? '; Secure' : '';
+  if (hasToken && url.pathname === '/admin/logout') {
+    return new Response(null, { status: 303, headers: { ...HEADERS, Location: '/admin',
+      'Set-Cookie': `${ADMIN_COOKIE}=; HttpOnly${secureFlag}; SameSite=Strict; Path=/admin; Max-Age=0` } });
+  }
+  if (hasToken && url.pathname === '/admin/login') {
+    if (request.method !== 'POST') return new Response('', { status: 405, headers: HEADERS });
+    let given = '';
+    const ct = request.headers.get('Content-Type') || '';
+    if (ct.includes('application/x-www-form-urlencoded') || ct.includes('multipart/form-data')) {
+      try { given = String((await request.formData()).get('token') || ''); } catch { given = ''; }
+    } else if (ct.includes('application/json')) {
+      try { given = String((await request.json()).token || ''); } catch { given = ''; }
+    }
+    const [givenH, expectedH] = await Promise.all([sha256Hex(given), sha256Hex(String(env.ADMIN_TOKEN))]);
+    if (!given || !timingSafeEq(givenH, expectedH)) {
+      return new Response(loginPage('Invalid token.'), { status: 403, headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': LOGIN_CSP } });
+    }
+    const val = await tokenCookieValue(env);
+    return new Response(null, { status: 303, headers: { ...HEADERS, Location: '/admin',
+      'Set-Cookie': `${ADMIN_COOKIE}=${val}; HttpOnly${secureFlag}; SameSite=Strict; Path=/admin; Max-Age=2592000` } });
+  }
+  const who = (hasAccess ? await accessUser(env, request) : null) || (hasToken ? await tokenUser(env, request) : null);
+  if (!who) {
+    if (hasToken && (url.pathname === '/admin' || url.pathname === '/admin/') && request.method === 'GET') {
+      return new Response(loginPage(''), { status: 401, headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': LOGIN_CSP } });
+    }
+    return new Response('Not logged in, or not an operator.', { status: 403, headers: HEADERS });
+  }
   if (url.pathname === '/admin' || url.pathname === '/admin/') {
     if (request.method !== 'GET') return new Response('', { status: 405, headers: HEADERS });
     return new Response(PAGE, { headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8',

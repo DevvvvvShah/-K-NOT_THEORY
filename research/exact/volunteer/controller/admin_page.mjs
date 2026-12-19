@@ -16,7 +16,7 @@ button{font:inherit;padding:5px 10px;border:1px solid var(--line);border-radius:
 button.main{background:var(--acc);color:#fff;border-color:var(--acc)}button:disabled{opacity:.5}
 #msg{min-height:20px;margin:8px 0 0}.mono{font-family:ui-monospace,monospace;font-size:12px}.sum{font-size:15px;margin:0 0 8px}
 </style></head><body><main>
-<h1>PanDMONium control</h1><p class="sub">Logged in as <span id="who"></span>. The page refreshes every 15 seconds.</p>
+<h1>PanDMONium control</h1><p class="sub">Logged in as <span id="who"></span>. The page refreshes every 5 minutes (while visible).</p>
 
 <section><h2>Setup check</h2><p class="sum" id="sum">Checking…</p>
 <div class="wrap"><table><thead><tr><th>Step</th><th>Check</th><th></th><th>What was found / what to do</th></tr></thead><tbody id="checks"></tbody></table></div>
@@ -199,5 +199,5 @@ $('opencamp').onclick = () => campaignCmd({ action: 'update', id: curCampaign(),
 $('newcamp').onclick = () => campaignCmd({ action: 'new', id: $('nid').value.trim(), N: Number($('nN').value), P: Number($('nP').value),
   wu_size: Number($('nwu').value), assignment_wus: Number($('nawu').value), source_commit: 'main', min_commit: 'main' });
 $('newdry').onclick = () => campaignCmd({ action: 'new', id: 'DRYRUN-N24', N: 24, P: 0, wu_size: 1, assignment_wus: 1, source_commit: 'main', min_commit: 'main' });
-checks(); refresh(); setInterval(refresh, 15000);
+checks(); refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 300000);
 </script></body></html>`;

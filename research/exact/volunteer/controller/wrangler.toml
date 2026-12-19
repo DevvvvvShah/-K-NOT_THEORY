@@ -11,14 +11,14 @@ crons = ["*/5 * * * *"]   # a tick every 5 minutes; the scheduler runs at the in
 [[d1_databases]]
 binding = "DB"
 database_name = "pandmonium"
-database_id = "REPLACE-WITH-THE-DATABASE-ID"   # shown by the dashboard after the database is created
+database_id = "4b0e0356-6793-492d-b66e-6acb477bb694"   # shown by the dashboard after the database is created
 
 [vars]
 REPO = "chai314/-K-NOT_THEORY"
 CAMPAIGN_URL = "https://raw.githubusercontent.com/chai314/-K-NOT_THEORY/vol/ledger/research/exact/volunteer/campaigns/N36-pilot/campaign.json"
 STATUS_URL = "https://raw.githubusercontent.com/chai314/-K-NOT_THEORY/vol/ledger/research/exact/volunteer/ledger/N36-pilot/status.json"
-CONTROLLER_URL = "https://pandmonium-controller.REPLACE-WITH-YOUR-SUBDOMAIN.workers.dev"
-APP_ID = "REPLACE-WITH-THE-APP-ID"
+CONTROLLER_URL = "https://pandmonium-controller.chai-piequals3.workers.dev"
+APP_ID = "6304005"
 # The control panel (SETUP.md, step 6). Until all three are set, /admin is off.
 ACCESS_TEAM = ""
 ACCESS_AUD = ""

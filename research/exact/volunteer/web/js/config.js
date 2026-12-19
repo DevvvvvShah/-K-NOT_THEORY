@@ -9,11 +9,11 @@ export const DEFAULT_REPO = 'chai314/-K-NOT_THEORY';
 // The slug of the GitHub App "PanDMONium": its name in lower case, with dashes for spaces.
 // If the name "PanDMONium" was taken and the App is called "PanDMONium Runner", set this to
 // 'pandmonium-runner'.  The install link on the page is built from it.
-export const APP_SLUG = 'pandmonium';
+export const APP_SLUG = 'pandmonium-runner';
 
 // The public URL of the controller (the Cloudflare Worker "pandmonium-controller", see
 // controller/SETUP.md).  Change it if the Worker has another subdomain.
-export const CONTROLLER_URL = 'https://pandmonium-controller.REPLACE-WITH-YOUR-SUBDOMAIN.workers.dev';
+export const CONTROLLER_URL = 'https://pandmonium-controller.chai-piequals3.workers.dev';
 
 const RAW = `https://raw.githubusercontent.com/${DEFAULT_REPO}/vol/ledger/research/exact/volunteer`;
 export const DEFAULT_CAMPAIGN_URL = `${RAW}/campaigns/N36-pilot/campaign.json`;

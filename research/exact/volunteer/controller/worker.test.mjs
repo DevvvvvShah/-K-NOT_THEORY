@@ -1323,3 +1323,43 @@ test('/badge/<owner>.svg shows the work units recorded for the account', async (
   assert.match(await (await worker.fetch(new Request('https://c.example/badge/nobody.svg'), env)).text(), /0 work units/);
   assert.equal((await worker.fetch(new Request('https://c.example/badge/a%3Cb.svg'), env)).status, 404);
 });
+
+test('/admin: ADMIN_TOKEN login form, cookie session, bearer auth, wrong token, and logout', async () => {
+  const tokenEnv = { ...env, ADMIN_TOKEN: 'super-secret-admin-token', ACCESS_TEAM: '', ACCESS_AUD: '', ADMIN_EMAILS: '' };
+  // Unauthenticated GET /admin shows login form
+  const form = await worker.fetch(new Request('https://c.example/admin'), tokenEnv);
+  assert.equal(form.status, 401);
+  assert.match(await form.text(), /name="token"/);
+  // Unauthenticated API call is refused
+  assert.equal((await worker.fetch(new Request('https://c.example/admin/api/state', { headers: { 'X-Admin': '1' } }), tokenEnv)).status, 403);
+  // Wrong token is refused
+  const bad = await worker.fetch(new Request('https://c.example/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'token=wrong',
+  }), tokenEnv);
+  assert.equal(bad.status, 403);
+  // Correct token sets HttpOnly SameSite=Strict cookie and redirects
+  const ok = await worker.fetch(new Request('https://c.example/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'token=super-secret-admin-token',
+  }), tokenEnv);
+  assert.equal(ok.status, 303);
+  const setCookie = ok.headers.get('Set-Cookie') || '';
+  assert.match(setCookie, /pandmonium_admin=[0-9a-f]{64}/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /SameSite=Strict/);
+  const cookiePair = setCookie.split(';')[0];
+  // Cookie grants access to /admin and /admin/api/state (with X-Admin: 1)
+  const page = await worker.fetch(new Request('https://c.example/admin', { headers: { Cookie: cookiePair } }), tokenEnv);
+  assert.equal(page.status, 200);
+  const st = await worker.fetch(new Request('https://c.example/admin/api/state', { headers: { Cookie: cookiePair, 'X-Admin': '1' } }), tokenEnv);
+  assert.equal(st.status, 200);
+  assert.equal((await st.json()).who, 'admin');
+  // Bearer header also works
+  const bearer = await worker.fetch(new Request('https://c.example/admin/api/state', {
+    headers: { Authorization: 'Bearer super-secret-admin-token', 'X-Admin': '1' },
+  }), tokenEnv);
+  assert.equal(bearer.status, 200);
+  // Logout clears cookie
+  const out = await worker.fetch(new Request('https://c.example/admin/logout'), tokenEnv);
+  assert.equal(out.status, 303);
+  assert.match(out.headers.get('Set-Cookie') || '', /Max-Age=0/);
+});
