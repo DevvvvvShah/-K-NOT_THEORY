@@ -349,14 +349,12 @@ test('need1 and disputed work units are not assigned', async () => {
   assert.equal(all('SELECT * FROM assignments').length, 0);
 });
 
-test('a fork with a live assignment gets no second one, and the daily budget is respected', async () => {
+test('a fork with a live assignment gets no second one, and there is no daily budget cap', async () => {
   await addFork(7, 'alice/-K-NOT_THEORY');
   await schedule(env);
   assert.equal((await schedule(env)).assigned, 0);
   env.DB.raw.exec(`UPDATE assignments SET state = 'done'`);
   env.DB.raw.exec(`UPDATE forks SET budget_runs_per_day = 1`);
-  assert.equal((await schedule(env)).assigned, 0);
-  env.DB.raw.exec(`UPDATE forks SET budget_runs_per_day = 2`);
   assert.equal((await schedule(env)).assigned, 1);
 });
 
@@ -1473,11 +1471,11 @@ test('budget: 0 means unlimited (default), positive value caps runs_today; /admi
   assert.ok(st.live_progress && st.live_progress[live.id]);
   assert.equal(st.live_progress[live.id].done_parts, 1);
   assert.ok(st.live_progress[live.id].total_parts >= 1);
-  // Finish that assignment, set cap = 6, verify it is now blocked
+  // Finish that assignment; even with legacy budget_runs_per_day = 6 in D1, no cap is enforced
   env.DB.raw.exec(`UPDATE assignments SET state = 'done', finished = '${new Date(T0).toISOString()}' WHERE id = '${live.id}'`);
   env.DB.raw.exec(`DELETE FROM live_wus WHERE assignment = '${live.id}'`);
   await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'fork', repo: 'alice/-K-NOT_THEORY', action: 'budget', budget: 6 } });
-  assert.equal((await schedule(env, {})).assigned, 0);
+  assert.equal((await schedule(env, {})).assigned, 1);
 });
 
 test('/admin/api/state: ci_runs shows live step progress and pending_ci persists until run appears', async () => {

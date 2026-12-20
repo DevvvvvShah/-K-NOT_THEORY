@@ -660,7 +660,7 @@ async function status(env) {
   let campaign = null, progressTotals = null;
   const set = await getSettings(env);
   try {
-    const s = await (await fetch(campaignUrls(env, set).statusUrl)).json();
+    const s = await getJson(campaignUrls(env, set).statusUrl, env);
     campaign = s.campaign || null;
     progressTotals = { n_wus: s.n_wus, accepted: s.accepted };
   } catch { /* the page shows the campaign progress from its own copy of status.json */ }
@@ -986,9 +986,9 @@ export async function schedule(env, opts = {}) {
   // (never overrides an existing row, so admin pause/suspend/budget settings are preserved).
   await ensureOwnFork(env);
 
-  // 4. Forks without a live assignment and under their daily budget, least recently served first.
+  // 4. Idle forks, least recently served first (no daily run cap).
   const forks = await rows(env, `
-    SELECT f.installation_id, f.repo, f.state, f.default_branch, f.budget_runs_per_day,
+    SELECT f.installation_id, f.repo, f.state, f.default_branch,
            (SELECT MAX(created) FROM assignments a WHERE a.repo = f.repo) AS last_served,
            (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ?) AS runs_today
     FROM forks f
@@ -1006,16 +1006,10 @@ export async function schedule(env, opts = {}) {
   let taken = await readTaken();
   let costs = null;   // seconds of the finished parts of this campaign, read when the first fork gets work
   const useStride = !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
-  let remForks = useStride
-    ? forks.filter(x => !(x.budget_runs_per_day > 0 && x.runs_today >= x.budget_runs_per_day)).length
-    : 1;
+  let remForks = useStride ? forks.length : 1;
   for (const f of forks) {
-    // A manual dispatch (opts.only) serves one fork and ignores its daily budget.
-    if (opts.only) { if (f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue; }
-    else if (f.budget_runs_per_day > 0 && f.runs_today >= f.budget_runs_per_day) {
-      reasons.push(`${f.repo}: daily budget ${f.runs_today}/${f.budget_runs_per_day} reached`);
-      continue;
-    }
+    // A manual dispatch (opts.only) serves one fork.
+    if (opts.only && f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue;
     const strideNow = useStride ? Math.max(1, remForks) : 1;
     if (useStride && remForks > 0) remForks--;
     // A fork older than min_commit would run a workflow that vol-collect refuses: ask its owner to sync it

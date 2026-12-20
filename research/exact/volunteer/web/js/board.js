@@ -492,8 +492,8 @@ async function pollLedger() {
   drawCampaign();
   drawMine();
 }
-await pollLedger();
 await pollControl();
+if (!lastLedgerCampaign) await pollLedger();
 // Poll only while the tab is visible, and at once when it becomes visible again: a hidden tab costs nothing.
 const visible = () => document.visibilityState !== 'hidden';
 setInterval(() => { if (visible()) pollControl(); }, POLL_MS);
