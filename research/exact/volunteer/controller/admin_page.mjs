@@ -270,10 +270,12 @@ tbody tr:hover{background:var(--sub)}
             <label>Active campaign<select id="campaign"></select></label>
             <div class="fields">
               <label>Interval (min)<input id="interval_min" type="number" min="5" max="1440"></label>
-              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="64" placeholder="campaign"></label>
+              <label title="Dynamic auto-sizing target per run (0 = manual fixed WUs)">Target run (min)<input id="target_run_minutes" type="number" min="0" max="240" placeholder="60"></label>
+              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="512" placeholder="campaign"></label>
               <label>Deadline (hours)<input id="deadline_hours" type="number" min="1" max="24" placeholder="campaign"></label>
               <label>State<select id="paused"><option value="">Running</option><option value="1">Paused</option></select></label>
             </div>
+            <p class="fix" id="sizinginfo" style="margin:0"></p>
             <div class="row">
               <button class="main" id="save">Save settings</button>
               <button id="runnow">Run now</button>
@@ -320,7 +322,7 @@ tbody tr:hover{background:var(--sub)}
                   <label>N<input id="nN" type="number" min="4" max="60" placeholder="38"></label>
                   <label>Plane test<select id="nP"><option value="0">P = 0</option><option value="1">P = 1 (prime)</option></select></label>
                   <label>Parts / WU<input id="nwu" type="number" min="1" max="4096" value="8"></label>
-                  <label>WUs / asgn<input id="nawu" type="number" min="1" max="64" value="8"></label>
+                  <label>WUs / asgn<input id="nawu" type="number" min="1" max="512" value="8"></label>
                 </div>
                 <div class="row" style="margin-top:10px">
                   <button class="main" id="newcamp">Make it</button>
@@ -505,8 +507,8 @@ $('qs-start').onclick = async () => {
   const id = $('qs-id').value.trim();
   const wu_size = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.wu_size || 16);
   const assignment_wus = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.assignment_wus || 8);
-  if (wu_size * assignment_wus > 256) {
-    say('wu_size * assignment_wus must be <= 256 (vol-run limit).', true);
+  if (wu_size * assignment_wus > 2048) {
+    say('wu_size * assignment_wus must be <= 2048 (vol-run limit).', true);
     return;
   }
   await cmd({ cmd: 'start-search', id, N: n, P: qsPreset.P || 0, wu_size, assignment_wus }, 'Search started', $('qs-start'));
@@ -619,10 +621,23 @@ async function refresh() {
     if (!loadedSettings) {
       loadedSettings = true;
       $('interval_min').value = st.interval_min || 5;
+      $('target_run_minutes').value = st.target_run_minutes !== undefined && st.target_run_minutes !== '' ? st.target_run_minutes : 60;
       $('assignment_wus').value = st.assignment_wus || '';
       $('deadline_hours').value = st.deadline_hours || '';
       $('paused').value = st.paused || '';
       loadCampaigns(st.campaign);
+    }
+    const sz = s.sizing;
+    if (sz) {
+      if (sz.mode === 'auto') {
+        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target): median ' + sz.med_sec + 's/part (' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+      } else if (sz.mode === 'cold-start') {
+        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target): cold start (' + sz.sample_count + '/4 samples) → using fallback ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+      } else {
+        $('sizinginfo').textContent = 'Manual fixed: ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+      }
+    } else {
+      $('sizinginfo').textContent = '';
     }
 
     // KPI 1: Campaign progress
@@ -936,6 +951,7 @@ $('onlybad').onchange = () => deliveries();
 $('save').onclick = () => cmd({ cmd: 'settings', settings: {
   campaign: $('campaign').value,
   interval_min: Number($('interval_min').value),
+  target_run_minutes: $('target_run_minutes').value === '' ? '' : Number($('target_run_minutes').value),
   assignment_wus: $('assignment_wus').value === '' ? '' : Number($('assignment_wus').value),
   deadline_hours: $('deadline_hours').value === '' ? '' : Number($('deadline_hours').value),
   paused: $('paused').value === '1',

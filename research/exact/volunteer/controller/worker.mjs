@@ -25,7 +25,7 @@ const JWKS_URL = `${OIDC_ISSUER}/.well-known/jwks`;
 const AUDIENCE = 'knot-controller';
 const API = 'https://api.github.com';
 const LIVE = ['dispatched', 'running', 'collecting'];
-const MAX_REQUESTS_PER_ASSIGNMENT = 600;
+const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
 const MAX_BODY = 1024 * 1024;
 const PAUSE_RETRY_MS = 6 * 3600 * 1000;    // a paused fork is tried again after this long
 const JWKS_TTL_MS = 3600 * 1000;
@@ -40,6 +40,9 @@ const PRUNE_AFTER_MS = 7 * 24 * 3600 * 1000;
 const PRUNE_EVERY_MS = 24 * 3600 * 1000;
 const MAX_DEADLINE_HOURS = 24;             // the longest deadline the operator may set
 const DEFAULT_INTERVAL_MIN = 5;            // minutes between scheduler passes unless the operator sets another
+const DEFAULT_TARGET_RUN_MIN = 60;         // dynamic target wall time per run (0 = disabled / fixed assignment_wus)
+const MAX_TARGET_RUN_MIN = 240;
+const CORES_PER_FORK = 80;                 // 20 matrix runners × 4 cores each
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 const ID_RE = /^[0-9a-f]{32}$/;
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
@@ -846,10 +849,53 @@ export function orderHint(parts, costs) {
   return parts.map(R => [R, est(R)]).sort((x, y) => y[1] - x[1] || x[0] - y[0]).map(x => x[0]).join(',');
 }
 
-/** The most work units one assignment may hold: a run has at most 256 jobs (one per part), and 64 work units. */
+/** The most work units one assignment may hold: a run has at most 2048 parts and 512 work units. */
 export function maxAssignmentWus(c) {
   const size = Number(c && c.wu_size) >= 1 ? Number(c.wu_size) : 1;
-  return Math.max(1, Math.min(Math.floor(256 / size), 64));
+  return Math.max(1, Math.min(Math.floor(2048 / size), 512));
+}
+
+function medianOf(values) {
+  const s = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/** Dynamically size work units per assignment to hit `targetMin` minutes across CORES_PER_FORK (80) cores.
+ *  Applies a fair-share tail cap when remaining open WUs are smaller than `desired * activeForks`. */
+export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, targetMin, openWus, activeForks) {
+  const size = Math.max(1, Number(wuSize) || 1);
+  const maxWus = maxAssignmentWus({ wu_size: size });
+  const fb = Math.max(1, Math.min(maxWus, Math.floor(Number(fallbackWus) || 1)));
+  const tMin = targetMin === undefined || targetMin === '' || targetMin === null ? DEFAULT_TARGET_RUN_MIN : Number(targetMin);
+  const samples = (await rows(env, `SELECT p.seconds AS s FROM progress p JOIN assignments a ON a.id = p.assignment
+    WHERE a.campaign = ? AND p.state = 'done' AND p.seconds > 0 ORDER BY p.updated DESC LIMIT 200`, campaign))
+    .map(x => Number(x.s)).filter(x => Number.isFinite(x) && x > 0);
+  const sampleCount = samples.length;
+  const medSec = sampleCount > 0 ? Math.max(0.5, medianOf(samples)) : null;
+
+  let mode;
+  let desired;
+  let targetParts = null;
+  if (!(tMin > 0)) {
+    mode = 'manual';
+    desired = fb;
+  } else if (sampleCount < 4) {
+    mode = 'cold-start';
+    desired = fb;
+  } else {
+    mode = 'auto';
+    targetParts = (tMin * 60 * CORES_PER_FORK) / medSec;
+    const minWus = Math.max(1, Math.ceil(CORES_PER_FORK / size));
+    desired = Math.max(minWus, Math.min(maxWus, Math.round(targetParts / size)));
+  }
+
+  const nForks = Math.max(0, Number(activeForks) || 0);
+  const nOpen = Math.max(0, Number(openWus) || 0);
+  if (nForks > 1 && nOpen > 0 && nOpen < desired * nForks) {
+    desired = Math.max(1, Math.ceil(nOpen / nForks));
+  }
+  return { wus: desired, mode, medSec, sampleCount, targetParts: targetParts === null ? null : Math.round(targetParts) };
 }
 
 /** Cancel a run of a fork, if there is one. The run may be gone already. */
@@ -1006,6 +1052,12 @@ export async function schedule(env, opts = {}) {
   let taken = await readTaken();
   let costs = null;   // seconds of the finished parts of this campaign, read when the first fork gets work
   const useStride = !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
+  const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
+  const freeOpenCount = st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
+  const sizing = opts.dry
+    ? { wus: r.assignment_wus }
+    : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, forks.length);
+  r.assignment_wus = sizing.wus;
   let remForks = useStride ? forks.length : 1;
   for (const f of forks) {
     // A manual dispatch (opts.only) serves one fork.
@@ -1185,7 +1237,7 @@ async function ensureOwnFork(env) {
 // The helpers that the /admin routes (admin.mjs) use.
 const H = { gh, appJwt, installationToken, ownToken, checkFork, finish, log, rows, one, exec, iso, now, json, schedule,
   getSettings, setSetting, campaignUrls, getJson, CAMPAIGN_ID_RE, LIVE, alert, forkCurrent, syncFork, collectInputs, maxAssignmentWus,
-  MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN };
+  estimateAssignmentWus, MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN, DEFAULT_TARGET_RUN_MIN, MAX_TARGET_RUN_MIN };
 
 // --- entry points -------------------------------------------------------------------------------------------
 

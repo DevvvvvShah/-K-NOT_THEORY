@@ -288,11 +288,29 @@ async function state(env, H) {
   }
   const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
   let pace = null;
+  let sizing = null;
+  const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 60) : Number(set.target_run_minutes);
   try {
-    const st = await H.getJson(H.campaignUrls(env, set).statusUrl, env);
+    const urls = H.campaignUrls(env, set);
+    const [camp, st] = await Promise.all([H.getJson(urls.campaignUrl, env), H.getJson(urls.statusUrl, env)]);
     const p = await H.one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, H.iso(t - 24 * 3600 * 1000));
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
-    pace = { n_wus: st.n_wus, accepted: st.accepted, open: (st.need0 || []).length, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
+    const openCount = (st.need0 || []).length;
+    pace = { n_wus: st.n_wus, accepted: st.accepted, open: openCount, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
+    if (H.estimateAssignmentWus && camp && camp.id) {
+      const fallbackWus = Number(set.assignment_wus) >= 1 ? Number(set.assignment_wus) : (camp.runner?.assignment_wus || 8);
+      const activeForks = forks.filter(f => ['active', 'needs_sync', 'owner_paused'].includes(f.state)).length;
+      const est = await H.estimateAssignmentWus(env, camp.id, camp.wu_size, fallbackWus, targetMin, openCount, activeForks);
+      const wuSize = Math.max(1, Number(camp.wu_size) || 1);
+      sizing = {
+        target_run_minutes: targetMin,
+        mode: est.mode,
+        med_sec: est.medSec === null ? null : Math.round(est.medSec * 10) / 10,
+        sample_count: est.sampleCount,
+        computed_wus: est.wus,
+        computed_parts: est.wus * wuSize,
+      };
+    }
   } catch { /* shown as unknown */ }
   const ci_runs = await fetchCiRuns(env, H);
   let pending_ci = null;
@@ -311,7 +329,7 @@ async function state(env, H) {
       await H.setSetting(env, 'pending_ci', '');
     }
   }
-  return { settings: set, forks, assignments, live_progress, ci_runs, pending_ci, events, pace, alerts: !!env.ALERT_WEBHOOK, urls: H.campaignUrls(env, set), repo: env.REPO };
+  return { settings: set, forks, assignments, live_progress, ci_runs, pending_ci, events, pace, sizing, alerts: !!env.ALERT_WEBHOOK, urls: H.campaignUrls(env, set), repo: env.REPO };
 }
 
 /** The campaigns on the ledger branch, with N, P and M, so that the operator can pick one. */
@@ -350,15 +368,24 @@ async function command(env, H, who, body) {
       const out = {};
       if ('paused' in s) out.paused = s.paused ? '1' : '';
       if ('interval_min' in s) { const n = intOr(s.interval_min, 5, 1440); if (Number.isNaN(n)) return { error: 'interval: 5 to 1440 minutes' }; out.interval_min = n; }
+      if ('target_run_minutes' in s) {
+        if (s.target_run_minutes === '') out.target_run_minutes = '';
+        else {
+          const maxT = H.MAX_TARGET_RUN_MIN || 240;
+          const n = intOr(s.target_run_minutes, 0, maxT);
+          if (Number.isNaN(n)) return { error: `target run duration: 0 to ${maxT} minutes (0 = manual fixed WUs), or empty` };
+          out.target_run_minutes = n;
+        }
+      }
       if ('assignment_wus' in s && s.assignment_wus !== '') {
-        // A run has at most 256 jobs (one per part) and 64 work units, so the limit depends on the size of a
+        // A run has at most 2048 parts and 512 work units, so the limit depends on the size of a
         // work unit in the active campaign (the one being saved now, if the campaign is changed in the same call).
         const cid = 'campaign' in s ? s.campaign : (await H.getSettings(env)).campaign;
         let cap;
         try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env)); }
         catch { return { error: 'cannot read the campaign to check the number of work units per assignment' }; }
         const n = intOr(s.assignment_wus, 1, cap);
-        if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (256 divided by the size of a work unit, at most 64), or empty` };
+        if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (2048 divided by the size of a work unit, at most 512), or empty` };
         out.assignment_wus = n;
       } else if ('assignment_wus' in s) out.assignment_wus = '';
       if ('deadline_hours' in s) { const n = s.deadline_hours === '' ? '' : intOr(s.deadline_hours, 1, H.MAX_DEADLINE_HOURS); if (Number.isNaN(n)) return { error: `deadline: 1 to ${H.MAX_DEADLINE_HOURS} hours, or empty` }; out.deadline_hours = n; }
@@ -480,8 +507,8 @@ async function command(env, H, who, body) {
         if (spec.source_commit === 'main') spec.source_commit = sha;
       }
       if (spec.wu_size !== undefined && spec.assignment_wus !== undefined &&
-          Number(spec.wu_size) * Number(spec.assignment_wus) > 256) {
-        return { error: 'wu_size * assignment_wus must be <= 256 (vol-run limit)' };
+          Number(spec.wu_size) * Number(spec.assignment_wus) > 2048) {
+        return { error: 'wu_size * assignment_wus must be <= 2048 (vol-run limit)' };
       }
       const text = JSON.stringify(spec);
       if (text.length > 3000) return { error: 'spec too long' };
@@ -507,8 +534,8 @@ async function command(env, H, who, body) {
       if (!Number.isInteger(N) || N < 4 || N > 60) return { error: 'N must be an integer between 4 and 60' };
       if (!Number.isInteger(P) || (P !== 0 && P !== 1)) return { error: 'P must be 0 or 1' };
       if (!Number.isInteger(wu_size) || wu_size < 1 || wu_size > 4096) return { error: 'wu_size must be 1..4096' };
-      if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > 64) return { error: 'assignment_wus must be 1..64' };
-      if (wu_size * assignment_wus > 256) return { error: 'wu_size * assignment_wus must be <= 256 (vol-run limit)' };
+      if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > 512) return { error: 'assignment_wus must be 1..512' };
+      if (wu_size * assignment_wus > 2048) return { error: 'wu_size * assignment_wus must be <= 2048 (vol-run limit)' };
       await H.setSetting(env, 'campaign', id);
       await H.setSetting(env, 'paused', '');
       let existing = null;

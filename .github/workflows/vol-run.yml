@@ -38,6 +38,7 @@ jobs:
       wus: ${{ steps.camp.outputs.wus }}
       parts: ${{ steps.camp.outputs.parts }}
       bins: ${{ steps.camp.outputs.bins }}
+      skip_started: ${{ steps.camp.outputs.skip_started }}
       pinned: ${{ steps.camp.outputs.pinned }}
       use_u2rs: ${{ steps.camp.outputs.use_u2rs }}
       N: ${{ steps.camp.outputs.N }}
@@ -62,9 +63,9 @@ jobs:
           ok() { [[ $1 != *$'\n'* && $1 =~ $2 ]]; }
           ok "$IN_ASSIGNMENT" '^[0-9a-f]{32}$' || { echo "bad assignment"; exit 1; }
           ok "$IN_CAMPAIGN" '^[A-Za-z0-9-]{1,40}$' || { echo "bad campaign"; exit 1; }
-          ok "$IN_WUS" '^[0-9]+(,[0-9]+){0,63}$' || { echo "bad work units"; exit 1; }
+          ok "$IN_WUS" '^[0-9]+(,[0-9]+){0,511}$' || { echo "bad work units"; exit 1; }
           ok "$IN_CONTROLLER" '^https://[a-z0-9.-]+(/[a-z0-9/_-]*)?$' || { echo "bad controller url"; exit 1; }
-          [ -z "$IN_ORDER" ] || ok "$IN_ORDER" '^[0-9]+(,[0-9]+){0,255}$' || { echo "bad order"; exit 1; }
+          [ -z "$IN_ORDER" ] || ok "$IN_ORDER" '^[0-9]+(,[0-9]+){0,2047}$' || { echo "bad order"; exit 1; }
           {
             echo "assignment=$IN_ASSIGNMENT"
             echo "campaign=$IN_CAMPAIGN"
@@ -94,15 +95,15 @@ jobs:
           wus = [int(x) for x in os.environ["WUS"].split(",")]
           assert len(set(wus)) == len(wus) and all(0 <= w < n_wus for w in wus), "work unit out of range"
           parts = [R for w in sorted(wus) for R in range(w * wu_size, min(M, (w + 1) * wu_size))]
-          assert 1 <= len(parts) <= 256, "a run has at most 256 parts"
-          # One job runs parts_per_job parts side by side, one per core (FORKS.md, section 4.2).
+          assert 1 <= len(parts) <= 2048, "a run has at most 2048 parts"
+          # Cap matrix VMs at max_jobs (at most 20) so every runner boots once and processes a balanced share.
           # With the controller's order (costliest first, checked here to be exactly these parts), the
-          # parts are dealt in a snake: bins 0..b-1, then b-1..0, and so on, so that each bin gets one
-          # costly part and one cheap one in turn. Without it they are dealt round-robin by R, so that
-          # neighbouring parts, which tend to cost alike, go to different jobs.
+          # parts are dealt in a snake: bins 0..b-1, then b-1..0, and so on. Without it they are dealt
+          # round-robin by R, so neighbouring parts, which tend to cost alike, go to different jobs.
           k = int(r.get("parts_per_job", 4))
           assert 1 <= k <= 8, "parts_per_job must be in 1..8"
-          n_bins = (len(parts) + k - 1) // k
+          max_jobs = min(int(r.get("max_jobs", 20)), 20)
+          n_bins = min(len(parts), max_jobs)
           seq = parts
           if os.environ.get("ORDER"):
               order = [int(x) for x in os.environ["ORDER"].split(",")]
@@ -112,6 +113,7 @@ jobs:
           for i, R in enumerate(seq):
               lap, pos = divmod(i, n_bins)
               bins[pos if lap % 2 == 0 or not os.environ.get("ORDER") else n_bins - 1 - pos].append(R)
+          print("skip_started=" + ("1" if len(parts) > 80 else "0"))
           # The binary built once by vol-build.yml, if the campaign pins one.
           pin = r.get("check42")
           if pin is not None:
@@ -256,6 +258,7 @@ jobs:
           P: ${{ needs.build.outputs.P }}
           M: ${{ needs.build.outputs.M }}
           USE_U2RS: ${{ needs.build.outputs.use_u2rs }}
+          SKIP_STARTED: ${{ needs.build.outputs.skip_started }}
           PARTS: ${{ join(matrix.bin, ' ') }}
         run: |
           set -uo pipefail
@@ -289,7 +292,7 @@ jobs:
           mkdir -p out
           run_part() {
             local R=$1 d="work/$1" t0 secs nodes
-            post "$R" started || true
+            if [ "${SKIP_STARTED:-0}" != "1" ]; then post "$R" started || true; fi
             t0=$(date +%s)
             if [ "${USE_U2RS:-0}" = "1" ]; then
               # Proved in-scope u2rs flags matching L42/Targets.lean (rcMain / rcPlane):
@@ -332,8 +335,14 @@ jobs:
             if [ "$(cat "$d/exit")" = 0 ]; then post "$R" done "$secs" "$nodes" || true; else post "$R" failed "$secs" || true; fi
           }
           cores=$(nproc)
+          JOB_START=$(date +%s)
+          SOFT_LIMIT=$((JOB_START + 300 * 60))
           running=0
           for R in $PARTS; do
+            if [ "$(date +%s)" -ge "$SOFT_LIMIT" ]; then
+              echo "soft timeout reached; waiting for in-flight parts and uploading completed results" >&2
+              break
+            fi
             if [ "$running" -ge "$cores" ]; then wait -n; running=$((running - 1)); fi
             run_part "$R" &
             running=$((running + 1))

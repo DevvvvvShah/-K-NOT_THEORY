@@ -272,10 +272,12 @@ tbody tr:hover{background:var(--sub)}
             <label>Active campaign<select id="campaign"></select></label>
             <div class="fields">
               <label>Interval (min)<input id="interval_min" type="number" min="5" max="1440"></label>
-              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="64" placeholder="campaign"></label>
+              <label title="Dynamic auto-sizing target per run (0 = manual fixed WUs)">Target run (min)<input id="target_run_minutes" type="number" min="0" max="240" placeholder="60"></label>
+              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="512" placeholder="campaign"></label>
               <label>Deadline (hours)<input id="deadline_hours" type="number" min="1" max="24" placeholder="campaign"></label>
               <label>State<select id="paused"><option value="">Running</option><option value="1">Paused</option></select></label>
             </div>
+            <p class="fix" id="sizinginfo" style="margin:0"></p>
             <div class="row">
               <button class="main" id="save">Save settings</button>
               <button id="runnow">Run now</button>
@@ -322,7 +324,7 @@ tbody tr:hover{background:var(--sub)}
                   <label>N<input id="nN" type="number" min="4" max="60" placeholder="38"></label>
                   <label>Plane test<select id="nP"><option value="0">P = 0</option><option value="1">P = 1 (prime)</option></select></label>
                   <label>Parts / WU<input id="nwu" type="number" min="1" max="4096" value="8"></label>
-                  <label>WUs / asgn<input id="nawu" type="number" min="1" max="64" value="8"></label>
+                  <label>WUs / asgn<input id="nawu" type="number" min="1" max="512" value="8"></label>
                 </div>
                 <div class="row" style="margin-top:10px">
                   <button class="main" id="newcamp">Make it</button>
@@ -507,8 +509,8 @@ $('qs-start').onclick = async () => {
   const id = $('qs-id').value.trim();
   const wu_size = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.wu_size || 16);
   const assignment_wus = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.assignment_wus || 8);
-  if (wu_size * assignment_wus > 256) {
-    say('wu_size * assignment_wus must be <= 256 (vol-run limit).', true);
+  if (wu_size * assignment_wus > 2048) {
+    say('wu_size * assignment_wus must be <= 2048 (vol-run limit).', true);
     return;
   }
   await cmd({ cmd: 'start-search', id, N: n, P: qsPreset.P || 0, wu_size, assignment_wus }, 'Search started', $('qs-start'));
@@ -621,10 +623,23 @@ async function refresh() {
     if (!loadedSettings) {
       loadedSettings = true;
       $('interval_min').value = st.interval_min || 5;
+      $('target_run_minutes').value = st.target_run_minutes !== undefined && st.target_run_minutes !== '' ? st.target_run_minutes : 60;
       $('assignment_wus').value = st.assignment_wus || '';
       $('deadline_hours').value = st.deadline_hours || '';
       $('paused').value = st.paused || '';
       loadCampaigns(st.campaign);
+    }
+    const sz = s.sizing;
+    if (sz) {
+      if (sz.mode === 'auto') {
+        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target): median ' + sz.med_sec + 's/part (' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+      } else if (sz.mode === 'cold-start') {
+        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target): cold start (' + sz.sample_count + '/4 samples) → using fallback ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+      } else {
+        $('sizinginfo').textContent = 'Manual fixed: ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+      }
+    } else {
+      $('sizinginfo').textContent = '';
     }
 
     // KPI 1: Campaign progress
@@ -938,6 +953,7 @@ $('onlybad').onchange = () => deliveries();
 $('save').onclick = () => cmd({ cmd: 'settings', settings: {
   campaign: $('campaign').value,
   interval_min: Number($('interval_min').value),
+  target_run_minutes: $('target_run_minutes').value === '' ? '' : Number($('target_run_minutes').value),
   assignment_wus: $('assignment_wus').value === '' ? '' : Number($('assignment_wus').value),
   deadline_hours: $('deadline_hours').value === '' ? '' : Number($('deadline_hours').value),
   paused: $('paused').value === '1',
@@ -1261,11 +1277,29 @@ async function state(env, H) {
   }
   const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
   let pace = null;
+  let sizing = null;
+  const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 60) : Number(set.target_run_minutes);
   try {
-    const st = await H.getJson(H.campaignUrls(env, set).statusUrl, env);
+    const urls = H.campaignUrls(env, set);
+    const [camp, st] = await Promise.all([H.getJson(urls.campaignUrl, env), H.getJson(urls.statusUrl, env)]);
     const p = await H.one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, H.iso(t - 24 * 3600 * 1000));
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
-    pace = { n_wus: st.n_wus, accepted: st.accepted, open: (st.need0 || []).length, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
+    const openCount = (st.need0 || []).length;
+    pace = { n_wus: st.n_wus, accepted: st.accepted, open: openCount, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
+    if (H.estimateAssignmentWus && camp && camp.id) {
+      const fallbackWus = Number(set.assignment_wus) >= 1 ? Number(set.assignment_wus) : (camp.runner?.assignment_wus || 8);
+      const activeForks = forks.filter(f => ['active', 'needs_sync', 'owner_paused'].includes(f.state)).length;
+      const est = await H.estimateAssignmentWus(env, camp.id, camp.wu_size, fallbackWus, targetMin, openCount, activeForks);
+      const wuSize = Math.max(1, Number(camp.wu_size) || 1);
+      sizing = {
+        target_run_minutes: targetMin,
+        mode: est.mode,
+        med_sec: est.medSec === null ? null : Math.round(est.medSec * 10) / 10,
+        sample_count: est.sampleCount,
+        computed_wus: est.wus,
+        computed_parts: est.wus * wuSize,
+      };
+    }
   } catch { /* shown as unknown */ }
   const ci_runs = await fetchCiRuns(env, H);
   let pending_ci = null;
@@ -1284,7 +1318,7 @@ async function state(env, H) {
       await H.setSetting(env, 'pending_ci', '');
     }
   }
-  return { settings: set, forks, assignments, live_progress, ci_runs, pending_ci, events, pace, alerts: !!env.ALERT_WEBHOOK, urls: H.campaignUrls(env, set), repo: env.REPO };
+  return { settings: set, forks, assignments, live_progress, ci_runs, pending_ci, events, pace, sizing, alerts: !!env.ALERT_WEBHOOK, urls: H.campaignUrls(env, set), repo: env.REPO };
 }
 
 /** The campaigns on the ledger branch, with N, P and M, so that the operator can pick one. */
@@ -1323,15 +1357,24 @@ async function command(env, H, who, body) {
       const out = {};
       if ('paused' in s) out.paused = s.paused ? '1' : '';
       if ('interval_min' in s) { const n = intOr(s.interval_min, 5, 1440); if (Number.isNaN(n)) return { error: 'interval: 5 to 1440 minutes' }; out.interval_min = n; }
+      if ('target_run_minutes' in s) {
+        if (s.target_run_minutes === '') out.target_run_minutes = '';
+        else {
+          const maxT = H.MAX_TARGET_RUN_MIN || 240;
+          const n = intOr(s.target_run_minutes, 0, maxT);
+          if (Number.isNaN(n)) return { error: `target run duration: 0 to ${maxT} minutes (0 = manual fixed WUs), or empty` };
+          out.target_run_minutes = n;
+        }
+      }
       if ('assignment_wus' in s && s.assignment_wus !== '') {
-        // A run has at most 256 jobs (one per part) and 64 work units, so the limit depends on the size of a
+        // A run has at most 2048 parts and 512 work units, so the limit depends on the size of a
         // work unit in the active campaign (the one being saved now, if the campaign is changed in the same call).
         const cid = 'campaign' in s ? s.campaign : (await H.getSettings(env)).campaign;
         let cap;
         try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env)); }
         catch { return { error: 'cannot read the campaign to check the number of work units per assignment' }; }
         const n = intOr(s.assignment_wus, 1, cap);
-        if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (256 divided by the size of a work unit, at most 64), or empty` };
+        if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (2048 divided by the size of a work unit, at most 512), or empty` };
         out.assignment_wus = n;
       } else if ('assignment_wus' in s) out.assignment_wus = '';
       if ('deadline_hours' in s) { const n = s.deadline_hours === '' ? '' : intOr(s.deadline_hours, 1, H.MAX_DEADLINE_HOURS); if (Number.isNaN(n)) return { error: `deadline: 1 to ${H.MAX_DEADLINE_HOURS} hours, or empty` }; out.deadline_hours = n; }
@@ -1453,8 +1496,8 @@ async function command(env, H, who, body) {
         if (spec.source_commit === 'main') spec.source_commit = sha;
       }
       if (spec.wu_size !== undefined && spec.assignment_wus !== undefined &&
-          Number(spec.wu_size) * Number(spec.assignment_wus) > 256) {
-        return { error: 'wu_size * assignment_wus must be <= 256 (vol-run limit)' };
+          Number(spec.wu_size) * Number(spec.assignment_wus) > 2048) {
+        return { error: 'wu_size * assignment_wus must be <= 2048 (vol-run limit)' };
       }
       const text = JSON.stringify(spec);
       if (text.length > 3000) return { error: 'spec too long' };
@@ -1480,8 +1523,8 @@ async function command(env, H, who, body) {
       if (!Number.isInteger(N) || N < 4 || N > 60) return { error: 'N must be an integer between 4 and 60' };
       if (!Number.isInteger(P) || (P !== 0 && P !== 1)) return { error: 'P must be 0 or 1' };
       if (!Number.isInteger(wu_size) || wu_size < 1 || wu_size > 4096) return { error: 'wu_size must be 1..4096' };
-      if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > 64) return { error: 'assignment_wus must be 1..64' };
-      if (wu_size * assignment_wus > 256) return { error: 'wu_size * assignment_wus must be <= 256 (vol-run limit)' };
+      if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > 512) return { error: 'assignment_wus must be 1..512' };
+      if (wu_size * assignment_wus > 2048) return { error: 'wu_size * assignment_wus must be <= 2048 (vol-run limit)' };
       await H.setSetting(env, 'campaign', id);
       await H.setSetting(env, 'paused', '');
       let existing = null;
@@ -1707,7 +1750,7 @@ const JWKS_URL = `${OIDC_ISSUER}/.well-known/jwks`;
 const AUDIENCE = 'knot-controller';
 const API = 'https://api.github.com';
 const LIVE = ['dispatched', 'running', 'collecting'];
-const MAX_REQUESTS_PER_ASSIGNMENT = 600;
+const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
 const MAX_BODY = 1024 * 1024;
 const PAUSE_RETRY_MS = 6 * 3600 * 1000;    // a paused fork is tried again after this long
 const JWKS_TTL_MS = 3600 * 1000;
@@ -1722,6 +1765,9 @@ const PRUNE_AFTER_MS = 7 * 24 * 3600 * 1000;
 const PRUNE_EVERY_MS = 24 * 3600 * 1000;
 const MAX_DEADLINE_HOURS = 24;             // the longest deadline the operator may set
 const DEFAULT_INTERVAL_MIN = 5;            // minutes between scheduler passes unless the operator sets another
+const DEFAULT_TARGET_RUN_MIN = 60;         // dynamic target wall time per run (0 = disabled / fixed assignment_wus)
+const MAX_TARGET_RUN_MIN = 240;
+const CORES_PER_FORK = 80;                 // 20 matrix runners × 4 cores each
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 const ID_RE = /^[0-9a-f]{32}$/;
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
@@ -2528,10 +2574,53 @@ export function orderHint(parts, costs) {
   return parts.map(R => [R, est(R)]).sort((x, y) => y[1] - x[1] || x[0] - y[0]).map(x => x[0]).join(',');
 }
 
-/** The most work units one assignment may hold: a run has at most 256 jobs (one per part), and 64 work units. */
+/** The most work units one assignment may hold: a run has at most 2048 parts and 512 work units. */
 export function maxAssignmentWus(c) {
   const size = Number(c && c.wu_size) >= 1 ? Number(c.wu_size) : 1;
-  return Math.max(1, Math.min(Math.floor(256 / size), 64));
+  return Math.max(1, Math.min(Math.floor(2048 / size), 512));
+}
+
+function medianOf(values) {
+  const s = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/** Dynamically size work units per assignment to hit `targetMin` minutes across CORES_PER_FORK (80) cores.
+ *  Applies a fair-share tail cap when remaining open WUs are smaller than `desired * activeForks`. */
+export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, targetMin, openWus, activeForks) {
+  const size = Math.max(1, Number(wuSize) || 1);
+  const maxWus = maxAssignmentWus({ wu_size: size });
+  const fb = Math.max(1, Math.min(maxWus, Math.floor(Number(fallbackWus) || 1)));
+  const tMin = targetMin === undefined || targetMin === '' || targetMin === null ? DEFAULT_TARGET_RUN_MIN : Number(targetMin);
+  const samples = (await rows(env, `SELECT p.seconds AS s FROM progress p JOIN assignments a ON a.id = p.assignment
+    WHERE a.campaign = ? AND p.state = 'done' AND p.seconds > 0 ORDER BY p.updated DESC LIMIT 200`, campaign))
+    .map(x => Number(x.s)).filter(x => Number.isFinite(x) && x > 0);
+  const sampleCount = samples.length;
+  const medSec = sampleCount > 0 ? Math.max(0.5, medianOf(samples)) : null;
+
+  let mode;
+  let desired;
+  let targetParts = null;
+  if (!(tMin > 0)) {
+    mode = 'manual';
+    desired = fb;
+  } else if (sampleCount < 4) {
+    mode = 'cold-start';
+    desired = fb;
+  } else {
+    mode = 'auto';
+    targetParts = (tMin * 60 * CORES_PER_FORK) / medSec;
+    const minWus = Math.max(1, Math.ceil(CORES_PER_FORK / size));
+    desired = Math.max(minWus, Math.min(maxWus, Math.round(targetParts / size)));
+  }
+
+  const nForks = Math.max(0, Number(activeForks) || 0);
+  const nOpen = Math.max(0, Number(openWus) || 0);
+  if (nForks > 1 && nOpen > 0 && nOpen < desired * nForks) {
+    desired = Math.max(1, Math.ceil(nOpen / nForks));
+  }
+  return { wus: desired, mode, medSec, sampleCount, targetParts: targetParts === null ? null : Math.round(targetParts) };
 }
 
 /** Cancel a run of a fork, if there is one. The run may be gone already. */
@@ -2688,6 +2777,12 @@ export async function schedule(env, opts = {}) {
   let taken = await readTaken();
   let costs = null;   // seconds of the finished parts of this campaign, read when the first fork gets work
   const useStride = !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
+  const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
+  const freeOpenCount = st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
+  const sizing = opts.dry
+    ? { wus: r.assignment_wus }
+    : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, forks.length);
+  r.assignment_wus = sizing.wus;
   let remForks = useStride ? forks.length : 1;
   for (const f of forks) {
     // A manual dispatch (opts.only) serves one fork.
@@ -2867,7 +2962,7 @@ async function ensureOwnFork(env) {
 // The helpers that the /admin routes (admin.mjs) use.
 const H = { gh, appJwt, installationToken, ownToken, checkFork, finish, log, rows, one, exec, iso, now, json, schedule,
   getSettings, setSetting, campaignUrls, getJson, CAMPAIGN_ID_RE, LIVE, alert, forkCurrent, syncFork, collectInputs, maxAssignmentWus,
-  MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN };
+  estimateAssignmentWus, MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN, DEFAULT_TARGET_RUN_MIN, MAX_TARGET_RUN_MIN };
 
 // --- entry points -------------------------------------------------------------------------------------------
 
