@@ -58,6 +58,8 @@ def cmd_campaign_new(a: argparse.Namespace) -> int:
                   "max_jobs": a.max_jobs, "assignment_wus": a.assignment_wus, "deadline_hours": a.deadline_hours}
         if a.check42_url or a.check42_sha256:
             runner["check42"] = {"url": a.check42_url, "sha256": a.check42_sha256}
+        if a.u2rs_url or a.u2rs_sha256:
+            runner["u2rs"] = {"url": a.u2rs_url, "sha256": a.u2rs_sha256}
     c = camp.new(a.id, a.N, a.P, a.wu_size, a.targets, a.repo, runner=runner)
     camp.save(c, out)
     print(f"wrote {out}", file=sys.stderr)
@@ -89,6 +91,10 @@ def cmd_campaign_update(a: argparse.Namespace) -> int:
         runner["check42"] = {"url": a.check42_url, "sha256": a.check42_sha256}
     elif a.source_commit and a.source_commit != (c.runner or {}).get("source_commit"):
         runner.pop("check42", None)   # a binary pinned for another commit would be refused by vol-run
+    if a.u2rs_url or a.u2rs_sha256:
+        runner["u2rs"] = {"url": a.u2rs_url, "sha256": a.u2rs_sha256}
+    elif a.source_commit and a.source_commit != (c.runner or {}).get("source_commit"):
+        runner.pop("u2rs", None)
     if a.open is not None:
         c.open = a.open == "yes"
     if a.repo:
@@ -188,6 +194,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--deadline-hours", type=int, default=6)
     s.add_argument("--check42-url", help="the release asset printed by vol-build")
     s.add_argument("--check42-sha256", help="its sha256")
+    s.add_argument("--u2rs-url", help="the u2rs release asset printed by vol-build")
+    s.add_argument("--u2rs-sha256", help="its sha256")
     s.add_argument("--out", required=True, help="directory; the campaign goes to DIR/<id>/campaign.json")
     s.set_defaults(func=cmd_campaign_new)
 
@@ -201,6 +209,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--deadline-hours", type=int)
     s.add_argument("--check42-url")
     s.add_argument("--check42-sha256")
+    s.add_argument("--u2rs-url")
+    s.add_argument("--u2rs-sha256")
     s.add_argument("--open", choices=["yes", "no"])
     s.set_defaults(func=cmd_campaign_update)
 

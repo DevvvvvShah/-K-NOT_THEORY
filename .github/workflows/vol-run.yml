@@ -39,8 +39,10 @@ jobs:
       parts: ${{ steps.camp.outputs.parts }}
       bins: ${{ steps.camp.outputs.bins }}
       pinned: ${{ steps.camp.outputs.pinned }}
+      use_u2rs: ${{ steps.camp.outputs.use_u2rs }}
       N: ${{ steps.camp.outputs.N }}
       P: ${{ steps.camp.outputs.P }}
+      M: ${{ steps.camp.outputs.M }}
       max_jobs: ${{ steps.camp.outputs.max_jobs }}
       source_commit: ${{ steps.camp.outputs.source_commit }}
     steps:
@@ -121,9 +123,20 @@ jobs:
               print("pin_sha256=" + pin["sha256"])
           else:
               print("pinned=0")
+          upin = r.get("u2rs")
+          if upin is not None:
+              repo = os.environ["OURS"]
+              assert re.fullmatch(r"https://github\.com/" + re.escape(repo) + r"/releases/download/[A-Za-z0-9._-]{1,80}/[A-Za-z0-9._-]{1,80}", upin["url"]), "u2rs.url"
+              assert re.fullmatch(r"[0-9a-f]{64}", upin["sha256"]), "u2rs.sha256"
+              print("use_u2rs=1")
+              print("u2rs_url=" + upin["url"])
+              print("u2rs_sha256=" + upin["sha256"])
+          else:
+              print("use_u2rs=0")
           print("source_commit=" + commit)
           print("N=%d" % N)
           print("P=%d" % P)
+          print("M=%d" % M)
           print("max_jobs=%d" % int(r["max_jobs"]))
           print("wus=" + json.dumps(sorted(wus)))
           print("parts=" + json.dumps(parts))
@@ -185,6 +198,20 @@ jobs:
           (cd out && sha256sum check42 | cut -c1-64 > check42.sha256)
           cat out/check42.sha256
 
+      - name: download the pinned u2rs
+        if: ${{ steps.camp.outputs.use_u2rs == '1' }}
+        env:
+          URL: ${{ steps.camp.outputs.u2rs_url }}
+          SHA: ${{ steps.camp.outputs.u2rs_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fsSL --retry 3 --max-time 300 -o out/u2rs "$URL"
+          got=$(sha256sum out/u2rs | cut -c1-64)
+          if [ "$got" != "$SHA" ]; then echo "the downloaded u2rs has sha256 $got, not the pinned $SHA" >&2; exit 1; fi
+          echo "$got" > out/u2rs.sha256
+          cat out/u2rs.sha256
+
       - uses: actions/upload-artifact@v7
         with:
           name: check42
@@ -227,6 +254,8 @@ jobs:
           CONTROLLER: ${{ needs.build.outputs.controller }}
           N: ${{ needs.build.outputs.N }}
           P: ${{ needs.build.outputs.P }}
+          M: ${{ needs.build.outputs.M }}
+          USE_U2RS: ${{ needs.build.outputs.use_u2rs }}
           PARTS: ${{ join(matrix.bin, ' ') }}
         run: |
           set -uo pipefail
@@ -249,14 +278,47 @@ jobs:
             exit 1
           fi
           chmod +x bin/check42
+          if [ "${USE_U2RS:-0}" = "1" ]; then
+            if ! (cd bin && echo "$(cat u2rs.sha256)  u2rs" | sha256sum -c -); then
+              echo "the u2rs binary does not match its hash" >&2
+              for R in $PARTS; do post "$R" failed || true; done
+              exit 1
+            fi
+            chmod +x bin/u2rs
+          fi
           mkdir -p out
           run_part() {
             local R=$1 d="work/$1" t0 secs nodes
             post "$R" started || true
             t0=$(date +%s)
-            # The same call as run_node.mjs: check42 N R, and a final 1 for the plane variant.
-            if [ "$P" = 1 ]; then ./bin/check42 "$N" "$R" 1 > "$d/stdout" 2> "$d/stderr"; else ./bin/check42 "$N" "$R" > "$d/stdout" 2> "$d/stderr"; fi
-            echo $? > "$d/exit"
+            if [ "${USE_U2RS:-0}" = "1" ]; then
+              # Proved in-scope u2rs flags matching L42/Targets.lean (rcMain / rcPlane):
+              local split hi gw_calls gw_dead gw_states rc
+              if [ "$N" -le 34 ]; then split=8
+              elif [ "$N" -eq 36 ]; then split=9
+              elif [ "$N" -eq 38 ]; then split=10
+              elif [ "$N" -eq 40 ]; then split=11
+              else split=12; fi
+              hi=$(( N / 2 + 2 ))
+              local uargs=("$N" -mstonly -noreduce -notour -tau 0 -threads 1 -aot -aotm -alt 4 -adapt 1 -split "$split" -walk 8 "$hi" -gwv 1 -walkc 2 -w3ent 2 -w3nb 4 -w3inc 2 -gwlim 100000 -part "$R" "$M")
+              if [ "$P" = 1 ]; then uargs+=(-prime); fi
+              ./bin/u2rs "${uargs[@]}" > "$d/u2rs.out" 2> "$d/u2rs.err"
+              rc=$?
+              if [ "$rc" = 0 ]; then
+                nodes=$(grep -Eo 'nodes=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); nodes=${nodes:-0}
+                gw_calls=$(grep -Eo 'calls=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_calls=${gw_calls:-0}
+                gw_dead=$(grep -Eo 'dead=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_dead=${gw_dead:-0}
+                gw_states=$(grep -Eo 'states=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_states=${gw_states:-0}
+                ./bin/check42 --sep-stdin "$N" "$R" "$P" "$nodes" "$gw_calls" "$gw_dead" "$gw_states" < "$d/u2rs.out" > "$d/stdout" 2> "$d/stderr"
+                echo $? > "$d/exit"
+              else
+                : > "$d/stdout"; cp "$d/u2rs.err" "$d/stderr"; echo "$rc" > "$d/exit"
+              fi
+            else
+              # Legacy Lean search: check42 N R, and a final 1 for the plane variant.
+              if [ "$P" = 1 ]; then ./bin/check42 "$N" "$R" 1 > "$d/stdout" 2> "$d/stderr"; else ./bin/check42 "$N" "$R" > "$d/stdout" 2> "$d/stderr"; fi
+              echo $? > "$d/exit"
+            fi
             secs=$(( $(date +%s) - t0 ))
             nodes=$(grep -Eo 'nodes=[0-9]+' "$d/stderr" | tail -n1 | cut -d= -f2 || true)
             D="$d" R="$R" python3 -I - <<'PY'
@@ -278,6 +340,20 @@ jobs:
           done
           wait
           ls out
+
+      - name: download the pinned u2rs
+        if: ${{ steps.camp.outputs.use_u2rs == '1' }}
+        env:
+          URL: ${{ steps.camp.outputs.u2rs_url }}
+          SHA: ${{ steps.camp.outputs.u2rs_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fsSL --retry 3 --max-time 300 -o out/u2rs "$URL"
+          got=$(sha256sum out/u2rs | cut -c1-64)
+          if [ "$got" != "$SHA" ]; then echo "the downloaded u2rs has sha256 $got, not the pinned $SHA" >&2; exit 1; fi
+          echo "$got" > out/u2rs.sha256
+          cat out/u2rs.sha256
 
       - uses: actions/upload-artifact@v7
         with:
@@ -333,6 +409,20 @@ jobs:
       - uses: actions/attest-build-provenance@v4
         with:
           subject-path: result.json
+
+      - name: download the pinned u2rs
+        if: ${{ steps.camp.outputs.use_u2rs == '1' }}
+        env:
+          URL: ${{ steps.camp.outputs.u2rs_url }}
+          SHA: ${{ steps.camp.outputs.u2rs_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          curl -fsSL --retry 3 --max-time 300 -o out/u2rs "$URL"
+          got=$(sha256sum out/u2rs | cut -c1-64)
+          if [ "$got" != "$SHA" ]; then echo "the downloaded u2rs has sha256 $got, not the pinned $SHA" >&2; exit 1; fi
+          echo "$got" > out/u2rs.sha256
+          cat out/u2rs.sha256
 
       - uses: actions/upload-artifact@v7
         with:

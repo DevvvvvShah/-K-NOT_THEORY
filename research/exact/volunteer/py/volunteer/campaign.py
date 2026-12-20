@@ -115,15 +115,16 @@ def _validate_runner(r: object, repo: str = "") -> None:
         _need(isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 8, "runner.parts_per_job must be in 1..8")
     # The binary built once by vol-build.yml (FORKS.md, section 4.1): a release asset of our own
     # repository, and its sha256. Absent means that each fork builds check42 itself.
-    if "check42" in r:
-        b = r["check42"]
-        _need(isinstance(b, dict) and set(b) == {"url", "sha256"}, "runner.check42 must be {url, sha256}")
-        _need(isinstance(b["sha256"], str) and SHA256_RE.match(b["sha256"]) is not None,
-              "runner.check42.sha256 must be 64 hex digits")
-        prefix = f"https://github.com/{repo}/releases/download/"
-        _need(isinstance(b["url"], str) and b["url"].startswith(prefix)
-              and RELEASE_TAIL_RE.match(b["url"][len(prefix):]) is not None,
-              f"runner.check42.url must be a release asset of {repo}: {prefix}<tag>/<file>")
+    for key in ("check42", "u2rs"):
+        if key in r:
+            b = r[key]
+            _need(isinstance(b, dict) and set(b) == {"url", "sha256"}, f"runner.{key} must be {{url, sha256}}")
+            _need(isinstance(b["sha256"], str) and SHA256_RE.match(b["sha256"]) is not None,
+                  f"runner.{key}.sha256 must be 64 hex digits")
+            prefix = f"https://github.com/{repo}/releases/download/"
+            _need(isinstance(b["url"], str) and b["url"].startswith(prefix)
+                  and RELEASE_TAIL_RE.match(b["url"][len(prefix):]) is not None,
+                  f"runner.{key}.url must be a release asset of {repo}: {prefix}<tag>/<file>")
 
 
 def load(path) -> Campaign:

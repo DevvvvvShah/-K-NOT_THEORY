@@ -42,9 +42,12 @@ jobs:
             COMMIT="$IN_COMMIT"
           fi
           TAG="check42-${COMMIT:0:12}"
+          UTAG="u2rs-${COMMIT:0:12}"
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "url=https://github.com/$REPO/releases/download/$TAG/$TAG" >> "$GITHUB_OUTPUT"
+          echo "utag=$UTAG" >> "$GITHUB_OUTPUT"
+          echo "uurl=https://github.com/$REPO/releases/download/$UTAG/$UTAG" >> "$GITHUB_OUTPUT"
           if gh release view "$TAG" -R "$REPO" > /dev/null 2>&1; then
             echo "Release $TAG already exists; reusing it."
             mkdir -p reuse
@@ -56,16 +59,27 @@ jobs:
           else
             echo "exists=0" >> "$GITHUB_OUTPUT"
           fi
+          if gh release view "$UTAG" -R "$REPO" > /dev/null 2>&1; then
+            echo "Release $UTAG already exists; reusing it."
+            mkdir -p reuse
+            gh release download "$UTAG" -R "$REPO" -p "$UTAG.sha256" -D reuse --clobber
+            USHA=$(awk '{print $1}' "reuse/$UTAG.sha256" | head -n1 | tr -d '[:space:]')
+            [[ $USHA =~ ^[0-9a-f]{64}$ ]] || { echo "invalid sha256 in $UTAG.sha256"; exit 1; }
+            echo "uexists=1" >> "$GITHUB_OUTPUT"
+            echo "usha256=$USHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "uexists=0" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/checkout@v7
-        if: steps.check.outputs.exists != '1'
+        if: steps.check.outputs.exists != '1' || steps.check.outputs.uexists != '1'
         with:
           ref: ${{ steps.check.outputs.commit }}
           path: src
 
       # The commit must be on main, as runner.source_commit must be.
       - name: check that the commit is on main
-        if: steps.check.outputs.exists != '1'
+        if: steps.check.outputs.exists != '1' || steps.check.outputs.uexists != '1'
         working-directory: src
         env:
           COMMIT: ${{ steps.check.outputs.commit }}
@@ -156,10 +170,75 @@ jobs:
           {
             echo "### Pin this in the campaign's runner block"
             echo
-            if [ "$EXISTS" = "1" ]; then echo "_(reused existing release)_"; echo; fi
+            if [ "$EXISTS" = "1" ]; then echo "_(reused existing check42 release)_"; echo; fi
             echo '```json'
             echo "\"source_commit\": \"$COMMIT\","
             echo "\"check42\": { \"url\": \"$URL\", \"sha256\": \"$SHA\" }"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: build u2rs (Rust) for any x86-64-v2 CPU
+        if: steps.check.outputs.uexists != '1'
+        env:
+          RUSTFLAGS: "-C target-cpu=x86-64-v2"
+        run: |
+          set -euo pipefail
+          cargo build --release --locked --manifest-path src/research/exact/u2rs/Cargo.toml
+
+      - name: name the u2rs binary and hash it
+        if: steps.check.outputs.uexists != '1'
+        id: ubin
+        env:
+          UTAG: ${{ steps.check.outputs.utag }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp src/research/exact/u2rs/target/release/u2rs "out/$UTAG"
+          usha=$(sha256sum "out/$UTAG" | cut -c1-64)
+          echo "sha256=$usha" >> "$GITHUB_OUTPUT"
+          echo "$usha  $UTAG" > "out/$UTAG.sha256"
+          cat "out/$UTAG.sha256"
+
+      - uses: actions/attest-build-provenance@v4
+        if: steps.check.outputs.uexists != '1'
+        with:
+          subject-path: out/${{ steps.check.outputs.utag }}
+
+      - name: publish the u2rs release
+        if: steps.check.outputs.uexists != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UTAG: ${{ steps.check.outputs.utag }}
+          COMMIT: ${{ steps.check.outputs.commit }}
+          USHA: ${{ steps.ubin.outputs.sha256 }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$UTAG" -R "$REPO" > /dev/null 2>&1; then
+            echo "release $UTAG exists already; it is not replaced"; exit 1
+          fi
+          gh release create "$UTAG" -R "$REPO" --target "$COMMIT" --title "$UTAG" \
+            --notes "u2rs (Rust) built from $COMMIT with -C target-cpu=x86-64-v2. sha256 $USHA. Signed with a GitHub artifact attestation." \
+            "out/$UTAG" "out/$UTAG.sha256"
+
+      - name: record u2rs outputs
+        id: ufinal
+        env:
+          UEXISTS: ${{ steps.check.outputs.uexists }}
+          UURL: ${{ steps.check.outputs.uurl }}
+          OLD_USHA: ${{ steps.check.outputs.usha256 }}
+          NEW_USHA: ${{ steps.ubin.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          USHA=$([ "$UEXISTS" = "1" ] && echo "$OLD_USHA" || echo "$NEW_USHA")
+          [[ $USHA =~ ^[0-9a-f]{64}$ ]] || { echo "missing u2rs sha256"; exit 1; }
+          echo "sha256=$USHA" >> "$GITHUB_OUTPUT"
+          {
+            echo "### u2rs binary"
+            echo
+            if [ "$UEXISTS" = "1" ]; then echo "_(reused existing u2rs release)_"; echo; fi
+            echo '```json'
+            echo "\"u2rs\": { \"url\": \"$UURL\", \"sha256\": \"$USHA\" }"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -189,6 +268,8 @@ jobs:
           COMMIT: ${{ steps.check.outputs.commit }}
           URL: ${{ steps.check.outputs.url }}
           SHA: ${{ steps.final.outputs.sha256 }}
+          UURL: ${{ steps.check.outputs.uurl }}
+          USHA: ${{ steps.ufinal.outputs.sha256 }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -200,6 +281,8 @@ jobs:
           commit = os.environ["COMMIT"]
           url = os.environ["URL"]
           sha = os.environ["SHA"]
+          uurl = os.environ["UURL"]
+          usha = os.environ["USHA"]
           repo = os.environ["REPO"]
           camp_dir = f"{W}/ledger/{V}/campaigns"
           cli = f"{W}/code/{V}/py/vol_cli.py"
@@ -225,7 +308,8 @@ jobs:
                   args = ["campaign-new", "--id", cid, "--repo", repo, "--out", camp_dir, "--targets", targets,
                           "--N", str(spec["N"]), "--wu-size", str(spec["wu_size"]),
                           "--source-commit", commit, "--min-commit", commit,
-                          "--check42-url", url, "--check42-sha256", sha]
+                          "--check42-url", url, "--check42-sha256", sha,
+                          "--u2rs-url", uurl, "--u2rs-sha256", usha]
                   for k in ("P", "assignment_wus", "max_jobs", "deadline_hours"):
                       if k in spec:
                           args += ["--" + k.replace("_", "-"), str(spec[k])]
@@ -233,7 +317,8 @@ jobs:
               else:
                   args = ["campaign-update", "--campaign", cpath, "--repo", repo,
                           "--source-commit", commit, "--min-commit", commit,
-                          "--check42-url", url, "--check42-sha256", sha, "--open", "yes"]
+                          "--check42-url", url, "--check42-sha256", sha,
+                          "--u2rs-url", uurl, "--u2rs-sha256", usha, "--open", "yes"]
                   for k in ("assignment_wus", "max_jobs", "deadline_hours"):
                       if k in spec:
                           args += ["--" + k.replace("_", "-"), str(spec[k])]
@@ -251,7 +336,8 @@ jobs:
                   assert os.path.exists(cpath), f"no campaign {cid} on vol/ledger"
                   subprocess.run([sys.executable, "-I", cli, "campaign-update", "--campaign", cpath, "--repo", repo,
                                   "--source-commit", commit, "--min-commit", commit,
-                                  "--check42-url", url, "--check42-sha256", sha, "--open", "yes"], stdout=sys.stderr, check=True)
+                                  "--check42-url", url, "--check42-sha256", sha,
+                                  "--u2rs-url", uurl, "--u2rs-sha256", usha, "--open", "yes"], stdout=sys.stderr, check=True)
                   if cid not in touched:
                       touched.append(cid)
 
