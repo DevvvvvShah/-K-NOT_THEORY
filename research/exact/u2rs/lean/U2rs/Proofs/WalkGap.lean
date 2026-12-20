@@ -5,7 +5,7 @@ import L42.SP.Aot
 
 /-! # (D1) The gap walk of a surviving word `w` and its admissibility for Rust's `gwalk3`
 
-At a node `(st, occ)` of a `Survive` word `w` (`w.length ≤ 46`, `Good w occ st`, `Rel s occ st w.length`),
+At a node `(st, occ)` of a `Survive` word `w` (`w.length ≤ 48`, `Good w occ st`, `Rel s occ st w.length`),
 let `r1 = w.length - st.H - st.T` be the number of unplaced letters. The *gap walk* consists of:
 * vertices `gapV w st j = Pv w (st.H + j)` for `j = 0, ..., r1` (`q_0 = st.hdE`, `q_{r1} = st.tlE`),
 * letters  `gapK w st j = dir w (st.H + j)` for `j = 0, ..., r1 - 1`.
@@ -162,7 +162,7 @@ theorem axis_sum_one {d : Nat} (hd : d < 6) :
 /-! ## 2. Vertices, box, adjacency, freeness, and leg bounds along the gap walk -/
 
 section GapWalk
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
   {occ : Array Bool} {st : L42.St} (hG : Good w occ st)
 include hS hN hG
 
@@ -410,7 +410,7 @@ theorem legD_mono_fmask {u v f1 f1' f2 f2' : Nat}
     split <;> omega
 
 /-- Rust `D` table entry (`legD` with Rust's `w_f` masks) is a lower bound on `b - a`. -/
-theorem gap_rust_legD_le {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+theorem gap_rust_legD_le {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
     {occ : Array Bool} {st : L42.St} (hG : Good w occ st)
     {s : Srch} {N : Nat} (hrel : Rel s occ st N)
     {a b wfa wfb : Nat} (ha : 1 ≤ a) (hab : a ≤ b) (hb : b < gapLen w st)
@@ -424,7 +424,7 @@ theorem gap_rust_legD_le {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
     (gap_legD_le hS hN hG ha hab hb)
 
 /-- Rust `w_hv` one-sided leg bound with Rust's `w_f` mask at the target site `gapV w st b`. -/
-theorem gap_rust_legHalf_le {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+theorem gap_rust_legHalf_le {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
     {occ : Array Bool} {st : L42.St} (hG : Good w occ st)
     {s : Srch} {N : Nat} (hrel : Rel s occ st N)
     {a b wfb : Nat} (hab : a < b) (hb : b < gapLen w st)
@@ -475,7 +475,7 @@ theorem hd1_eq_backL1 {st : L42.St} (hlen : st.hd.length = st.H) (hH : 2 ≤ st.
   · simp [List.getD_eq_getElem?_getD]
 
 section Letters
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
   {occ : Array Bool} {st : L42.St} (hG : Good w occ st)
   {s : Srch} {N : Nat} (hrel : Rel s occ st N)
 include hS hN hG hrel
@@ -703,7 +703,7 @@ theorem gap_tail_not_blocked :
 end Letters
 
 section GapL1L2
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
   {occ : Array Bool} {st : L42.St} (hG : Good w occ st)
 include hS hN hG
 
@@ -740,7 +740,7 @@ end GapL1L2
 /-! ## 4. Entry-cell admissibility (`gw_entry1`, `gw_entry2`, `gw_entry2_from`, `ent_dist`) -/
 
 section Entries
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
   {occ : Array Bool} {st : L42.St} (hG : Good w occ st)
   {s : Srch} {N : Nat} (hrel : Rel s occ st N)
 include hS hN hG
@@ -878,7 +878,7 @@ end Entries
 /-! ## 5. Pending obligations and `gw_collect` / `gw_dominate` admissibility -/
 
 section Pending
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
   {occ : Array Bool} {st : L42.St} (hG : Good w occ st)
   {s : Srch} {N : Nat} (hrel : Rel s occ st N)
 include hS hN hG hrel
@@ -1016,7 +1016,7 @@ theorem gapRemCnt_sum {w : List Nat} (h6 : ∀ d ∈ w, d < 6) {st : L42.St}
   exact countAxis_sum_drop_take h6 (st.H + j) (w.length - st.H - st.T - j) (by omega)
 
 section AxisTravel
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
   {occ : Array Bool} {st : L42.St} (hG : Good w occ st)
 include hS hN hG
 

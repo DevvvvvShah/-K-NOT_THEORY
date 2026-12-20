@@ -41,7 +41,7 @@ theorem chosen_mem {occ : Array Bool} {s : St} {R i : Nat} (hi : i < gK occ s R)
   · exact List.mem_mergeSort.1 h
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
   {occ : Array Bool} {s : St} (hG : Good w occ s)
 include hS hN hG
 
@@ -233,7 +233,7 @@ def L1 (w : List Nat) (s : St) (u : Nat) : Nat := if u = 0 then s.backL.headD 7 
 def L2 (w : List Nat) (s : St) (u : Nat) : Nat := if u = 0 then s.backL.getD 1 7 else L1 w s (u - 1)
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
   {occ : Array Bool} {s : St} (hG : Good w occ s)
 include hS hN hG
 
@@ -465,8 +465,8 @@ theorem gwOk_true (lim : Nat) : (gwOk occ s (w.length - s.H - s.T) lim).1 = true
 
 end
 
-/-- the premise of `search_complete` holds for every `Survive` word of at most 46 letters -/
-theorem gwSound {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46) (lim : Nat) : GwSound lim w :=
+/-- the premise of `search_complete` holds for every `Survive` word of at most 48 letters -/
+theorem gwSound {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48) (lim : Nat) : GwSound lim w :=
   fun _ _ hG => gwOk_true hS hN hG lim
 
 end L42.SP

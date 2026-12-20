@@ -1,7 +1,7 @@
 /-
   L42.SP.Step — at w's node the search takes w's next letter, at either end, and reaches w's next node.
 
-  Setting: w has `Survive` and N <= 46 letters; the node s is w's node (`Good w occ s`) with at least two
+  Setting: w has `Survive` and N <= 48 letters; the node s is w's node (`Good w occ s`) with at least two
   letters missing (H + T + 2 <= N), so R = N - H - T >= 2.
   * The head step with letter d = w_H puts the new vertex nx = v_{H+1}. `headCheap_ok`: it is not a U-turn
     (`noU1`, `noU2` read through the origin), v_{H+1} is free and allowed, the tail end v_{N-T} is within
@@ -63,7 +63,7 @@ theorem mem_take_drop {l : List Nat} {i k : Nat} {q : Nat} (hi : i < k) (h : l[1
   rw [List.getElem?_take, if_pos hi, List.getElem?_drop]; exact h
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
 include hS hN
 
 /-! ## The obligation tests at a node of w -/
