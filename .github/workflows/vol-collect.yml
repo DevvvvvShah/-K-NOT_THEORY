@@ -161,8 +161,8 @@ jobs:
             echo '{"status": "not-found"}' > work/compare_min.json
             exit 0
           fi
-          cmp "$S" main work/compare.json          # S must be behind main, or main itself
-          cmp "$min" "$S" work/compare_min.json    # S must be ahead of min_commit, or min_commit itself
+          cmp main "$S" work/compare.json          # S relative to main: "behind" or "identical" means S is an ancestor of main
+          cmp "$min" "$S" work/compare_min.json    # S relative to min_commit: "ahead" or "identical" means S is not older than min_commit
 
       - name: check the result and write the ledger
         if: steps.verify.outputs.verified == 'yes'
@@ -172,6 +172,7 @@ jobs:
           ASSIGNMENT: ${{ steps.check.outputs.assignment }}
           WUS: ${{ steps.check.outputs.wus }}
         run: |
+          set +e
           set -uo pipefail
           W="$GITHUB_WORKSPACE"
           # The campaign is named by the (still unverified) file; the name is checked and the file
@@ -182,12 +183,12 @@ jobs:
             exit 0
           fi
           echo "campaign=$camp" > "$W/work/campaign.env"
+          code=0
           python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" attest-collect \
             --campaign "$W/ledger/$VOLUNTEER/campaigns/$camp/campaign.json" --ledger "$W/ledger/$VOLUNTEER/ledger" \
             --result "$W/work/res/result.json" --attestation "$W/work/attestation.json" --compare "$W/work/compare.json" \
             --compare-min "$W/work/compare_min.json" \
-            --fork "$FORK" --run-id "$RUN_ID" --assignment "$ASSIGNMENT" --wus "$WUS" --out "$W/work/outcome.json"
-          code=$?
+            --fork "$FORK" --run-id "$RUN_ID" --assignment "$ASSIGNMENT" --wus "$WUS" --out "$W/work/outcome.json" || code=$?
           echo "attest-collect exit status: $code"
           [ "$code" = 0 ] || [ "$code" = 3 ] || [ "$code" = 4 ] || exit "$code"
 
