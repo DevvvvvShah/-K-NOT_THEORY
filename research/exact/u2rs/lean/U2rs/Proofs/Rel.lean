@@ -31,14 +31,38 @@ structure Inv (s : Srch) : Prop where
   nht_rng : s.nh.val + s.nt.val ≤ s.c.n.val
   /-- the per-axis letter counts -/
   cnt_rng : ∀ j (h : j < s.cnt.val.length), 0 ≤ (s.cnt.val[j]).val ∧ (s.cnt.val[j]).val ≤ 1000
-  /-- every placed position is a valid table index -/
-  pos_rng : ∀ k : Int, -s.nt.val ≤ k → k ≤ s.nh.val →
-    0 ≤ (s.pb.val[(60 + k).toNat]!).val ∧ (s.pb.val[(60 + k).toNat]!).val < 131072
+  /-- every placed position is a valid table index, and is the origin or an allowed cell of the Rust table -/
+  pos_ok : ∀ k : Int, -s.nt.val ≤ k → k ≤ s.nh.val →
+    0 ≤ (s.pb.val[(60 + k).toNat]!).val ∧ (s.pb.val[(60 + k).toNat]!).val < 131072 ∧
+    ((s.pb.val[(60 + k).toNat]!).val = 14368 ∨ (s.allowed.val[(s.pb.val[(60 + k).toNat]!).val.toNat]!).val ≠ 0)
+  /-- each placed position is within `|k|` steps of the origin, coordinate by coordinate (`k` = its index) -/
+  pos_dist : ∀ k : Int, -s.nt.val ≤ k → k ≤ s.nh.val →
+    |L42.cx (s.pb.val[(60 + k).toNat]!).val.toNat| ≤ |k| ∧
+    |L42.cy (s.pb.val[(60 + k).toNat]!).val.toNat| ≤ |k| ∧
+    |L42.cz (s.pb.val[(60 + k).toNat]!).val.toNat| ≤ |k|
   /-- the obligation tables stay inside their arrays -/
   nobs_rng : s.nobs.val ≤ 224
   npend_rng : ∀ j (h : j < s.npend.val.length), (s.npend.val[j]).val ≤ 224
   /-- the epoch counters of the walk do not wrap -/
   ep_rng : s.gw.gh_ep.val + 2 < 4294967296 ∧ s.gw.wg_epc.val + 2 < 4294967296
+
+/-- The cell table of the Rust search: `lexgt` and the box `|x|, |y| <= 27`, `z <= 24` (L42 has 24 in place of 27). -/
+def allowedR (p : Nat) : Bool :=
+  decide (p < L42.NS) &&
+  (decide (L42.cz p > 0) || (decide (L42.cz p = 0) && (decide (L42.cy p > 0) || (decide (L42.cy p = 0) && decide (L42.cx p > 0))))) &&
+  decide ((L42.cx p).natAbs ≤ 27) && decide ((L42.cy p).natAbs ≤ 27) && decide (L42.cz p ≤ 24)
+
+/-- `allowedR` is wider than `allowedB`, and equal to it on points whose x and y are within 24. -/
+theorem allowedB_of_R (p : Nat) (h : allowedR p = true) (hx : (L42.cx p).natAbs ≤ 24) (hy : (L42.cy p).natAbs ≤ 24) :
+    L42.allowedB p = true := by
+  unfold allowedR at h; unfold L42.allowedB
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at h ⊢
+  omega
+
+theorem allowedR_of_B (p : Nat) (h : L42.allowedB p = true) : allowedR p = true := by
+  unfold allowedR; unfold L42.allowedB at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at h ⊢
+  omega
 
 /-- Letter `a` of an L42 list, as an integer (default 7 outside the list, as `getD _ 7` in L42). -/
 def lgb (l : List Nat) (i : Nat) : Int := (l[i]! : Nat)
@@ -48,11 +72,16 @@ structure Rel (s : Srch) (occ : Array Bool) (st : L42.St) (N : Nat) : Prop where
   hN : s.c.n.val = N
   hH : s.nh.val = st.H
   hT : s.nt.val = st.T
+  /-- the word has at most 48 letters -/
+  hHT : st.H + st.T ≤ 48
   /-- shapes of the L42 lists -/
   hp_len : st.hp.length = st.H + 1
   tp_len : st.tp.length = st.T + 1
   hd_len : st.hd.length = st.H
   td_len : st.td.length = st.T
+  /-- the letters are letters -/
+  hd_small : ∀ x ∈ st.hd, x < 6
+  td_small : ∀ x ∈ st.td, x < 6
   /-- head positions: `pb[60 + k] = v_k` (`hp = v_H, ..., v_0`) -/
   hp : ∀ k, k ≤ st.H → (s.pb.val[60 + k]!).val = (st.hp[st.H - k]! : Nat)
   /-- tail positions: `pb[60 - k] = v_{n-k}` (`tp = v_{n-T}, ..., v_n`) -/
@@ -67,8 +96,8 @@ structure Rel (s : Srch) (occ : Array Bool) (st : L42.St) (N : Nat) : Prop where
   cz : (s.cnt.val[2]!).val = (st.c.z : Int)
   /-- occupancy -/
   occR : ∀ p, p < 131072 → ((s.occ.val[p]!).val ≠ 0 ↔ occ.getD p false = true)
-  /-- the table of allowed points -/
-  alw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ L42.allowed p = true)
+  /-- the table of allowed points of Rust (the box is wider than in L42: see `allowedB_of_R`) -/
+  alw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true)
   /-- bit 7 of `cinf` is the flag "blocked": occupied or not allowed -/
   cinfR : ∀ p, p < 131072 → (((s.cinf.val[p]!).val &&& 128) ≠ 0 ↔ ((s.occ.val[p]!).val ≠ 0 ∨ (s.allowed.val[p]!).val = 0))
 

@@ -147,15 +147,50 @@ is clear, then `step_pop` after `step_push` restores `occ`, `cinf`, `nh`, `nt`, 
 tests in between changed other fields. (They restore `nlo`, `nhi`, `nobs`, `zr4`, `rayidx` to the saved
 values: that is the `PopPost` statement; `cdef` is restored only when `fchg` or `zr4` changed, see below.)
 
-**Not done: (c) to (g).** In the order of the task: obligations (`curtain2`, `upd_curtain`, `upd_psi`,
-`ob_fine`, `obs_fine_from`) against `curtainOb`, `addCurtain`, `cornerSite`, `fine`, `oblOk`; then `aot_ok`
-(and `plane_route_need`, `owed_plane`); then the head/tail step against `headStep`/`tailStep`; then the leaf
-tests; then `dfs` and the prefix split.
+**Done, abstraction.** `Proofs/Rel.lean`: `Srch`, `Inv` (array lengths, ranges of `c.n`, `nh`, `nt`, `cnt`, positions
+in the allowed set, `|cx/cy/cz p| <= |k|`), `allowedR` (the Rust table, a wider box), `allowedB_of_R`, `allowedR_of_B`,
+and `Rel s occ st N` (Rust state `s` against L42 state `st`, occupancy `occ`, length `N`: `hp`, `tp`, `hd`, `td`
+for `pb`/`lb`, `cx cy cz`, `occR`, `alw`, `cinfR`). All lemmas are one-directional (L42 accepts => Rust returns `ok`
+with a related state).
 
-**Resume at:** `child_count_ok` against `cntOk` (a draft was started and not committed; the shape is
-`step as <a>`, `step*`, split on `a = 0`, `a = 1`; `imax_spec` is `split; scalar_tac`; the missing piece
-is the bounds `cnt[j] <= 1000` in the hypotheses, stated as `hc : forall j < 3, 0 <= cnt[j]! <= 1000`).
-Then `step_nf_ok`, `step_geom_ok`, `step_start_ok`, `child_ok` against `headCheap` / `tailCheap`.
+**Done, piece (c1) cheap tests, files `Cheap`, `Nf`, `Start`, `Geo`, `Child`.**
+`child_count_ok_spec` = `cntOk` of the counts after the letter. `step_nf_ok_spec` = the normal-form conjunct
+(DMON1 side), for `t = H + T`. `step_start_ok_spec` = `startOkL` (DMON4). `step_geom_ok_spec` = `geoL` (cell free,
+allowed, reach) `&& !(t = 0 && d = 4)`. `child_geom_ok_spec` = `geoL && startOkL`. `child_ok_spec`: for `H, T >= 1`,
+`r >= 2`, `child_ok` returns `cheapOf` = `headCheap` (side 0) or `tailCheap` with the stored letter `rv d` (side 1);
+`count_children_spec` and `count_children_L42` (the count equals `countP headCheap` / `countP tailCheap` over
+`[0..5]`, using `countP_rv`). Helper lemmas: `nf_block0`, `nf_block1` (the inline normal-form blocks),
+`startOkL_true`, `axis_rv`, `Rel.backL_get`, `Rel.fwdL_get`, `Rel.hdE_eq`, `Rel.tlE_eq`, `geo_core`.
+
+**Done, piece (c2) obligation tests, file `Obl`** (one direction: L42 `fine` true => Rust true).
+`free_nbrs_spec` (Rust count of free neighbours is in `[0, 2]` and is `>= 2` when L42 `avail >= 2`; uses the one-way
+fact "Rust occupied => `occ'`" and `allowedB => allowedR`), helpers `uSum`, `avail_eq`, `uSum_succ`, `usable_le_one`,
+`mdist_le`, `fine_iff`; `ob_cnt_spec`, `ob_site_spec`; `ob_fine_spec` (the L42 obligation `ob` is a subset of the Rust
+sites; all Rust sites are `allowedR` cells; `r1 = R`); `ObAt s oi ob` (that relation); `obs_fine_from_spec` (by
+induction on the L42 list `P`, with `Std.WP.dspec` because the function is a `partial_fixpoint`; gives
+`P.all (fine ..) = true -> result = true`, which is the `pend.all` half of `oblOk`).
+
+**Done, piece (c3) obligation updates, files `Curtain`, `Masks`, `Pend`, `Curt2`, `Psi`.**
+`curtain2_spec` (the Rust curtain scan: early exit with 1 on an occupied window site, else the allowed sites, with
+masks); `ob_masks_spec2`, `MaskOk`, `ob_has_site_spec`; `ObWF`, `siteOf`, `PendRel`, `u2loop_spec` (the filter of
+row `t` by "nx is not a site"); `AddPost` (what `upd_curtain` and `upd_psi` change: at most one new obligation
+`obs[nobs]`, put at entry `nn` of row `t`, well formed and with the sites of some obligation of the L42 list);
+`add_block_spec`; `upd_curtain_head`, `upd_curtain_tail` (against `addCurtain`); `psi_site_spec` (the Rust corner
+site is `cornerSite`, by the 36 letter pairs), `cornerSite_rng`, `single_spec`, `psi_add_spec`, `upd_psi_head`,
+`upd_psi_tail` (against `cornerSite` and `addCorner`). Each is one-directional: L42 accepts => Rust returns
+`true`, and its additions are covered by the L42 list.
+
+**Not done: the `update2` assembly, then (d) to (g).** `upd_crank` and `upd_tau` are no-ops under the in-scope
+options (crank off, tau 0). Rust has no `spanNeed` test, so that half of `oblOk` needs nothing.
+
+**Resume at:** an invariant `LaOk`/`FaOk` for the Rust arrays `la`/`fa` (last and first index of a letter on each
+axis), kept by push and pop, and its bridge to the hypothesis `hla` of `upd_curtain_head/tail` via `foa_eq`. Then
+`update2` = filter loop + `upd_curtain` + `upd_psi` + `obs_fine_from` + `aot_ok` (d) + the walk (`gwalk3`, the
+`WalkRel` hypothesis; the owner chose on 2026-12-04 to prove it by the shortcut "Rust is never dead at a node of
+a real word", fallback lockstep, no check42 recheck: see SPRINT.md surface D). Then (d) `aot_ok`; frames for push/pop; the leaf tests against `closeLeaf`/`leafOk`; `dfs`
+against L42 `dfs` (children as a set, `chooseSide`, the `t = 0, d = 4` lemma below); the top theorem. The `dfs`
+proof needs one extra lemma: Rust `step_geom_ok` also rejects `t = 0, d = 4`; in L42 the u-first subtree dies one
+step later.
 
 ### Findings that change the plan (read before continuing)
 
