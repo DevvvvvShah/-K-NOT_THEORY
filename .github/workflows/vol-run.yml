@@ -341,20 +341,6 @@ jobs:
           wait
           ls out
 
-      - name: download the pinned u2rs
-        if: ${{ steps.camp.outputs.use_u2rs == '1' }}
-        env:
-          URL: ${{ steps.camp.outputs.u2rs_url }}
-          SHA: ${{ steps.camp.outputs.u2rs_sha256 }}
-        run: |
-          set -euo pipefail
-          mkdir -p out
-          curl -fsSL --retry 3 --max-time 300 -o out/u2rs "$URL"
-          got=$(sha256sum out/u2rs | cut -c1-64)
-          if [ "$got" != "$SHA" ]; then echo "the downloaded u2rs has sha256 $got, not the pinned $SHA" >&2; exit 1; fi
-          echo "$got" > out/u2rs.sha256
-          cat out/u2rs.sha256
-
       - uses: actions/upload-artifact@v7
         with:
           name: parts-${{ strategy.job-index }}
@@ -409,20 +395,6 @@ jobs:
       - uses: actions/attest-build-provenance@v4
         with:
           subject-path: result.json
-
-      - name: download the pinned u2rs
-        if: ${{ steps.camp.outputs.use_u2rs == '1' }}
-        env:
-          URL: ${{ steps.camp.outputs.u2rs_url }}
-          SHA: ${{ steps.camp.outputs.u2rs_sha256 }}
-        run: |
-          set -euo pipefail
-          mkdir -p out
-          curl -fsSL --retry 3 --max-time 300 -o out/u2rs "$URL"
-          got=$(sha256sum out/u2rs | cut -c1-64)
-          if [ "$got" != "$SHA" ]; then echo "the downloaded u2rs has sha256 $got, not the pinned $SHA" >&2; exit 1; fi
-          echo "$got" > out/u2rs.sha256
-          cat out/u2rs.sha256
 
       - uses: actions/upload-artifact@v7
         with:
