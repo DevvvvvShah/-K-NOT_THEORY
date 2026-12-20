@@ -22,3 +22,9 @@ import U2rs.Proofs.TreeL42
 import U2rs.Proofs.Leaf
 import U2rs.Proofs.Aot
 import U2rs.Proofs.Update2Split
+import U2rs.Proofs.Update2
+import U2rs.Proofs.WalkGap
+import U2rs.Proofs.WalkTablesPrep
+import U2rs.Proofs.WalkTables
+import U2rs.Proofs.WalkDfs
+import U2rs.Proofs.Main

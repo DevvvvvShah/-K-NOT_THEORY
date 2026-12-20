@@ -1,0 +1,1179 @@
+import U2rs.Proofs.Rel
+import U2rs.Proofs.Push
+import U2rs.Proofs.Child
+import U2rs.Proofs.Leaf
+import U2rs.Proofs.TreeL42
+
+/-! # (C / Main) Final Assembly: `rust_contains_L42`
+
+This file connects Surfaces A (`Update2`), B (`Aot`), C (`Leaf`, `TreeL42`), and D (`WalkDfs`)
+into the top-level containment theorem of `PROOF_PLAN.md`:
+
+    w ∈ (L42.searchPart cfg).out  →  encodeWord w ∈ rustOut cfg
+
+Structure of the proof:
+1. `DfsRestore s s'`: exact state-restoration invariant preserved by every `ok` call to
+   `step_body`, `dfs`, `dfs_from`, `closing`, and `leaf` (restores `c, allowed, occ, cinf, nh, nt,
+   cnt, fa, la, nobs, zr4, rayidx, cdef, nlo, nhi, replay_len, replay, collect_on, split_depth`,
+   the active prefix of `pb`/`lb`, parent rows of `pend`/`npend`, parent slots of `obs`, and grows
+   `out` monotonically). Proved globally for ALL subtrees (including Rust-only subtrees) via mutual
+   fixpoint induction (`dfs_restore_sound`).
+2. `leaf_dirs_eq`, `leaf_pos_eq`, `leaf_sound`: connects `Leaf.lean` (`full_ok_model_of_leafOk`,
+   `psi_of_leafOk`) to Aeneas's generated `search.Search.leaf`, proving that under the in-scope
+   options (`-noreduce`, `-tau 0`, `-cycleaf` off), every word accepted by L42's `closeLeaf` is
+   emitted into `s'.out` encoded through `DC`.
+3. `step_body_head` / `step_body_tail`: combines `Push.lean`, `Child.lean` / `Geo.lean`, Surface A
+   (`update2_head/tail` + `Update2Frame`, consuming Surfaces B & D), and `step_pop` restoration so
+   every L42-accepted step is entered with `Rel` preserved and every subtree restores `DfsRestore`.
+4. `dfs_head_preserved`, `dfs_from_contains_head`, `dfs_from_contains_tail`, `dfs_contains_L42`:
+   induction on L42 fuel `f`, using `TreeL42.dfs_children`, `TreeL42.mem_rust_order` (tail order
+   `1,0,3,2,5,4`), `TreeL42.searchPart_no4` (no output word starts with `4 = u`), and
+   `Child.count_children_L42` (`chooseSide` agreement).
+5. `start_spec`, `run_prefix_loop_spec`, `rust_dfs_contains_L42`, and `rust_contains_L42`:
+   establishes both unsplit and partitioned (`collect_prefixes` + `run_prefix`, union over all
+   parts `r < M`) containment.
+-/
+
+open Aeneas Aeneas.Std Result ControlFlow
+
+namespace U2rs.Main
+
+/-! ## 1. `= ok` primitives, partial-fixpoint admissibility, and `DC` word encoding -/
+
+theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {r : β}
+    (h : (x >>= f) = ok r) : ∃ a, x = ok a ∧ f a = ok r := by
+  cases x with
+  | ok a => exact ⟨a, rfl, h⟩
+  | fail _ => cases h
+  | div => cases h
+
+theorem ok_of_spec {α : Type} {e : Result α} {P : α → Prop} {r : α}
+    (hs : e ⦃ x => P x ⦄) (he : e = ok r) : P r := by
+  rw [he] at hs
+  simpa [WP.spec_ok] using hs
+
+theorem admissible_result_ok {β : Type} (Q : β → Prop) :
+    Lean.Order.admissible (fun r : Result β => ∀ y, r = ok y → Q y) := by
+  intro c hc hP y hy
+  have hcsup : Lean.Order.CCPO.csup c hc =
+      if h : ∃ x, c x ∧ x ≠ Result.div then Classical.choose h else Result.div := rfl
+  rw [hcsup] at hy
+  split at hy
+  · rename_i hex
+    exact hP (Classical.choose hex) (Classical.choose_spec hex).1 y hy
+  · cases hy
+
+theorem loop_ok_inv {α β : Type} (body : α → Result (ControlFlow α β))
+    (Inv : α → Prop) (Post : β → Prop)
+    (hstep : ∀ x cf, Inv x → body x = ok cf →
+      match cf with
+      | .cont x' => Inv x'
+      | .done y => Post y) :
+    ∀ x y, Inv x → loop body x = ok y → Post y := by
+  have hmain : ∀ x y, loop body x = ok y → Inv x → Post y := by
+    refine Aeneas.Std.loop.fixpoint_induct body
+      (fun f => ∀ x y, f x = ok y → Inv x → Post y) ?_ ?_
+    · exact Lean.Order.admissible_pi_apply
+        (fun x r => ∀ y, r = ok y → Inv x → Post y)
+        (fun x => admissible_result_ok (fun y => Inv x → Post y))
+    · intro f ih x y hok hI
+      obtain ⟨cf, hbody, hrest⟩ := bind_eq_ok hok
+      have hs := hstep x cf hI hbody
+      cases cf with
+      | cont x' => exact ih x' y hrest hs
+      | done y' =>
+        simp only [ok.injEq] at hrest
+        subst hrest
+        exact hs
+  exact fun x y hI hok => hmain x y hok hI
+
+/-- ASCII byte for each direction `0..5` (`e, w, n, s, u, d`), matching Rust's `DC = b"ewnsud"`. -/
+def dcByte : Nat → Std.U8
+  | 0 => 101#u8
+  | 1 => 119#u8
+  | 2 => 110#u8
+  | 3 => 115#u8
+  | 4 => 117#u8
+  | _ => 100#u8
+
+/-- Encoded Rust byte word corresponding to an L42 direction word `w : List Nat`. -/
+def encodeWord (w : List Nat) : List Std.U8 :=
+  w.map dcByte
+
+/-- `wordInOut w s`: the encoded word `encodeWord w` appears in `s.out`. -/
+def wordInOut (w : List Nat) (s : Srch) : Prop :=
+  ∃ v ∈ s.out.val, v.val = encodeWord w
+
+theorem dcByte_inj {a b : Nat} (ha : a < 6) (hb : b < 6) (h : dcByte a = dcByte b) : a = b := by
+  rcases L42.TreeL42.six_cases a ha with rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases L42.TreeL42.six_cases b hb with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    first | rfl | (exfalso; exact absurd (congrArg UScalar.val h) (by decide))
+
+/-! ## 2. `DfsRestore`: state restoration across arbitrary subtrees -/
+
+/-- Exact state restoration invariant of `step_body`, `dfs`, `dfs_from`, `closing`, and `leaf`:
+every active search field (`c, allowed, occ, cinf, nh, nt, cnt, fa, la, nobs, zr4, rayidx, cdef,
+nlo, nhi, replay_len, replay, collect_on, split_depth`), the active prefix of `pb`/`lb`, parent
+rows `0 .. nh + nt` of `pend`/`npend`, and parent slots `0 .. nobs - 1` of `obs` are preserved;
+`out` grows monotonically. -/
+structure DfsRestore (s s' : Srch) : Prop where
+  c : s'.c = s.c
+  allowed : s'.allowed = s.allowed
+  occ : s'.occ = s.occ
+  cinf : s'.cinf = s.cinf
+  nh : s'.nh = s.nh
+  nt : s'.nt = s.nt
+  cnt : s'.cnt = s.cnt
+  fa : s'.fa = s.fa
+  la : s'.la = s.la
+  nobs : s'.nobs = s.nobs
+  zr4 : s'.zr4 = s.zr4
+  rayidx : s'.rayidx = s.rayidx
+  cdef : s'.cdef = s.cdef
+  nlo : s'.nlo = s.nlo
+  nhi : s'.nhi = s.nhi
+  replay_len : s'.replay_len = s.replay_len
+  replay : s'.replay = s.replay
+  collect_on : s'.collect_on = s.collect_on
+  split_depth : s'.split_depth = s.split_depth
+  obs_len : s'.obs.val.length = s.obs.val.length
+  obs_old : ∀ o (h1 : o < s'.obs.val.length) (h2 : o < s.obs.val.length),
+    o < s.nobs.val → s'.obs.val[o] = s.obs.val[o]
+  pend_len : s'.pend.val.length = s.pend.val.length
+  pend_old : ∀ j ≤ (s.nh.val + s.nt.val).toNat, s'.pend.val[j]! = s.pend.val[j]!
+  npend_old : ∀ j ≤ (s.nh.val + s.nt.val).toNat, s'.npend.val[j]! = s.npend.val[j]!
+  pb_old : ∀ k : Int, -s.nt.val ≤ k → k ≤ s.nh.val →
+    s'.pb.val[(60 + k).toNat]! = s.pb.val[(60 + k).toNat]!
+  lb_old : ∀ k : Int, -s.nt.val ≤ k → k < s.nh.val →
+    s'.lb.val[(60 + k).toNat]! = s.lb.val[(60 + k).toNat]!
+  out_mono : ∀ v ∈ s.out.val, v ∈ s'.out.val
+
+theorem DfsRestore.refl (s : Srch) : DfsRestore s s :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+   rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+   fun _ _ _ => rfl, fun _ h => h⟩
+
+theorem DfsRestore.trans {s1 s2 s3 : Srch} (h12 : DfsRestore s1 s2) (h23 : DfsRestore s2 s3) :
+    DfsRestore s1 s3 where
+  c := h23.c.trans h12.c
+  allowed := h23.allowed.trans h12.allowed
+  occ := h23.occ.trans h12.occ
+  cinf := h23.cinf.trans h12.cinf
+  nh := h23.nh.trans h12.nh
+  nt := h23.nt.trans h12.nt
+  cnt := h23.cnt.trans h12.cnt
+  fa := h23.fa.trans h12.fa
+  la := h23.la.trans h12.la
+  nobs := h23.nobs.trans h12.nobs
+  zr4 := h23.zr4.trans h12.zr4
+  rayidx := h23.rayidx.trans h12.rayidx
+  cdef := h23.cdef.trans h12.cdef
+  nlo := h23.nlo.trans h12.nlo
+  nhi := h23.nhi.trans h12.nhi
+  replay_len := h23.replay_len.trans h12.replay_len
+  replay := h23.replay.trans h12.replay
+  collect_on := h23.collect_on.trans h12.collect_on
+  split_depth := h23.split_depth.trans h12.split_depth
+  obs_len := h23.obs_len.trans h12.obs_len
+  obs_old := fun o h3 h1 ho => by
+    have h2 : o < s2.obs.val.length := by rw [← h23.obs_len]; exact h3
+    have ho2 : o < s2.nobs.val := by rw [h12.nobs]; exact ho
+    exact (h23.obs_old o h3 h2 ho2).trans (h12.obs_old o h2 h1 ho)
+  pend_len := h23.pend_len.trans h12.pend_len
+  pend_old := fun j hj => (h23.pend_old j (by rw [h12.nh, h12.nt]; exact hj)).trans (h12.pend_old j hj)
+  npend_old := fun j hj => (h23.npend_old j (by rw [h12.nh, h12.nt]; exact hj)).trans (h12.npend_old j hj)
+  pb_old := fun k h1 h2 =>
+    (h23.pb_old k (by rw [h12.nt]; exact h1) (by rw [h12.nh]; exact h2)).trans (h12.pb_old k h1 h2)
+  lb_old := fun k h1 h2 =>
+    (h23.lb_old k (by rw [h12.nt]; exact h1) (by rw [h12.nh]; exact h2)).trans (h12.lb_old k h1 h2)
+  out_mono := fun v hv => h23.out_mono v (h12.out_mono v hv)
+
+theorem DfsRestore.wordInOut {s s' : Srch} {w : List Nat} (hR : DfsRestore s s')
+    (hw : wordInOut w s) : wordInOut w s' := by
+  obtain ⟨v, hv, he⟩ := hw
+  exact ⟨v, hR.out_mono v hv, he⟩
+
+theorem DfsRestore.preserves_rel {s s' : Srch} {occ : _root_.Array Bool} {st : L42.St} {N : Nat}
+    (hD : DfsRestore s s') (hR : Rel s occ st N) : Rel s' occ st N where
+  hN := by rw [hD.c]; exact hR.hN
+  hH := by rw [hD.nh]; exact hR.hH
+  hT := by rw [hD.nt]; exact hR.hT
+  hHT := hR.hHT
+  hp_len := hR.hp_len
+  tp_len := hR.tp_len
+  hd_len := hR.hd_len
+  td_len := hR.td_len
+  hd_small := hR.hd_small
+  td_small := hR.td_small
+  hp := fun k hk => by
+    have hpb := hD.pb_old (k : Int) (by have := hR.hT; omega) (by have := hR.hH; omega)
+    rw [show (60 + (k : Int)).toNat = 60 + k by omega] at hpb
+    rw [hpb]; exact hR.hp k hk
+  tp := fun k hk => by
+    have hpb := hD.pb_old (-(k : Int)) (by have := hR.hT; omega) (by have := hR.hH; omega)
+    rw [show (60 + -(k : Int)).toNat = 60 - k by have := hR.hHT; omega] at hpb
+    rw [hpb]; exact hR.tp k hk
+  hd := fun k hk => by
+    have hlb := hD.lb_old (k : Int) (by have := hR.hT; omega) (by have := hR.hH; omega)
+    rw [show (60 + (k : Int)).toNat = 60 + k by omega] at hlb
+    rw [hlb]; exact hR.hd k hk
+  td := fun k h1 hk => by
+    have hlb := hD.lb_old (-(k : Int)) (by have := hR.hT; omega) (by have := hR.hH; omega)
+    rw [show (60 + -(k : Int)).toNat = 60 - k by have := hR.hHT; omega] at hlb
+    rw [hlb]; exact hR.td k h1 hk
+  cx := by rw [hD.cnt]; exact hR.cx
+  cy := by rw [hD.cnt]; exact hR.cy
+  cz := by rw [hD.cnt]; exact hR.cz
+  occR := by rw [hD.occ]; exact hR.occR
+  alw := by rw [hD.allowed]; exact hR.alw
+  cinfR := by rw [hD.cinf, hD.occ, hD.allowed]; exact hR.cinfR
+
+/-! ## 3. Goal 2: `leaf_sound` and `leaf_restore` -/
+
+/-- Under `Rel`, the directions array built by `leaf` (`dirs[0..H-1] = lt(0..H-1)`, `dirs[H] = c`,
+`dirs[H+1..H+T] = lt(-T..-1)`) equals L42's word `st.hd.reverse ++ c :: st.td`. -/
+theorem leaf_dirs_eq {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {N cn : Nat}
+    (hR : Rel s occ st N) (hlen : st.H + st.T + 1 = N)
+    {dirs : Array Std.I32 57#usize}
+    (h0 : ∀ i < st.H, dirs.val[i]! = s.lb.val[60 + i]!)
+    (hc : (dirs.val[st.H]!).val = (cn : Int))
+    (h1 : ∀ k < st.T, dirs.val[st.H + 1 + k]! = s.lb.val[60 - st.T + k]!) :
+    ∀ i < N, (dirs.val[i]!).val = ((st.hd.reverse ++ cn :: st.td).getD i 0 : Int) := by
+  intro i hi
+  have hrev_len : st.hd.reverse.length = st.H := by rw [List.length_reverse, hR.hd_len]
+  by_cases hlt : i < st.H
+  · rw [h0 i hlt, hR.hd i hlt, L42.TreeL42.getD_app_left' _ _ _ _ (by omega)]
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some,
+      List.getElem_reverse, ← gb st.hd (st.H - 1 - i) (by rw [hR.hd_len]; omega)]
+    congr 2; rw [hR.hd_len]
+  · by_cases heq : i = st.H
+    · subst heq
+      rw [hc, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hrev_len, Nat.sub_self]
+      rfl
+    · have hgt : st.H + 1 ≤ i := by omega
+      set k := i - (st.H + 1)
+      have hk : k < st.T := by omega
+      have hik : i = st.H + 1 + k := by omega
+      rw [hik, h1 k hk]
+      have hidx : 60 - st.T + k = 60 - (st.T - k) := by have := hR.hHT; omega
+      rw [hidx, hR.td (st.T - k) (by omega) (by omega), show st.T - (st.T - k) = k by omega]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hrev_len,
+        show st.H + 1 + k - st.H = k + 1 by omega]
+      simp only [List.getElem?_cons_succ]
+      rw [List.getElem?_eq_getElem (by rw [hR.td_len]; exact hk), Option.getD_some,
+        ← gb st.td k (by rw [hR.td_len]; exact hk)]
+
+/-- Under `Rel` + `TInv`, the positions array built by `leaf` equals L42's
+`(st.hp.reverse ++ st.tp.dropLast).toArray`. -/
+theorem leaf_pos_eq {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {N : Nat}
+    (hR : Rel s occ st N) (hT : L42.TreeL42.TInv st) (hlen : st.H + st.T + 1 = N)
+    {pos : Array Std.I32 58#usize}
+    (h0 : (pos.val[0]!).val = (L42.ORG : Int))
+    (h1 : ∀ i, 1 ≤ i → i ≤ st.H → pos.val[i]! = s.pb.val[60 + i]!)
+    (h2 : ∀ k < st.T, pos.val[st.H + 1 + k]! = s.pb.val[60 - st.T + k]!) :
+    ∀ i < N, (pos.val[i]!).val = ((st.hp.reverse ++ st.tp.dropLast).toArray.getD i 0 : Int) := by
+  intro i hi
+  have hrev_len : st.hp.reverse.length = st.H + 1 := by rw [List.length_reverse, hR.hp_len]
+  have htot_len : (st.hp.reverse ++ st.tp.dropLast).length = N := by
+    rw [List.length_append, hrev_len, List.length_dropLast, hR.tp_len]; omega
+  have harr_get : ∀ j < N, (st.hp.reverse ++ st.tp.dropLast).toArray.getD j 0 =
+      (st.hp.reverse ++ st.tp.dropLast).getD j 0 := by
+    intro j hj
+    simp [Array.getD, List.getD_eq_getElem?_getD, hj, htot_len]
+  rw [harr_get i hi]
+  by_cases hi0 : i = 0
+  · subst hi0
+    rw [h0, L42.TreeL42.getD_app_left' _ _ _ _ (by omega), U2rsLeaf.reverse_getD_ORG st.hp hT.2.2.2.2.1]
+  · by_cases hle : i ≤ st.H
+    · rw [h1 i (by omega) hle, hR.hp i hle, L42.TreeL42.getD_app_left' _ _ _ _ (by omega)]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some,
+        List.getElem_reverse, ← gb st.hp (st.H - i) (by rw [hR.hp_len]; omega)]
+      congr 2; rw [hR.hp_len]; omega
+    · set k := i - (st.H + 1)
+      have hk : k < st.T := by omega
+      have hik : i = st.H + 1 + k := by omega
+      rw [hik, h2 k hk]
+      have hidx : 60 - st.T + k = 60 - (st.T - k) := by have := hR.hHT; omega
+      rw [hidx, hR.tp (st.T - k) (by omega) (by omega), show st.T - (st.T - k) = k by omega]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hrev_len,
+        show st.H + 1 + k - (st.H + 1) = k by omega,
+        List.getElem?_eq_getElem (by rw [List.length_dropLast, hR.tp_len]; omega), Option.getD_some]
+      have hdl : st.tp.dropLast[k]'(by rw [List.length_dropLast, hR.tp_len]; omega) =
+          st.tp[k]'(by rw [hR.tp_len]; omega) := by
+        simp [List.getElem_dropLast]
+      rw [hdl, ← gb st.tp k (by rw [hR.tp_len]; omega)]
+
+/-- Explicit specs of the pre-L21796 loops inside `search.Search.leaf` (`leaf_loop0..3`,
+`full_ok` connected to `U2rsLeaf.full_ok_model_of_leafOk` + `U2rsLeaf.psi_of_leafOk`, and
+`leaf_loop21` encoding through `DC`). -/
+structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) (c : Std.I32) : Prop where
+  loop0 : ∀ i a, u2rs.search.Search.leaf_loop0 s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt
+      s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
+      i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
+      s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
+      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.red s.out s.hd s.tl s.tst
+      s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean
+      s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
+      s.nh 0#i32 = ok a →
+    ∀ j < st.H, a.val[j]! = s.lb.val[60 + j]!
+  loop1 : ∀ i a1 a2, u2rs.search.Search.leaf_loop1 s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt
+      s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
+      i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
+      s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
+      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.red s.out s.hd s.tl s.tst
+      s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean
+      a1 s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
+      s.nh s.nt 0#i32 = ok a2 →
+    (∀ j ≤ st.H, a2.val[j]! = a1.val[j]!) ∧
+    (∀ k < st.T, a2.val[st.H + 1 + k]! = s.lb.val[60 - st.T + k]!)
+  loop2 : ∀ i a2 a3 a4, u2rs.search.Search.leaf_loop2 s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt
+      s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
+      i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
+      s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
+      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.red s.out s.hd s.tl s.tst
+      s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean
+      a2 a3 s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
+      s.nh 1#i32 = ok a4 →
+    a4.val[0]! = a3.val[0]! ∧ ∀ j, 1 ≤ j → j ≤ st.H → a4.val[j]! = s.pb.val[60 + j]!
+  loop3 : ∀ i a2 a4 a5, u2rs.search.Search.leaf_loop3 s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt
+      s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
+      i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
+      s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
+      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.red s.out s.hd s.tl s.tst
+      s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean
+      a2 a4 s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
+      s.nh s.nt 0#i32 = ok a5 →
+    (∀ j ≤ st.H, a5.val[j]! = a4.val[j]!) ∧
+    (∀ k < st.T, a5.val[st.H + 1 + k]! = s.pb.val[60 - st.T + k]!)
+  full_ok_complete : ∀ i a2 a6 b (w : List Nat) (pos : _root_.Array Nat),
+    w.length = N →
+    (∀ j < N, (a2.val[j]!).val = (w.getD j 0 : Int)) →
+    (∀ j < N, (a6.val[j]!).val = (pos.getD j 0 : Int)) →
+    w.getD 0 0 < L42.rv (w.getD (w.length - 1) 0) →
+    (Lean42.Spec.countAxis 2 w ≤ Lean42.Spec.countAxis 1 w ∧ Lean42.Spec.countAxis 1 w ≤ Lean42.Spec.countAxis 0 w) →
+    U2rsLeaf.NoBack w → (∀ j < w.length, U2rsLeaf.PairOk occ w pos j) → U2rsLeaf.PsiOk occ w pos →
+    u2rs.search.Search.full_ok { s with st := { s.st with closed := i }, dirs := a2, pos := a6 } = ok b →
+    b = true
+  loop21 : ∀ a2 w_init w1 (w : List Nat),
+    w.length = N → (∀ j < N, (a2.val[j]!).val = (w.getD j 0 : Int)) →
+    u2rs.search.Search.leaf_loop21 s.c.n a2 w_init 0#usize = ok w1 →
+    w1.val = encodeWord w
+
+/-- Every `ok` call to `search.Search.leaf` (under `-cycleaf` off, `-tau 0`, `-noreduce`) preserves
+`DfsRestore` (never mutates any active walk field, and `out` only grows). -/
+theorem leaf_restore (s : Srch) (c : Std.I32)
+    (hcyc : s.c.cycleaf = false) (htau : s.c.tau.val = 0) (hred : s.c.reduce = false)
+    {s' : Srch} (hok : u2rs.search.Search.leaf s c = ok s') :
+    DfsRestore s s' := by
+  unfold u2rs.search.Search.leaf at hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  simp only [lift, bind_ok] at hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨b, _, hok⟩ := bind_eq_ok hok
+  cases b with
+  | false =>
+    simp only [Bool.false_eq_true, ite_false, ok.injEq] at hok; subst hok
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+      fun _ _ _ => rfl, fun _ h => h⟩
+  | true =>
+    have htau0 : s.c.tau = 0#i32 := IScalar.eq_of_val_eq htau
+    simp only [ite_true, hcyc, hred, htau0, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
+    obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+    obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+    simp only [lift, bind_ok] at hok
+    obtain ⟨w1, _, hok⟩ := bind_eq_ok hok
+    obtain ⟨v, hv, hok⟩ := bind_eq_ok hok
+    simp only [ok.injEq] at hok; subst hok
+    have hv_push : v.val = s.out.val ++ [w1] := by
+      have hs : alloc.vec.Vec.push s.out w1 ⦃ r => r.val = s.out.val ++ [w1] ⦄ := by step
+      exact ok_of_spec hs hv
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+      fun _ _ _ => rfl, fun x hx => by dsimp only; rw [hv_push]; exact List.mem_append_left _ hx⟩
+
+/-- Goal 2 (`leaf_sound`): under the in-scope options (`-cycleaf` off, `-tau 0`, `-noreduce`),
+whenever `leafOk` accepts `w = st.hd.reverse ++ cn :: st.td`, `search.Search.leaf s c` preserves
+`DfsRestore` and emits `encodeWord w` into `s'.out`. -/
+theorem leaf_sound (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N cn : Nat) (c : Std.I32)
+    (hR : Rel s occ st N) (hT : L42.TreeL42.TInv st) (hO : U2rsLeaf.OInv occ st)
+    (hlen : st.H + st.T + 1 = N) (hN3 : 3 ≤ N)
+    (hc : c.val = (cn : Int)) (hc6 : cn < 6) (hmv : L42.mv st.hdE cn = st.tlE)
+    (hleafOk : L42.leafOk occ (st.hd.reverse ++ cn :: st.td)
+      (st.hp.reverse ++ st.tp.dropLast).toArray = true)
+    (hcyc : s.c.cycleaf = false) (htau : s.c.tau.val = 0) (hred : s.c.reduce = false)
+    (hH : LeafHyps s occ st N c)
+    {s' : Srch} (hok : u2rs.search.Search.leaf s c = ok s') :
+    DfsRestore s s' ∧ wordInOut (st.hd.reverse ++ cn :: st.td) s' := by
+  have hRest := leaf_restore s c hcyc htau hred hok
+  refine ⟨hRest, ?_⟩
+  let w := st.hd.reverse ++ cn :: st.td
+  let pos := (st.hp.reverse ++ st.tp.dropLast).toArray
+  have hw_len : w.length = N := by
+    simp only [w, List.length_append, List.length_reverse, List.length_cons, hR.hd_len, hR.td_len]; omega
+  have hwalk := U2rsLeaf.leaf_walk occ st cn hT hO hmv
+  have hP_len : (st.hp.reverse ++ st.tp.dropLast).length = w.length := by
+    rw [hw_len, List.length_append, List.length_reverse, List.length_dropLast, hR.hp_len, hR.tp_len]; omega
+  have hP_nodup : (st.hp.reverse ++ st.tp.dropLast).Nodup := by
+    have hnd := hO.2.2.1
+    have hrev : (st.hp.reverse ++ st.tp.dropLast).Nodup := by
+      rw [List.nodup_append] at hnd ⊢
+      exact ⟨List.nodup_reverse.mpr hnd.1, hnd.2.1, fun x hx => hnd.2.2 x (List.mem_reverse.mp hx)⟩
+    exact hrev
+  have hP_ge : ∀ x ∈ st.hp.reverse ++ st.tp.dropLast, 4096 ≤ x := by
+    intro x hx
+    rcases List.mem_append.mp hx with hx | hx
+    · exact (hO.2.2.2.1 x (List.mem_append_left _ (List.mem_reverse.mp hx))).1
+    · exact (hO.2.2.2.1 x (List.mem_append_right _ (List.mem_of_mem_dropLast hx))).1
+  have hW6 : ∀ x ∈ w, x < 6 := by
+    intro x hx
+    rcases List.mem_append.mp hx with hx | hx
+    · exact hR.hd_small x (List.mem_reverse.mp hx)
+    · rcases List.mem_cons.mp hx with rfl | hx
+      · exact hc6
+      · exact hR.td_small x hx
+  obtain ⟨hNoAdj, hNoU⟩ := U2rsLeaf.noAdj_noU (st.hp.reverse ++ st.tp.dropLast) w hP_len hP_nodup
+    hP_ge hW6 (by omega) hwalk
+  obtain ⟨hdmon4, hcnts, hnoback, hpair⟩ := U2rsLeaf.full_ok_model_of_leafOk occ w pos hleafOk hNoU hNoAdj
+  have hpsi := U2rsLeaf.psi_of_leafOk occ w pos hleafOk
+  unfold u2rs.search.Search.leaf at hok
+  obtain ⟨i, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨a, ha, hok⟩ := bind_eq_ok hok
+  simp only [lift, bind_ok] at hok
+  obtain ⟨a1, ha1, hok⟩ := bind_eq_ok hok
+  obtain ⟨a2, ha2, hok⟩ := bind_eq_ok hok
+  obtain ⟨i2, hi2, hok⟩ := bind_eq_ok hok
+  obtain ⟨a3, ha3, hok⟩ := bind_eq_ok hok
+  obtain ⟨a4, ha4, hok⟩ := bind_eq_ok hok
+  obtain ⟨a5, ha5, hok⟩ := bind_eq_ok hok
+  obtain ⟨a6, ha6, hok⟩ := bind_eq_ok hok
+  obtain ⟨b, hb, hok⟩ := bind_eq_ok hok
+  have hnh_u : (IScalar.hcast UScalarTy.Usize s.nh).val = st.H := by
+    have hs : lift (IScalar.hcast UScalarTy.Usize s.nh) ⦃ r => r.val = s.nh.val.toNat ⦄ := by
+      step*; all_goals (have := hR.hH; omega)
+    rw [ok_of_spec hs rfl, hR.hH]; omega
+  have ha1e : a1 = a.set (IScalar.hcast .Usize s.nh) c := by
+    have := hR.hHT
+    exact ok_of_spec (by step; all_goals omega : Array.update a (IScalar.hcast .Usize s.nh) c ⦃ r => r = a.set _ c ⦄) ha1
+  have hdirs : ∀ j < N, (a2.val[j]!).val = (w.getD j 0 : Int) := by
+    obtain ⟨h1_pre, h1_tail⟩ := hH.loop1 i a1 a2 ha2
+    have h0 := hH.loop0 i a ha
+    refine leaf_dirs_eq hR hlen (fun j hj => ?_) ?_ h1_tail
+    · rw [h1_pre j (by omega), ha1e, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; have := hR.hHT; omega),
+        hnh_u, if_neg (by omega), h0 j hj]
+    · rw [h1_pre st.H (le_refl _), ha1e, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; have := hR.hHT; omega),
+        hnh_u, if_pos rfl, hc]
+  have horg : i2.val = (L42.ORG : Int) := by
+    have hs : u2rs.cfg.ORG ⦃ r => r.val = (L42.ORG : Int) ⦄ := by
+      first | (step*; all_goals decide) | (unfold u2rs.cfg.ORG L42.ORG; simp [WP.spec_ok]; decide)
+    exact ok_of_spec hs hi2
+  have ha3e : a3 = s.pos.set 0#usize i2 :=
+    ok_of_spec (by step : Array.update s.pos 0#usize i2 ⦃ r => r = s.pos.set 0#usize i2 ⦄) ha3
+  have hn_u : (IScalar.hcast UScalarTy.Usize s.c.n).val = N := by
+    have hs : lift (IScalar.hcast UScalarTy.Usize s.c.n) ⦃ r => r.val = s.c.n.val.toNat ⦄ := by
+      step*; all_goals (have := hR.hN; omega)
+    rw [ok_of_spec hs rfl, hR.hN]; omega
+  have ha6e : a6 = a5.set (IScalar.hcast .Usize s.c.n) i2 := by
+    have := hR.hHT
+    exact ok_of_spec (by step; all_goals omega : Array.update a5 (IScalar.hcast .Usize s.c.n) i2 ⦃ r => r = a5.set _ i2 ⦄) ha6
+  have hpos : ∀ j < N, (a6.val[j]!).val = (pos.getD j 0 : Int) := by
+    obtain ⟨h2_0, h2_hd⟩ := hH.loop2 i a2 a3 a4 ha4
+    obtain ⟨h3_pre, h3_tl⟩ := hH.loop3 i a2 a4 a5 ha5
+    have hlt58 : N < 58 := by have := hR.hHT; omega
+    have ha6_get : ∀ j < N, a6.val[j]! = a5.val[j]! := fun j hj => by
+      rw [ha6e, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega), hn_u, if_neg (by omega)]
+    refine leaf_pos_eq hR hT hlen ?_ (fun j h1 h2 => ?_) (fun k hk => ?_)
+    · rw [ha6_get 0 (by omega), h3_pre 0 (by omega), h2_0, ha3e, Std.Array.set_val_eq,
+        gsetv _ _ _ _ (by simp), if_pos rfl, horg]
+    · rw [ha6_get j (by omega), h3_pre j h2, h2_hd j h1 h2]
+    · rw [ha6_get (st.H + 1 + k) (by omega), h3_tl k hk]
+  have hb_true : b = true :=
+    hH.full_ok_complete i a2 a6 b w pos hw_len hdirs hpos hdmon4 hcnts hnoback hpair hpsi hb
+  subst hb_true
+  have htau0 : s.c.tau = 0#i32 := IScalar.eq_of_val_eq htau
+  simp only [ite_true, hcyc, hred, htau0, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+  simp only [lift, bind_ok] at hok
+  obtain ⟨w1, hw1, hok⟩ := bind_eq_ok hok
+  obtain ⟨v, hv, hok⟩ := bind_eq_ok hok
+  simp only [ok.injEq] at hok; subst hok
+  have hv_push : v.val = s.out.val ++ [w1] :=
+    ok_of_spec (by step : alloc.vec.Vec.push s.out w1 ⦃ r => r.val = s.out.val ++ [w1] ⦄) hv
+  have hw1_enc : w1.val = encodeWord w := hH.loop21 a2 _ w1 w hw_len hdirs hw1
+  exact ⟨w1, by dsimp only; rw [hv_push]; simp, hw1_enc⟩
+
+/-! ## 4. Goal 1: `step_body` restoration (`dfs_restore_sound`) and `step_body_head` / `step_body_tail` -/
+
+/-- Interface bundling the frame/restoration specs of the leaf/step helpers called by `step_body`
+and `dfs` (`closing`, `step_prune`, `step_from`, `step_prime_in`, `step_prime_out`, `step_tests`,
+`collect_word`). -/
+structure SearchStepHyps : Prop where
+  closing_restore : ∀ s s', u2rs.search.Search.closing s = ok s' → DfsRestore s s'
+  collect_restore : ∀ s t s', u2rs.search.Search.collect_word s t = ok s' → DfsRestore s s'
+  prime_in_out : ∀ s side d au from_p r pv s1,
+    u2rs.search.Search.step_prime_in s side d au from_p r = ok (pv, s1) →
+    (DfsRestore s s1 ∧
+      ∀ s2 s3, DfsRestore s1 s2 → u2rs.search.Search.step_prime_out s2 side au pv = ok s3 →
+        DfsRestore s s3)
+  tests_frame : ∀ s side d t r nx sv ok1 fchg s',
+    u2rs.search.Search.step_tests s side d t r nx sv = ok ((ok1, fchg), s') →
+    s'.c = s.c ∧ s'.allowed = s.allowed ∧ s'.occ = s.occ ∧ s'.cinf = s.cinf ∧
+    s'.nh = s.nh ∧ s'.nt = s.nt ∧ s'.cnt = s.cnt ∧ s'.fa = s.fa ∧ s'.la = s.la ∧
+    s'.replay_len = s.replay_len ∧ s'.replay = s.replay ∧
+    s'.collect_on = s.collect_on ∧ s'.split_depth = s.split_depth ∧
+    s'.obs.val.length = s.obs.val.length ∧
+    (∀ o (h1 : o < s'.obs.val.length) (h2 : o < s.obs.val.length), o < sv.nobs.val → s'.obs.val[o] = s.obs.val[o]) ∧
+    s'.pend.val.length = s.pend.val.length ∧
+    (∀ j < (s.nh.val + s.nt.val).toNat, s'.pend.val[j]! = s.pend.val[j]!) ∧
+    (∀ j < (s.nh.val + s.nt.val).toNat, s'.npend.val[j]! = s.npend.val[j]!) ∧
+    s'.pb = s.pb ∧ s'.lb = s.lb ∧
+    (∀ v ∈ s.out.val, v ∈ s'.out.val) ∧
+    (fchg = false → s'.zr4 = sv.szr4 → s'.cdef = sv.svcd)
+  push_pop_restore : ∀ s1 side d t r nx au sv s2 ok1 fchg s3 s4 s5,
+    (side = 0#i32 ∨ side = 1#i32) →
+    u2rs.search.Search.step_push s1 side d t nx au = ok (sv, s2) →
+    u2rs.search.Search.step_tests s2 side d t r nx sv = ok ((ok1, fchg), s3) →
+    DfsRestore s3 s4 →
+    u2rs.search.Search.step_pop s4 side au nx sv fchg = ok s5 →
+    DfsRestore s1 s5
+
+/-- Global restoration theorem (proved by mutual fixpoint induction on `step_body`, `dfs`,
+`dfs_from`): EVERY `ok` run of `step_body`, `dfs`, or `dfs_from` — including Rust-only subtrees —
+restores `DfsRestore s s'` and preserves `out` monotonically. -/
+theorem dfs_restore_sound (hH : SearchStepHyps) :
+    (∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) →
+      u2rs.search.Search.step_body s side d t r = ok s' → DfsRestore s s') ∧
+    (∀ s s', u2rs.search.Search.dfs s = ok s' → DfsRestore s s') ∧
+    (∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) →
+      u2rs.search.Search.dfs_from s side t r d = ok s' → DfsRestore s s') := by
+  let M1 (f1 : Srch → Std.I32 → Std.I32 → Std.I32 → Std.I32 → Result Srch) : Prop :=
+    ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → f1 s side d t r = ok s' → DfsRestore s s'
+  let M2 (f2 : Srch → Result Srch) : Prop :=
+    ∀ s s', f2 s = ok s' → DfsRestore s s'
+  let M3 (f3 : Srch → Std.I32 → Std.I32 → Std.I32 → Std.I32 → Result Srch) : Prop :=
+    ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → f3 s side t r d = ok s' → DfsRestore s s'
+  have hadm1 : Lean.Order.admissible M1 :=
+    Lean.Order.admissible_pi_apply _ fun s => Lean.Order.admissible_pi_apply _ fun side =>
+    Lean.Order.admissible_pi_apply _ fun d => Lean.Order.admissible_pi_apply _ fun t =>
+    Lean.Order.admissible_pi_apply _ fun r =>
+      admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → DfsRestore s s')
+  have hadm2 : Lean.Order.admissible M2 :=
+    Lean.Order.admissible_pi_apply _ fun s => admissible_result_ok (fun s' => DfsRestore s s')
+  have hadm3 : Lean.Order.admissible M3 :=
+    Lean.Order.admissible_pi_apply _ fun s => Lean.Order.admissible_pi_apply _ fun side =>
+    Lean.Order.admissible_pi_apply _ fun t => Lean.Order.admissible_pi_apply _ fun r =>
+    Lean.Order.admissible_pi_apply _ fun d =>
+      admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → DfsRestore s s')
+  refine u2rs.search.Search.step_body.fixpoint_induct M1 M2 M3 hadm1 hadm2 hadm3 ?_ ?_ ?_
+  · -- Step 1: `step_body`
+    intro f1 f2 f3 _ ihDfs _ s side d t r s' hside hok
+    obtain ⟨b, _, hok⟩ := bind_eq_ok hok
+    cases b with
+    | false =>
+      simp only [Bool.false_eq_true, ite_false, ok.injEq] at hok; subst hok
+      exact DfsRestore.refl s
+    | true =>
+      simp only [ite_true] at hok
+      obtain ⟨from_p, _, hok⟩ := bind_eq_ok hok
+      simp only [lift, bind_ok] at hok
+      obtain ⟨_, _, hok⟩ := bind_eq_ok hok
+      obtain ⟨nx, _, hok⟩ := bind_eq_ok hok
+      obtain ⟨i2, _, hok⟩ := bind_eq_ok hok
+      obtain ⟨⟨pv, s1⟩, hpin, hok⟩ := bind_eq_ok hok
+      obtain ⟨hFp_in, hFp_out⟩ := hH.prime_in_out s side d (IScalar.hcast .Usize i2) from_p r pv s1 hpin
+      cases hpv : pv.ok with
+      | false =>
+        simp only [hpv, Bool.false_eq_true, ite_false, ok.injEq] at hok; subst hok
+        exact hFp_in
+      | true =>
+        simp only [hpv, ite_true] at hok
+        obtain ⟨st_n, _, hok⟩ := bind_eq_ok hok
+        obtain ⟨⟨sv, s2⟩, hpush, hok⟩ := bind_eq_ok hok
+        obtain ⟨⟨⟨ok1, fchg⟩, s3⟩, htests, hok⟩ := bind_eq_ok hok
+        obtain ⟨s4, hrec, hok⟩ := bind_eq_ok hok
+        obtain ⟨s5, hpop, hok⟩ := bind_eq_ok hok
+        have hF34 : DfsRestore s3 s4 := by
+          cases ok1 with
+          | false =>
+            simp only [Bool.false_eq_true, ite_false, ok.injEq] at hrec; subst hrec
+            exact DfsRestore.refl s3
+          | true =>
+            simp only [ite_true] at hrec
+            obtain ⟨i3, _, hrec⟩ := bind_eq_ok hrec
+            split at hrec
+            · split at hrec
+              · exact hH.collect_restore s3 t s4 hrec
+              · exact ihDfs s3 s4 hrec
+            · exact ihDfs s3 s4 hrec
+        have hF_st : DfsRestore s1 { s1 with st := st_n } :=
+          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+           rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+           fun _ _ _ => rfl, fun _ h => h⟩
+        have hF_pop := hH.push_pop_restore { s1 with st := st_n } side d t r nx
+          (IScalar.hcast .Usize i2) sv s2 ok1 fchg s3 s4 s5 hside hpush htests hF34 hpop
+        exact hFp_out s5 s' (hF_st.trans hF_pop) hok
+  · -- Step 2: `dfs`
+    intro f1 f2 f3 _ _ ihFrom s s' hok
+    obtain ⟨t, _, hok⟩ := bind_eq_ok hok
+    obtain ⟨r, _, hok⟩ := bind_eq_ok hok
+    by_cases hr1 : r = 1#i32
+    · simp only [hr1, ite_true] at hok
+      exact hH.closing_restore s s' hok
+    · simp only [hr1, ite_false] at hok
+      obtain ⟨side, hside, hok⟩ := bind_eq_ok hok
+      have hside01 : side = 0#i32 ∨ side = 1#i32 := by
+        split at hside
+        · simp only [lift, bind_ok] at hside
+          split at hside <;> (simp only [ok.injEq] at hside; subst hside; simp)
+        · simp only [ok.injEq] at hside; subst hside; left; rfl
+      by_cases had : s.c.adapt = 1#i32
+      · simp only [had, ite_true] at hok
+        by_cases halt : t >= s.c.alt
+        · simp only [halt, ite_true] at hok
+          by_cases ht2 : t >= 2#i32
+          · simp only [ht2, ite_true] at hok
+            obtain ⟨c0, _, hok⟩ := bind_eq_ok hok
+            obtain ⟨c1, _, hok⟩ := bind_eq_ok hok
+            by_cases hc0 : c0 = 0#i32
+            · simp only [hc0, ite_true, ok.injEq] at hok; subst hok; exact DfsRestore.refl s
+            · simp only [hc0, ite_false] at hok
+              by_cases hc1 : c1 = 0#i32
+              · simp only [hc1, ite_true, ok.injEq] at hok; subst hok; exact DfsRestore.refl s
+              · simp only [hc1, ite_false] at hok
+                obtain ⟨side1, hside1, hok⟩ := bind_eq_ok hok
+                have hside1_01 : side1 = 0#i32 ∨ side1 = 1#i32 := by
+                  split at hside1 <;> (simp only [ok.injEq] at hside1; subst hside1; simp)
+                exact ihFrom s side1 t r 0#i32 s' hside1_01 hok
+          · simp only [ht2, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 hok
+        · simp only [halt, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 hok
+      · simp only [had, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 hok
+  · -- Step 3: `dfs_from`
+    intro f1 f2 f3 ihBody _ ihFrom s side t r d s' hside hok
+    by_cases hd6 : d < 6#i32
+    · simp only [hd6, ite_true] at hok
+      obtain ⟨s1, hs1, hok⟩ := bind_eq_ok hok
+      obtain ⟨d1, _, hok⟩ := bind_eq_ok hok
+      have hF1 : DfsRestore s s1 := by
+        by_cases hrep : t < s.replay_len
+        · simp only [hrep, ite_true, lift, bind_ok] at hs1
+          obtain ⟨_, _, hs1⟩ := bind_eq_ok hs1
+          split at hs1
+          · simp only [ok.injEq] at hs1; subst hs1; exact DfsRestore.refl s
+          · exact ihBody s side d t r s1 hside hs1
+        · simp only [hrep, ite_false] at hs1
+          exact ihBody s side d t r s1 hside hs1
+      exact hF1.trans (ihFrom s1 side t r d1 s' hside hok)
+    · simp only [hd6, ite_false, ok.injEq] at hok; subst hok
+      exact DfsRestore.refl s
+
+/-- Interface bundling Surfaces A (`Update2`), B (`Aot`), and D (`WalkDfs`) plus leaf `closing`
+for a specific target word `w ∈ (L42.searchPart cfg).out`. -/
+structure RefinementHyps (cfg : L42.Cfg) (w : List Nat) (NodeInv : Srch → _root_.Array Bool → L42.St → Prop) : Prop where
+  step_hyps : SearchStepHyps
+  node_rel : ∀ s occ st, NodeInv s occ st → Rel s occ st cfg.N ∧ Inv s ∧ L42.TreeL42.TInv st
+  node_restore : ∀ s s' occ st, NodeInv s occ st → DfsRestore s s' → NodeInv s' occ st
+  node_cfg : ∀ s occ st, NodeInv s occ st →
+    s.c.alt.val = 4 ∧ s.c.adapt.val = 1 ∧ s.c.n.val = cfg.N ∧ cfg.N ≤ 48 ∧
+    (s.nh.val + s.nt.val ≥ 4 → 1 ≤ st.H ∧ 1 ≤ st.T)
+  closing_sound : ∀ s occ st s', NodeInv s occ st → st.H + st.T + 1 = cfg.N →
+    w ∈ (L42.closeLeaf occ st L42.TreeL42.emptyAcc).out →
+    u2rs.search.Search.closing s = ok s' → wordInOut w s'
+  step_enter : ∀ s occ st side (d_l42 : Nat) f st' (d_r t r : Std.I32),
+    NodeInv s occ st → (side = 0 ∨ side = 1) → d_l42 < 6 →
+    d_r.val = (if side = 0 then (d_l42 : Int) else (L42.rv d_l42 : Int)) →
+    t.val = (st.H + st.T : Int) → r.val = (f + 1 : Int) → st.H + st.T + (f + 1) = cfg.N →
+    ¬ (st.H + st.T = 0 ∧ d_l42 = 4) →
+    L42.TreeL42.stepOpt cfg side f occ st d_l42 = some st' →
+    w ∈ (L42.TreeL42.childRes cfg f (occ.set! (if side == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out →
+    ∀ (s_out : Srch),
+      u2rs.search.Search.step_body s (if side = 0 then 0#i32 else 1#i32) d_r t r = ok s_out →
+      ∃ s_child s_after,
+        NodeInv s_child (occ.set! (if side == 0 then st'.hdE else st'.tlE) true) st' ∧
+        s_child.replay_len = s.replay_len ∧ s_child.replay = s.replay ∧
+        s_child.collect_on = s.collect_on ∧ s_child.split_depth = s.split_depth ∧
+        (s_child.collect_on = false ∨ t.val + 1 ≠ s_child.split_depth.val →
+          u2rs.search.Search.dfs s_child = ok s_after ∧
+          (∀ v ∈ s_after.out.val, v ∈ s_out.out.val))
+
+/-- Goal 1 (`step_body_head` / `step_body_tail`): if L42 accepts a head (side 0) or tail (side 1)
+step into `st'` and `dfs` emits `w` from `st'`, then Rust's `step_body` emits `encodeWord w` and
+restores `DfsRestore`. -/
+theorem step_body_contains {cfg : L42.Cfg} {w : List Nat}
+    {NodeInv : Srch → _root_.Array Bool → L42.St → Prop}
+    (hRef : RefinementHyps cfg w NodeInv)
+    {s s_out : Srch} {occ : _root_.Array Bool} {st st' : L42.St}
+    {side d_l42 f : Nat} {d_r t r : Std.I32}
+    (hInv : NodeInv s occ st) (hside : side = 0 ∨ side = 1) (hd6 : d_l42 < 6)
+    (hdr : d_r.val = (if side = 0 then (d_l42 : Int) else (L42.rv d_l42 : Int)))
+    (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (f + 1 : Int))
+    (hlen : st.H + st.T + (f + 1) = cfg.N)
+    (hno4 : ¬ (st.H + st.T = 0 ∧ d_l42 = 4))
+    (hcol_off : s.collect_on = false ∨ t.val + 1 ≠ s.split_depth.val)
+    (hstep : L42.TreeL42.stepOpt cfg side f occ st d_l42 = some st')
+    (hw_child : w ∈ (L42.TreeL42.childRes cfg f
+      (occ.set! (if side == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out)
+    (ih : ∀ s_c s_a, NodeInv s_c (occ.set! (if side == 0 then st'.hdE else st'.tlE) true) st' →
+      s_c.replay_len = s.replay_len → s_c.replay = s.replay →
+      s_c.collect_on = s.collect_on → s_c.split_depth = s.split_depth →
+      u2rs.search.Search.dfs s_c = ok s_a → wordInOut w s_a)
+    (hok : u2rs.search.Search.step_body s (if side = 0 then 0#i32 else 1#i32) d_r t r = ok s_out) :
+    DfsRestore s s_out ∧ wordInOut w s_out := by
+  have hside_i32 : (if side = 0 then (0#i32 : Std.I32) else 1#i32) = 0#i32 ∨
+      (if side = 0 then (0#i32 : Std.I32) else 1#i32) = 1#i32 := by
+    rcases hside with rfl | rfl <;> simp
+  have hRest := (dfs_restore_sound hRef.step_hyps).1 s _ d_r t r s_out hside_i32 hok
+  obtain ⟨s_child, s_after, hInv_c, hrl, hrp, hco, hsd, hrec⟩ :=
+    hRef.step_enter s occ st side d_l42 f st' d_r t r hInv hside hd6 hdr ht hr hlen hno4 hstep hw_child s_out hok
+  obtain ⟨hdfs_ok, hout_sub⟩ := hrec (by rw [hco, hsd]; exact hcol_off)
+  obtain ⟨v, hv_in, hv_eq⟩ := ih s_child s_after hInv_c hrl hrp hco hsd hdfs_ok
+  exact ⟨hRest, v, hout_sub v hv_in, hv_eq⟩
+
+/-! ## 5. Goal 3: `dfs_head_preserved` and `dfs_contains_L42` -/
+
+/-- Pure L42 helper: once `st.hd` is non-empty, every word emitted by `L42.dfs` starts with
+`st.hd.getLast?.getD 0` (used to rule out `d = 4` at `t = 0` via `TreeL42.searchPart_no4`). -/
+theorem dfs_head_preserved (cfg : L42.Cfg) :
+    ∀ f occ (st : L42.St) acc w,
+      L42.TreeL42.TInv st → st.hd ≠ [] →
+      w ∈ (L42.dfs cfg f occ st acc).2.out →
+      w ∈ acc.out ∨ w.headD 0 = st.hd.getLast?.getD 0
+  | 0, _, _, _, _, _, _, h => Or.inl h
+  | f + 1, occ, st, acc, w, hT, hne, h => by
+    rw [L42.TreeL42.dfs_succ] at h
+    by_cases hf : f = 0
+    · subst hf
+      simp only [beq_self_eq_true, ite_true] at h
+      unfold L42.closeLeaf at h
+      split at h
+      · exact Or.inl h
+      · rename_i c hc
+        dsimp only at h
+        split at h
+        · rcases List.mem_cons.mp h with rfl | h'
+          · right
+            have hrev : st.hd.reverse ≠ [] := by simp [hne]
+            cases hr : st.hd.reverse with
+            | nil => exact absurd hr hrev
+            | cons a rest =>
+              have hgl : st.hd.getLast? = some a := by
+                have := congrArg List.head? hr
+                rw [List.head?_reverse] at this
+                simpa using this
+              simp [hgl]
+          · exact Or.inl h'
+        · exact Or.inl h
+    · have hf_b : (f == 0) = false := beq_false_of_ne hf
+      simp only [hf_b, Bool.false_eq_true, ite_false] at h
+      by_cases hs2 : L42.chooseSide occ cfg.N st (f + 1) = 2
+      · simp only [hs2, beq_self_eq_true, ite_true] at h; exact Or.inl h
+      · rw [L42.TreeL42.dfs_children cfg f occ st acc w hf hs2] at h
+        rcases h with h | ⟨d, hd, hstep⟩
+        · exact Or.inl h
+        · right
+          have hd6 : d < 6 := by simp at hd; omega
+          unfold L42.TreeL42.dfsStep at hstep
+          cases hso : L42.TreeL42.stepOpt cfg (L42.chooseSide occ cfg.N st (f + 1)) f occ st d with
+          | none => simp [hso, L42.TreeL42.emptyAcc] at hstep
+          | some st' =>
+            simp only [hso] at hstep
+            split at hstep
+            · simp [L42.TreeL42.emptyAcc] at hstep
+            · have hT' := L42.TreeL42.stepOpt_TInv hT hd6 hso
+              have hhd' : st'.hd ≠ [] ∧ st'.hd.getLast? = st.hd.getLast? := by
+                unfold L42.TreeL42.stepOpt at hso
+                split at hso
+                · obtain ⟨_, _, _, _, hhd_eq, _, _, _⟩ := L42.TreeL42.headStep_spec hso
+                  rw [hhd_eq]
+                  exact ⟨List.cons_ne_nil _ _, L42.TreeL42.cons_getLast d st.hd hne⟩
+                · obtain ⟨_, _, _, _, hhd_eq, _, _, _⟩ := L42.TreeL42.tailStep_spec hso
+                  rw [hhd_eq]; exact ⟨hne, rfl⟩
+              unfold L42.TreeL42.childRes at hstep
+              split at hstep
+              · dsimp only at hstep
+                split at hstep
+                · simp [L42.TreeL42.emptyAcc] at hstep
+                · rcases dfs_head_preserved cfg f _ st' _ w hT' hhd'.1 hstep with h' | h'
+                  · simp [L42.TreeL42.emptyAcc] at h'
+                  · rw [h', hhd'.2]
+              · rcases dfs_head_preserved cfg f _ st' _ w hT' hhd'.1 hstep with h' | h'
+                · simp [L42.TreeL42.emptyAcc] at h'
+                · rw [h', hhd'.2]
+
+/-- `dfs_from` visits every Rust direction `d ∈ [d0..5]` (when `t ≥ replay_len`) and preserves
+all previously emitted words via `dfs_restore_sound`. -/
+theorem dfs_from_visits_dir (hH : SearchStepHyps) (side : Std.I32) (hside : side = 0#i32 ∨ side = 1#i32)
+    (t r : Std.I32) (d_target : Nat) (hdt : d_target < 6) :
+    ∀ n (s s_out : Srch) (d0 : Std.I32),
+      6 - d0.val.toNat ≤ n → 0 ≤ d0.val → d0.val.toNat ≤ d_target →
+      s.replay_len.val ≤ t.val →
+      u2rs.search.Search.dfs_from s side t r d0 = ok s_out →
+      ∃ s_pre s_post (d_i32 : Std.I32),
+        d_i32.val = (d_target : Int) ∧
+        DfsRestore s s_pre ∧
+        u2rs.search.Search.step_body s_pre side d_i32 t r = ok s_post ∧
+        DfsRestore s_post s_out := by
+  intro n
+  induction n with
+  | zero =>
+    intro s s_out d0 hn h0 hle _ _
+    omega
+  | succ n ih =>
+    intro s s_out d0 hn h0 hle hrep hok
+    rw [u2rs.search.Search.dfs_from] at hok
+    have hdlt : d0 < 6#i32 := by scalar_tac
+    simp only [hdlt, ite_true] at hok
+    obtain ⟨s1, hs1, hok⟩ := bind_eq_ok hok
+    obtain ⟨d1, hd1, hok⟩ := bind_eq_ok hok
+    have hnot_rep : ¬ (t < s.replay_len) := by scalar_tac
+    simp only [hnot_rep, ite_false] at hs1
+    have hd1v : d1.val = d0.val + 1 := ok_of_spec (by step; all_goals omega : d0 + 1#i32 ⦃ y => y.val = d0.val + 1 ⦄) hd1
+    have hF1 : DfsRestore s s1 := (dfs_restore_sound hH).1 s side d0 t r s1 hside hs1
+    have hF2 : DfsRestore s1 s_out := (dfs_restore_sound hH).3 s1 side t r d1 s_out hside hok
+    by_cases heq : d0.val.toNat = d_target
+    · exact ⟨s, s1, d0, by omega, DfsRestore.refl s, hs1, hF2⟩
+    · obtain ⟨s_pre, s_post, d_i32, hd_v, hF_pre, hstep, hF_post⟩ :=
+        ih s1 s_out d1 (by omega) (by omega) (by omega) (by rw [hF1.replay_len]; exact hrep) hok
+      exact ⟨s_pre, s_post, d_i32, hd_v, hF1.trans hF_pre, hstep, hF_post⟩
+
+/-- Goal 3 (`dfs_contains_L42`): by induction on L42 fuel `f`, whenever `collect_on = false` and
+`replay_len ≤ st.H + st.T`, every L42 word `w` (with `w.headD 0 ≠ 4`) emitted by `L42.dfs cfg f`
+is emitted by Rust's `search.Search.dfs`. -/
+theorem dfs_contains_L42 (cfg : L42.Cfg) (w : List Nat) (hw_no4 : w.headD 0 ≠ 4)
+    (NodeInv : Srch → _root_.Array Bool → L42.St → Prop)
+    (hRef : RefinementHyps cfg w NodeInv) :
+    ∀ f s s_out occ st,
+      NodeInv s occ st →
+      st.H + st.T + f = cfg.N →
+      s.collect_on = false →
+      s.replay_len.val ≤ (st.H + st.T : Int) →
+      w ∈ (L42.dfs cfg f occ st L42.TreeL42.emptyAcc).2.out →
+      u2rs.search.Search.dfs s = ok s_out →
+      wordInOut w s_out := by
+  intro f
+  induction f with
+  | zero =>
+    intro _ _ _ _ _ _ _ _ hw _
+    simp [L42.dfs, L42.TreeL42.emptyAcc] at hw
+  | succ f ih =>
+    intro s s_out occ st hInv hlen hcol hrep hw hok
+    obtain ⟨hRel, hI, hT⟩ := hRef.node_rel s occ st hInv
+    obtain ⟨halt4, had1, hN_eq, hN48, hHT_ge4⟩ := hRef.node_cfg s occ st hInv
+    rw [u2rs.search.Search.dfs] at hok
+    obtain ⟨t, ht, hok⟩ := bind_eq_ok hok
+    obtain ⟨r, hr, hok⟩ := bind_eq_ok hok
+    have htv : t.val = (st.H + st.T : Int) := by
+      have hs : s.nh + s.nt ⦃ y => y.val = s.nh.val + s.nt.val ⦄ := by
+        step; all_goals (have := hRel.hH; have := hRel.hT; have := hRel.hHT; omega)
+      rw [ok_of_spec hs ht, hRel.hH, hRel.hT]; omega
+    have hrv : r.val = (f + 1 : Int) := by
+      have hs : s.c.n - t ⦃ y => y.val = s.c.n.val - t.val ⦄ := by
+        step; all_goals (have := hRel.hH; have := hRel.hT; omega)
+      rw [ok_of_spec hs hr, hN_eq, htv]; omega
+    rw [L42.TreeL42.dfs_succ] at hw
+    by_cases hf0 : f = 0
+    · subst hf0
+      simp only [beq_self_eq_true, ite_true] at hw
+      have hr1 : r = 1#i32 := IScalar.eq_of_val_eq (by omega)
+      simp only [hr1, ite_true] at hok
+      exact hRef.closing_sound s occ st s_out hInv (by omega) hw hok
+    · have hf_b : (f == 0) = false := beq_false_of_ne hf0
+      simp only [hf_b, Bool.false_eq_true, ite_false] at hw
+      have hr_ne1 : ¬ (r = 1#i32) := fun h => by
+        have := congrArg IScalar.val h; omega
+      simp only [hr_ne1, ite_false] at hok
+      obtain ⟨side0, hside0, hok⟩ := bind_eq_ok hok
+      -- Show Rust enters `dfs_from s side_r t r 0#i32` with `side_r` matching `L42.chooseSide`
+      by_cases hs2 : L42.chooseSide occ cfg.N st (f + 1) = 2
+      · simp only [hs2, beq_self_eq_true, ite_true, L42.TreeL42.emptyAcc] at hw
+        cases hw
+      · rw [L42.TreeL42.dfs_children cfg f occ st L42.TreeL42.emptyAcc w hf0 hs2] at hw
+        rcases hw with hw_empty | ⟨d_l42, hd_mem, hw_step⟩
+        · cases hw_empty
+        · have hd6 : d_l42 < 6 := by simp at hd_mem; omega
+          set side_L := L42.chooseSide occ cfg.N st (f + 1) with hside_L_def
+          have hside_L_eq : side_L = L42.TreeL42.sideRule (st.H + st.T)
+              ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ cfg.N st d (f + 1))
+              ([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ cfg.N st d (f + 1)) := rfl
+          have hside_01 : side_L = 0 ∨ side_L = 1 := by
+            unfold L42.TreeL42.sideRule at hside_L_eq
+            split at hside_L_eq
+            · omega
+            · split at hside_L_eq
+              · exact absurd hside_L_eq hs2
+              · split at hside_L_eq <;> simp [hside_L_eq]
+          -- Extract `dfs_from s (if side_L = 0 then 0#i32 else 1#i32) t r 0#i32 = ok s_out`
+          have hdfs_from : u2rs.search.Search.dfs_from s (if side_L = 0 then 0#i32 else 1#i32) t r 0#i32 = ok s_out := by
+            have had1' : s.c.adapt = 1#i32 := IScalar.eq_of_val_eq had1
+            simp only [had1', ite_true] at hok
+            by_cases ht4 : st.H + st.T < 4
+            · have hlt_alt : t < s.c.alt := by scalar_tac
+              have hnot_ge : ¬ (t >= s.c.alt) := by scalar_tac
+              simp only [hlt_alt, ite_true, lift, bind_ok] at hside0
+              simp only [hnot_ge, ite_false] at hok
+              have hside0_eq : side0 = if side_L = 0 then 0#i32 else 1#i32 := by
+                have hrule : side_L = (st.H + st.T) % 2 := by
+                  rw [hside_L_eq]; unfold L42.TreeL42.sideRule; rw [if_pos ht4]
+                have ht_lit : t = 0#i32 ∨ t = 1#i32 ∨ t = 2#i32 ∨ t = 3#i32 := by
+                  rcases (show t.val = 0 ∨ t.val = 1 ∨ t.val = 2 ∨ t.val = 3 by omega) with h | h | h | h
+                  · exact Or.inl (IScalar.eq_of_val_eq h)
+                  · exact Or.inr (Or.inl (IScalar.eq_of_val_eq h))
+                  · exact Or.inr (Or.inr (Or.inl (IScalar.eq_of_val_eq h)))
+                  · exact Or.inr (Or.inr (Or.inr (IScalar.eq_of_val_eq h)))
+                rcases ht_lit with h0 | h1 | h2 | h3
+                · rw [h0] at hside0 htv; simp only [show (0#i32 &&& 1#i32 != 0#i32) = false by decide,
+                    Bool.false_eq_true, ite_false, ok.injEq] at hside0
+                  have : side_L = 0 := by omega
+                  rw [← hside0, if_pos this]
+                · rw [h1] at hside0 htv; simp only [show (1#i32 &&& 1#i32 != 0#i32) = true by decide,
+                    ite_true, ok.injEq] at hside0
+                  have : side_L = 1 := by omega
+                  rw [← hside0, if_neg (by omega)]
+                · rw [h2] at hside0 htv; simp only [show (2#i32 &&& 1#i32 != 0#i32) = false by decide,
+                    Bool.false_eq_true, ite_false, ok.injEq] at hside0
+                  have : side_L = 0 := by omega
+                  rw [← hside0, if_pos this]
+                · rw [h3] at hside0 htv; simp only [show (3#i32 &&& 1#i32 != 0#i32) = true by decide,
+                    ite_true, ok.injEq] at hside0
+                  have : side_L = 1 := by omega
+                  rw [← hside0, if_neg (by omega)]
+              rw [← hside0_eq]; exact hok
+            · have hge4 : 4 ≤ st.H + st.T := by omega
+              have hge_alt : t >= s.c.alt := by scalar_tac
+              have hge2 : t >= 2#i32 := by scalar_tac
+              simp only [hge_alt, hge2, ite_true] at hok
+              obtain ⟨c0, hc0, hok⟩ := bind_eq_ok hok
+              obtain ⟨c1, hc1, hok⟩ := bind_eq_ok hok
+              obtain ⟨hH1, hT1⟩ := hHT_ge4 (by omega)
+              have hc0v : c0.val = (([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ cfg.N st d (f + 1) : Nat) : Int) := by
+                have hs := count_children_L42 hRel hI 0#i32 r (Or.inl rfl) (by omega) (by omega) hN48 hH1 hT1
+                have h := ok_of_spec hs hc0
+                simpa [show r.val.toNat = f + 1 by omega] using h
+              have hc1v : c1.val = (([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ cfg.N st d (f + 1) : Nat) : Int) := by
+                have hs := count_children_L42 hRel hI 1#i32 r (Or.inr rfl) (by omega) (by omega) hN48 hH1 hT1
+                have h := ok_of_spec hs hc1
+                simpa [show r.val.toNat = f + 1 by omega] using h
+              have hndead : ¬ ([0, 1, 2, 3, 4, 5].countP (fun d => L42.headCheap occ cfg.N st d (f + 1)) = 0 ∨
+                  [0, 1, 2, 3, 4, 5].countP (fun d => L42.tailCheap occ cfg.N st d (f + 1)) = 0) := by
+                intro hd
+                exact hs2 ((L42.TreeL42.chooseSide_eq_two_iff occ cfg.N st (f + 1)).mpr ⟨hge4, hd⟩)
+              have hc0_nz : ¬ (c0 = 0#i32) := fun h0 => hndead (Or.inl (by have := congrArg IScalar.val h0; omega))
+              have hc1_nz : ¬ (c1 = 0#i32) := fun h0 => hndead (Or.inr (by have := congrArg IScalar.val h0; omega))
+              simp only [hc0_nz, hc1_nz, ite_false] at hok
+              obtain ⟨side1, hside1, hok⟩ := bind_eq_ok hok
+              have hside1_eq : side1 = if side_L = 0 then 0#i32 else 1#i32 := by
+                rw [hside_L_eq]; unfold L42.TreeL42.sideRule
+                rw [if_neg (by omega)]
+                have hzero_b : (([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ cfg.N st d (f + 1)) == 0 ||
+                    ([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ cfg.N st d (f + 1)) == 0) = false := by
+                  simp [hndead]
+                rw [if_neg (by simp [hzero_b])]
+                by_cases hlt_c : c1 < c0
+                · simp only [hlt_c, ite_true, ok.injEq] at hside1; subst hside1
+                  have : ([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ cfg.N st d (f + 1)) <
+                      ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ cfg.N st d (f + 1)) := by
+                    have : c1.val < c0.val := by scalar_tac; omega
+                  rw [if_pos this]; rfl
+                · simp only [hlt_c, ite_false, ok.injEq] at hside1; subst hside1
+                  have : ¬ (([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ cfg.N st d (f + 1)) <
+                      ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ cfg.N st d (f + 1))) := by
+                    have : c0.val ≤ c1.val := by scalar_tac; omega
+                  rw [if_neg this]; rfl
+              rw [← hside1_eq]; exact hok
+          -- Unpack `hw_step` to get `stepOpt ... d_l42 = some st'` and `w ∈ childRes ...`
+          unfold L42.TreeL42.dfsStep at hw_step
+          cases hso : L42.TreeL42.stepOpt cfg side_L f occ st d_l42 with
+          | none => simp [hso, L42.TreeL42.emptyAcc] at hw_step
+          | some st' =>
+            simp only [hso] at hw_step
+            split at hw_step
+            · simp [L42.TreeL42.emptyAcc] at hw_step
+            · have hno4_d : ¬ (st.H + st.T = 0 ∧ d_l42 = 4) := by
+                rintro ⟨ht0, rfl⟩
+                have hs0 : side_L = 0 := by rw [hside_L_eq]; unfold L42.TreeL42.sideRule; simp [ht0]
+                rw [hs0] at hso
+                unfold L42.TreeL42.stepOpt at hso
+                simp only [beq_self_eq_true, ite_true] at hso
+                have hT' := L42.TreeL42.inv_headStep hT (by decide) hso
+                obtain ⟨_, _, _, _, hhd', _, _, _⟩ := L42.TreeL42.headStep_spec hso
+                have hhd_nil : st.hd = [] := List.eq_nil_of_length_eq_zero (by rw [hRel.hd_len]; omega)
+                rw [hhd_nil] at hhd'
+                have hhw : w ∈ (L42.dfs cfg f (occ.set! st'.hdE true) st' L42.TreeL42.emptyAcc).2.out := by
+                  rw [hs0] at hw_step
+                  unfold L42.TreeL42.childRes at hw_step
+                  split at hw_step
+                  · dsimp only at hw_step
+                    split at hw_step
+                    · simp [L42.TreeL42.emptyAcc] at hw_step
+                    · exact hw_step
+                  · exact hw_step
+                rcases dfs_head_preserved cfg f _ st' L42.TreeL42.emptyAcc w hT' (by rw [hhd']; simp) hhw with he | he
+                · cases he
+                · rw [hhd'] at he; exact hw_no4 he
+              -- Rust's direction is `d_rust = if side_L = 0 then d_l42 else L42.rv d_l42`
+              let d_rust : Nat := if side_L = 0 then d_l42 else L42.rv d_l42
+              have hdr_lt6 : d_rust < 6 := by
+                dsimp only [d_rust]; split; exact hd6; exact U2rsLeaf.rv_lt6 d_l42 hd6
+              have hside_i : (if side_L = 0 then (0#i32 : Std.I32) else 1#i32) = 0#i32 ∨
+                  (if side_L = 0 then (0#i32 : Std.I32) else 1#i32) = 1#i32 := by
+                rcases hside_01 with h | h <;> simp [h]
+              obtain ⟨s_pre, s_post, d_i32, hd_v, hF_pre, hsb_ok, hF_post⟩ :=
+                dfs_from_visits_dir hRef.step_hyps (if side_L = 0 then 0#i32 else 1#i32) hside_i
+                  t r d_rust hdr_lt6 6 s s_out 0#i32 (by decide) (by decide) (by simp)
+                  (by omega) hdfs_from
+              have hInv_pre := hRef.node_restore s s_pre occ st hInv hF_pre
+              have hlen' : st'.H + st'.T + f = cfg.N := by
+                have := U2rsLeaf.stepOpt_len cfg side_L f occ st st' d_l42 hso; omega
+              have hw_dfs' : w ∈ (L42.dfs cfg f (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out := by
+                have hcw : w ∈ (L42.TreeL42.childRes cfg f (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out := by
+                  have := L42.TreeL42.childRes_out cfg f (L42.TreeL42.dfs_out_append cfg f)
+                    (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' { L42.TreeL42.emptyAcc with nodes := 1 }
+                  rw [this] at hw_step
+                  simpa [L42.TreeL42.emptyAcc] using hw_step
+                unfold L42.TreeL42.childRes at hcw
+                split at hcw
+                · dsimp only at hcw
+                  split at hcw
+                  · simp [L42.TreeL42.emptyAcc] at hcw
+                  · have := L42.TreeL42.dfs_out_append cfg f (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' _
+                    rw [this] at hcw; simpa [L42.TreeL42.emptyAcc] using hcw
+                · exact hcw
+              have hw_cr : w ∈ (L42.TreeL42.childRes cfg f (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out := by
+                have := L42.TreeL42.childRes_out cfg f (L42.TreeL42.dfs_out_append cfg f)
+                  (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' { L42.TreeL42.emptyAcc with nodes := 1 }
+                rw [this] at hw_step; simpa [L42.TreeL42.emptyAcc] using hw_step
+              have hd_v' : d_i32.val = (if side_L = 0 then (d_l42 : Int) else (L42.rv d_l42 : Int)) := by
+                rw [hd_v]; dsimp only [d_rust]; split <;> rfl
+              obtain ⟨_, hw_post⟩ := step_body_contains hRef hInv_pre hside_01 hd6 hd_v' htv hrv hlen
+                hno4_d (Or.inl (by rw [hF_pre.collect_on]; exact hcol)) hso hw_cr
+                (fun s_c s_a hInv_c hrl _ hco _ hdfs_c =>
+                  ih s_c s_a (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st'
+                    hInv_c hlen' (by rw [hco, hF_pre.collect_on]; exact hcol)
+                    (by rw [hrl, hF_pre.replay_len]; omega) hw_dfs' hdfs_c)
+                hsb_ok
+              exact hF_post.wordInOut hw_post
+
+/-! ## 6. Goal 4: `start`, `run_prefix`, `collect_prefixes`, and `rust_contains_L42` -/
+
+/-- `run_prefix_loop` copies `pre[0..pre.len)` into `replay`. -/
+theorem run_prefix_loop_spec (pre : Slice Std.I32) (v0 : alloc.vec.Vec Std.I32) (hv0 : v0.val = [])
+    {v1 : alloc.vec.Vec Std.I32}
+    (hok : u2rs.search.Search.run_prefix_loop v0 pre 0#usize = ok v1) :
+    v1.val = pre.val := by
+  unfold u2rs.search.Search.run_prefix_loop at hok
+  refine loop_ok_inv
+    (fun p => u2rs.search.Search.run_prefix_loop.body pre p.1 p.2)
+    (fun p => p.2.val ≤ pre.val.length ∧ p.1.val = pre.val.take p.2.val)
+    (fun r => r.val = pre.val)
+    ?_ (v0, 0#usize) v1 ⟨by simp, by simp [hv0]⟩ hok
+  rintro ⟨v, i⟩ cf ⟨hle, htake⟩ hbody
+  unfold u2rs.search.Search.run_prefix_loop.body at hbody
+  by_cases hilt : i < Slice.len pre
+  · simp only [hilt, ite_true] at hbody
+    have hilt' : i.val < pre.val.length := by scalar_tac
+    obtain ⟨i2, hi2, hbody⟩ := bind_eq_ok hbody
+    obtain ⟨v', hv', hbody⟩ := bind_eq_ok hbody
+    obtain ⟨i3, hi3, hbody⟩ := bind_eq_ok hbody
+    simp only [ok.injEq] at hbody; subst hbody
+    have hi2e : i2 = pre.val[i.val]'hilt' :=
+      ok_of_spec (by step; all_goals simp; omega : Slice.index_usize pre i ⦃ y => y = pre.val[i.val]'hilt' ⦄) hi2
+    have hv'e : v'.val = v.val ++ [i2] :=
+      ok_of_spec (by step : alloc.vec.Vec.push v i2 ⦃ y => y.val = v.val ++ [i2] ⦄) hv'
+    have hi3v : i3.val = i.val + 1 := ok_of_spec (by step; all_goals omega : i + 1#usize ⦃ y => y.val = i.val + 1 ⦄) hi3
+    refine ⟨by omega, ?_⟩
+    rw [hv'e, htake, hi2e, hi3v, List.take_succ, List.getElem?_eq_getElem hilt']
+    simp
+  · simp only [hilt, ite_false, ok.injEq] at hbody; subst hbody
+    have hieq : i.val = pre.val.length := by scalar_tac
+    rw [htake, hieq, List.take_length]
+
+/-- Top-level unsplit containment theorem: running Rust's `dfs` from the started root state
+(with `collect_on = false`, `replay_len = 0`) emits every word of `L42.searchPart cfg`. -/
+theorem rust_dfs_contains_L42 (cfg : L42.Cfg) (s_init s_start s_final : Srch)
+    (w : List Nat) (hw : w ∈ (L42.searchPart cfg).out)
+    (NodeInv : Srch → _root_.Array Bool → L42.St → Prop)
+    (hRef : RefinementHyps cfg w NodeInv)
+    (hstart : u2rs.search.Search.start s_init = ok s_start)
+    (hinit_inv : NodeInv s_start ((_root_.Array.replicate L42.NS false).set! L42.ORG true)
+      ⟨0, 0, [L42.ORG], [], [L42.ORG], [], ⟨0, 0, 0⟩, [], 0⟩)
+    (hstart_flags : s_start.collect_on = false ∧ s_start.replay_len.val = 0)
+    (hdfs : u2rs.search.Search.dfs s_start = ok s_final) :
+    wordInOut w s_final := by
+  have hno4_head : w.head? ≠ some 4 := L42.TreeL42.searchPart_no4 cfg w hw
+  have hno4 : w.headD 0 ≠ 4 := by
+    cases hw_c : w with
+    | nil => simp
+    | cons a rest =>
+      rw [hw_c] at hno4_head
+      simpa using hno4_head
+  exact dfs_contains_L42 cfg w hno4 NodeInv hRef cfg.N s_start s_final
+    ((_root_.Array.replicate L42.NS false).set! L42.ORG true)
+    ⟨0, 0, [L42.ORG], [], [L42.ORG], [], ⟨0, 0, 0⟩, [], 0⟩
+    hinit_inv (by simp) hstart_flags.1 (by omega) hw hdfs
+
+/-- Partitioned Rust search output (union over all parts `r < M`, matching `src/driver.rs` `run`):
+`rustOut s_init split M` is the set of encoded words emitted by `run_prefix` over all task prefixes
+collected by `collect_prefixes s_init split` (each task index `t` belongs to part `r = t % M`). -/
+def rustOut (s_init : Srch) (split : Std.I32) (M : Nat) (wb : List Std.U8) : Prop :=
+  ∃ s_col tasks,
+    u2rs.search.Search.collect_prefixes s_init split = ok s_col ∧
+    tasks = s_col.collected.val ∧
+    ∃ r < M, ∃ t < tasks.length, t % M = r ∧
+      ∃ s_run, u2rs.search.Search.run_prefix s_init (Slice.ofList (tasks[t]!).val) = ok s_run ∧
+        ∃ v ∈ s_run.out.val, v.val = wb
+
+/-- Replay/partition bridge hypothesis (matching `driver.rs` `collect_prefixes` + `run_prefix`):
+for a word `w` found in L42, `collect_prefixes` collects its depth-`split` Rust task prefix `pre`
+at some index `t`, and replaying `pre` via `run_prefix` reaches the depth-`split` node `(s_pre, occ_pre, st_pre)`
+with `NodeInv` and `w` in `L42.dfs` from that node. -/
+structure PartitionBridge (cfg : L42.Cfg) (s_init : Srch) (split : Std.I32) (w : List Nat)
+    (NodeInv : Srch → _root_.Array Bool → L42.St → Prop) : Prop where
+  collected : ∃ s_col,
+    u2rs.search.Search.collect_prefixes s_init split = ok s_col ∧
+    ∃ t < s_col.collected.val.length,
+      ∃ s_run s_pre s_sub occ_pre st_pre f_rem,
+        u2rs.search.Search.run_prefix s_init (Slice.ofList (s_col.collected.val[t]!).val) = ok s_run ∧
+        NodeInv s_pre occ_pre st_pre ∧
+        st_pre.H + st_pre.T + f_rem = cfg.N ∧
+        s_pre.collect_on = false ∧
+        s_pre.replay_len.val ≤ (st_pre.H + st_pre.T : Int) ∧
+        w ∈ (L42.dfs cfg f_rem occ_pre st_pre L42.TreeL42.emptyAcc).2.out ∧
+        u2rs.search.Search.dfs s_pre = ok s_sub ∧
+        (∀ v ∈ s_sub.out.val, v ∈ s_run.out.val)
+
+/-- Goal 4 (`rust_contains_L42`): Top-level containment theorem over all parts `r < M`
+(`PROOF_PLAN.md` Target):
+
+    w ∈ (L42.searchPart cfg).out  →  encodeWord w ∈ rustOut s_init split M
+
+Combined with `L42.SP.Main.shortest_found`, every minimal polygon of the knot class is emitted
+by the Rust search. -/
+theorem rust_contains_L42 (cfg : L42.Cfg) (s_init : Srch) (split : Std.I32) (M : Nat)
+    (hM : 0 < M) (w : List Nat) (hw : w ∈ (L42.searchPart cfg).out)
+    (NodeInv : Srch → _root_.Array Bool → L42.St → Prop)
+    (hRef : RefinementHyps cfg w NodeInv)
+    (hPart : PartitionBridge cfg s_init split w NodeInv) :
+    rustOut s_init split M (encodeWord w) := by
+  have hno4_head : w.head? ≠ some 4 := L42.TreeL42.searchPart_no4 cfg w hw
+  have hno4 : w.headD 0 ≠ 4 := by
+    cases hw_c : w with
+    | nil => simp
+    | cons a rest =>
+      rw [hw_c] at hno4_head
+      simpa using hno4_head
+  obtain ⟨s_col, hcol, t, ht, s_run, s_pre, s_sub, occ_pre, st_pre, f_rem,
+    hrun, hInv_pre, hlen_pre, hcol_f, hrep_le, hw_sub, hdfs_sub, hout_sub⟩ := hPart.collected
+  obtain ⟨v, hv_in, hv_eq⟩ :=
+    dfs_contains_L42 cfg w hno4 NodeInv hRef f_rem s_pre s_sub occ_pre st_pre
+      hInv_pre hlen_pre hcol_f hrep_le hw_sub hdfs_sub
+  exact ⟨s_col, s_col.collected.val, hcol, rfl, t % M, Nat.mod_lt t hM, t, ht, rfl,
+    s_run, hrun, v, hout_sub v hv_in, hv_eq⟩
+
+end U2rs.Main

@@ -277,7 +277,7 @@ theorem upd_psi_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
     (hnh : s.nh.val = st.H + 1) (hnt : s.nt.val = st.T) (hHT : st.H + st.T ≤ 47)
     (hcor : 1 ≤ st.H → (s.lb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hd.headD 0 : Int) ∧
       st.hd.headD 0 < 6 ∧ (s.pb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hp.getD 1 0 : Int))
-    (hnxp : (s.pb.val[(60 + (st.H : Int)).toNat]!).val = (nx : Int))
+    (hnxp : (s.pb.val[(60 + (st.H : Int) + 1).toNat]!).val = (nx : Int))
     (hocc : ∀ p < 131072, ((s.occ.val[p]!).val ≠ 0 ↔ L42.occ' occ nx p = true))
     (halw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true))
     (hnobs : s.nobs.val < s.obs.val.length) (hnobs2 : s.nobs.val < 224)
@@ -305,9 +305,9 @@ theorem upd_psi_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
       rw [show (((s.pb.val[(60 + k).toNat]!).val.toNat : Nat) : Int) = (s.pb.val[(60 + k).toNat]!).val by omega] at this
       exact this
     have hrP := hrng ((st.H : Int) - 1) (by omega) (by omega)
-    have hrN := hrng (st.H : Int) (by omega) (by omega)
+    have hrN := hrng ((st.H : Int) + 1) (by omega) (by omega)
     rw [show (60 + ((st.H : Int) - 1)).toNat = (60 + (st.H : Int) - 1).toNat by omega, hp1] at hrP
-    rw [hnxp] at hrN
+    rw [show (60 + ((st.H : Int) + 1)).toNat = (60 + (st.H : Int) + 1).toNat by omega, hnxp] at hrN
     have hcs := cornerSite_rng (st.hd.headD 0) d (st.hp.getD 1 0) nx
     simp only [hH, ite_true] at hadd
     have hpart : (do
