@@ -1,1 +1,0 @@
-RESULT n=34 r=432 m=1024 nodes=2064031508 words=0 ok=true

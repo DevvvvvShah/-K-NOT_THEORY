@@ -151,7 +151,7 @@ export async function selfCheck(env, H, origin) {
   const set = await H.getSettings(env);
   const { campaignUrl, statusUrl } = H.campaignUrls(env, set);
   try {
-    const c = await H.getJson(campaignUrl);
+    const c = await H.getJson(campaignUrl, env);
     const r = c.runner || {};
     const ok = /^[0-9a-f]{40}$/.test(r.source_commit || '') && /^[0-9a-f]{40}$/.test(r.min_commit || '') && r.assignment_wus >= 1 && r.deadline_hours > 0;
     add(4, `Campaign ${c.id}`, ok, `N=${c.N}, P=${c.P}, M=${c.M}, runner: ${c.runner ? JSON.stringify(r).slice(0, 160) : 'none'}`,
@@ -164,7 +164,7 @@ export async function selfCheck(env, H, origin) {
         pin ? `pinned ${pin.sha256.slice(0, 12)}…, ${r.parts_per_job || 4} parts per job` : `not pinned: each fork builds check42 itself (3-10 minutes per run)`,
         'Run the vol-build workflow with the source_commit, and paste the check42 block it prints into the runner block (SETUP step 5).');
     }
-    const st = await H.getJson(statusUrl);
+    const st = await H.getJson(statusUrl, env);
     add(4, 'Campaign status', Array.isArray(st.need0), Array.isArray(st.need0) ? `${st.need0.length} of ${st.n_wus} work units open, ${st.accepted} accepted` : 'status.json has no need0',
       'Run the transition (vol-intake) once so that status.json is written.');
   } catch (e) { add(4, 'Campaign', false, String(e.message).slice(0, 160), 'The campaign files must be on the vol/ledger branch.'); }
@@ -289,7 +289,7 @@ async function state(env, H) {
   const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
   let pace = null;
   try {
-    const st = await H.getJson(H.campaignUrls(env, set).statusUrl);
+    const st = await H.getJson(H.campaignUrls(env, set).statusUrl, env);
     const p = await H.one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, H.iso(t - 24 * 3600 * 1000));
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
     pace = { n_wus: st.n_wus, accepted: st.accepted, open: (st.need0 || []).length, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
@@ -322,7 +322,7 @@ async function campaigns(env, H) {
   const out = [];
   for (const d of r.data.filter(x => x.type === 'dir' && H.CAMPAIGN_ID_RE.test(x.name))) {
     const urls = H.campaignUrls(env, { campaign: d.name });
-    try { const c = await H.getJson(urls.campaignUrl); out.push({ id: d.name, N: c.N, P: c.P, M: c.M, open: c.open, runner: !!c.runner }); }
+    try { const c = await H.getJson(urls.campaignUrl, env); out.push({ id: d.name, N: c.N, P: c.P, M: c.M, open: c.open, runner: !!c.runner }); }
     catch { out.push({ id: d.name, error: 'campaign.json cannot be read' }); }
   }
   return { campaigns: out };
@@ -355,7 +355,7 @@ async function command(env, H, who, body) {
         // work unit in the active campaign (the one being saved now, if the campaign is changed in the same call).
         const cid = 'campaign' in s ? s.campaign : (await H.getSettings(env)).campaign;
         let cap;
-        try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl)); }
+        try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env)); }
         catch { return { error: 'cannot read the campaign to check the number of work units per assignment' }; }
         const n = intOr(s.assignment_wus, 1, cap);
         if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (256 divided by the size of a work unit, at most 64), or empty` };
@@ -365,7 +365,7 @@ async function command(env, H, who, body) {
       if ('campaign' in s) {
         if (s.campaign !== '' && !H.CAMPAIGN_ID_RE.test(s.campaign)) return { error: 'bad campaign id' };
         if (s.campaign) {   // refuse a campaign that the scheduler could not use
-          try { const c = await H.getJson(H.campaignUrls(env, { campaign: s.campaign }).campaignUrl); if (!c.runner) return { error: `campaign ${s.campaign} has no runner block` }; }
+          try { const c = await H.getJson(H.campaignUrls(env, { campaign: s.campaign }).campaignUrl, env); if (!c.runner) return { error: `campaign ${s.campaign} has no runner block` }; }
           catch { return { error: `campaign ${s.campaign} is not on vol/ledger` }; }
         }
         out.campaign = s.campaign;
@@ -408,7 +408,7 @@ async function command(env, H, who, body) {
         if (!c.ok) return { ok: false, detail: c.why };
         const w = await H.gh('GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await H.installationToken(env, f.installation_id));
         let minCommit = null;
-        try { minCommit = (await H.getJson(H.campaignUrls(env, await H.getSettings(env)).campaignUrl)).runner?.min_commit; } catch { /* not checked */ }
+        try { minCommit = (await H.getJson(H.campaignUrls(env, await H.getSettings(env)).campaignUrl, env)).runner?.min_commit; } catch { /* not checked */ }
         const full = await H.one(env, 'SELECT installation_id, repo, default_branch FROM forks WHERE installation_id = ?', f.installation_id);
         let cur = await H.forkCurrent(env, full, minCommit);
         let syncNote = '';

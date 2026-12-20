@@ -1,3 +1,0 @@
-RESULT n=34 r=893 m=1024 nodes=1485750692 words=14 ok=true
-status=0 binsha=c0cb601721fe31f8fa46e671707e0acdf7b6f15d17445f2565d4d1a148fd3b6b txtsha=a6803cf1b19b50e29d766d59b4faaf1d5d1d65d67a2f3384e7b8c7ebf1b85fd8
-seconds=1906 host=github-actions engine=check commit=fd901c2c3dd67b6af2b5be509aed181597bc40e5

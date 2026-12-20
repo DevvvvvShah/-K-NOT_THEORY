@@ -1,2 +1,0 @@
-slab=1 N=48 tasks=14964 part=57/128 nodes=27943001115 closed=4733 candidates=425 survivors=13 bfs_limit_hits=0 tour_giveups=11468431208
-seconds=15129 host=github-actions threads=4 opts=-slab 1 -stair -tourcap 3 slab.cpp=2c8fc7809a85b9fa commit=025014f4907a1abc3779e9e4f7cac297493af616

@@ -210,14 +210,14 @@ tbody tr:hover{background:var(--sub)}
     <div id="hero-alert" class="banner"></div>
     <div class="presets" id="presets">
       <button class="preset" type="button" data-id="DRYRUN-N24" data-n="24" data-p="0" data-wu="1" data-awu="1">DRYRUN (N=24)</button>
-      <button class="preset active" type="button" data-id="N36-pilot" data-n="36" data-p="0" data-wu="16" data-awu="8">N=36</button>
-      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="8" data-awu="8">N=42</button>
-      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="4">N=48</button>
-      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="4" data-awu="4">N=50</button>
+      <button class="preset active" type="button" data-id="N36" data-n="36" data-p="0" data-wu="8" data-awu="16">N=36</button>
+      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="4" data-awu="20">N=42</button>
+      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="20">N=48</button>
+      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="4" data-awu="20">N=50</button>
     </div>
     <div class="hero-controls">
       <label class="hero-n">Length N<input id="qs-n" type="number" min="4" max="60" value="36"></label>
-      <label style="min-width:140px;max-width:200px">Campaign ID<input id="qs-id" value="N36-pilot" class="mono"></label>
+      <label style="min-width:140px;max-width:200px">Campaign ID<input id="qs-id" value="N36" class="mono"></label>
       <button class="cta" id="qs-start" type="button">Start search (N=36)</button>
       <button id="runnow-kpi" type="button" title="Safe mid-sprint: leaves busy forks untouched and assigns open WUs to any idle forks.">Dispatch idle forks</button>
       <button id="cancel-all" class="danger" type="button" style="display:none">Cancel all active</button>
@@ -452,7 +452,7 @@ let userPickedCf = false;
 let lastRefreshAt = 0;
 let autoOn = true;
 let schedPaused = false;
-let qsPreset = { id: 'N36-pilot', N: 36, P: 0, wu_size: 16, assignment_wus: 8 };
+let qsPreset = { id: 'N36', N: 36, P: 0, wu_size: 8, assignment_wus: 16 };
 const AUTO_MS = 5000;
 
 const curTargetCamp = () => $('cfcamp').value || savedCampaign || $('campaign').value;
@@ -491,11 +491,10 @@ $('qs-n').oninput = () => {
   if (Number.isInteger(n) && n >= 4 && n <= 60) {
     qsPreset.N = n;
     if (!$('qs-id').dataset.touched) {
-      $('qs-id').value = n === 36 ? 'N36-pilot' : n === 24 ? 'DRYRUN-N24' : 'N' + n;
-      if (n <= 24) { qsPreset.wu_size = 1; qsPreset.assignment_wus = 1; }
-      else if (n >= 48) { qsPreset.wu_size = 4; qsPreset.assignment_wus = 4; }
-      else if (n >= 42) { qsPreset.wu_size = 8; qsPreset.assignment_wus = 8; }
-      else { qsPreset.wu_size = 16; qsPreset.assignment_wus = 8; }
+      $('qs-id').value = n === 24 ? 'DRYRUN-N24' : 'N' + n;
+      if (n <= 28) { qsPreset.wu_size = 1; qsPreset.assignment_wus = 1; }
+      else if (n <= 36) { qsPreset.wu_size = 8; qsPreset.assignment_wus = 16; }
+      else { qsPreset.wu_size = 4; qsPreset.assignment_wus = 20; }
     }
   }
   updateStartLabel();

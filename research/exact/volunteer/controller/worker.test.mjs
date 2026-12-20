@@ -367,7 +367,10 @@ test('the fork served least recently comes first', async () => {
   await addFork(8, 'bob/-K-NOT_THEORY');
   env.DB.raw.exec(`INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline) VALUES ('old', 'C', 'alice/-K-NOT_THEORY', '[]', 'done', '2026-12-02T08:00:00Z', 'x')`);
   await schedule(env);
-  assert.deepEqual(all(`SELECT repo FROM assignments WHERE id != 'old'`).map(a => a.repo), ['bob/-K-NOT_THEORY']);
+  const created = all(`SELECT repo, wus FROM assignments WHERE id != 'old'`);
+  assert.deepEqual(created.map(a => a.repo), ['bob/-K-NOT_THEORY', 'alice/-K-NOT_THEORY']);
+  assert.deepEqual(JSON.parse(created[0].wus), [0, 2]);
+  assert.deepEqual(JSON.parse(created[1].wus), [1]);
 });
 
 test('deadline expiry: the assignment expires, its run is cancelled and its work units return', async () => {
@@ -1655,4 +1658,95 @@ test('auto-sync: push webhook on main proactively calls merge-upstream on instal
   const syncCalls = gh.calls.filter(c => c.method === 'POST' && c.url.endsWith('/merge-upstream'));
   assert.equal(syncCalls.length, 1, 'should sync external fork and skip env.REPO');
   assert.match(syncCalls[0].url, /\/repos\/alice\/-K-NOT_THEORY\/merge-upstream$/);
+});
+
+test('strided WU dealing: interleaves open WUs evenly across multiple idle forks', async () => {
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  gh.campaign.runner.assignment_wus = 4;
+  gh.status.need0 = Array.from({ length: 8 }, (_, i) => i);
+  const r = await schedule(env, {});
+  assert.equal(r.assigned, 2);
+  const asgs = all('SELECT repo, wus FROM assignments ORDER BY repo');
+  const aliceWus = JSON.parse(asgs.find(a => a.repo === 'alice/-K-NOT_THEORY').wus);
+  const bobWus = JSON.parse(asgs.find(a => a.repo === 'bob/-K-NOT_THEORY').wus);
+  assert.deepEqual(aliceWus, [0, 2, 4, 6]);
+  assert.deepEqual(bobWus, [1, 3, 5, 7]);
+});
+
+test('cancelled run: collects when a non-expired result artifact exists, fails immediately otherwise', async () => {
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  assert.equal((await schedule(env, {})).assigned, 2);
+  const asgs = all('SELECT * FROM assignments ORDER BY repo');
+  const alice = asgs.find(a => a.repo === 'alice/-K-NOT_THEORY');
+  const bob = asgs.find(a => a.repo === 'bob/-K-NOT_THEORY');
+  const baseFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes('/repos/alice/-K-NOT_THEORY/actions/runs/101/artifacts')) {
+      return new Response(JSON.stringify({ artifacts: [{ name: 'result', expired: false }] }), { status: 200 });
+    }
+    if (u.includes('/repos/bob/-K-NOT_THEORY/actions/runs/102/artifacts')) {
+      return new Response(JSON.stringify({ artifacts: [] }), { status: 200 });
+    }
+    return baseFetch(url, init);
+  };
+  const sendCompleted = (repo, runId, assignmentId) => {
+    const raw = JSON.stringify({
+      action: 'completed',
+      repository: { full_name: repo },
+      workflow_run: { id: runId, path: '.github/workflows/vol-run.yml', conclusion: 'cancelled', display_title: `knot ${assignmentId}` },
+    });
+    return worker.fetch(new Request('https://c.example/webhook', {
+      method: 'POST',
+      headers: { 'X-GitHub-Event': 'workflow_run', 'X-Hub-Signature-256': sign(raw), 'Content-Type': 'application/json' },
+      body: raw,
+    }), env, { waitUntil: () => {} });
+  };
+  await sendCompleted('alice/-K-NOT_THEORY', 101, alice.id);
+  await sendCompleted('bob/-K-NOT_THEORY', 102, bob.id);
+  const aliceAfter = all('SELECT id, state FROM assignments').find(x => x.id === alice.id);
+  const bobAfter = all('SELECT id, state, outcome FROM assignments').find(x => x.id === bob.id);
+  assert.equal(aliceAfter.state, 'collecting', 'cancelled run with result artifact should trigger vol-collect');
+  assert.equal(bobAfter.state, 'failed', 'cancelled run without result artifact should fail immediately');
+  assert.equal(JSON.parse(bobAfter.outcome).reason, 'run cancelled');
+});
+
+test('getJson: prefers GitHub Contents API for raw.githubusercontent.com URLs and falls back on non-200', async () => {
+  const rawUrl = `https://raw.githubusercontent.com/${REPO}/vol/ledger/research/exact/volunteer/ledger/N36/status.json`;
+  const fresh = { campaign: 'N36', n_wus: 32, accepted: 5, need0: [5, 6, 7], need1: [], disputed: [], credit: {} };
+  const stale = { campaign: 'N36', n_wus: 32, accepted: 1, need0: [1, 2, 3], need1: [], disputed: [], credit: {} };
+  env.CAMPAIGN_URL = `https://raw.githubusercontent.com/${REPO}/vol/ledger/research/exact/volunteer/campaigns/N36/campaign.json`;
+  env.STATUS_URL = rawUrl;
+  let contentsStatus = 200;
+  const baseFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.startsWith(`https://api.github.com/repos/${REPO}/contents/research/exact/volunteer/ledger/N36/status.json`)) {
+      assert.equal(init.headers?.Accept, 'application/vnd.github.raw+json');
+      assert.match(u, /ref=vol%2Fledger/);
+      return contentsStatus === 200
+        ? new Response(JSON.stringify(fresh), { status: 200 })
+        : new Response(JSON.stringify({ message: 'Not Found' }), { status: contentsStatus });
+    }
+    if (u === rawUrl) {
+      return new Response(JSON.stringify(stale), { status: 200 });
+    }
+    if (u.startsWith(`https://api.github.com/repos/${REPO}/contents/research/exact/volunteer/campaigns/N36/campaign.json`)) {
+      return new Response(JSON.stringify({ ...gh.campaign, id: 'N36' }), { status: 200 });
+    }
+    return baseFetch(url, init);
+  };
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  // 1. Contents API returns 200 -> uses fresh WUs ([5,6,7])
+  await schedule(env, {});
+  let asg = all('SELECT wus FROM assignments')[0];
+  assert.deepEqual(JSON.parse(asg.wus), [5, 6, 7]);
+  // 2. Contents API returns 404 -> falls back cleanly to raw.githubusercontent.com ([1,2,3])
+  contentsStatus = 404;
+  env.DB.raw.exec('DELETE FROM live_wus; DELETE FROM progress; DELETE FROM assignments;');
+  await schedule(env, {});
+  asg = all('SELECT wus FROM assignments')[0];
+  assert.deepEqual(JSON.parse(asg.wus), [1, 2, 3]);
 });

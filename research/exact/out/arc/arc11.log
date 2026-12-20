@@ -1,5 +1,0 @@
-L=11 minsum=22 all=0 uturns=0 walks_ending_on_level0=2557 tested=2047 one_bridge=2047 printed=0
-maxima along x: 0:0 1:2047 2:0 3:0 4:0 5:0 6:0 7:0
-maxima along y: 0:1 1:2046 2:0 3:0 4:0 5:0 6:0 7:0
-maxima along z: 0:0 1:2047 2:0 3:0 4:0 5:0 6:0 7:0
-words=0 bad=0 certified_unknot=0 unresolved=0 flip_searches=0 limit=200000

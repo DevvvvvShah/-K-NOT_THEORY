@@ -1,3 +1,0 @@
-L=22 W=1 minsum=24 parts=4 tested=4872191756 one_bridge=4702176888 printed=170014868
-words=170014868 bad=0 certified_unknot=170014782 unresolved=86
-seconds=12754 (sum over 4 local parts run in parallel) arcslab.cpp=aec2462582fa2588

@@ -1,3 +1,0 @@
-N=34 tasks=72315 part=88/256 nodes=7563004609 closed=1523 candidates=104 survivors=104 bfs_limit_hits=0 tour_giveups=2131357552
-status=0 binsha=b558e2fe25110e5573a175e224b639255b0751bc57a4d7419b13cf64b8062c69 txtsha=291b8d2be6f5d9403825c97fcf5eda8f2de0b5d5e96e272228e47a7f55e3b586
-seconds=4338 host=github-actions engine=cpp commit=b038a263dd8f7a9929d3953870657f1c1231ff66

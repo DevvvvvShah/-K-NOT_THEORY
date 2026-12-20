@@ -1,3 +1,0 @@
-euuwwsseeennuwnddwssuuwwdnneenddss
-eennuusueeddwwwdnneesuusswwnndwdss
-RESULT n=34 r=356 m=1024 nodes=2195661405 words=2 ok=true

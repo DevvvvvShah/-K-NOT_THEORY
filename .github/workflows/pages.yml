@@ -1,16 +1,12 @@
 name: pages
-# Publishes the proof presentation (research/exact/site) to GitHub Pages, with the paper and the
-# computation record it links to.  Layout of the published site:
-#   /            -> redirects to /site/
-#   /site/       the interactive edition of the paper (index.html, site.css, all *.js modules,
-#                fonts/, vendor/three.js, figs/ static fallbacks)
-#   /paper/len52.pdf
-#   /out/lean/COMPCERT.txt
-#   /compute/    the live page of the fork-based volunteer computing (research/exact/volunteer/web).
+# Publishes the live fork-based volunteer computing dashboard (research/exact/volunteer/web) to GitHub Pages.
+# Layout of the published site:
+#   /            -> redirects to /compute/
+#   /compute/    the live PanDMONium volunteer dashboard
 on:
   push:
     branches: [main]
-    paths: ['research/exact/site/**', 'research/exact/paper/len52.pdf', 'research/exact/out/lean/COMPCERT.txt', 'research/exact/volunteer/web/**', '.github/workflows/pages.yml']
+    paths: ['research/exact/volunteer/web/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,18 +24,13 @@ jobs:
         run: |
           set -e
           S=research/exact
-          mkdir -p _site/site _site/paper _site/out/lean
-          cp $S/site/index.html $S/site/site.css $S/site/*.js _site/site/   # every module (app, gl, studio, figs3d, data)
-          cp -r $S/site/fonts $S/site/vendor $S/site/figs _site/site/
-          cp $S/paper/len52.pdf _site/paper/ || true
-          cp $S/out/lean/COMPCERT.txt _site/out/lean/ || true
           mkdir -p _site/compute
           cp $S/volunteer/web/index.html $S/volunteer/web/style.css _site/compute/
           cp -r $S/volunteer/web/js $S/volunteer/web/fonts _site/compute/
           cat > _site/index.html <<'HTML'
-          <!doctype html><meta charset="utf-8"><title>The knot 5₂ needs 36 steps</title>
-          <meta http-equiv="refresh" content="0; url=site/"><link rel="canonical" href="site/">
-          <p><a href="site/">The knot 5₂ needs 36 steps</a></p>
+          <!doctype html><meta charset="utf-8"><title>PanDMONium — Volunteer Compute</title>
+          <meta http-equiv="refresh" content="0; url=compute/"><link rel="canonical" href="compute/">
+          <p><a href="compute/">PanDMONium — Volunteer Compute</a></p>
           HTML
           touch _site/.nojekyll
           find _site -type f | sort

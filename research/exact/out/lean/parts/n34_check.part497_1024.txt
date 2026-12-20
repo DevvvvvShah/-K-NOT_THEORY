@@ -1,2 +1,0 @@
-euunneenddesswwwunenuussddendwwwss
-RESULT n=34 r=497 m=1024 nodes=1861883404 words=1 ok=true

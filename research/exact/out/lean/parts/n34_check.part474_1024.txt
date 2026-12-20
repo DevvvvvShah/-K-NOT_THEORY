@@ -1,2 +1,0 @@
-euunwwwnnddsseueeesuuwwddwwnnedess
-RESULT n=34 r=474 m=1024 nodes=1310549274 words=1 ok=true

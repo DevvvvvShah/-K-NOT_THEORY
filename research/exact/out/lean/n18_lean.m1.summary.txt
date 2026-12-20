@@ -1,1 +1,0 @@
-n=18 engine=lean parts=1 COMPLETE words=0 nodes_sum=996110

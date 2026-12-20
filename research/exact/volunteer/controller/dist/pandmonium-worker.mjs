@@ -212,14 +212,14 @@ tbody tr:hover{background:var(--sub)}
     <div id="hero-alert" class="banner"></div>
     <div class="presets" id="presets">
       <button class="preset" type="button" data-id="DRYRUN-N24" data-n="24" data-p="0" data-wu="1" data-awu="1">DRYRUN (N=24)</button>
-      <button class="preset active" type="button" data-id="N36-pilot" data-n="36" data-p="0" data-wu="16" data-awu="8">N=36</button>
-      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="8" data-awu="8">N=42</button>
-      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="4">N=48</button>
-      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="4" data-awu="4">N=50</button>
+      <button class="preset active" type="button" data-id="N36" data-n="36" data-p="0" data-wu="8" data-awu="16">N=36</button>
+      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="4" data-awu="20">N=42</button>
+      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="20">N=48</button>
+      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="4" data-awu="20">N=50</button>
     </div>
     <div class="hero-controls">
       <label class="hero-n">Length N<input id="qs-n" type="number" min="4" max="60" value="36"></label>
-      <label style="min-width:140px;max-width:200px">Campaign ID<input id="qs-id" value="N36-pilot" class="mono"></label>
+      <label style="min-width:140px;max-width:200px">Campaign ID<input id="qs-id" value="N36" class="mono"></label>
       <button class="cta" id="qs-start" type="button">Start search (N=36)</button>
       <button id="runnow-kpi" type="button" title="Safe mid-sprint: leaves busy forks untouched and assigns open WUs to any idle forks.">Dispatch idle forks</button>
       <button id="cancel-all" class="danger" type="button" style="display:none">Cancel all active</button>
@@ -454,7 +454,7 @@ let userPickedCf = false;
 let lastRefreshAt = 0;
 let autoOn = true;
 let schedPaused = false;
-let qsPreset = { id: 'N36-pilot', N: 36, P: 0, wu_size: 16, assignment_wus: 8 };
+let qsPreset = { id: 'N36', N: 36, P: 0, wu_size: 8, assignment_wus: 16 };
 const AUTO_MS = 5000;
 
 const curTargetCamp = () => $('cfcamp').value || savedCampaign || $('campaign').value;
@@ -493,11 +493,10 @@ $('qs-n').oninput = () => {
   if (Number.isInteger(n) && n >= 4 && n <= 60) {
     qsPreset.N = n;
     if (!$('qs-id').dataset.touched) {
-      $('qs-id').value = n === 36 ? 'N36-pilot' : n === 24 ? 'DRYRUN-N24' : 'N' + n;
-      if (n <= 24) { qsPreset.wu_size = 1; qsPreset.assignment_wus = 1; }
-      else if (n >= 48) { qsPreset.wu_size = 4; qsPreset.assignment_wus = 4; }
-      else if (n >= 42) { qsPreset.wu_size = 8; qsPreset.assignment_wus = 8; }
-      else { qsPreset.wu_size = 16; qsPreset.assignment_wus = 8; }
+      $('qs-id').value = n === 24 ? 'DRYRUN-N24' : 'N' + n;
+      if (n <= 28) { qsPreset.wu_size = 1; qsPreset.assignment_wus = 1; }
+      else if (n <= 36) { qsPreset.wu_size = 8; qsPreset.assignment_wus = 16; }
+      else { qsPreset.wu_size = 4; qsPreset.assignment_wus = 20; }
     }
   }
   updateStartLabel();
@@ -1125,7 +1124,7 @@ async function selfCheck(env, H, origin) {
   const set = await H.getSettings(env);
   const { campaignUrl, statusUrl } = H.campaignUrls(env, set);
   try {
-    const c = await H.getJson(campaignUrl);
+    const c = await H.getJson(campaignUrl, env);
     const r = c.runner || {};
     const ok = /^[0-9a-f]{40}$/.test(r.source_commit || '') && /^[0-9a-f]{40}$/.test(r.min_commit || '') && r.assignment_wus >= 1 && r.deadline_hours > 0;
     add(4, `Campaign ${c.id}`, ok, `N=${c.N}, P=${c.P}, M=${c.M}, runner: ${c.runner ? JSON.stringify(r).slice(0, 160) : 'none'}`,
@@ -1138,7 +1137,7 @@ async function selfCheck(env, H, origin) {
         pin ? `pinned ${pin.sha256.slice(0, 12)}…, ${r.parts_per_job || 4} parts per job` : `not pinned: each fork builds check42 itself (3-10 minutes per run)`,
         'Run the vol-build workflow with the source_commit, and paste the check42 block it prints into the runner block (SETUP step 5).');
     }
-    const st = await H.getJson(statusUrl);
+    const st = await H.getJson(statusUrl, env);
     add(4, 'Campaign status', Array.isArray(st.need0), Array.isArray(st.need0) ? `${st.need0.length} of ${st.n_wus} work units open, ${st.accepted} accepted` : 'status.json has no need0',
       'Run the transition (vol-intake) once so that status.json is written.');
   } catch (e) { add(4, 'Campaign', false, String(e.message).slice(0, 160), 'The campaign files must be on the vol/ledger branch.'); }
@@ -1263,7 +1262,7 @@ async function state(env, H) {
   const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
   let pace = null;
   try {
-    const st = await H.getJson(H.campaignUrls(env, set).statusUrl);
+    const st = await H.getJson(H.campaignUrls(env, set).statusUrl, env);
     const p = await H.one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, H.iso(t - 24 * 3600 * 1000));
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
     pace = { n_wus: st.n_wus, accepted: st.accepted, open: (st.need0 || []).length, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
@@ -1296,7 +1295,7 @@ async function campaigns(env, H) {
   const out = [];
   for (const d of r.data.filter(x => x.type === 'dir' && H.CAMPAIGN_ID_RE.test(x.name))) {
     const urls = H.campaignUrls(env, { campaign: d.name });
-    try { const c = await H.getJson(urls.campaignUrl); out.push({ id: d.name, N: c.N, P: c.P, M: c.M, open: c.open, runner: !!c.runner }); }
+    try { const c = await H.getJson(urls.campaignUrl, env); out.push({ id: d.name, N: c.N, P: c.P, M: c.M, open: c.open, runner: !!c.runner }); }
     catch { out.push({ id: d.name, error: 'campaign.json cannot be read' }); }
   }
   return { campaigns: out };
@@ -1329,7 +1328,7 @@ async function command(env, H, who, body) {
         // work unit in the active campaign (the one being saved now, if the campaign is changed in the same call).
         const cid = 'campaign' in s ? s.campaign : (await H.getSettings(env)).campaign;
         let cap;
-        try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl)); }
+        try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env)); }
         catch { return { error: 'cannot read the campaign to check the number of work units per assignment' }; }
         const n = intOr(s.assignment_wus, 1, cap);
         if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (256 divided by the size of a work unit, at most 64), or empty` };
@@ -1339,7 +1338,7 @@ async function command(env, H, who, body) {
       if ('campaign' in s) {
         if (s.campaign !== '' && !H.CAMPAIGN_ID_RE.test(s.campaign)) return { error: 'bad campaign id' };
         if (s.campaign) {   // refuse a campaign that the scheduler could not use
-          try { const c = await H.getJson(H.campaignUrls(env, { campaign: s.campaign }).campaignUrl); if (!c.runner) return { error: `campaign ${s.campaign} has no runner block` }; }
+          try { const c = await H.getJson(H.campaignUrls(env, { campaign: s.campaign }).campaignUrl, env); if (!c.runner) return { error: `campaign ${s.campaign} has no runner block` }; }
           catch { return { error: `campaign ${s.campaign} is not on vol/ledger` }; }
         }
         out.campaign = s.campaign;
@@ -1382,7 +1381,7 @@ async function command(env, H, who, body) {
         if (!c.ok) return { ok: false, detail: c.why };
         const w = await H.gh('GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await H.installationToken(env, f.installation_id));
         let minCommit = null;
-        try { minCommit = (await H.getJson(H.campaignUrls(env, await H.getSettings(env)).campaignUrl)).runner?.min_commit; } catch { /* not checked */ }
+        try { minCommit = (await H.getJson(H.campaignUrls(env, await H.getSettings(env)).campaignUrl, env)).runner?.min_commit; } catch { /* not checked */ }
         const full = await H.one(env, 'SELECT installation_id, repo, default_branch FROM forks WHERE installation_id = ?', f.installation_id);
         let cur = await H.forkCurrent(env, full, minCommit);
         let syncNote = '';
@@ -2037,10 +2036,28 @@ async function dispatchCollect(env, a, runId) {
  *  the assignment; any other end starts the collector. Needs a live assignment row `a` and run = {id, conclusion}. */
 async function runCompleted(env, a, run) {
   await exec(env, 'UPDATE assignments SET run_id = ? WHERE id = ?', run.id, a.id);
-  if (run.conclusion === 'cancelled' || run.conclusion === 'skipped') {
-    await finish(env, a.id, 'failed', { reason: `run ${run.conclusion}` });
-    await log(env, 'run', `${a.repo}: run ${run.conclusion}`);
+  if (run.conclusion === 'skipped') {
+    await finish(env, a.id, 'failed', { reason: 'run skipped' });
+    await log(env, 'run', `${a.repo}: run skipped`);
     return;
+  }
+  if (run.conclusion === 'cancelled') {
+    let hasResult = false;
+    try {
+      const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
+      if (f) {
+        const ar = await gh('GET', `/repos/${a.repo}/actions/runs/${run.id}/artifacts?name=result&per_page=10`,
+          await installationToken(env, f.installation_id));
+        if (ar.status === 200 && Array.isArray(ar.data?.artifacts)) {
+          hasResult = ar.data.artifacts.some(x => x.name === 'result' && !x.expired);
+        }
+      }
+    } catch { hasResult = false; }
+    if (!hasResult) {
+      await finish(env, a.id, 'failed', { reason: 'run cancelled' });
+      await log(env, 'run', `${a.repo}: run cancelled`);
+      return;
+    }
   }
   await env.DB.batch([
     q(env, `UPDATE assignments SET state = 'collecting' WHERE id = ?`, a.id),
@@ -2359,7 +2376,7 @@ async function campaignInfo(env, set) {
   if (infoMemo && infoMemo.url === url && t - infoMemo.t < ttl) return infoMemo.info;
   let info = null;
   try {
-    const c = await getJson(url);
+    const c = await getJson(url, env);
     info = { id: c.id, N: c.N, P: c.P, M: c.M, wu_size: c.wu_size,
       targets: (c.targets || []).filter(x => c.N < x.L).map(x => ({ name: x.name, L: x.L })) };
   } catch { info = null; }
@@ -2375,7 +2392,7 @@ async function badge(env, owner) {
   const t = now(env);
   if (!creditMemo || creditMemo.url !== url || t - creditMemo.t > 600 * 1000) {
     let credit = {};
-    try { credit = (await getJson(url)).credit || {}; } catch { /* shown as 0 */ }
+    try { credit = (await getJson(url, env)).credit || {}; } catch { /* shown as 0 */ }
     creditMemo = { t, url, credit };
   }
   const key = Object.keys(creditMemo.credit).find(k => k.toLowerCase() === owner.toLowerCase());
@@ -2460,7 +2477,25 @@ async function ownerPaused(env, f) {
 
 // --- scheduling (section 6.4) -------------------------------------------------------------------------------
 
-async function getJson(url) {
+async function getJson(url, env) {
+  if (env && env.APP_ID && env.APP_PRIVATE_KEY && env.REPO) {
+    const m = /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/(vol\/ledger|[^/]+)\/(.+)$/.exec(String(url));
+    if (m) {
+      const [, owner, repo, ref, path] = m;
+      try {
+        const tok = await ownToken(env);
+        const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, {
+          headers: {
+            Authorization: `Bearer ${tok}`,
+            Accept: 'application/vnd.github.raw+json',
+            'User-Agent': 'pandmonium-controller',
+            'X-GitHub-Api-Version': '2022-11-28',
+          },
+        });
+        if (r.status === 200) return await r.json();
+      } catch { /* fall back to raw.githubusercontent.com */ }
+    }
+  }
   const r = await fetch(url, { headers: { 'User-Agent': 'pandmonium-controller' } });
   if (!r.ok) throw new Error(`${url}: status ${r.status}`);
   return r.json();
@@ -2599,7 +2634,7 @@ export async function schedule(env, opts = {}) {
   // whole chain: dispatch, build, run, attestation, collect, ledger. The work unit may be done already.
   const { campaignUrl, statusUrl } = campaignUrls(env, opts.campaign ? { campaign: opts.campaign } : set);
   let c, st;
-  try { [c, st] = await Promise.all([getJson(campaignUrl), getJson(statusUrl)]); }
+  try { [c, st] = await Promise.all([getJson(campaignUrl, env), getJson(statusUrl, env)]); }
   catch (e) { await log(env, 'error', `scheduler: ${e.message}`); return { assigned: 0, error: e.message }; }
   if (!opts.dry && Array.isArray(st.need0) && !st.need0.length && !(st.need1 || []).length && !set[`done_alerted:${c.id}`]) {
     await setSetting(env, `done_alerted:${c.id}`, iso(t));
@@ -2652,6 +2687,10 @@ export async function schedule(env, opts = {}) {
   const held = new Set((await rows(env, 'SELECT wu FROM accepted WHERE campaign = ?', c.id)).map(x => x.wu));
   let taken = await readTaken();
   let costs = null;   // seconds of the finished parts of this campaign, read when the first fork gets work
+  const useStride = !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
+  let remForks = useStride
+    ? forks.filter(x => !(x.budget_runs_per_day > 0 && x.runs_today >= x.budget_runs_per_day)).length
+    : 1;
   for (const f of forks) {
     // A manual dispatch (opts.only) serves one fork and ignores its daily budget.
     if (opts.only) { if (f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue; }
@@ -2659,6 +2698,8 @@ export async function schedule(env, opts = {}) {
       reasons.push(`${f.repo}: daily budget ${f.runs_today}/${f.budget_runs_per_day} reached`);
       continue;
     }
+    const strideNow = useStride ? Math.max(1, remForks) : 1;
+    if (useStride && remForks > 0) remForks--;
     // A fork older than min_commit would run a workflow that vol-collect refuses: ask its owner to sync it
     // (the page shows a "Sync fork" link), and check again at every pass.
     // The volunteer paused the fork by disabling the vol-run workflow: no work until it is enabled again.
@@ -2734,6 +2775,7 @@ export async function schedule(env, opts = {}) {
       let wus = st.need0.filter(w => !taken.has(w) && !held.has(w)).sort((x, y) => x - y);
       // A manual dispatch may name the work units; only open, free ones are given.
       if (Array.isArray(opts.wus) && opts.wus.length) { const want = new Set(opts.wus); wus = wus.filter(w => want.has(w)); }
+      if (useStride && strideNow > 1) wus = wus.filter((_, i) => i % strideNow === 0);
       wus = wus.slice(0, r.assignment_wus);
       if (opts.dry) {
         const w = Number.isInteger(opts.wus?.[0]) ? opts.wus[0] : 0;

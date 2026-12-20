@@ -1,1 +1,0 @@
-n=30 engine=check parts=64 COMPLETE words=2782 nodes_sum=43638057581

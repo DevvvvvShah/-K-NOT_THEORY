@@ -1,7 +1,0 @@
-nnwwusuendndwwsseeuennuwwsuseedsdd
-nnwwusuendndwwsseeuennuwwsueedssdd
-nnwwusuennedesswwdwwnuuendeseussdd
-eennuueunnddssswwdnneeeuuwwdwswdss
-eennuueunnddssswwdnneeeuuwwdwwdsss
-eennuueunnddssswwdnneeeuuwwwsswdds
-RESULT n=34 r=250 m=1024 nodes=1225423423 words=6 ok=true

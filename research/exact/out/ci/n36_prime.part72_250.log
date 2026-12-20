@@ -1,2 +1,0 @@
-N=36 tasks=72315 part=72/250 nodes=1861723234 closed=3874 candidates=309 survivors=19 bfs_limit_hits=0 tour_giveups=481395350
-seconds=1411 host=github-actions threads=4 opts=-prime -tourcap 3 commit=1941119a466eb95452318bd714623149ae3a8924

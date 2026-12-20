@@ -1,2 +1,0 @@
-slab=1 N=30 tasks=14962 part=0/1 nodes=25087124 closed=245 candidates=104 survivors=12 bfs_limit_hits=0 tour_giveups=7006077
-seconds=6 threads=4 opts=-slab 1 -stair -tourcap 3 slab.cpp=2c8fc7809a85b9fa

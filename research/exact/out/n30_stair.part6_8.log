@@ -1,2 +1,0 @@
-N=30 tasks=72313 part=6/8 nodes=273981767 closed=1825 candidates=360 survivors=21 bfs_limit_hits=0 tour_giveups=71250233
-seconds=82 host=vm threads=4 opts=-stair -tourcap 3

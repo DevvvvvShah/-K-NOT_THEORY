@@ -1,2 +1,0 @@
-N=16 tasks=23440 part=0/1 nodes=183243 closed=0 candidates=0 survivors=0 bfs_limit_hits=0 tour_giveups=14783
-seconds=0 host=vm engine=cpp commit=8dc8f103c56e2982d451274b144dd533160f6f87

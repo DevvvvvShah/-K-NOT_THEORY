@@ -1,9 +1,0 @@
-neeuuwndndeessswwunwndeeunuwwsssdd
-neeuuwndndeessswwunwndeeuesswuwwdd
-euueennwnwwwsueeddswsseennuwwnddss
-eeuuwwuwnnddsseenuuseedswwwwnnedds
-eeuuwwuwnnddsseeneuusedswwwwnnedds
-eeuuwwuwnnddsseeneesswwwwwnuenedds
-eeuuwwuwnnddswsseeeeennwwswwunedds
-eeuuwwuwnndwsdeseennwwwwsseuenedds
-RESULT n=34 r=256 m=1024 nodes=2575757690 words=8 ok=true
