@@ -147,8 +147,8 @@ tbody tr:hover{background:var(--sub)}
       <span class="pill mute" id="who">…</span>
     </div>
     <div class="top-actions">
-      <button id="autotog" class="sm active-toggle" title="Toggle 5-second auto-refresh while tab is visible">
-        <span class="dot live" id="livedot"></span><span id="autotxt">Auto-refresh (5s)</span>
+      <button id="autotog" class="sm active-toggle" title="Toggle 30-second auto-refresh while tab is visible">
+        <span class="dot live" id="livedot"></span><span id="autotxt">Auto-refresh (30s)</span>
       </button>
       <span class="mute" style="font-size:12px" id="lastupd">—</span>
       <button id="refreshbtn" class="sm">Refresh</button>
@@ -273,7 +273,8 @@ tbody tr:hover{background:var(--sub)}
             <div class="fields">
               <label>Interval (min)<input id="interval_min" type="number" min="5" max="1440"></label>
               <label title="Dynamic auto-sizing target per run (0 = manual fixed WUs)">Target run (min)<input id="target_run_minutes" type="number" min="0" max="240" placeholder="60"></label>
-              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="512" placeholder="campaign"></label>
+              <label title="Hard cap on parts assigned per fork per run (default 80 = 20 VMs × 4 cores)">Max parts / fork<input id="max_parts_per_run" type="number" min="1" max="320" placeholder="80"></label>
+              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="320" placeholder="campaign"></label>
               <label>Deadline (hours)<input id="deadline_hours" type="number" min="1" max="24" placeholder="campaign"></label>
               <label>State<select id="paused"><option value="">Running</option><option value="1">Paused</option></select></label>
             </div>
@@ -455,8 +456,8 @@ let userPickedCf = false;
 let lastRefreshAt = 0;
 let autoOn = true;
 let schedPaused = false;
-let qsPreset = { id: 'N36', N: 36, P: 0, wu_size: 8, assignment_wus: 16 };
-const AUTO_MS = 5000;
+let qsPreset = { id: 'N36', N: 36, P: 0, wu_size: 8, assignment_wus: 10 };
+const AUTO_MS = 30000;
 
 const curTargetCamp = () => $('cfcamp').value || savedCampaign || $('campaign').value;
 function campaignCmd(spec, text, btn) {
@@ -508,8 +509,8 @@ $('qs-start').onclick = async () => {
   const id = $('qs-id').value.trim();
   const wu_size = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.wu_size || 16);
   const assignment_wus = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.assignment_wus || 8);
-  if (wu_size * assignment_wus > 2048) {
-    say('wu_size * assignment_wus must be <= 2048 (vol-run limit).', true);
+  if (wu_size * assignment_wus > 320) {
+    say('wu_size * assignment_wus must be <= 320 (vol-run limit).', true);
     return;
   }
   await cmd({ cmd: 'start-search', id, N: n, P: qsPreset.P || 0, wu_size, assignment_wus }, 'Search started', $('qs-start'));
@@ -607,11 +608,11 @@ function updateLastUpdated() {
 }
 
 let refreshing = false;
-async function refresh() {
+async function refresh(fresh) {
   if (refreshing) return;
   refreshing = true;
   try {
-    const s = await api('state');
+    const s = await api(fresh ? 'state?fresh=1' : 'state');
     lastRefreshAt = Date.now();
     updateLastUpdated();
 
@@ -623,6 +624,7 @@ async function refresh() {
       loadedSettings = true;
       $('interval_min').value = st.interval_min || 5;
       $('target_run_minutes').value = st.target_run_minutes !== undefined && st.target_run_minutes !== '' ? st.target_run_minutes : 60;
+      $('max_parts_per_run').value = st.max_parts_per_run || 80;
       $('assignment_wus').value = st.assignment_wus || '';
       $('deadline_hours').value = st.deadline_hours || '';
       $('paused').value = st.paused || '';
@@ -630,10 +632,11 @@ async function refresh() {
     }
     const sz = s.sizing;
     if (sz) {
+      const capTxt = sz.max_parts ? ', max ' + sz.max_parts + ' parts/fork' : '';
       if (sz.mode === 'auto') {
-        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target): median ' + sz.med_sec + 's/part (' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): median ' + sz.med_sec + 's/part (' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
       } else if (sz.mode === 'cold-start') {
-        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target): cold start (' + sz.sample_count + '/4 samples) → using fallback ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): cold start (' + sz.sample_count + '/4 samples) → using fallback ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
       } else {
         $('sizinginfo').textContent = 'Manual fixed: ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
       }
@@ -936,11 +939,11 @@ $('autotog').onclick = () => {
   autoOn = !autoOn;
   $('autotog').className = 'sm' + (autoOn ? ' active-toggle' : '');
   $('livedot').className = 'dot' + (autoOn ? ' live' : '');
-  $('autotxt').textContent = autoOn ? 'Auto-refresh (5s)' : 'Auto-refresh off';
+  $('autotxt').textContent = autoOn ? 'Auto-refresh (30s)' : 'Auto-refresh off';
 };
 $('refreshbtn').onclick = async () => {
   $('refreshbtn').disabled = true;
-  await refresh();
+  await refresh(true);
   $('refreshbtn').disabled = false;
 };
 $('recheck').onclick = e => { e.preventDefault(); e.stopPropagation(); checks(); };
@@ -953,6 +956,7 @@ $('save').onclick = () => cmd({ cmd: 'settings', settings: {
   campaign: $('campaign').value,
   interval_min: Number($('interval_min').value),
   target_run_minutes: $('target_run_minutes').value === '' ? '' : Number($('target_run_minutes').value),
+  max_parts_per_run: $('max_parts_per_run').value === '' ? '' : Number($('max_parts_per_run').value),
   assignment_wus: $('assignment_wus').value === '' ? '' : Number($('assignment_wus').value),
   deadline_hours: $('deadline_hours').value === '' ? '' : Number($('deadline_hours').value),
   paused: $('paused').value === '1',
@@ -1007,9 +1011,14 @@ const ID_RE = /^[0-9a-f]{32}$/;
 const TABLES = ['forks', 'assignments', 'live_wus', 'accepted', 'collecting', 'progress', 'jobs', 'events', 'settings'];
 const KEYS_TTL_MS = 3600 * 1000;
 const KEYS_FORCE_GAP_MS = 60 * 1000;   // an unknown key id forces a refetch of the keys at most this often
+const ADMIN_STATE_CACHE_MS = 15 * 1000;
 let accessKeys = { team: '', t: 0, tried: 0, keys: null };
+let stateMemo = null;                  // {t, db, data}: short-lived cache for /admin/api/state
 
-function resetAdminCaches() { accessKeys = { team: '', t: 0, tried: 0, keys: null }; }
+function resetAdminCaches() {
+  accessKeys = { team: '', t: 0, tried: 0, keys: null };
+  stateMemo = null;
+}
 
 function b64urlToBytes(s) {
   const b = atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4));
@@ -1252,40 +1261,79 @@ async function fetchCiRuns(env, H) {
 async function state(env, H) {
   const set = await H.getSettings(env);
   const t = env.CLOCK ? env.CLOCK() : Date.now();
-  // Health of each fork over 7 days: assignments done, failed and expired, and the mean run time of the done ones.
-  const forks = await H.rows(env, `SELECT f.installation_id, f.repo, f.state, f.suspended_reason, f.budget_runs_per_day, f.updated,
-      (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ?) AS runs_today,
-      (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'done') AS done7,
-      (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'failed') AS failed7,
-      (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'expired') AS expired7,
-      (SELECT AVG((julianday(a.finished) - julianday(a.created)) * 24 * 60) FROM assignments a
-        WHERE a.repo = f.repo AND a.created > ? AND a.state = 'done') AS minutes7,
-      (SELECT COUNT(*) FROM (SELECT state FROM assignments a WHERE a.repo = f.repo AND a.state IN ('done','failed','expired') ORDER BY a.finished DESC LIMIT 3) WHERE state IN ('failed','expired')) AS recent_bad,
-      (SELECT a.state FROM assignments a WHERE a.repo = f.repo AND a.state IN ('done','failed','expired') ORDER BY a.finished DESC LIMIT 1) AS last_state
-      FROM forks f WHERE f.state != 'removed' ORDER BY f.repo`,
-    H.iso(t - 24 * 3600 * 1000), ...Array(4).fill(H.iso(t - 7 * 24 * 3600 * 1000)));
-  const assignments = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
-      FROM assignments ORDER BY created DESC LIMIT 60`);
-  const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
+  const dayAgo = H.iso(t - 24 * 3600 * 1000);
+  const weekAgo = H.iso(t - 7 * 24 * 3600 * 1000);
+  // Single query on forks + single bounded query on recent assignments (replaces 7 correlated subqueries per fork).
+  const rawForks = await H.rows(env, `SELECT installation_id, repo, state, suspended_reason, budget_runs_per_day, updated
+      FROM forks WHERE state != 'removed' ORDER BY repo`);
+  const recentAsg = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
+      FROM assignments ORDER BY created DESC LIMIT 100`);
+  const assignments = recentAsg.slice(0, 40);
+  const statsByRepo = new Map();
+  let wus24h = 0;
+  for (const a of recentAsg) {
+    if (a.state === 'done' && a.finished && a.finished > dayAgo) {
+      try { wus24h += JSON.parse(a.wus || '[]').length; } catch {}
+    }
+    const key = String(a.repo || '');
+    let st = statsByRepo.get(key);
+    if (!st) {
+      st = { runs_today: 0, done7: 0, failed7: 0, expired7: 0, minSum: 0, minCnt: 0, finishedStates: [] };
+      statsByRepo.set(key, st);
+    }
+    if (a.created && a.created > dayAgo) st.runs_today++;
+    if (a.created && a.created > weekAgo) {
+      if (a.state === 'done') {
+        st.done7++;
+        const dt = (Date.parse(a.finished || '') - Date.parse(a.created || '')) / 60000;
+        if (Number.isFinite(dt) && dt >= 0) { st.minSum += dt; st.minCnt++; }
+      } else if (a.state === 'failed') st.failed7++;
+      else if (a.state === 'expired') st.expired7++;
+    }
+    if (a.state === 'done' || a.state === 'failed' || a.state === 'expired') {
+      st.finishedStates.push({ state: a.state, finished: a.finished || a.created || '' });
+    }
+  }
+  const forks = rawForks.map(f => {
+    const st = statsByRepo.get(String(f.repo || '')) || { runs_today: 0, done7: 0, failed7: 0, expired7: 0, minSum: 0, minCnt: 0, finishedStates: [] };
+    st.finishedStates.sort((x, y) => String(y.finished).localeCompare(String(x.finished)));
+    const last3 = st.finishedStates.slice(0, 3);
+    const recent_bad = last3.filter(x => x.state === 'failed' || x.state === 'expired').length;
+    const last_state = last3.length ? last3[0].state : null;
+    return {
+      ...f,
+      runs_today: st.runs_today,
+      done7: st.done7,
+      failed7: st.failed7,
+      expired7: st.expired7,
+      minutes7: st.minCnt ? st.minSum / st.minCnt : null,
+      recent_bad,
+      last_state,
+    };
+  });
+  const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 50');
   let pace = null;
   let sizing = null;
   let activeCamp = null;
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 60) : Number(set.target_run_minutes);
+  const hardMaxParts = H.HARD_MAX_PARTS_PER_RUN ?? 320;
+  const defaultMaxParts = H.DEFAULT_MAX_PARTS_PER_RUN ?? 80;
+  const maxParts = Number(set.max_parts_per_run) >= 1 ? Math.min(Math.floor(Number(set.max_parts_per_run)), hardMaxParts) : defaultMaxParts;
   try {
     const urls = H.campaignUrls(env, set);
     const [camp, st] = await Promise.all([H.getJson(urls.campaignUrl, env), H.getJson(urls.statusUrl, env)]);
     activeCamp = camp || null;
-    const p = await H.one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, H.iso(t - 24 * 3600 * 1000));
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
     const openCount = (st.need0 || []).length;
-    pace = { n_wus: st.n_wus, accepted: st.accepted, open: openCount, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
+    pace = { n_wus: st.n_wus, accepted: st.accepted, open: openCount, wus_per_day: wus24h, eta_hours: wus24h ? Math.round((left / wus24h) * 240) / 10 : null };
     if (H.estimateAssignmentWus && camp && camp.id) {
       const fallbackWus = Number(set.assignment_wus) >= 1 ? Number(set.assignment_wus) : (camp.runner?.assignment_wus || 8);
       const activeForks = forks.filter(f => ['active', 'needs_sync', 'owner_paused'].includes(f.state)).length;
-      const est = await H.estimateAssignmentWus(env, camp.id, camp.wu_size, fallbackWus, targetMin, openCount, activeForks);
+      const est = await H.estimateAssignmentWus(env, camp.id, camp.wu_size, fallbackWus, targetMin, openCount, activeForks, targetMin === 0 ? hardMaxParts : maxParts);
       const wuSize = Math.max(1, Number(camp.wu_size) || 1);
       sizing = {
         target_run_minutes: targetMin,
+        max_parts: est.maxParts ?? maxParts,
         mode: est.mode,
         med_sec: est.medSec === null ? null : Math.round(est.medSec * 10) / 10,
         sample_count: est.sampleCount,
@@ -1384,15 +1432,25 @@ async function command(env, H, who, body) {
           out.target_run_minutes = n;
         }
       }
+      if ('max_parts_per_run' in s) {
+        if (s.max_parts_per_run === '') out.max_parts_per_run = '';
+        else {
+          const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+          const n = intOr(s.max_parts_per_run, 1, hardMax);
+          if (Number.isNaN(n)) return { error: `max parts per fork: 1 to ${hardMax}, or empty (default ${H.DEFAULT_MAX_PARTS_PER_RUN || 80})` };
+          out.max_parts_per_run = n;
+        }
+      }
       if ('assignment_wus' in s && s.assignment_wus !== '') {
-        // A run has at most 2048 parts and 512 work units, so the limit depends on the size of a
+        // A run has at most HARD_MAX_PARTS_PER_RUN (320) parts, so the limit depends on the size of a
         // work unit in the active campaign (the one being saved now, if the campaign is changed in the same call).
         const cid = 'campaign' in s ? s.campaign : (await H.getSettings(env)).campaign;
+        const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
         let cap;
-        try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env)); }
+        try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env), hardMax); }
         catch { return { error: 'cannot read the campaign to check the number of work units per assignment' }; }
         const n = intOr(s.assignment_wus, 1, cap);
-        if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (2048 divided by the size of a work unit, at most 512), or empty` };
+        if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (${hardMax} divided by the size of a work unit), or empty` };
         out.assignment_wus = n;
       } else if ('assignment_wus' in s) out.assignment_wus = '';
       if ('deadline_hours' in s) { const n = s.deadline_hours === '' ? '' : intOr(s.deadline_hours, 1, H.MAX_DEADLINE_HOURS); if (Number.isNaN(n)) return { error: `deadline: 1 to ${H.MAX_DEADLINE_HOURS} hours, or empty` }; out.deadline_hours = n; }
@@ -1513,9 +1571,10 @@ async function command(env, H, who, body) {
         if (spec.min_commit === 'main') spec.min_commit = sha;
         if (spec.source_commit === 'main') spec.source_commit = sha;
       }
+      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
       if (spec.wu_size !== undefined && spec.assignment_wus !== undefined &&
-          Number(spec.wu_size) * Number(spec.assignment_wus) > 2048) {
-        return { error: 'wu_size * assignment_wus must be <= 2048 (vol-run limit)' };
+          Number(spec.wu_size) * Number(spec.assignment_wus) > hardMax) {
+        return { error: `wu_size * assignment_wus must be <= ${hardMax} (vol-run limit)` };
       }
       const text = JSON.stringify(spec);
       if (text.length > 3000) return { error: 'spec too long' };
@@ -1541,8 +1600,9 @@ async function command(env, H, who, body) {
       if (!Number.isInteger(N) || N < 4 || N > 60) return { error: 'N must be an integer between 4 and 60' };
       if (!Number.isInteger(P) || (P !== 0 && P !== 1)) return { error: 'P must be 0 or 1' };
       if (!Number.isInteger(wu_size) || wu_size < 1 || wu_size > 4096) return { error: 'wu_size must be 1..4096' };
-      if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > 512) return { error: 'assignment_wus must be 1..512' };
-      if (wu_size * assignment_wus > 2048) return { error: 'wu_size * assignment_wus must be <= 2048 (vol-run limit)' };
+      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+      if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > hardMax) return { error: `assignment_wus must be 1..${hardMax}` };
+      if (wu_size * assignment_wus > hardMax) return { error: `wu_size * assignment_wus must be <= ${hardMax} (vol-run limit)` };
       await H.setSetting(env, 'campaign', id);
       await H.setSetting(env, 'paused', '');
       let existing = null;
@@ -1723,7 +1783,16 @@ async function admin(request, env, H) {
   if (request.headers.get('X-Admin') !== '1') return H.json({ error: 'missing X-Admin header' }, 400, HEADERS);
   const route = url.pathname.slice('/admin/api/'.length);
   if (request.method === 'GET') {
-    if (route === 'state') return H.json({ who, ...(await state(env, H)) }, 200, HEADERS);
+    if (route === 'state') {
+      const t = env.CLOCK ? env.CLOCK() : Date.now();
+      const fresh = url.searchParams.get('fresh') === '1';
+      if (!fresh && !env.CLOCK && stateMemo && stateMemo.db === env.DB && t - stateMemo.t < ADMIN_STATE_CACHE_MS) {
+        return H.json({ who, ...stateMemo.data }, 200, HEADERS);
+      }
+      const data = await state(env, H);
+      if (!env.CLOCK) stateMemo = { t, db: env.DB, data };
+      return H.json({ who, ...data }, 200, HEADERS);
+    }
     if (route === 'check') return H.json({ checks: await selfCheck(env, H, url.origin) }, 200, HEADERS);
     if (route === 'campaigns') return H.json(await campaigns(env, H), 200, HEADERS);
     if (route === 'deliveries') {
@@ -1734,6 +1803,7 @@ async function admin(request, env, H) {
   } else if (request.method === 'POST' && route === 'command') {
     let body;
     try { body = await request.json(); } catch { return H.json({ error: 'bad json' }, 400, HEADERS); }
+    stateMemo = null;
     return H.json(await command(env, H, who, body || {}), 200, HEADERS);
   }
   return H.json({ error: 'not found' }, 404, HEADERS);
@@ -1777,14 +1847,16 @@ const COLLECT_RETRY_MS = 20 * 60 * 1000;   // a collect that has not answered af
 const MAX_COLLECT_DISPATCHES = 3;          // ... at most twice (three starts in all); then the assignment fails
 const STUCK_MS = 30 * 60 * 1000;           // a run that has not started, or a running one that is not heard of, after this long
 const LAST_WEBHOOK_GAP_MS = 60 * 1000;     // last_webhook is written at most once a minute
-const STATUS_CACHE_S = 15;                 // /status is kept this many seconds
+const STATUS_CACHE_S = 30;                 // /status is kept this many seconds
 const FINISHED_SHOWN = 20;                 // finished assignments in /status (all live ones are always shown)
-const PRUNE_AFTER_MS = 7 * 24 * 3600 * 1000;
+const PRUNE_AFTER_MS = 2 * 24 * 3600 * 1000;
 const PRUNE_EVERY_MS = 24 * 3600 * 1000;
 const MAX_DEADLINE_HOURS = 24;             // the longest deadline the operator may set
 const DEFAULT_INTERVAL_MIN = 5;            // minutes between scheduler passes unless the operator sets another
 const DEFAULT_TARGET_RUN_MIN = 60;         // dynamic target wall time per run (0 = disabled / fixed assignment_wus)
 const MAX_TARGET_RUN_MIN = 240;
+const DEFAULT_MAX_PARTS_PER_RUN = 80;      // 20 matrix runners × 4 cores = 80 tasks/fork by default
+const HARD_MAX_PARTS_PER_RUN = 320;        // hard ceiling even if operator raises max_parts_per_run
 const CORES_PER_FORK = 80;                 // 20 matrix runners × 4 cores each
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 const ID_RE = /^[0-9a-f]{32}$/;
@@ -1834,12 +1906,9 @@ const one = (env, sql, ...args) => q(env, sql, ...args).first();
 const rows = async (env, sql, ...args) => (await q(env, sql, ...args).all()).results || [];
 const exec = (env, sql, ...args) => q(env, sql, ...args).run();
 
-/** Add a line to the log shown on the page, and keep the last 1000. Never put a secret in detail. */
+/** Add a line to the log shown on the page (pruned daily to 1000 rows in prune()). Never put a secret in detail. */
 async function log(env, kind, detail) {
-  await env.DB.batch([
-    q(env, 'INSERT INTO events (t, kind, detail) VALUES (?, ?, ?)', iso(now(env)), kind, String(detail).slice(0, 300)),
-    q(env, 'DELETE FROM events WHERE rowid <= (SELECT MAX(rowid) FROM events) - 1000'),
-  ]);
+  await exec(env, 'INSERT INTO events (t, kind, detail) VALUES (?, ?, ?)', iso(now(env)), kind, String(detail).slice(0, 300));
   if (ALERT_KINDS.has(kind)) { try { await alert(env, kind, detail); } catch { /* an alert never stops the controller */ } }
 }
 
@@ -1891,6 +1960,24 @@ let tokenCache = new Map();         // installation id -> {token, exp}
 let ownInstallation = null;
 let jwksCache = { t: 0, tried: 0, keys: null };
 let statusMemo = null;              // {t, db, body}: the last /status answer, kept STATUS_CACHE_S seconds in this isolate
+let indexedDbs = new WeakSet();     // D1 handles whose secondary indexes have been ensured in this isolate
+
+/** Ensure secondary indexes exist once per isolate (idempotent, prevents full-table scans on existing D1s). */
+async function ensureIndexes(env) {
+  if (!env?.DB || typeof env.DB.batch !== 'function' || indexedDbs.has(env.DB)) return;
+  indexedDbs.add(env.DB);
+  try {
+    await env.DB.batch([
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_campaign_created ON assignments(campaign, created DESC)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_repo_created ON assignments(repo, created DESC)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_state_created ON assignments(state, created)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, finished)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_run_id ON assignments(run_id)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_live_wus_assignment ON live_wus(assignment)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_progress_state_updated ON progress(state, updated DESC)'),
+    ]);
+  } catch { /* non-fatal: tables may not exist yet on a fresh DB */ }
+}
 
 /** Forget everything cached. For tests. */
 export function resetCaches() {
@@ -1901,6 +1988,7 @@ export function resetCaches() {
   statusMemo = null;
   infoMemo = null;
   creditMemo = null;
+  indexedDbs = new WeakSet();
 }
 
 /** DER length field. */
@@ -2169,8 +2257,8 @@ async function onWorkflowJob(env, p) {
   const job = p.workflow_job;
   const repoFull = p.repository?.full_name;
   if (!job || !Number.isInteger(job.id) || !Number.isInteger(job.run_id) || !repoFull) return;
-  const a = await one(env, `SELECT id FROM assignments WHERE lower(repo) = lower(?) AND run_id = ?`, repoFull, job.run_id);
-  if (!a) return;
+  const a = await one(env, `SELECT id, repo FROM assignments WHERE run_id = ?`, job.run_id);
+  if (!a || String(a.repo).toLowerCase() !== String(repoFull).toLowerCase()) return;
   const status = ['queued', 'in_progress', 'completed'].includes(job.status) ? job.status : 'queued';
   await exec(env, `INSERT INTO jobs (assignment, job_id, status) VALUES (?, ?, ?)
                    ON CONFLICT(assignment, job_id) DO UPDATE SET status = excluded.status`, a.id, job.id, status);
@@ -2292,7 +2380,7 @@ async function progress(request, env) {
   try { claims = await verifyOidc(env, m[1]); } catch { claims = null; }
   if (!claims) return json({ error: 'bad token' }, 401);
   const text = await request.text();
-  if (text.length > 4096) return json({ error: 'too large' }, 413);
+  if (text.length > 65536) return json({ error: 'too large' }, 413);
   let b;
   try { b = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400); }
   if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
@@ -2312,6 +2400,40 @@ async function progress(request, env) {
   const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
   if (b.event === 'built') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
+  } else if (b.event === 'bin_done') {
+    // Batched per-VM progress report: 1 HTTP call per matrix job instead of 1 per part.
+    const items = [];
+    if (Array.isArray(b.done)) {
+      for (const row of b.done.slice(0, 200)) {
+        if (Array.isArray(row) && Number.isInteger(row[0]) && row[0] >= 0) {
+          items.push([row[0], 'done', num(row[1]), num(row[2])]);
+        }
+      }
+    }
+    if (Array.isArray(b.failed)) {
+      for (const row of b.failed.slice(0, 200)) {
+        if (Array.isArray(row) && Number.isInteger(row[0]) && row[0] >= 0) {
+          items.push([row[0], 'failed', num(row[1]), null]);
+        }
+      }
+    }
+    if (items.length) {
+      const stmts = [];
+      for (let i = 0; i < items.length; i += 15) {
+        const chunk = items.slice(i, i + 15);
+        const vals = chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(',');
+        const args = [];
+        for (const [rNum, st, secs, nds] of chunk) args.push(a.id, rNum, st, secs, nds, t);
+        stmts.push(q(env, `INSERT INTO progress (assignment, R, state, seconds, nodes, updated)
+          VALUES ${vals}
+          ON CONFLICT(assignment, R) DO UPDATE SET
+            state = excluded.state,
+            seconds = COALESCE(excluded.seconds, progress.seconds),
+            nodes = COALESCE(excluded.nodes, progress.nodes),
+            updated = excluded.updated`, ...args));
+      }
+      await env.DB.batch(stmts);
+    }
   } else if (['started', 'done', 'failed'].includes(b.event) && Number.isInteger(R) && R >= 0) {
     const state = b.event === 'started' ? 'running' : b.event;
     await exec(env, `INSERT INTO progress (assignment, R, state, seconds, nodes, updated)
@@ -2387,11 +2509,16 @@ async function status(env) {
                               WHERE state IN (${LIVE_SQL})
                                  OR id IN (SELECT id FROM assignments WHERE state NOT IN (${LIVE_SQL}) ORDER BY created DESC LIMIT ?)
                               ORDER BY created DESC`, FINISHED_SHOWN);
-  const ids = JSON.stringify(as.map(a => a.id));
-  const partRows = await rows(env, `SELECT assignment, R, state, seconds, nodes, updated FROM progress
-                                    WHERE assignment IN (SELECT value FROM json_each(?)) ORDER BY R`, ids);
-  const jobRows = await rows(env, `SELECT assignment, status, COUNT(*) AS n FROM jobs
-                                   WHERE assignment IN (SELECT value FROM json_each(?)) GROUP BY assignment, status`, ids);
+  const liveIds = as.filter(a => LIVE.includes(a.state)).map(a => a.id);
+  const liveIdsJson = JSON.stringify(liveIds);
+  const partRows = liveIds.length
+    ? await rows(env, `SELECT assignment, R, state, seconds, nodes, updated FROM progress
+                       WHERE assignment IN (SELECT value FROM json_each(?)) ORDER BY R`, liveIdsJson)
+    : [];
+  const jobRows = liveIds.length
+    ? await rows(env, `SELECT assignment, status, COUNT(*) AS n FROM jobs
+                       WHERE assignment IN (SELECT value FROM json_each(?)) GROUP BY assignment, status`, liveIdsJson)
+    : [];
   const partsOfId = new Map(), jobsOfId = new Map();
   for (const p of partRows) {
     if (!partsOfId.has(p.assignment)) partsOfId.set(p.assignment, {});
@@ -2577,10 +2704,15 @@ function partsOf(c, wus) {
   return out;
 }
 
-/** [R, seconds] of the finished parts of a campaign, sorted by R (rows of the last 7 days: older ones are pruned). */
+/** [R, seconds] of recently finished parts of a campaign (capped to the latest 10 assignments / 500 rows to bound D1 reads). */
 async function partCosts(env, campaign) {
-  return (await rows(env, `SELECT p.R AS R, p.seconds AS s FROM progress p JOIN assignments a ON a.id = p.assignment
-                           WHERE a.campaign = ? AND p.state = 'done' AND p.seconds > 0 ORDER BY p.R`, campaign)).map(x => [x.R, x.s]);
+  const recentIds = (await rows(env, `SELECT id FROM assignments WHERE campaign = ? AND state IN ('done','running','collecting')
+                                      ORDER BY created DESC LIMIT 10`, campaign)).map(x => x.id);
+  if (!recentIds.length) return [];
+  const ph = recentIds.map(() => '?').join(',');
+  return (await rows(env, `SELECT R, seconds AS s FROM progress
+                           WHERE assignment IN (${ph}) AND state = 'done' AND seconds > 0 ORDER BY R LIMIT 500`, ...recentIds))
+    .map(x => [x.R, x.s]);
 }
 
 /** The parts of an assignment, costliest first, for vol-run to pack its jobs (FORKS.md 4.2). Every part is run
@@ -2598,10 +2730,11 @@ export function orderHint(parts, costs) {
   return parts.map(R => [R, est(R)]).sort((x, y) => y[1] - x[1] || x[0] - y[0]).map(x => x[0]).join(',');
 }
 
-/** The most work units one assignment may hold: a run has at most 2048 parts and 512 work units. */
-export function maxAssignmentWus(c) {
+/** The most work units one assignment may hold: capped at maxParts (default HARD_MAX_PARTS_PER_RUN = 320). */
+export function maxAssignmentWus(c, maxParts = HARD_MAX_PARTS_PER_RUN) {
   const size = Number(c && c.wu_size) >= 1 ? Number(c.wu_size) : 1;
-  return Math.max(1, Math.min(Math.floor(2048 / size), 512));
+  const cap = Math.max(1, Math.min(HARD_MAX_PARTS_PER_RUN, Math.floor(Number(maxParts) || HARD_MAX_PARTS_PER_RUN)));
+  return Math.max(1, Math.min(Math.floor(cap / size), HARD_MAX_PARTS_PER_RUN));
 }
 
 function medianOf(values) {
@@ -2610,16 +2743,25 @@ function medianOf(values) {
   return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-/** Dynamically size work units per assignment to hit `targetMin` minutes across CORES_PER_FORK (80) cores.
- *  Applies a fair-share tail cap when remaining open WUs are smaller than `desired * activeForks`. */
-export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, targetMin, openWus, activeForks) {
+/** Dynamically size work units per assignment to hit `targetMin` minutes across CORES_PER_FORK (80) cores,
+ *  capped at `maxParts` (default 80 = 1 part per core, max 320). Applies a fair-share tail cap when remaining
+ *  open WUs are smaller than `desired * activeForks`. */
+export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, targetMin, openWus, activeForks, maxParts = DEFAULT_MAX_PARTS_PER_RUN) {
   const size = Math.max(1, Number(wuSize) || 1);
-  const maxWus = maxAssignmentWus({ wu_size: size });
+  const effectiveMaxParts = Math.max(1, Math.min(HARD_MAX_PARTS_PER_RUN, Math.floor(Number(maxParts) || DEFAULT_MAX_PARTS_PER_RUN)));
+  const maxWus = maxAssignmentWus({ wu_size: size }, effectiveMaxParts);
   const fb = Math.max(1, Math.min(maxWus, Math.floor(Number(fallbackWus) || 1)));
   const tMin = targetMin === undefined || targetMin === '' || targetMin === null ? DEFAULT_TARGET_RUN_MIN : Number(targetMin);
-  const samples = (await rows(env, `SELECT p.seconds AS s FROM progress p JOIN assignments a ON a.id = p.assignment
-    WHERE a.campaign = ? AND p.state = 'done' AND p.seconds > 0 ORDER BY p.updated DESC LIMIT 40`, campaign))
-    .map(x => Number(x.s)).filter(x => Number.isFinite(x) && x > 0);
+  // Bounded indexed lookup: only read progress of the 5 most recent assignments of this campaign (never full-table scan).
+  const recentIds = (await rows(env, `SELECT id FROM assignments WHERE campaign = ? AND state IN ('done','running','collecting')
+    ORDER BY created DESC LIMIT 5`, campaign)).map(x => x.id);
+  let samples = [];
+  if (recentIds.length) {
+    const ph = recentIds.map(() => '?').join(',');
+    samples = (await rows(env, `SELECT seconds AS s FROM progress
+      WHERE assignment IN (${ph}) AND state = 'done' AND seconds > 0 ORDER BY updated DESC LIMIT 40`, ...recentIds))
+      .map(x => Number(x.s)).filter(x => Number.isFinite(x) && x > 0);
+  }
   const sampleCount = samples.length;
   const medSec = sampleCount > 0 ? Math.max(0.5, medianOf(samples)) : null;
 
@@ -2635,8 +2777,7 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
   } else {
     mode = 'auto';
     targetParts = (tMin * 60 * CORES_PER_FORK) / medSec;
-    const minWus = Math.max(1, Math.ceil(CORES_PER_FORK / size));
-    desired = Math.max(minWus, Math.min(maxWus, Math.round(targetParts / size)));
+    desired = Math.max(1, Math.min(maxWus, Math.round(targetParts / size)));
   }
 
   const nForks = Math.max(0, Number(activeForks) || 0);
@@ -2644,7 +2785,7 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
   if (nForks > 1 && nOpen > 0 && nOpen < desired * nForks) {
     desired = Math.max(1, Math.ceil(nOpen / nForks));
   }
-  return { wus: desired, mode, medSec, sampleCount, targetParts: targetParts === null ? null : Math.round(targetParts) };
+  return { wus: desired, mode, medSec, sampleCount, maxParts: effectiveMaxParts, targetParts: targetParts === null ? null : Math.round(targetParts) };
 }
 
 /** Cancel a run of a fork, if there is one. The run may be gone already. */
@@ -2706,7 +2847,7 @@ async function unstick(env, t) {
   }
 }
 
-/** Once a day: the progress and job rows of assignments that ended more than 7 days ago are deleted. */
+/** Once a day: the progress and job rows of assignments that ended more than 2 days ago are deleted, and events capped at 1000. */
 export async function prune(env) {
   const set = await getSettings(env);
   const t = now(env);
@@ -2716,6 +2857,7 @@ export async function prune(env) {
   await env.DB.batch([
     q(env, `DELETE FROM progress WHERE ${old}`, iso(t - PRUNE_AFTER_MS)),
     q(env, `DELETE FROM jobs WHERE ${old}`, iso(t - PRUNE_AFTER_MS)),
+    q(env, 'DELETE FROM events WHERE rowid <= (SELECT MAX(rowid) FROM events) - 1000'),
   ]);
   await setSetting(env, 'last_prune', iso(t));
   return { skipped: false };
@@ -2755,10 +2897,15 @@ export async function schedule(env, opts = {}) {
   }
   if (!c.runner || !Array.isArray(st.need0)) { await log(env, 'error', 'scheduler: the campaign has no runner block'); return { assigned: 0, error: 'no runner block' }; }
   // status.json has caught up with an accepted work unit once it no longer lists it as open: forget the hold.
-  await exec(env, 'DELETE FROM accepted WHERE campaign = ? AND wu NOT IN (SELECT value FROM json_each(?))', c.id, JSON.stringify(st.need0));
+  const heldRows = await rows(env, 'SELECT wu FROM accepted WHERE campaign = ?', c.id);
+  const held = new Set(heldRows.map(x => x.wu));
+  if (held.size > 0) {
+    await exec(env, 'DELETE FROM accepted WHERE campaign = ? AND wu NOT IN (SELECT value FROM json_each(?))', c.id, JSON.stringify(st.need0));
+  }
   // The operator may override the size of an assignment and its deadline (the campaign gives the defaults).
   const r = { ...c.runner };
-  if (Number(set.assignment_wus) >= 1) r.assignment_wus = Math.min(Math.floor(Number(set.assignment_wus)), maxAssignmentWus(c));
+  const maxParts = Number(set.max_parts_per_run) >= 1 ? Math.min(Math.floor(Number(set.max_parts_per_run)), HARD_MAX_PARTS_PER_RUN) : DEFAULT_MAX_PARTS_PER_RUN;
+  if (Number(set.assignment_wus) >= 1) r.assignment_wus = Math.min(Math.floor(Number(set.assignment_wus)), maxAssignmentWus(c, HARD_MAX_PARTS_PER_RUN));
   if (Number(set.deadline_hours) > 0) r.deadline_hours = Math.min(Number(set.deadline_hours), MAX_DEADLINE_HOURS);
 
   // 3. Expire assignments past their deadline; cancel the run if there is one.
@@ -2797,7 +2944,6 @@ export async function schedule(env, opts = {}) {
   // Read once per pass, not once per fork. `taken` is read again only after a batch failed, because then
   // another pass was faster.
   const readTaken = async () => new Set((await rows(env, 'SELECT wu FROM live_wus WHERE campaign = ?', c.id)).map(x => x.wu));
-  const held = new Set((await rows(env, 'SELECT wu FROM accepted WHERE campaign = ?', c.id)).map(x => x.wu));
   let taken = await readTaken();
   let costs = null;   // seconds of the finished parts of this campaign, read when the first fork gets work
   const useStride = !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
@@ -2807,7 +2953,7 @@ export async function schedule(env, opts = {}) {
   const totalActiveForks = Math.max(forks.length, Number(totalActiveRow?.n) || 0);
   const sizing = opts.dry
     ? { wus: r.assignment_wus }
-    : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks);
+    : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts);
   r.assignment_wus = sizing.wus;
   let remForks = useStride ? forks.length : 1;
   for (const f of forks) {
@@ -2987,7 +3133,8 @@ async function ensureOwnFork(env) {
 // The helpers that the /admin routes (admin.mjs) use.
 const H = { gh, appJwt, installationToken, ownToken, checkFork, finish, log, rows, one, exec, iso, now, json, schedule,
   getSettings, setSetting, campaignUrls, getJson, CAMPAIGN_ID_RE, LIVE, alert, forkCurrent, syncFork, collectInputs, maxAssignmentWus,
-  estimateAssignmentWus, MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN, DEFAULT_TARGET_RUN_MIN, MAX_TARGET_RUN_MIN };
+  estimateAssignmentWus, MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN, DEFAULT_TARGET_RUN_MIN, MAX_TARGET_RUN_MIN,
+  DEFAULT_MAX_PARTS_PER_RUN, HARD_MAX_PARTS_PER_RUN };
 
 // --- entry points -------------------------------------------------------------------------------------------
 
@@ -2998,14 +3145,17 @@ export default {
     const { pathname } = new URL(request.url);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-      if (pathname === '/admin' || pathname.startsWith('/admin/')) return await admin(request, env, H);
+      if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+        await ensureIndexes(env);
+        return await admin(request, env, H);
+      }
       if (pathname === '/status' && request.method === 'GET') {
         return await cachedStatus(request, env, ctx);
       }
       const b = /^\/badge\/([A-Za-z0-9-]{1,39})\.svg$/.exec(pathname);
       if (b && request.method === 'GET') return await badge(env, b[1]);
       if (request.method !== 'POST') return json({ error: 'not found' }, 404);
-      if (pathname === '/webhook') return await webhook(request, env, ctx);
+      if (pathname === '/webhook') { await ensureIndexes(env); return await webhook(request, env, ctx); }
       if (pathname === '/progress') return await progress(request, env);
       if (pathname === '/collected') return await collected(request, env, ctx);
       return json({ error: 'not found' }, 404);
@@ -3016,6 +3166,7 @@ export default {
   },
   async scheduled(_event, env, ctx) {
     ctx.waitUntil((async () => {
+      await ensureIndexes(env);
       try { await prune(env); } catch (e) { console.error('prune failed:', e && e.message); }
       await schedule(env, { cron: true });
     })());

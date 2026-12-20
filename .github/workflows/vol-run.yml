@@ -262,29 +262,45 @@ jobs:
           PARTS: ${{ join(matrix.bin, ' ') }}
         run: |
           set -uo pipefail
-          post() {  # post R EVENT [SECONDS] [NODES]; never fails the job
-            local body="work/$1/body.json"
-            jq -nc --arg a "$ASSIGNMENT" --arg e "$2" --argjson R "$1" --arg s "${3:-}" --arg n "${4:-}" \
-              '{assignment: $a, event: $e, R: $R} + (if $s == "" then {} else {seconds: ($s | tonumber)} end)
-               + (if $n == "" then {} else {nodes: ($n | tonumber)} end)' > "$body" || return 0
+          post_bin() {  # send ONE batched bin_done progress report for this matrix VM; never fails the job
+            python3 -I - "$ASSIGNMENT" "$1" > work/bin_body.json <<'PY' || return 0
+          import glob, json, os, sys
+          asg, mode = sys.argv[1], sys.argv[2]
+          done, failed = [], []
+          if mode == "hash_fail":
+              for R in os.environ.get("PARTS", "").split():
+                  if R.isdigit():
+                      failed.append([int(R), 0])
+          else:
+              for p in sorted(glob.glob("work/*/meta.json")):
+                  try:
+                      m = json.load(open(p, encoding="utf-8"))
+                      if m.get("exit") == 0:
+                          done.append([int(m["R"]), m.get("secs"), m.get("nodes")])
+                      else:
+                          failed.append([int(m["R"]), m.get("secs")])
+                  except Exception:
+                      pass
+          json.dump({"assignment": asg, "event": "bin_done", "done": done, "failed": failed}, sys.stdout)
+          PY
             tok=$(curl -sS --max-time 10 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=knot-controller" | jq -r .value) || return 0
             curl -sS --max-time 10 -X POST -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
-              --data @"$body" "$CONTROLLER/progress" > /dev/null || true
+              --data @work/bin_body.json "$CONTROLLER/progress" > /dev/null || true
           }
           [[ $PARTS =~ ^[0-9]+(\ [0-9]+)*$ ]] || { echo "bad parts list" >&2; exit 1; }
           for R in $PARTS; do mkdir -p "work/$R"; done
           # A binary that does not match its hash must stop the step (this script has no set -e).
           if ! (cd bin && echo "$(cat check42.sha256)  check42" | sha256sum -c -); then
             echo "the check42 binary does not match its hash" >&2
-            for R in $PARTS; do post "$R" failed || true; done
+            post_bin hash_fail || true
             exit 1
           fi
           chmod +x bin/check42
           if [ "${USE_U2RS:-0}" = "1" ]; then
             if ! (cd bin && echo "$(cat u2rs.sha256)  u2rs" | sha256sum -c -); then
               echo "the u2rs binary does not match its hash" >&2
-              for R in $PARTS; do post "$R" failed || true; done
+              post_bin hash_fail || true
               exit 1
             fi
             chmod +x bin/u2rs
@@ -292,7 +308,6 @@ jobs:
           mkdir -p out
           run_part() {
             local R=$1 d="work/$1" t0 secs nodes
-            if [ "${SKIP_STARTED:-0}" != "1" ]; then post "$R" started || true; fi
             t0=$(date +%s)
             if [ "${USE_U2RS:-0}" = "1" ]; then
               # Proved in-scope u2rs flags matching L42/Targets.lean (rcMain / rcPlane):
@@ -324,15 +339,18 @@ jobs:
             fi
             secs=$(( $(date +%s) - t0 ))
             nodes=$(grep -Eo 'nodes=[0-9]+' "$d/stderr" | tail -n1 | cut -d= -f2 || true)
-            D="$d" R="$R" python3 -I - <<'PY'
+            D="$d" R="$R" SECS="$secs" NODES="${nodes:-}" python3 -I - <<'PY'
           import json, os
           d = os.environ["D"]
           rd = lambda n: open(os.path.join(d, n), "rb").read().decode("utf-8", "replace")
+          ex = int(rd("exit").strip())
           rec = {"N": int(os.environ["N"]), "R": int(os.environ["R"]), "P": int(os.environ["P"]),
-                 "exit": int(rd("exit").strip()), "stdout": rd("stdout"), "stderr": rd("stderr")}
+                 "exit": ex, "stdout": rd("stdout"), "stderr": rd("stderr")}
           json.dump(rec, open("out/part-%d.json" % rec["R"], "w", encoding="utf-8"))
+          nd = os.environ.get("NODES", "")
+          meta = {"R": rec["R"], "exit": ex, "secs": int(os.environ["SECS"]), "nodes": int(nd) if nd.isdigit() else None}
+          json.dump(meta, open(os.path.join(d, "meta.json"), "w", encoding="utf-8"))
           PY
-            if [ "$(cat "$d/exit")" = 0 ]; then post "$R" done "$secs" "$nodes" || true; else post "$R" failed "$secs" || true; fi
           }
           cores=$(nproc)
           JOB_START=$(date +%s)
@@ -348,6 +366,7 @@ jobs:
             running=$((running + 1))
           done
           wait
+          post_bin ok || true
           ls out
 
       - uses: actions/upload-artifact@v7

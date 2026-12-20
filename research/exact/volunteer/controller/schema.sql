@@ -99,3 +99,12 @@ CREATE TABLE IF NOT EXISTS settings (
   k TEXT PRIMARY KEY,
   v TEXT
 );
+
+-- Secondary indexes to prevent full-table scans on D1 (assignments, progress, live_wus).
+CREATE INDEX IF NOT EXISTS idx_assignments_campaign_created ON assignments(campaign, created DESC);
+CREATE INDEX IF NOT EXISTS idx_assignments_repo_created ON assignments(repo, created DESC);
+CREATE INDEX IF NOT EXISTS idx_assignments_state_created ON assignments(state, created);
+CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, finished);
+CREATE INDEX IF NOT EXISTS idx_assignments_run_id ON assignments(run_id);
+CREATE INDEX IF NOT EXISTS idx_live_wus_assignment ON live_wus(assignment);
+CREATE INDEX IF NOT EXISTS idx_progress_state_updated ON progress(state, updated DESC);

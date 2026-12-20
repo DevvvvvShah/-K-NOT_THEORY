@@ -145,8 +145,8 @@ tbody tr:hover{background:var(--sub)}
       <span class="pill mute" id="who">…</span>
     </div>
     <div class="top-actions">
-      <button id="autotog" class="sm active-toggle" title="Toggle 5-second auto-refresh while tab is visible">
-        <span class="dot live" id="livedot"></span><span id="autotxt">Auto-refresh (5s)</span>
+      <button id="autotog" class="sm active-toggle" title="Toggle 30-second auto-refresh while tab is visible">
+        <span class="dot live" id="livedot"></span><span id="autotxt">Auto-refresh (30s)</span>
       </button>
       <span class="mute" style="font-size:12px" id="lastupd">—</span>
       <button id="refreshbtn" class="sm">Refresh</button>
@@ -271,7 +271,8 @@ tbody tr:hover{background:var(--sub)}
             <div class="fields">
               <label>Interval (min)<input id="interval_min" type="number" min="5" max="1440"></label>
               <label title="Dynamic auto-sizing target per run (0 = manual fixed WUs)">Target run (min)<input id="target_run_minutes" type="number" min="0" max="240" placeholder="60"></label>
-              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="512" placeholder="campaign"></label>
+              <label title="Hard cap on parts assigned per fork per run (default 80 = 20 VMs × 4 cores)">Max parts / fork<input id="max_parts_per_run" type="number" min="1" max="320" placeholder="80"></label>
+              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="320" placeholder="campaign"></label>
               <label>Deadline (hours)<input id="deadline_hours" type="number" min="1" max="24" placeholder="campaign"></label>
               <label>State<select id="paused"><option value="">Running</option><option value="1">Paused</option></select></label>
             </div>
@@ -453,8 +454,8 @@ let userPickedCf = false;
 let lastRefreshAt = 0;
 let autoOn = true;
 let schedPaused = false;
-let qsPreset = { id: 'N36', N: 36, P: 0, wu_size: 8, assignment_wus: 16 };
-const AUTO_MS = 5000;
+let qsPreset = { id: 'N36', N: 36, P: 0, wu_size: 8, assignment_wus: 10 };
+const AUTO_MS = 30000;
 
 const curTargetCamp = () => $('cfcamp').value || savedCampaign || $('campaign').value;
 function campaignCmd(spec, text, btn) {
@@ -506,8 +507,8 @@ $('qs-start').onclick = async () => {
   const id = $('qs-id').value.trim();
   const wu_size = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.wu_size || 16);
   const assignment_wus = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.assignment_wus || 8);
-  if (wu_size * assignment_wus > 2048) {
-    say('wu_size * assignment_wus must be <= 2048 (vol-run limit).', true);
+  if (wu_size * assignment_wus > 320) {
+    say('wu_size * assignment_wus must be <= 320 (vol-run limit).', true);
     return;
   }
   await cmd({ cmd: 'start-search', id, N: n, P: qsPreset.P || 0, wu_size, assignment_wus }, 'Search started', $('qs-start'));
@@ -605,11 +606,11 @@ function updateLastUpdated() {
 }
 
 let refreshing = false;
-async function refresh() {
+async function refresh(fresh) {
   if (refreshing) return;
   refreshing = true;
   try {
-    const s = await api('state');
+    const s = await api(fresh ? 'state?fresh=1' : 'state');
     lastRefreshAt = Date.now();
     updateLastUpdated();
 
@@ -621,6 +622,7 @@ async function refresh() {
       loadedSettings = true;
       $('interval_min').value = st.interval_min || 5;
       $('target_run_minutes').value = st.target_run_minutes !== undefined && st.target_run_minutes !== '' ? st.target_run_minutes : 60;
+      $('max_parts_per_run').value = st.max_parts_per_run || 80;
       $('assignment_wus').value = st.assignment_wus || '';
       $('deadline_hours').value = st.deadline_hours || '';
       $('paused').value = st.paused || '';
@@ -628,10 +630,11 @@ async function refresh() {
     }
     const sz = s.sizing;
     if (sz) {
+      const capTxt = sz.max_parts ? ', max ' + sz.max_parts + ' parts/fork' : '';
       if (sz.mode === 'auto') {
-        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target): median ' + sz.med_sec + 's/part (' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): median ' + sz.med_sec + 's/part (' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
       } else if (sz.mode === 'cold-start') {
-        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target): cold start (' + sz.sample_count + '/4 samples) → using fallback ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): cold start (' + sz.sample_count + '/4 samples) → using fallback ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
       } else {
         $('sizinginfo').textContent = 'Manual fixed: ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
       }
@@ -934,11 +937,11 @@ $('autotog').onclick = () => {
   autoOn = !autoOn;
   $('autotog').className = 'sm' + (autoOn ? ' active-toggle' : '');
   $('livedot').className = 'dot' + (autoOn ? ' live' : '');
-  $('autotxt').textContent = autoOn ? 'Auto-refresh (5s)' : 'Auto-refresh off';
+  $('autotxt').textContent = autoOn ? 'Auto-refresh (30s)' : 'Auto-refresh off';
 };
 $('refreshbtn').onclick = async () => {
   $('refreshbtn').disabled = true;
-  await refresh();
+  await refresh(true);
   $('refreshbtn').disabled = false;
 };
 $('recheck').onclick = e => { e.preventDefault(); e.stopPropagation(); checks(); };
@@ -951,6 +954,7 @@ $('save').onclick = () => cmd({ cmd: 'settings', settings: {
   campaign: $('campaign').value,
   interval_min: Number($('interval_min').value),
   target_run_minutes: $('target_run_minutes').value === '' ? '' : Number($('target_run_minutes').value),
+  max_parts_per_run: $('max_parts_per_run').value === '' ? '' : Number($('max_parts_per_run').value),
   assignment_wus: $('assignment_wus').value === '' ? '' : Number($('assignment_wus').value),
   deadline_hours: $('deadline_hours').value === '' ? '' : Number($('deadline_hours').value),
   paused: $('paused').value === '1',

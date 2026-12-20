@@ -19,9 +19,14 @@ const ID_RE = /^[0-9a-f]{32}$/;
 const TABLES = ['forks', 'assignments', 'live_wus', 'accepted', 'collecting', 'progress', 'jobs', 'events', 'settings'];
 const KEYS_TTL_MS = 3600 * 1000;
 const KEYS_FORCE_GAP_MS = 60 * 1000;   // an unknown key id forces a refetch of the keys at most this often
+const ADMIN_STATE_CACHE_MS = 15 * 1000;
 let accessKeys = { team: '', t: 0, tried: 0, keys: null };
+let stateMemo = null;                  // {t, db, data}: short-lived cache for /admin/api/state
 
-export function resetAdminCaches() { accessKeys = { team: '', t: 0, tried: 0, keys: null }; }
+export function resetAdminCaches() {
+  accessKeys = { team: '', t: 0, tried: 0, keys: null };
+  stateMemo = null;
+}
 
 function b64urlToBytes(s) {
   const b = atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4));
@@ -264,40 +269,79 @@ async function fetchCiRuns(env, H) {
 async function state(env, H) {
   const set = await H.getSettings(env);
   const t = env.CLOCK ? env.CLOCK() : Date.now();
-  // Health of each fork over 7 days: assignments done, failed and expired, and the mean run time of the done ones.
-  const forks = await H.rows(env, `SELECT f.installation_id, f.repo, f.state, f.suspended_reason, f.budget_runs_per_day, f.updated,
-      (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ?) AS runs_today,
-      (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'done') AS done7,
-      (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'failed') AS failed7,
-      (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'expired') AS expired7,
-      (SELECT AVG((julianday(a.finished) - julianday(a.created)) * 24 * 60) FROM assignments a
-        WHERE a.repo = f.repo AND a.created > ? AND a.state = 'done') AS minutes7,
-      (SELECT COUNT(*) FROM (SELECT state FROM assignments a WHERE a.repo = f.repo AND a.state IN ('done','failed','expired') ORDER BY a.finished DESC LIMIT 3) WHERE state IN ('failed','expired')) AS recent_bad,
-      (SELECT a.state FROM assignments a WHERE a.repo = f.repo AND a.state IN ('done','failed','expired') ORDER BY a.finished DESC LIMIT 1) AS last_state
-      FROM forks f WHERE f.state != 'removed' ORDER BY f.repo`,
-    H.iso(t - 24 * 3600 * 1000), ...Array(4).fill(H.iso(t - 7 * 24 * 3600 * 1000)));
-  const assignments = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
-      FROM assignments ORDER BY created DESC LIMIT 60`);
-  const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
+  const dayAgo = H.iso(t - 24 * 3600 * 1000);
+  const weekAgo = H.iso(t - 7 * 24 * 3600 * 1000);
+  // Single query on forks + single bounded query on recent assignments (replaces 7 correlated subqueries per fork).
+  const rawForks = await H.rows(env, `SELECT installation_id, repo, state, suspended_reason, budget_runs_per_day, updated
+      FROM forks WHERE state != 'removed' ORDER BY repo`);
+  const recentAsg = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
+      FROM assignments ORDER BY created DESC LIMIT 100`);
+  const assignments = recentAsg.slice(0, 40);
+  const statsByRepo = new Map();
+  let wus24h = 0;
+  for (const a of recentAsg) {
+    if (a.state === 'done' && a.finished && a.finished > dayAgo) {
+      try { wus24h += JSON.parse(a.wus || '[]').length; } catch {}
+    }
+    const key = String(a.repo || '');
+    let st = statsByRepo.get(key);
+    if (!st) {
+      st = { runs_today: 0, done7: 0, failed7: 0, expired7: 0, minSum: 0, minCnt: 0, finishedStates: [] };
+      statsByRepo.set(key, st);
+    }
+    if (a.created && a.created > dayAgo) st.runs_today++;
+    if (a.created && a.created > weekAgo) {
+      if (a.state === 'done') {
+        st.done7++;
+        const dt = (Date.parse(a.finished || '') - Date.parse(a.created || '')) / 60000;
+        if (Number.isFinite(dt) && dt >= 0) { st.minSum += dt; st.minCnt++; }
+      } else if (a.state === 'failed') st.failed7++;
+      else if (a.state === 'expired') st.expired7++;
+    }
+    if (a.state === 'done' || a.state === 'failed' || a.state === 'expired') {
+      st.finishedStates.push({ state: a.state, finished: a.finished || a.created || '' });
+    }
+  }
+  const forks = rawForks.map(f => {
+    const st = statsByRepo.get(String(f.repo || '')) || { runs_today: 0, done7: 0, failed7: 0, expired7: 0, minSum: 0, minCnt: 0, finishedStates: [] };
+    st.finishedStates.sort((x, y) => String(y.finished).localeCompare(String(x.finished)));
+    const last3 = st.finishedStates.slice(0, 3);
+    const recent_bad = last3.filter(x => x.state === 'failed' || x.state === 'expired').length;
+    const last_state = last3.length ? last3[0].state : null;
+    return {
+      ...f,
+      runs_today: st.runs_today,
+      done7: st.done7,
+      failed7: st.failed7,
+      expired7: st.expired7,
+      minutes7: st.minCnt ? st.minSum / st.minCnt : null,
+      recent_bad,
+      last_state,
+    };
+  });
+  const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 50');
   let pace = null;
   let sizing = null;
   let activeCamp = null;
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 60) : Number(set.target_run_minutes);
+  const hardMaxParts = H.HARD_MAX_PARTS_PER_RUN ?? 320;
+  const defaultMaxParts = H.DEFAULT_MAX_PARTS_PER_RUN ?? 80;
+  const maxParts = Number(set.max_parts_per_run) >= 1 ? Math.min(Math.floor(Number(set.max_parts_per_run)), hardMaxParts) : defaultMaxParts;
   try {
     const urls = H.campaignUrls(env, set);
     const [camp, st] = await Promise.all([H.getJson(urls.campaignUrl, env), H.getJson(urls.statusUrl, env)]);
     activeCamp = camp || null;
-    const p = await H.one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, H.iso(t - 24 * 3600 * 1000));
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
     const openCount = (st.need0 || []).length;
-    pace = { n_wus: st.n_wus, accepted: st.accepted, open: openCount, wus_per_day: p.n, eta_hours: p.n ? Math.round((left / p.n) * 240) / 10 : null };
+    pace = { n_wus: st.n_wus, accepted: st.accepted, open: openCount, wus_per_day: wus24h, eta_hours: wus24h ? Math.round((left / wus24h) * 240) / 10 : null };
     if (H.estimateAssignmentWus && camp && camp.id) {
       const fallbackWus = Number(set.assignment_wus) >= 1 ? Number(set.assignment_wus) : (camp.runner?.assignment_wus || 8);
       const activeForks = forks.filter(f => ['active', 'needs_sync', 'owner_paused'].includes(f.state)).length;
-      const est = await H.estimateAssignmentWus(env, camp.id, camp.wu_size, fallbackWus, targetMin, openCount, activeForks);
+      const est = await H.estimateAssignmentWus(env, camp.id, camp.wu_size, fallbackWus, targetMin, openCount, activeForks, targetMin === 0 ? hardMaxParts : maxParts);
       const wuSize = Math.max(1, Number(camp.wu_size) || 1);
       sizing = {
         target_run_minutes: targetMin,
+        max_parts: est.maxParts ?? maxParts,
         mode: est.mode,
         med_sec: est.medSec === null ? null : Math.round(est.medSec * 10) / 10,
         sample_count: est.sampleCount,
@@ -396,15 +440,25 @@ async function command(env, H, who, body) {
           out.target_run_minutes = n;
         }
       }
+      if ('max_parts_per_run' in s) {
+        if (s.max_parts_per_run === '') out.max_parts_per_run = '';
+        else {
+          const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+          const n = intOr(s.max_parts_per_run, 1, hardMax);
+          if (Number.isNaN(n)) return { error: `max parts per fork: 1 to ${hardMax}, or empty (default ${H.DEFAULT_MAX_PARTS_PER_RUN || 80})` };
+          out.max_parts_per_run = n;
+        }
+      }
       if ('assignment_wus' in s && s.assignment_wus !== '') {
-        // A run has at most 2048 parts and 512 work units, so the limit depends on the size of a
+        // A run has at most HARD_MAX_PARTS_PER_RUN (320) parts, so the limit depends on the size of a
         // work unit in the active campaign (the one being saved now, if the campaign is changed in the same call).
         const cid = 'campaign' in s ? s.campaign : (await H.getSettings(env)).campaign;
+        const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
         let cap;
-        try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env)); }
+        try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env), hardMax); }
         catch { return { error: 'cannot read the campaign to check the number of work units per assignment' }; }
         const n = intOr(s.assignment_wus, 1, cap);
-        if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (2048 divided by the size of a work unit, at most 512), or empty` };
+        if (Number.isNaN(n)) return { error: `work units per assignment: 1 to ${cap} for this campaign (${hardMax} divided by the size of a work unit), or empty` };
         out.assignment_wus = n;
       } else if ('assignment_wus' in s) out.assignment_wus = '';
       if ('deadline_hours' in s) { const n = s.deadline_hours === '' ? '' : intOr(s.deadline_hours, 1, H.MAX_DEADLINE_HOURS); if (Number.isNaN(n)) return { error: `deadline: 1 to ${H.MAX_DEADLINE_HOURS} hours, or empty` }; out.deadline_hours = n; }
@@ -525,9 +579,10 @@ async function command(env, H, who, body) {
         if (spec.min_commit === 'main') spec.min_commit = sha;
         if (spec.source_commit === 'main') spec.source_commit = sha;
       }
+      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
       if (spec.wu_size !== undefined && spec.assignment_wus !== undefined &&
-          Number(spec.wu_size) * Number(spec.assignment_wus) > 2048) {
-        return { error: 'wu_size * assignment_wus must be <= 2048 (vol-run limit)' };
+          Number(spec.wu_size) * Number(spec.assignment_wus) > hardMax) {
+        return { error: `wu_size * assignment_wus must be <= ${hardMax} (vol-run limit)` };
       }
       const text = JSON.stringify(spec);
       if (text.length > 3000) return { error: 'spec too long' };
@@ -553,8 +608,9 @@ async function command(env, H, who, body) {
       if (!Number.isInteger(N) || N < 4 || N > 60) return { error: 'N must be an integer between 4 and 60' };
       if (!Number.isInteger(P) || (P !== 0 && P !== 1)) return { error: 'P must be 0 or 1' };
       if (!Number.isInteger(wu_size) || wu_size < 1 || wu_size > 4096) return { error: 'wu_size must be 1..4096' };
-      if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > 512) return { error: 'assignment_wus must be 1..512' };
-      if (wu_size * assignment_wus > 2048) return { error: 'wu_size * assignment_wus must be <= 2048 (vol-run limit)' };
+      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+      if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > hardMax) return { error: `assignment_wus must be 1..${hardMax}` };
+      if (wu_size * assignment_wus > hardMax) return { error: `wu_size * assignment_wus must be <= ${hardMax} (vol-run limit)` };
       await H.setSetting(env, 'campaign', id);
       await H.setSetting(env, 'paused', '');
       let existing = null;
@@ -735,7 +791,16 @@ export async function admin(request, env, H) {
   if (request.headers.get('X-Admin') !== '1') return H.json({ error: 'missing X-Admin header' }, 400, HEADERS);
   const route = url.pathname.slice('/admin/api/'.length);
   if (request.method === 'GET') {
-    if (route === 'state') return H.json({ who, ...(await state(env, H)) }, 200, HEADERS);
+    if (route === 'state') {
+      const t = env.CLOCK ? env.CLOCK() : Date.now();
+      const fresh = url.searchParams.get('fresh') === '1';
+      if (!fresh && !env.CLOCK && stateMemo && stateMemo.db === env.DB && t - stateMemo.t < ADMIN_STATE_CACHE_MS) {
+        return H.json({ who, ...stateMemo.data }, 200, HEADERS);
+      }
+      const data = await state(env, H);
+      if (!env.CLOCK) stateMemo = { t, db: env.DB, data };
+      return H.json({ who, ...data }, 200, HEADERS);
+    }
     if (route === 'check') return H.json({ checks: await selfCheck(env, H, url.origin) }, 200, HEADERS);
     if (route === 'campaigns') return H.json(await campaigns(env, H), 200, HEADERS);
     if (route === 'deliveries') {
@@ -746,6 +811,7 @@ export async function admin(request, env, H) {
   } else if (request.method === 'POST' && route === 'command') {
     let body;
     try { body = await request.json(); } catch { return H.json({ error: 'bad json' }, 400, HEADERS); }
+    stateMemo = null;
     return H.json(await command(env, H, who, body || {}), 200, HEADERS);
   }
   return H.json({ error: 'not found' }, 404, HEADERS);

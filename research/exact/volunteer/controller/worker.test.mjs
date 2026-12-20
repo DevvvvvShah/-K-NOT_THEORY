@@ -654,7 +654,7 @@ test('/status is public, cached, and holds no secrets or installation ids', asyn
   const r = await worker.fetch(new Request('https://c.example/status'), env);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
-  assert.match(r.headers.get('Cache-Control'), /max-age=15/);
+  assert.match(r.headers.get('Cache-Control'), /max-age=30/);
   const text = await r.text();
   const s = JSON.parse(text);
   assert.equal(s.campaign, 'C');
@@ -1136,12 +1136,12 @@ test('/status: all live assignments and the 20 latest finished ones, in few data
   assert.equal(st.assignments.filter(a => a.state === 'done').length, 20);
   assert.deepEqual(st.assignments.find(a => a.id === pad(101)).parts, { 5: { state: 'running', seconds: null, nodes: null, since: null } });
   const done0 = st.assignments.find(a => a.id === pad(0));
-  assert.deepEqual(done0.parts[1], { state: 'done', seconds: null, nodes: null, since: null });
-  assert.deepEqual(done0.jobs, { queued: 0, in_progress: 0, completed: 1 });
+  assert.deepEqual(done0.parts, {}, 'finished assignments skip reading progress rows on /status');
+  assert.deepEqual(done0.jobs, { queued: 0, in_progress: 0, completed: 0 });
   assert.equal(st.assignments.find(a => a.id === pad(30)), undefined, 'older finished ones are not shown');
 });
 
-test('/status: kept for 15 seconds in the isolate and in caches.default', async () => {
+test('/status: kept for 30 seconds in the isolate and in caches.default', async () => {
   await addFork(7, 'alice/-K-NOT_THEORY');
   const store = new Map();
   globalThis.caches = { default: {
@@ -1170,12 +1170,12 @@ test('/status: kept for 15 seconds in the isolate and in caches.default', async 
   const n = reads;
   await get();
   assert.equal(reads, n);
-  env.CLOCK = () => T0 + 16e3;
+  env.CLOCK = () => T0 + 31e3;
   await get();
   assert.ok(reads > n);
 });
 
-test('prune: progress and jobs of assignments that ended more than 7 days ago are deleted, once a day', async () => {
+test('prune: progress and jobs of assignments that ended more than 2 days ago are deleted, once a day', async () => {
   const { prune } = mod;
   const day = 24 * 3600e3;
   const ins = (id, state, ago) => {
@@ -1183,15 +1183,15 @@ test('prune: progress and jobs of assignments that ended more than 7 days ago ar
     env.DB.raw.exec(`INSERT INTO progress (assignment, R, state) VALUES ('${id}', 1, 'done')`);
     env.DB.raw.exec(`INSERT INTO jobs (assignment, job_id, status) VALUES ('${id}', 1, 'completed')`);
   };
-  ins('old', 'done', 8 * day);
+  ins('old', 'done', 3 * day);
   ins('oldfail', 'failed', 30 * day);
-  ins('recent', 'done', 6 * day);
+  ins('recent', 'done', 1 * day);
   ins('live', 'running', 30 * day);          // live: never pruned
   assert.deepEqual(await prune(env), { skipped: false });
   assert.deepEqual(all('SELECT DISTINCT assignment FROM progress ORDER BY 1').map(r => r.assignment), ['live', 'recent']);
   assert.deepEqual(all('SELECT DISTINCT assignment FROM jobs ORDER BY 1').map(r => r.assignment), ['live', 'recent']);
   assert.equal(all('SELECT * FROM assignments').length, 4, 'the assignments themselves stay');
-  ins('x', 'done', 9 * day);
+  ins('x', 'done', 4 * day);
   assert.deepEqual(await prune(env), { skipped: true });
   assert.equal(all(`SELECT * FROM progress WHERE assignment = 'x'`).length, 1);
   env.CLOCK = () => T0 + day + 1000;
@@ -1209,17 +1209,17 @@ test('the cron entry runs the prune and then the scheduler', async () => {
   assert.equal(all('SELECT * FROM assignments').length, 1);
 });
 
-test('admin: work units per assignment are limited by the campaign (2048 / wu_size, at most 512); the deadline is at most 24 hours', async () => {
+test('admin: work units per assignment are limited by the campaign (320 / wu_size); the deadline is at most 24 hours', async () => {
   withAdmin();
   const set = async settings => (await (await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'settings', settings } })).json());
-  assert.equal((await set({ assignment_wus: 256 })).ok, true);           // wu_size 8: 2048 / 8 = 256
-  assert.match((await set({ assignment_wus: 257 })).error, /1 to 256/);
-  gh.campaign.wu_size = 2;                                               // 1024, but never more than 512
-  assert.equal((await set({ assignment_wus: 512 })).ok, true);
-  assert.match((await set({ assignment_wus: 513 })).error, /1 to 512/);
-  gh.campaign.wu_size = 64;                                              // 2048 / 64 = 32
-  assert.match((await set({ assignment_wus: 33 })).error, /1 to 32/);
-  assert.equal((await set({ assignment_wus: 32 })).ok, true);
+  assert.equal((await set({ assignment_wus: 40 })).ok, true);            // wu_size 8: 320 / 8 = 40
+  assert.match((await set({ assignment_wus: 41 })).error, /1 to 40/);
+  gh.campaign.wu_size = 2;                                               // 320 / 2 = 160
+  assert.equal((await set({ assignment_wus: 160 })).ok, true);
+  assert.match((await set({ assignment_wus: 161 })).error, /1 to 160/);
+  gh.campaign.wu_size = 64;                                              // 320 / 64 = 5
+  assert.match((await set({ assignment_wus: 6 })).error, /1 to 5/);
+  assert.equal((await set({ assignment_wus: 5 })).ok, true);
   assert.equal((await set({ assignment_wus: '' })).ok, true);
   assert.equal((await set({ deadline_hours: 24 })).ok, true);
   assert.match((await set({ deadline_hours: 25 })).error, /1 to 24/);
@@ -1232,7 +1232,7 @@ test('admin: work units per assignment are limited by the campaign (2048 / wu_si
   gh.status.need0 = Array.from({ length: 400 }, (_, i) => i);
   await schedule(env, {});
   const a = all('SELECT wus, deadline FROM assignments')[0];
-  assert.equal(JSON.parse(a.wus).length, 256);
+  assert.equal(JSON.parse(a.wus).length, 40);
   assert.equal(Date.parse(a.deadline), T0 + 24 * 3600e3);
 });
 
@@ -1243,8 +1243,8 @@ test('admin: the campaign of the same call is used for the work unit limit', asy
   extraRoutes([[/campaigns\/OTHER\/campaign\.json$/, () => reply(other)]]);
   env.CAMPAIGN_URL = 'https://raw.example/campaigns/C/campaign.json';
   env.STATUS_URL = 'https://raw.example/ledger/C/status.json';
-  const r = await (await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'settings', settings: { campaign: 'OTHER', assignment_wus: 33 } } })).json();
-  assert.match(r.error, /1 to 32/);
+  const r = await (await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'settings', settings: { campaign: 'OTHER', assignment_wus: 6 } } })).json();
+  assert.match(r.error, /1 to 5/);
 });
 
 test('admin: an unknown Access key id forces a refetch of the keys at most once a minute', async () => {
@@ -1524,18 +1524,18 @@ test('/admin/api/state: ci_runs shows live step progress and pending_ci persists
   assert.equal(st.ci_runs[0].step_total, 3);
 });
 
-test('admin: rejects wu_size * assignment_wus > 2048; cancel-all pauses scheduler and cancels active runs', async () => {
+test('admin: rejects wu_size * assignment_wus > 320; cancel-all pauses scheduler and cancels active runs', async () => {
   withAdmin();
-  // 1. start-search rejects > 2048 parts per run
+  // 1. start-search rejects > 320 parts per run
   let r = await (await adminReq('/admin/api/command', {
-    method: 'POST', body: { cmd: 'start-search', id: 'N48', N: 48, P: 0, wu_size: 32, assignment_wus: 100 },
+    method: 'POST', body: { cmd: 'start-search', id: 'N48', N: 48, P: 0, wu_size: 32, assignment_wus: 20 },
   })).json();
-  assert.match(r.error, /2048/);
-  // campaign also rejects > 2048 parts per run
+  assert.match(r.error, /320/);
+  // campaign also rejects > 320 parts per run
   r = await (await adminReq('/admin/api/command', {
-    method: 'POST', body: { cmd: 'campaign', spec: { action: 'new', id: 'N48', N: 48, P: 0, wu_size: 32, assignment_wus: 100 } },
+    method: 'POST', body: { cmd: 'campaign', spec: { action: 'new', id: 'N48', N: 48, P: 0, wu_size: 32, assignment_wus: 20 } },
   })).json();
-  assert.match(r.error, /2048/);
+  assert.match(r.error, /320/);
 
   // 2. cancel-all pauses scheduler and cancels all live assignments
   await addFork(7, 'alice/-K-NOT_THEORY');
@@ -1771,14 +1771,15 @@ test('dynamic sizing: auto-sizes fast/slow parts, respects cold-start, manual mo
   assert.equal(st.sizing.mode, 'cold-start');
   assert.equal(st.sizing.computed_wus, 8);
 
-  // 2. Fast parts (10s median, 60 min target => 28,800 parts => clamped to 256 WUs = 2,048 parts)
+  // 2. Fast parts (10s median, 60 min target => capped at default 80 parts/fork = 10 WUs)
   env.DB.raw.exec(`DELETE FROM progress; DELETE FROM assignments;`);
   seedDoneParts([10, 10, 10, 10, 10]);
   st = await (await adminReq('/admin/api/state')).json();
   assert.equal(st.sizing.mode, 'auto');
   assert.equal(st.sizing.med_sec, 10);
-  assert.equal(st.sizing.computed_wus, 256);
-  assert.equal(st.sizing.computed_parts, 2048);
+  assert.equal(st.sizing.max_parts, 80);
+  assert.equal(st.sizing.computed_wus, 10);
+  assert.equal(st.sizing.computed_parts, 80);
 
   // 3. Slow parts (3600s median, 60 min target => 80 parts => 10 WUs to saturate 80 cores)
   env.DB.raw.exec(`DELETE FROM progress; DELETE FROM assignments;`);
@@ -1788,13 +1789,15 @@ test('dynamic sizing: auto-sizes fast/slow parts, respects cold-start, manual mo
   assert.equal(st.sizing.computed_wus, 10);
   assert.equal(st.sizing.computed_parts, 80);
 
-  // 4. Mid-range parts (600s median, 60 min target => 480 parts => 60 WUs)
+  // 4. Mid-range parts with raised max_parts_per_run=320 (600s median => 480 parts => clamped to 320 parts = 40 WUs)
+  await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'settings', settings: { max_parts_per_run: 320 } } });
   env.DB.raw.exec(`DELETE FROM progress; DELETE FROM assignments;`);
   seedDoneParts([600, 600, 600, 600]);
   st = await (await adminReq('/admin/api/state')).json();
   assert.equal(st.sizing.mode, 'auto');
-  assert.equal(st.sizing.computed_wus, 60);
-  assert.equal(st.sizing.computed_parts, 480);
+  assert.equal(st.sizing.max_parts, 320);
+  assert.equal(st.sizing.computed_wus, 40);
+  assert.equal(st.sizing.computed_parts, 320);
 
   // 5. Fair-share tail cap: 2 active forks and only 25 open WUs => ceil(25/2) = 13 WUs each
   await addFork(8, 'bob/-K-NOT_THEORY');
@@ -1827,4 +1830,26 @@ test('dynamic sizing: auto-sizes fast/slow parts, respects cold-start, manual mo
   assert.equal(st.sizing.mode, 'manual');
   assert.equal(st.sizing.computed_wus, 16);
   assert.equal(st.sizing.computed_parts, 128);
+});
+
+test('progress: bin_done batches multiple done and failed parts in one request', async () => {
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  const id = all('SELECT id FROM assignments')[0].id;
+  const r = await progressReq(await oidc(), {
+    assignment: id,
+    event: 'bin_done',
+    done: [[0, 12, 1000], [1, 15, 2000], [2, 18, 3000]],
+    failed: [[3, 5]],
+  });
+  assert.equal(r.status, 200);
+  const rowsP = all(`SELECT R, state, seconds, nodes FROM progress WHERE assignment = '${id}' ORDER BY R`);
+  assert.equal(rowsP.length, 4);
+  assert.deepEqual(rowsP.map(x => [x.R, x.state, x.seconds, x.nodes]), [
+    [0, 'done', 12, 1000],
+    [1, 'done', 15, 2000],
+    [2, 'done', 18, 3000],
+    [3, 'failed', 5, null],
+  ]);
+  assert.equal(all(`SELECT requests FROM assignments WHERE id = '${id}'`)[0].requests, 1);
 });
