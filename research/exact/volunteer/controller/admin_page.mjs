@@ -403,8 +403,7 @@ function stateCls(s) {
 }
 function forkHealth(f) {
   if (f.state === 'active') {
-    const bad = (f.failed7 || 0) + (f.expired7 || 0);
-    return bad > (f.done7 || 0) ? { label: 'Degraded', cls: 'warn', healthy: false } : { label: 'Healthy', cls: 'ok', healthy: true };
+    return (f.recent_bad || 0) >= 2 ? { label: 'Degraded', cls: 'warn', healthy: false } : { label: 'Healthy', cls: 'ok', healthy: true };
   }
   if (f.state === 'needs_sync') return { label: 'Needs sync', cls: 'warn', healthy: false };
   if (f.state === 'paused' || f.state === 'owner_paused') return { label: f.state === 'owner_paused' ? 'Owner paused' : 'Paused', cls: 'warn', healthy: false };

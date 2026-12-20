@@ -271,28 +271,22 @@ async function state(env, H) {
       (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'failed') AS failed7,
       (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'expired') AS expired7,
       (SELECT AVG((julianday(a.finished) - julianday(a.created)) * 24 * 60) FROM assignments a
-        WHERE a.repo = f.repo AND a.created > ? AND a.state = 'done') AS minutes7
+        WHERE a.repo = f.repo AND a.created > ? AND a.state = 'done') AS minutes7,
+      (SELECT COUNT(*) FROM (SELECT state FROM assignments a WHERE a.repo = f.repo AND a.state IN ('done','failed','expired') ORDER BY a.finished DESC LIMIT 3) WHERE state IN ('failed','expired')) AS recent_bad,
+      (SELECT a.state FROM assignments a WHERE a.repo = f.repo AND a.state IN ('done','failed','expired') ORDER BY a.finished DESC LIMIT 1) AS last_state
       FROM forks f WHERE f.state != 'removed' ORDER BY f.repo`,
     H.iso(t - 24 * 3600 * 1000), ...Array(4).fill(H.iso(t - 7 * 24 * 3600 * 1000)));
   const assignments = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
       FROM assignments ORDER BY created DESC LIMIT 60`);
-  const liveIds = assignments.filter(a => ['dispatched', 'running', 'collecting'].includes(a.state)).map(a => a.id);
-  const live_progress = {};
-  if (liveIds.length) {
-    const placeholders = liveIds.map(() => '?').join(',');
-    for (const row of await H.rows(env, `SELECT assignment, COUNT(*) AS total_parts,
-        SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done_parts
-        FROM progress WHERE assignment IN (${placeholders}) GROUP BY assignment`, ...liveIds)) {
-      live_progress[row.assignment] = { total_parts: Number(row.total_parts) || 0, done_parts: Number(row.done_parts) || 0 };
-    }
-  }
   const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
   let pace = null;
   let sizing = null;
+  let activeCamp = null;
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 60) : Number(set.target_run_minutes);
   try {
     const urls = H.campaignUrls(env, set);
     const [camp, st] = await Promise.all([H.getJson(urls.campaignUrl, env), H.getJson(urls.statusUrl, env)]);
+    activeCamp = camp || null;
     const p = await H.one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, H.iso(t - 24 * 3600 * 1000));
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
     const openCount = (st.need0 || []).length;
@@ -312,6 +306,31 @@ async function state(env, H) {
       };
     }
   } catch { /* shown as unknown */ }
+  const liveAssignments = assignments.filter(a => ['dispatched', 'running', 'collecting'].includes(a.state));
+  const liveIds = liveAssignments.map(a => a.id);
+  const live_progress = {};
+  if (liveIds.length) {
+    const campWuSize = Number(activeCamp?.wu_size) >= 1 ? Number(activeCamp.wu_size) : 0;
+    const campM = Number(activeCamp?.M) >= 1 ? Number(activeCamp.M) : 0;
+    const placeholders = liveIds.map(() => '?').join(',');
+    const progMap = new Map();
+    for (const row of await H.rows(env, `SELECT assignment, COUNT(*) AS total_parts,
+        SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done_parts
+        FROM progress WHERE assignment IN (${placeholders}) GROUP BY assignment`, ...liveIds)) {
+      progMap.set(row.assignment, { total_parts: Number(row.total_parts) || 0, done_parts: Number(row.done_parts) || 0 });
+    }
+    for (const a of liveAssignments) {
+      const pRow = progMap.get(a.id) || { total_parts: 0, done_parts: 0 };
+      let total = pRow.total_parts;
+      if (campWuSize > 0 && a.campaign === activeCamp?.id) {
+        try {
+          const wusArr = JSON.parse(a.wus || '[]');
+          total = wusArr.reduce((acc, w) => acc + (campM > 0 ? Math.max(0, Math.min(campM, (w + 1) * campWuSize) - w * campWuSize) : campWuSize), 0);
+        } catch { /* keep pRow.total_parts */ }
+      }
+      live_progress[a.id] = { total_parts: Math.max(total, pRow.done_parts), done_parts: pRow.done_parts };
+    }
+  }
   const ci_runs = await fetchCiRuns(env, H);
   let pending_ci = null;
   if (set.pending_ci) {

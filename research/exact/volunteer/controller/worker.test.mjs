@@ -234,7 +234,7 @@ test('dispatch: the workflow is started on the fork with the right inputs', asyn
   assert.equal(d.body.inputs.controller, CONTROLLER);
   assert.match(d.body.inputs.assignment, /^[0-9a-f]{32}$/);
   assert.equal(d.auth, 'Bearer ghs_token_7');
-  assert.equal(all('SELECT * FROM progress').length, 24);   // 3 work units x 8 parts
+  assert.equal(all('SELECT * FROM progress').length, 0);    // progress rows are upserted lazily (no pending pre-insert bomb)
 });
 
 test('a PKCS#1 key (as GitHub gives it) is accepted: it is wrapped as PKCS#8', async () => {
@@ -500,8 +500,8 @@ test('progress: a good token updates the part', async () => {
   assert.deepEqual(all('SELECT state, seconds, nodes FROM progress WHERE R = 1')[0], { state: 'done', seconds: 12.5, nodes: 99 });
   assert.equal((await progressReq(await oidc(), { assignment: id, event: 'built' })).status, 200);
   assert.equal(all('SELECT state FROM assignments')[0].state, 'running');
-  assert.equal((await progressReq(await oidc(), { assignment: id, event: 'done', R: 9999, seconds: 1 })).status, 200);   // unknown part: no row is created
-  assert.equal(all('SELECT * FROM progress').length, 24);
+  assert.equal((await progressReq(await oidc(), { assignment: id, event: 'done', R: 9999, seconds: 1 })).status, 200);   // lazy upsert creates the row
+  assert.equal(all('SELECT * FROM progress').length, 2);
 });
 
 test('progress: the JWKS is cached for an hour and refetched for an unknown key', async () => {
@@ -1464,13 +1464,16 @@ test('budget: 0 means unlimited (default), positive value caps runs_today; /admi
       VALUES ('${id}', 'C', 'alice/-K-NOT_THEORY', '[${i}]', 'done', '${new Date(T0 - 60e3).toISOString()}', '${new Date(T0 - 30e3).toISOString()}')`);
   }
   assert.equal((await schedule(env, {})).assigned, 1);
-  // Check live_progress is returned by /admin/api/state
+  // Check live_progress is returned by /admin/api/state (computed from wus * wu_size even with lazy progress rows)
   const live = all(`SELECT id FROM assignments WHERE state = 'dispatched'`)[0];
-  env.DB.raw.exec(`UPDATE progress SET state = 'done' WHERE assignment = '${live.id}' AND R = (SELECT MIN(R) FROM progress WHERE assignment = '${live.id}')`);
+  env.DB.raw.prepare(`INSERT INTO progress (assignment, R, state, seconds, nodes, updated) VALUES (?, 0, 'done', 12, 100, ?)`).run(live.id, new Date(T0).toISOString());
   const st = await (await adminReq('/admin/api/state')).json();
   assert.ok(st.live_progress && st.live_progress[live.id]);
   assert.equal(st.live_progress[live.id].done_parts, 1);
-  assert.ok(st.live_progress[live.id].total_parts >= 1);
+  assert.equal(st.live_progress[live.id].total_parts, 24);
+  const alice = st.forks.find(f => f.repo === 'alice/-K-NOT_THEORY');
+  assert.equal(alice.recent_bad, 0);
+  assert.equal(alice.last_state, 'done');
   // Finish that assignment; even with legacy budget_runs_per_day = 6 in D1, no cap is enforced
   env.DB.raw.exec(`UPDATE assignments SET state = 'done', finished = '${new Date(T0).toISOString()}' WHERE id = '${live.id}'`);
   env.DB.raw.exec(`DELETE FROM live_wus WHERE assignment = '${live.id}'`);
@@ -1803,6 +1806,18 @@ test('dynamic sizing: auto-sizes fast/slow parts, respects cold-start, manual mo
   assert.equal(dispatched.length, 2);
   assert.equal(JSON.parse(dispatched[0].wus).length, 13);
   assert.equal(JSON.parse(dispatched[1].wus).length, 12);
+
+  // 5b. Fair-share tail cap counts ALL active forks (busy + idle), not just idle ones
+  env.DB.raw.exec(`DELETE FROM live_wus; DELETE FROM assignments WHERE repo != 'seed/-K-NOT_THEORY';`);
+  await addFork(9, 'carol/-K-NOT_THEORY');
+  env.DB.raw.exec(`INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests)
+    VALUES ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '${gh.campaign.id}', 'alice/-K-NOT_THEORY', '[0]', 'running', '2026-12-01T00:00:00Z', '2026-12-01T06:00:00Z', 1, 0),
+           ('cccccccccccccccccccccccccccccccc', '${gh.campaign.id}', 'bob/-K-NOT_THEORY', '[1]', 'running', '2026-12-01T00:00:00Z', '2026-12-01T06:00:00Z', 1, 0)`);
+  env.DB.raw.exec(`INSERT INTO live_wus (campaign, wu, assignment) VALUES ('${gh.campaign.id}', 0, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'), ('${gh.campaign.id}', 1, 'cccccccccccccccccccccccccccccccc')`);
+  gh.status.need0 = Array.from({ length: 27 }, (_, i) => i); // 25 free open WUs, 3 total active forks (only carol idle) => ceil(25/3) = 9
+  await schedule(env, {});
+  const carolAsg = all(`SELECT wus FROM assignments WHERE repo = 'carol/-K-NOT_THEORY' AND state = 'dispatched'`)[0];
+  assert.equal(JSON.parse(carolAsg.wus).length, 9);
 
   // 6. Manual mode (target_run_minutes = 0): uses manual fixed assignment_wus
   const sr = await (await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'settings', settings: { target_run_minutes: 0, assignment_wus: 16 } } })).json();

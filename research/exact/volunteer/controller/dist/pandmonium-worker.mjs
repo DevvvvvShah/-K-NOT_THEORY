@@ -405,8 +405,7 @@ function stateCls(s) {
 }
 function forkHealth(f) {
   if (f.state === 'active') {
-    const bad = (f.failed7 || 0) + (f.expired7 || 0);
-    return bad > (f.done7 || 0) ? { label: 'Degraded', cls: 'warn', healthy: false } : { label: 'Healthy', cls: 'ok', healthy: true };
+    return (f.recent_bad || 0) >= 2 ? { label: 'Degraded', cls: 'warn', healthy: false } : { label: 'Healthy', cls: 'ok', healthy: true };
   }
   if (f.state === 'needs_sync') return { label: 'Needs sync', cls: 'warn', healthy: false };
   if (f.state === 'paused' || f.state === 'owner_paused') return { label: f.state === 'owner_paused' ? 'Owner paused' : 'Paused', cls: 'warn', healthy: false };
@@ -1260,28 +1259,22 @@ async function state(env, H) {
       (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'failed') AS failed7,
       (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ? AND a.state = 'expired') AS expired7,
       (SELECT AVG((julianday(a.finished) - julianday(a.created)) * 24 * 60) FROM assignments a
-        WHERE a.repo = f.repo AND a.created > ? AND a.state = 'done') AS minutes7
+        WHERE a.repo = f.repo AND a.created > ? AND a.state = 'done') AS minutes7,
+      (SELECT COUNT(*) FROM (SELECT state FROM assignments a WHERE a.repo = f.repo AND a.state IN ('done','failed','expired') ORDER BY a.finished DESC LIMIT 3) WHERE state IN ('failed','expired')) AS recent_bad,
+      (SELECT a.state FROM assignments a WHERE a.repo = f.repo AND a.state IN ('done','failed','expired') ORDER BY a.finished DESC LIMIT 1) AS last_state
       FROM forks f WHERE f.state != 'removed' ORDER BY f.repo`,
     H.iso(t - 24 * 3600 * 1000), ...Array(4).fill(H.iso(t - 7 * 24 * 3600 * 1000)));
   const assignments = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
       FROM assignments ORDER BY created DESC LIMIT 60`);
-  const liveIds = assignments.filter(a => ['dispatched', 'running', 'collecting'].includes(a.state)).map(a => a.id);
-  const live_progress = {};
-  if (liveIds.length) {
-    const placeholders = liveIds.map(() => '?').join(',');
-    for (const row of await H.rows(env, `SELECT assignment, COUNT(*) AS total_parts,
-        SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done_parts
-        FROM progress WHERE assignment IN (${placeholders}) GROUP BY assignment`, ...liveIds)) {
-      live_progress[row.assignment] = { total_parts: Number(row.total_parts) || 0, done_parts: Number(row.done_parts) || 0 };
-    }
-  }
   const events = await H.rows(env, 'SELECT t, kind, detail FROM events ORDER BY rowid DESC LIMIT 100');
   let pace = null;
   let sizing = null;
+  let activeCamp = null;
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 60) : Number(set.target_run_minutes);
   try {
     const urls = H.campaignUrls(env, set);
     const [camp, st] = await Promise.all([H.getJson(urls.campaignUrl, env), H.getJson(urls.statusUrl, env)]);
+    activeCamp = camp || null;
     const p = await H.one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, H.iso(t - 24 * 3600 * 1000));
     const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
     const openCount = (st.need0 || []).length;
@@ -1301,6 +1294,31 @@ async function state(env, H) {
       };
     }
   } catch { /* shown as unknown */ }
+  const liveAssignments = assignments.filter(a => ['dispatched', 'running', 'collecting'].includes(a.state));
+  const liveIds = liveAssignments.map(a => a.id);
+  const live_progress = {};
+  if (liveIds.length) {
+    const campWuSize = Number(activeCamp?.wu_size) >= 1 ? Number(activeCamp.wu_size) : 0;
+    const campM = Number(activeCamp?.M) >= 1 ? Number(activeCamp.M) : 0;
+    const placeholders = liveIds.map(() => '?').join(',');
+    const progMap = new Map();
+    for (const row of await H.rows(env, `SELECT assignment, COUNT(*) AS total_parts,
+        SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done_parts
+        FROM progress WHERE assignment IN (${placeholders}) GROUP BY assignment`, ...liveIds)) {
+      progMap.set(row.assignment, { total_parts: Number(row.total_parts) || 0, done_parts: Number(row.done_parts) || 0 });
+    }
+    for (const a of liveAssignments) {
+      const pRow = progMap.get(a.id) || { total_parts: 0, done_parts: 0 };
+      let total = pRow.total_parts;
+      if (campWuSize > 0 && a.campaign === activeCamp?.id) {
+        try {
+          const wusArr = JSON.parse(a.wus || '[]');
+          total = wusArr.reduce((acc, w) => acc + (campM > 0 ? Math.max(0, Math.min(campM, (w + 1) * campWuSize) - w * campWuSize) : campWuSize), 0);
+        } catch { /* keep pRow.total_parts */ }
+      }
+      live_progress[a.id] = { total_parts: Math.max(total, pRow.done_parts), done_parts: pRow.done_parts };
+    }
+  }
   const ci_runs = await fetchCiRuns(env, H);
   let pending_ci = null;
   if (set.pending_ci) {
@@ -2294,10 +2312,16 @@ async function progress(request, env) {
   const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
   if (b.event === 'built') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
-  } else if (['started', 'done', 'failed'].includes(b.event) && Number.isInteger(R)) {
+  } else if (['started', 'done', 'failed'].includes(b.event) && Number.isInteger(R) && R >= 0) {
     const state = b.event === 'started' ? 'running' : b.event;
-    await exec(env, 'UPDATE progress SET state = ?, seconds = COALESCE(?, seconds), nodes = COALESCE(?, nodes), updated = ? WHERE assignment = ? AND R = ?',
-      state, num(b.seconds), num(b.nodes), t, a.id, R);
+    await exec(env, `INSERT INTO progress (assignment, R, state, seconds, nodes, updated)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(assignment, R) DO UPDATE SET
+        state = excluded.state,
+        seconds = COALESCE(excluded.seconds, progress.seconds),
+        nodes = COALESCE(excluded.nodes, progress.nodes),
+        updated = excluded.updated`,
+      a.id, R, state, num(b.seconds), num(b.nodes), t);
   } else if (b.event !== 'finished') {
     return json({ error: 'bad event' }, 400);
   }
@@ -2594,7 +2618,7 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
   const fb = Math.max(1, Math.min(maxWus, Math.floor(Number(fallbackWus) || 1)));
   const tMin = targetMin === undefined || targetMin === '' || targetMin === null ? DEFAULT_TARGET_RUN_MIN : Number(targetMin);
   const samples = (await rows(env, `SELECT p.seconds AS s FROM progress p JOIN assignments a ON a.id = p.assignment
-    WHERE a.campaign = ? AND p.state = 'done' AND p.seconds > 0 ORDER BY p.updated DESC LIMIT 200`, campaign))
+    WHERE a.campaign = ? AND p.state = 'done' AND p.seconds > 0 ORDER BY p.updated DESC LIMIT 40`, campaign))
     .map(x => Number(x.s)).filter(x => Number.isFinite(x) && x > 0);
   const sampleCount = samples.length;
   const medSec = sampleCount > 0 ? Math.max(0.5, medianOf(samples)) : null;
@@ -2779,9 +2803,11 @@ export async function schedule(env, opts = {}) {
   const useStride = !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
   const freeOpenCount = st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
+  const totalActiveRow = await one(env, `SELECT COUNT(*) AS n FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
+  const totalActiveForks = Math.max(forks.length, Number(totalActiveRow?.n) || 0);
   const sizing = opts.dry
     ? { wus: r.assignment_wus }
-    : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, forks.length);
+    : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks);
   r.assignment_wus = sizing.wus;
   let remForks = useStride ? forks.length : 1;
   for (const f of forks) {
@@ -2877,24 +2903,23 @@ export async function schedule(env, opts = {}) {
       const id = randomId();
       const created = iso(now(env));
       try {
+        // Pack live_wus into multi-row INSERT statements (30 rows each) so 256 WUs = 10 statements in one batch.
+        const liveStmts = [];
+        for (let i = 0; i < wus.length; i += 30) {
+          const chunk = wus.slice(i, i + 30);
+          const vals = chunk.map(() => '(?, ?, ?)').join(',');
+          const args = [];
+          for (const w of chunk) args.push(c.id, w, id);
+          liveStmts.push(q(env, `INSERT INTO live_wus (campaign, wu, assignment) VALUES ${vals}`, ...args));
+        }
         await env.DB.batch([
           q(env, `INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests) VALUES (?, ?, ?, ?, 'dispatched', ?, ?, 1, 0)`,
             id, c.id, f.repo, JSON.stringify(wus), created, iso(now(env) + r.deadline_hours * 3600 * 1000)),
-          ...wus.map(w => q(env, 'INSERT INTO live_wus (campaign, wu, assignment) VALUES (?, ?, ?)', c.id, w, id)),
+          ...liveStmts,
         ]);
         made = { id, wus };
         for (const w of wus) taken.add(w);
-        const prog = partsOf(c, wus).map(R => q(env, `INSERT INTO progress (assignment, R, state, updated) VALUES (?, ?, 'pending', ?)`, id, R, created));
-        for (let i = 0; i < prog.length; i += 50) {
-          await env.DB.batch(prog.slice(i, i + 50));
-        }
       } catch (e) {
-        if (made) {
-          // Assignment/live_wus already succeeded; progress insert failed — do not retry assignment creation.
-          const msg = String(e?.message || e);
-          await log(env, 'error', `${f.repo}: progress insert failed for ${made.id.slice(0, 8)}: ${msg}`);
-          break;
-        }
         if (attempt === 2) {
           const msg = String(e?.message || e);
           reasons.push(`${f.repo}: batch error (${msg.slice(0, 120)})`);

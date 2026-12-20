@@ -569,10 +569,16 @@ async function progress(request, env) {
   const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
   if (b.event === 'built') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
-  } else if (['started', 'done', 'failed'].includes(b.event) && Number.isInteger(R)) {
+  } else if (['started', 'done', 'failed'].includes(b.event) && Number.isInteger(R) && R >= 0) {
     const state = b.event === 'started' ? 'running' : b.event;
-    await exec(env, 'UPDATE progress SET state = ?, seconds = COALESCE(?, seconds), nodes = COALESCE(?, nodes), updated = ? WHERE assignment = ? AND R = ?',
-      state, num(b.seconds), num(b.nodes), t, a.id, R);
+    await exec(env, `INSERT INTO progress (assignment, R, state, seconds, nodes, updated)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(assignment, R) DO UPDATE SET
+        state = excluded.state,
+        seconds = COALESCE(excluded.seconds, progress.seconds),
+        nodes = COALESCE(excluded.nodes, progress.nodes),
+        updated = excluded.updated`,
+      a.id, R, state, num(b.seconds), num(b.nodes), t);
   } else if (b.event !== 'finished') {
     return json({ error: 'bad event' }, 400);
   }
@@ -869,7 +875,7 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
   const fb = Math.max(1, Math.min(maxWus, Math.floor(Number(fallbackWus) || 1)));
   const tMin = targetMin === undefined || targetMin === '' || targetMin === null ? DEFAULT_TARGET_RUN_MIN : Number(targetMin);
   const samples = (await rows(env, `SELECT p.seconds AS s FROM progress p JOIN assignments a ON a.id = p.assignment
-    WHERE a.campaign = ? AND p.state = 'done' AND p.seconds > 0 ORDER BY p.updated DESC LIMIT 200`, campaign))
+    WHERE a.campaign = ? AND p.state = 'done' AND p.seconds > 0 ORDER BY p.updated DESC LIMIT 40`, campaign))
     .map(x => Number(x.s)).filter(x => Number.isFinite(x) && x > 0);
   const sampleCount = samples.length;
   const medSec = sampleCount > 0 ? Math.max(0.5, medianOf(samples)) : null;
@@ -1054,9 +1060,11 @@ export async function schedule(env, opts = {}) {
   const useStride = !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
   const freeOpenCount = st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
+  const totalActiveRow = await one(env, `SELECT COUNT(*) AS n FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
+  const totalActiveForks = Math.max(forks.length, Number(totalActiveRow?.n) || 0);
   const sizing = opts.dry
     ? { wus: r.assignment_wus }
-    : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, forks.length);
+    : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks);
   r.assignment_wus = sizing.wus;
   let remForks = useStride ? forks.length : 1;
   for (const f of forks) {
@@ -1152,24 +1160,23 @@ export async function schedule(env, opts = {}) {
       const id = randomId();
       const created = iso(now(env));
       try {
+        // Pack live_wus into multi-row INSERT statements (30 rows each) so 256 WUs = 10 statements in one batch.
+        const liveStmts = [];
+        for (let i = 0; i < wus.length; i += 30) {
+          const chunk = wus.slice(i, i + 30);
+          const vals = chunk.map(() => '(?, ?, ?)').join(',');
+          const args = [];
+          for (const w of chunk) args.push(c.id, w, id);
+          liveStmts.push(q(env, `INSERT INTO live_wus (campaign, wu, assignment) VALUES ${vals}`, ...args));
+        }
         await env.DB.batch([
           q(env, `INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests) VALUES (?, ?, ?, ?, 'dispatched', ?, ?, 1, 0)`,
             id, c.id, f.repo, JSON.stringify(wus), created, iso(now(env) + r.deadline_hours * 3600 * 1000)),
-          ...wus.map(w => q(env, 'INSERT INTO live_wus (campaign, wu, assignment) VALUES (?, ?, ?)', c.id, w, id)),
+          ...liveStmts,
         ]);
         made = { id, wus };
         for (const w of wus) taken.add(w);
-        const prog = partsOf(c, wus).map(R => q(env, `INSERT INTO progress (assignment, R, state, updated) VALUES (?, ?, 'pending', ?)`, id, R, created));
-        for (let i = 0; i < prog.length; i += 50) {
-          await env.DB.batch(prog.slice(i, i + 50));
-        }
       } catch (e) {
-        if (made) {
-          // Assignment/live_wus already succeeded; progress insert failed — do not retry assignment creation.
-          const msg = String(e?.message || e);
-          await log(env, 'error', `${f.repo}: progress insert failed for ${made.id.slice(0, 8)}: ${msg}`);
-          break;
-        }
         if (attempt === 2) {
           const msg = String(e?.message || e);
           reasons.push(`${f.repo}: batch error (${msg.slice(0, 120)})`);
