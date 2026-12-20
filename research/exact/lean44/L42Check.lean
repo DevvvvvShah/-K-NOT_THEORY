@@ -38,7 +38,7 @@ def rcOf (p : Nat) : RunCfg × String :=
 def cfgRc (rc : RunCfg) (n r : Nat) : Cfg :=
   SP.cfgOf n (rc.split n) (rc.parts n) r (rc.lo n) (rc.hi n) rc.lim (rc.plane n) (rc.aotp n) (rc.face n)
 
-def wordStr (w : List Nat) : String := String.mk (w.map fun d => "ewnsud".toList.getD d (Char.ofNat 63))
+def wordStr (w : List Nat) : String := String.ofList (w.map fun d => "ewnsud".toList.getD d (Char.ofNat 63))
 
 def parseWord (s : String) : Option (List Nat) :=
   s.toList.mapM fun c =>
@@ -69,7 +69,7 @@ def main (args0 : List String) : IO UInt32 := do
         | some w =>
           words := w :: words
           IO.println line
-      let words := words.reverse
+      words := words.reverse
       IO.eprintln s!"CFG {nm}"
       for t in targets do
         if N < t.L then
@@ -122,7 +122,7 @@ def main (args0 : List String) : IO UInt32 := do
     IO.eprintln s!"CFG {nm}"
     let acc := runPart rc N R
     for w in acc.out.reverse do
-      IO.println (String.mk (w.map fun d => "ewnsud".toList.getD d (Char.ofNat 63)))
+      IO.println (String.ofList (w.map fun d => "ewnsud".toList.getD d (Char.ofNat 63)))
     for t in targets do
       if N < t.L then
         let ok := acc.out.all (sepW t)          -- = checkPart2 t rc N R
