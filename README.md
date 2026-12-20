@@ -1,21 +1,24 @@
-# -K-NOT_THEORY
-SS and CC picks up a few knots again.
+sending this repo link to all my friends lol \
+fork it to start contributing to our research in computational knot theory \
+yall get a mention when the paper is published
 
-## The knot 5₂ needs 36 steps on the cubic lattice
+[live website](https://chai314.github.io/-K-NOT_THEORY/compute/)
 
-- **Interactive edition** (the paper with full proofs and interactive 3D figures):
-  <https://srinjoysom11.github.io/-K-NOT_THEORY/site/>, published from
-  [`research/exact/site/`](research/exact/site/) by the `pages` workflow on `main`.
-  To read it locally: `python3 -m http.server -d research/exact` and open
-  <http://localhost:8000/site/>.
-- **Paper (PDF, arXiv format):** [`research/exact/paper/len52.pdf`](research/exact/paper/len52.pdf)
-  (source `len52.tex`).
-- **Lean formalisation:** [`research/exact/lean/Len52/`](research/exact/lean/Len52/) (main theorem
-  `no_short` in `Main.lean`).
-- **Computation record:** [`research/exact/out/lean/COMPCERT.txt`](research/exact/out/lean/COMPCERT.txt);
-  how to check it: [`research/exact/HANDOFF.md`](research/exact/HANDOFF.md).
+read more - https://github.com/srinjoysom11/-K-NOT_THEORY/
 
-## Licence
+<details> <summary> setup </summary>
+1. Open https://github.com/chai314/-K-NOT_THEORY/fork
+Click Create fork.
 
-Code is MIT-licensed; papers, figures, documentation and data are CC BY 4.0. Third-party files keep
-their own terms. See [LICENSE](LICENSE).
+2. Enable GitHub Actions in the fork:
+In your new fork (github.com/<USER>/-K-NOT_THEORY), click the Actions tab.
+Click I understand my workflows, go ahead and enable them.
+
+3. Install the PanDMONium Runner GitHub App on their fork only:
+Open https://github.com/apps/pandmonium-runner/installations/new
+Pick your GitHub account → select Only select repositories → -K-NOT_THEORY
+</details>
+
+@srinjoysom11 if you're seeing this you can't fork this yet unfortunately it'll cause a namespace conflict \
+i spent the night coding, too lazy to fix that rn lol \
+tell me if youve got ideas
