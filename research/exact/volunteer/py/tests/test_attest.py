@@ -482,17 +482,19 @@ class TestRangeModePR1(TempDirCase):
     def test_decide_ranges_bisect_credit_and_coverage(self):
         c = self.range_campaign()
         rows = [
-            {"lo": 10, "hi": 30, "account": "alice"},
-            {"lo": 20, "hi": 40, "account": "bob"},    # overlaps [20, 30) -> gains 10
-            {"lo": 0, "hi": 10, "account": "carol"},   # adjacent left -> gains 10
-            {"lo": 5, "hi": 35, "account": "dave"},    # fully covered -> gains 0
-            {"lo": 30, "hi": 50, "account": "eve"},    # overlaps [30, 40) -> gains 10
+            {"lo": 10, "hi": 30, "account": "alice", "nodes": 1000, "elapsed_s": 12.5},
+            {"lo": 20, "hi": 40, "account": "bob", "nodes": 500, "elapsed_s": 6.0},    # overlaps [20, 30) -> gains 10
+            {"lo": 0, "hi": 10, "account": "carol", "nodes": 200, "elapsed_s": 2.0},   # adjacent left -> gains 10
+            {"lo": 5, "hi": 35, "account": "dave", "nodes": 999, "elapsed_s": 9.0},    # fully covered -> gains 0
+            {"lo": 30, "hi": 50, "account": "eve", "nodes": 300, "elapsed_s": 3.5},    # overlaps [30, 40) -> gains 10
         ]
         state, status = tr.decide_ranges(c, rows, NOW)
         self.assertEqual(state["covered"], [[0, 50]])
         self.assertEqual(state["remaining"], [[50, 100]])
         self.assertEqual(status["covered_tasks"], 50)
         self.assertEqual(status["credit"], {"alice": 20, "bob": 10, "carol": 10, "eve": 10})
+        self.assertEqual(status["nodes"], {"alice": 1000, "bob": 500, "carol": 200, "eve": 300})
+        self.assertEqual(status["elapsed_s"], {"alice": 12.5, "bob": 6.0, "carol": 2.0, "eve": 3.5})
 
 
 if __name__ == "__main__":

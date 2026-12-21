@@ -107,24 +107,29 @@ jobs:
                   ivs.append((lo, hi))
               total_len = sum(hi - lo for lo, hi in ivs)
               assert total_len >= 1
-              # Federated Level-1 subdivision: split this fork's chunk evenly across up to max_jobs (20) VMs.
+              # Federated Level-1 subdivision: pack small leftover intervals whole onto VMs first
+              # before splitting large intervals evenly across up to max_jobs (20) VMs.
               n_bins = min(total_len, max_jobs)
-              bins = []
-              idx = 0
-              cur_lo, cur_hi = ivs[0]
-              for b_i in range(n_bins):
-                  want = total_len // n_bins + (1 if b_i < total_len % n_bins else 0)
-                  b_list = []
-                  while want > 0 and idx < len(ivs):
-                      take = min(want, cur_hi - cur_lo)
-                      b_list.append(f"{cur_lo}:{cur_lo + take}")
+              bins = [[] for _ in range(n_bins)]
+              bin_load = [0] * n_bins
+              target_per_bin = (total_len + n_bins - 1) // n_bins
+              small = sorted([iv for iv in ivs if (iv[1] - iv[0]) <= target_per_bin], key=lambda x: x[1] - x[0])
+              large = [iv for iv in ivs if (iv[1] - iv[0]) > target_per_bin]
+              for lo, hi in small:
+                  b_i = min(range(n_bins), key=lambda k: bin_load[k])
+                  bins[b_i].append(f"{lo}:{hi}")
+                  bin_load[b_i] += hi - lo
+              # Split large intervals to fill the remaining capacity of the lightest bins.
+              for lo, hi in large:
+                  cur_lo = lo
+                  while cur_lo < hi:
+                      b_i = min(range(n_bins), key=lambda k: bin_load[k])
+                      room = max(1, target_per_bin - bin_load[b_i])
+                      take = min(room, hi - cur_lo)
+                      bins[b_i].append(f"{cur_lo}:{cur_lo + take}")
+                      bin_load[b_i] += take
                       cur_lo += take
-                      want -= take
-                      if cur_lo >= cur_hi:
-                          idx += 1
-                          if idx < len(ivs):
-                              cur_lo, cur_hi = ivs[idx]
-                  bins.append(b_list)
+              bins = [b for b in bins if b]
               print("mode=range")
               print(f"total_tasks={total_tasks}")
               print("skip_started=1")
@@ -306,6 +311,7 @@ jobs:
           USE_U2RS: ${{ needs.build.outputs.use_u2rs }}
           MODE: ${{ needs.build.outputs.mode }}
           TOTAL_TASKS: ${{ needs.build.outputs.total_tasks }}
+          PERM: ${{ needs.build.outputs.perm }}
           SKIP_STARTED: ${{ needs.build.outputs.skip_started }}
           PARTS: ${{ join(matrix.bin, ' ') }}
         run: |
@@ -407,86 +413,88 @@ jobs:
           }
           cores=$(nproc)
           JOB_START=$(date +%s)
-          SOFT_LIMIT=$((JOB_START + 300 * 60))
+          JITTER_MIN=$(ASG="$ASSIGNMENT" python3 -I -c 'import hashlib,os; print(int(hashlib.sha256(os.environ["ASG"].encode()).hexdigest()[:8],16)%15)')
+          SOFT_LIMIT=$((JOB_START + (290 + JITTER_MIN) * 60))
           HARD_WAIT_LIMIT=$((JOB_START + 325 * 60))
           if [ "${MODE:-wu}" = "range" ]; then
-            run_range_core() {
-              local cid=$1 slice=$2
-              local split hi
-              if [ "$N" -le 34 ]; then split=8
-              elif [ "$N" -eq 36 ]; then split=9
-              elif [ "$N" -eq 38 ]; then split=10
-              elif [ "$N" -eq 40 ]; then split=11
-              else split=12; fi
-              hi=$(( N / 2 + 2 ))
-              local tok lo hi_t rem d rc done_hi nodes gw_calls gw_dead gw_states
-              for tok in $slice; do
+            split=12
+            if [ "$N" -le 34 ]; then split=8
+            elif [ "$N" -eq 36 ]; then split=9
+            elif [ "$N" -eq 38 ]; then split=10
+            elif [ "$N" -eq 40 ]; then split=11; fi
+            hi=$(( N / 2 + 2 ))
+            perm_mode="${PERM:-identity}"
+            for tok in $PARTS; do
+              cur_lo=${tok%%:*}
+              hi_t=${tok#*:}
+              while [ "$cur_lo" -lt "$hi_t" ]; do
                 rem=$(( SOFT_LIMIT - $(date +%s) ))
                 [ "$rem" -gt 10 ] || break
-                lo=${tok%%:*}
-                hi_t=${tok#*:}
-                d="work/c${cid}_${lo}_${hi_t}"
-                mkdir -p "$d"
-                local uargs=("$N" -mstonly -noreduce -notour -tau 0 -threads 1 -aot -aotm -alt 4 -adapt 1 -split "$split" -walk 8 "$hi" -gwv 1 -walkc 2 -w3ent 2 -w3nb 4 -w3inc 2 -gwlim 100000 -range "$lo" "$hi_t" -max-secs "$rem")
+                chunk_lim=1800
+                [ "$rem" -lt "$chunk_lim" ] && chunk_lim=$rem
+                d="work/r_${cur_lo}_${hi_t}"
+                rm -rf "$d"; mkdir -p "$d"
+                uargs=("$N" -mstonly -noreduce -notour -tau 0 -threads "$cores" -perm "$perm_mode" -aot -aotm -alt 4 -adapt 1 -split "$split" -walk 8 "$hi" -gwv 1 -walkc 2 -w3ent 2 -w3nb 4 -w3inc 2 -gwlim 100000 -range "$cur_lo" "$hi_t" -max-secs "$chunk_lim")
                 if [ "$P" = 1 ]; then uargs+=(-prime); fi
                 ./bin/u2rs "${uargs[@]}" > "$d/u2rs.out" 2> "$d/u2rs.err"
                 rc=$?
-                if [ "$rc" = 0 ]; then
-                  done_hi=$(grep -Eo 'RANGE lo=[0-9]+ hi=[0-9]+' "$d/u2rs.err" | tail -n1 | sed -E 's/.*hi=([0-9]+)/\1/' || true)
-                  done_hi=${done_hi:-$lo}
-                  u2rs_total=$(grep -Eo 'total_tasks=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true)
-                  if [ -z "$u2rs_total" ] || [ "$u2rs_total" != "$TOTAL_TASKS" ]; then
-                    echo "ERROR: u2rs total_tasks=${u2rs_total:-missing} != campaign TOTAL_TASKS=$TOTAL_TASKS" >&2
-                    exit 1
-                  fi
-                  if [ "$done_hi" -gt "$lo" ]; then
-                    nodes=$(grep -Eo 'nodes=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); nodes=${nodes:-0}
-                    gw_calls=$(grep -Eo 'calls=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_calls=${gw_calls:-0}
-                    gw_dead=$(grep -Eo 'dead=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_dead=${gw_dead:-0}
-                    gw_states=$(grep -Eo 'states=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_states=${gw_states:-0}
-                    ./bin/check42 --sep-range "$N" "$lo" "$done_hi" "$u2rs_total" "$P" "$nodes" "$gw_calls" "$gw_dead" "$gw_states" < "$d/u2rs.out" > "$d/stdout" 2> "$d/stderr"
-                    echo $? > "$d/exit"
-                    D="$d" LO="$lo" HI="$done_hi" python3 -I - <<'PY'
-          import json, os
+                if [ "$rc" != 0 ]; then
+                  echo "u2rs exited with $rc on [$cur_lo, $hi_t)" >&2
+                  break
+                fi
+                done_hi=$(grep -Eo 'RANGE lo=[0-9]+ hi=[0-9]+' "$d/u2rs.err" | tail -n1 | sed -E 's/.*hi=([0-9]+)/\1/' || true)
+                done_hi=${done_hi:-$cur_lo}
+                u2rs_total=$(grep -Eo 'total_tasks=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true)
+                if [ -z "$u2rs_total" ] || [ "$u2rs_total" != "$TOTAL_TASKS" ]; then
+                  echo "ERROR: u2rs total_tasks=${u2rs_total:-missing} != campaign TOTAL_TASKS=$TOTAL_TASKS" >&2
+                  exit 1
+                fi
+                if [ "$done_hi" -le "$cur_lo" ]; then
+                  break
+                fi
+                nodes=$(grep -Eo 'nodes=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); nodes=${nodes:-0}
+                elapsed_s=$(grep -Eo 'elapsed_s=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); elapsed_s=${elapsed_s:-0}
+                words_sha=$(grep -Eo 'words_sha256=[0-9a-f]{64}' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); words_sha=${words_sha:-}
+                gw_calls=$(grep -Eo 'calls=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_calls=${gw_calls:-0}
+                gw_dead=$(grep -Eo 'dead=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_dead=${gw_dead:-0}
+                gw_states=$(grep -Eo 'states=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_states=${gw_states:-0}
+                ./bin/check42 --sep-range "$N" "$cur_lo" "$done_hi" "$u2rs_total" "$P" "$nodes" "$gw_calls" "$gw_dead" "$gw_states" < "$d/u2rs.out" > "$d/stdout" 2> "$d/stderr"
+                echo $? > "$d/exit"
+                D="$d" LO="$cur_lo" HI="$done_hi" NODES="$nodes" ELAPSED="$elapsed_s" WSHA="$words_sha" python3 -I - <<'PY'
+          import json, os, re
           d = os.environ["D"]
           rd = lambda n: open(os.path.join(d, n), "rb").read().decode("utf-8", "replace")
-          rec = {"N": int(os.environ["N"]), "P": int(os.environ["P"]),
-                 "lo": int(os.environ["LO"]), "hi": int(os.environ["HI"]),
-                 "exit": int(rd("exit").strip()), "stdout": rd("stdout"), "stderr": rd("stderr")}
+          stderr = rd("stderr")
+          stdout = rd("stdout")
+          ex = int(rd("exit").strip())
+          targets = []
+          has_witness = False
+          for line in stderr.splitlines():
+              m = re.fullmatch(r"RESULT n=\d+ lo=\d+ hi=\d+ total=\d+ target=(\S+) ok=(true|false)", line.strip())
+              if m:
+                  ok = (m.group(2) == "true")
+                  targets.append({"target": m.group(1), "ok": ok})
+                  if not ok:
+                      has_witness = True
+          raw_words = [ln for ln in stdout.splitlines() if ln.strip()]
+          rec = {
+              "N": int(os.environ["N"]), "P": int(os.environ["P"]),
+              "lo": int(os.environ["LO"]), "hi": int(os.environ["HI"]),
+              "exit": ex, "nodes": int(os.environ["NODES"] or 0),
+              "elapsed_s": int(os.environ["ELAPSED"] or 0),
+              "words_count": len(raw_words),
+              "words_sha256": os.environ.get("WSHA", ""),
+              "targets": targets,
+              "stderr": stderr,
+              "stdout": stdout if has_witness else "",
+          }
+          if has_witness:
+              rec["words"] = raw_words
           json.dump(rec, open("out/range-%d-%d.json" % (rec["lo"], rec["hi"]), "w", encoding="utf-8"))
           PY
-                  fi
-                  [ "$done_hi" -lt "$hi_t" ] && break
-                fi
+                rm -f "$d/u2rs.out" "$d/stdout"
+                cur_lo=$done_hi
               done
-            }
-            # Federated Level-2 subdivision: split this VM's ranges evenly across all local cores (4).
-            mapfile -t CORE_SLICES < <(CORES="$cores" python3 -I - <<'PY'
-          import os
-          ivs = [tuple(int(x) for x in t.split(":")) for t in os.environ["PARTS"].split()]
-          total = sum(b - a for a, b in ivs)
-          nc = min(int(os.environ["CORES"]), total)
-          idx, cur_lo, cur_hi = 0, ivs[0][0], ivs[0][1]
-          for i in range(nc):
-              want = total // nc + (1 if i < total % nc else 0)
-              out = []
-              while want > 0 and idx < len(ivs):
-                  take = min(want, cur_hi - cur_lo)
-                  out.append(f"{cur_lo}:{cur_lo + take}")
-                  cur_lo += take
-                  want -= take
-                  if cur_lo >= cur_hi:
-                      idx += 1
-                      if idx < len(ivs):
-                          cur_lo, cur_hi = ivs[idx]
-              print(" ".join(out))
-          PY
-            )
-            cid=0
-            for slice in "${CORE_SLICES[@]}"; do
-              [ -n "$slice" ] || continue
-              run_range_core "$cid" "$slice" &
-              cid=$((cid + 1))
             done
           else
             running=0

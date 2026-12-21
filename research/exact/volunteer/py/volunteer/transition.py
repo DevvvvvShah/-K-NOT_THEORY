@@ -191,6 +191,8 @@ def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[d
     remaining = subtract_intervals(total, covered)
     covered_tasks = sum(b - a for a, b in covered)
     credit: dict[str, int] = {}
+    nodes_by_account: dict[str, int] = {}
+    elapsed_by_account: dict[str, float] = {}
     # Credit each account for the non-overlapping tasks it contributed (in submission order)
     # using sorted disjoint interval maintenance + bisect (O(log k) lookup per entry).
     starts: list[int] = []
@@ -222,8 +224,11 @@ def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[d
         ends[i:j] = [new_hi]
         if gained > 0:
             credit[acc] = credit.get(acc, 0) + gained
+            nodes_by_account[acc] = nodes_by_account.get(acc, 0) + int(r.get("nodes") or 0)
+            elapsed_by_account[acc] = round(elapsed_by_account.get(acc, 0.0) + float(r.get("elapsed_s") or 0.0), 3)
     state = {"mode": "range", "total_tasks": total, "covered": covered, "remaining": remaining,
-             "credit": dict(sorted(credit.items())), "entries": len(range_rows)}
+             "credit": dict(sorted(credit.items())), "nodes": dict(sorted(nodes_by_account.items())),
+             "elapsed_s": dict(sorted(elapsed_by_account.items())), "entries": len(range_rows)}
     status = {
         "campaign": c.id,
         "mode": "range",
@@ -237,6 +242,8 @@ def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[d
         "need1": [],
         "disputed": [],
         "credit": dict(sorted(credit.items())),
+        "nodes": dict(sorted(nodes_by_account.items())),
+        "elapsed_s": dict(sorted(elapsed_by_account.items())),
     }
     return state, status
 

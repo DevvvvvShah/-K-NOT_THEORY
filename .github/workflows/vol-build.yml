@@ -338,7 +338,7 @@ jobs:
                           "--u2rs-url", uurl, "--u2rs-sha256", usha]
                   if mode == "range":
                       tt = count_tasks(spec["N"], spec.get("P", 0))
-                      args += ["--mode", "range", "--total-tasks", str(tt)]
+                      args += ["--mode", "range", "--total-tasks", str(tt), "--perm", "affine-phi-v1"]
                   for k in ("P", "assignment_wus", "max_jobs", "deadline_hours"):
                       if k in spec:
                           args += ["--" + k.replace("_", "-"), str(spec[k])]
@@ -351,7 +351,7 @@ jobs:
                   if mode == "range":
                       existing_c = json.load(open(cpath, encoding="utf-8"))
                       tt = count_tasks(int(existing_c["N"]), int(existing_c.get("P", 0)))
-                      args += ["--mode", "range", "--total-tasks", str(tt)]
+                      args += ["--mode", "range", "--total-tasks", str(tt), "--perm", "affine-phi-v1"]
                   for k in ("assignment_wus", "max_jobs", "deadline_hours"):
                       if k in spec:
                           args += ["--" + k.replace("_", "-"), str(spec[k])]

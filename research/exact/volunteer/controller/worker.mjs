@@ -32,6 +32,9 @@ const JWKS_TTL_MS = 3600 * 1000;
 const JWKS_FORCE_GAP_MS = 60 * 1000;       // an unknown key id forces a refetch of the JWKS at most this often
 const COLLECT_RETRY_MS = 20 * 60 * 1000;   // a collect that has not answered after this long is started again ...
 const MAX_COLLECT_DISPATCHES = 3;          // ... at most twice (three starts in all); then the assignment fails
+const MAX_COLLECT_IN_FLIGHT = 2;           // controller-side cap on simultaneous vol-collect runs
+const MAX_RANGE_INTERVALS = 64;            // hard cap on intervals per range dispatch (prevents URL/input bloat)
+const DEFAULT_RANGE_BOOTSTRAP_BUDGET = 10000; // Sprint 1 conservative cap before empirical throughput data exists
 const STUCK_MS = 30 * 60 * 1000;           // a run that has not started, or a running one that is not heard of, after this long
 const LAST_WEBHOOK_GAP_MS = 60 * 1000;     // last_webhook is written at most once a minute
 const STATUS_CACHE_S = 60;                 // /status is kept this many seconds
@@ -373,8 +376,32 @@ async function dispatchCollect(env, a, runId) {
   } catch { return 0; }
 }
 
-/** A run has ended (seen by the webhook, or by the poll of a run that looks stuck). Cancelled runs fail
- *  the assignment; any other end starts the collector. Needs a live assignment row `a` and run = {id, conclusion}. */
+/** Dispatch queued collecting assignments (dispatches = 0) up to MAX_COLLECT_IN_FLIGHT. */
+async function drainCollectQueue(env) {
+  const activeRow = await one(env, `SELECT COUNT(*) AS n FROM collecting WHERE dispatches > 0`);
+  let inFlight = Number(activeRow?.n) || 0;
+  if (inFlight >= MAX_COLLECT_IN_FLIGHT) return 0;
+  const queued = await rows(env, `SELECT a.id, a.campaign, a.repo, a.wus, a.run_id
+                                  FROM collecting c JOIN assignments a ON a.id = c.assignment
+                                  WHERE c.dispatches = 0 AND a.state = 'collecting'
+                                  ORDER BY c.since ASC LIMIT ?`, MAX_COLLECT_IN_FLIGHT - inFlight);
+  let started = 0;
+  for (const a of queued) {
+    await exec(env, 'UPDATE collecting SET since = ?, dispatches = 1 WHERE assignment = ?', iso(now(env)), a.id);
+    const status = await dispatchCollect(env, a, a.run_id);
+    if (status !== 204) {
+      await finish(env, a.id, 'failed', { reason: `collect dispatch status ${status}` });
+      await log(env, 'error', `could not start queued vol-collect for ${a.repo} (status ${status})`);
+    } else {
+      started++;
+      await log(env, 'run', `${a.repo}: dequeued run ${a.run_id} for collecting`);
+    }
+  }
+  return started;
+}
+
+/** A run has ended (seen by the webhook, or by the poll of a run that looks stuck). Cancelled or failed runs
+ *  without a non-expired result artifact release immediately; otherwise enqueue/start the collector. */
 async function runCompleted(env, a, run) {
   await exec(env, 'UPDATE assignments SET run_id = ? WHERE id = ?', run.id, a.id);
   if (run.conclusion === 'skipped') {
@@ -382,7 +409,7 @@ async function runCompleted(env, a, run) {
     await log(env, 'run', `${a.repo}: run skipped`);
     return;
   }
-  if (run.conclusion === 'cancelled') {
+  if (run.conclusion === 'cancelled' || run.conclusion === 'failure') {
     let hasResult = false;
     try {
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
@@ -390,15 +417,28 @@ async function runCompleted(env, a, run) {
         const ar = await gh('GET', `/repos/${a.repo}/actions/runs/${run.id}/artifacts?name=result&per_page=10`,
           await installationToken(env, f.installation_id));
         if (ar.status === 200 && Array.isArray(ar.data?.artifacts)) {
-          hasResult = ar.data.artifacts.some(x => x.name === 'result' && !x.expired);
+          const totalCount = Number.isInteger(ar.data.total_count) ? ar.data.total_count : ar.data.artifacts.length;
+          hasResult = totalCount > 0 && ar.data.artifacts.some(x => x.name === 'result' && !x.expired);
         }
       }
     } catch { hasResult = false; }
     if (!hasResult) {
-      await finish(env, a.id, 'failed', { reason: 'run cancelled' });
-      await log(env, 'run', `${a.repo}: run cancelled`);
+      const reason = run.conclusion === 'cancelled' ? 'run cancelled' : 'run failure (no result artifact)';
+      await finish(env, a.id, 'failed', { reason });
+      await log(env, 'run', `${a.repo}: ${reason}`);
       return;
     }
+  }
+  const activeRow = await one(env, `SELECT COUNT(*) AS n FROM collecting WHERE dispatches > 0`);
+  const inFlight = Number(activeRow?.n) || 0;
+  if (inFlight >= MAX_COLLECT_IN_FLIGHT) {
+    await env.DB.batch([
+      q(env, `UPDATE assignments SET state = 'collecting' WHERE id = ?`, a.id),
+      q(env, `INSERT INTO collecting (assignment, since, dispatches) VALUES (?, ?, 0)
+              ON CONFLICT(assignment) DO UPDATE SET since = excluded.since, dispatches = 0`, a.id, iso(now(env))),
+    ]);
+    await log(env, 'run', `${a.repo}: run ${run.id} ended (${run.conclusion}), queued for collecting (${inFlight}/${MAX_COLLECT_IN_FLIGHT} in flight)`);
+    return;
   }
   await env.DB.batch([
     q(env, `UPDATE assignments SET state = 'collecting' WHERE id = ?`, a.id),
@@ -662,6 +702,15 @@ async function collected(request, env, ctx) {
     const rawWus = JSON.parse(a.wus || '[]');
     const isRangeAsg = Array.isArray(rawWus) && rawWus.some(x => typeof x === 'string' && x.includes(':'));
     if (isRangeAsg) {
+      // Cache recently-accepted ranges in settings so CDN lag in status.json never re-dispatches them.
+      if (rangesAcc.length) {
+        const setKey = `accepted_ranges:${a.campaign}`;
+        const curSet = await getSettings(env);
+        let prev = [];
+        try { prev = parseRanges(JSON.parse(curSet[setKey] || '[]')); } catch { prev = []; }
+        const merged = parseRanges([...prev, ...rangesAcc]);
+        await setSetting(env, setKey, JSON.stringify(merged));
+      }
       await finish(env, a.id, 'done', outcome);
       await log(env, 'collected', `${a.repo}: ${tasksAcc.toLocaleString()} task(s) recorded across ${rangesAcc.length} range(s)`);
     } else {
@@ -700,6 +749,7 @@ async function collected(request, env, ctx) {
     await finish(env, a.id, 'failed', outcome);
     await log(env, 'error', `${a.repo}: collection failed (${outcome.reason})`);
   }
+  try { await drainCollectQueue(env); } catch { /* retried on next unstick/cron */ }
   if (ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true }));
   return json({ ok: true });
 }
@@ -981,17 +1031,74 @@ export function subtractRanges(base, sub) {
   return out;
 }
 
-export function takeRanges(pool, want, maxSegments = 120) {
-  const taken = [], rest = [];
+export function intersectRanges(a, b) {
+  const pa = parseRanges(a);
+  if (!pa.length) return [];
+  const pb = parseRanges(b);
+  if (!pb.length) return [];
+  return subtractRanges(pa, subtractRanges(pa, pb));
+}
+
+/** Hole-first range allocation: take small leftover holes whole from the front of pool before slicing
+ *  large intervals, strictly capped at `maxSegments` intervals per dispatch. */
+export function takeRanges(pool, want, maxSegments = MAX_RANGE_INTERVALS) {
+  const norm = parseRanges(pool);
   let rem = Math.max(0, Math.floor(want));
-  for (const [lo, hi] of pool) {
-    if (rem <= 0 || taken.length >= maxSegments) { rest.push([lo, hi]); continue; }
-    const take = Math.min(rem, hi - lo);
-    taken.push([lo, lo + take]);
-    rem -= take;
-    if (lo + take < hi) rest.push([lo + take, hi]);
+  const cap = Math.max(1, Math.floor(maxSegments || MAX_RANGE_INTERVALS));
+  const taken = [];
+  const leftover = [];
+  if (rem <= 0 || !norm.length) return { taken, rest: norm };
+
+  // Pass 1: take small holes whole first (smallest first to reduce fragmentation).
+  const indexed = norm.map((iv, idx) => ({ lo: iv[0], hi: iv[1], len: iv[1] - iv[0], idx }));
+  const consumed = new Set();
+  for (const item of indexed.slice().sort((a, b) => a.len - b.len || a.lo - b.lo)) {
+    if (taken.length >= cap || rem <= 0) break;
+    if (item.len <= rem) {
+      taken.push([item.lo, item.hi]);
+      consumed.add(item.idx);
+      rem -= item.len;
+    }
   }
-  return { taken, rest };
+  // Pass 2: slice remaining tasks from unconsumed intervals in ascending order.
+  for (const item of indexed) {
+    if (consumed.has(item.idx)) continue;
+    if (rem <= 0 || taken.length >= cap) {
+      leftover.push([item.lo, item.hi]);
+      continue;
+    }
+    const take = Math.min(rem, item.len);
+    taken.push([item.lo, item.lo + take]);
+    rem -= take;
+    if (item.lo + take < item.hi) leftover.push([item.lo + take, item.hi]);
+  }
+  taken.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  leftover.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return { taken, rest: leftover };
+}
+
+/** Estimate a fork's 1.5x expected 5-hour task budget from recent completed range assignments. */
+async function estimateRangeBudget(env, campaign, repo) {
+  const recent = await rows(env, `SELECT repo, created, finished, outcome FROM assignments
+    WHERE campaign = ? AND state = 'done' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 30`, campaign);
+  const computeRate = list => {
+    let tasks = 0, secs = 0;
+    for (const row of list) {
+      let out;
+      try { out = JSON.parse(row.outcome || '{}'); } catch { continue; }
+      const ta = Number(out.tasks_accepted) || 0;
+      const dt = (Date.parse(row.finished) - Date.parse(row.created)) / 1000;
+      if (ta > 0 && Number.isFinite(dt) && dt >= 60) {
+        tasks += ta;
+        secs += dt;
+      }
+    }
+    return secs > 0 ? tasks / secs : null;
+  };
+  const repoRate = computeRate(recent.filter(r => String(r.repo).toLowerCase() === String(repo).toLowerCase()));
+  const fleetRate = repoRate ?? computeRate(recent);
+  if (!(fleetRate > 0)) return DEFAULT_RANGE_BOOTSTRAP_BUDGET;
+  return Math.max(1, Math.ceil(fleetRate * 5 * 3600 * 1.5));
 }
 
 /** The most work units one assignment may hold: capped at maxParts (default HARD_MAX_PARTS_PER_RUN = 2048) and MAX_WUS_PER_RUN (512). */
@@ -1107,6 +1214,7 @@ async function unstick(env, t) {
       await exec(env, 'INSERT OR IGNORE INTO collecting (assignment, since, dispatches) VALUES (?, ?, 1)', a.id, iso(t));
       continue;
     }
+    if (a.dispatches === 0) continue; // waiting in collect queue for an in-flight slot
     if (t - Date.parse(a.since) < COLLECT_RETRY_MS) continue;
     if (a.dispatches >= MAX_COLLECT_DISPATCHES) {
       await finish(env, a.id, 'failed', { reason: 'collect did not finish' });
@@ -1117,6 +1225,7 @@ async function unstick(env, t) {
     const status = await dispatchCollect(env, a, a.run_id);
     await log(env, 'run', `${a.repo}: collect started again (start ${a.dispatches + 1} of ${MAX_COLLECT_DISPATCHES}, status ${status})`);
   }
+  try { await drainCollectQueue(env); } catch { /* retried on next pass */ }
 }
 
 /** Once a day: the progress and job rows of assignments that ended more than 2 days ago are deleted, and events capped at 1000. */
@@ -1225,7 +1334,15 @@ export async function schedule(env, opts = {}) {
     for (const row of liveRangeRows) {
       try { liveIvs.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
     }
-    freeRangePool = subtractRanges(st.remaining || [], liveIvs);
+    // Trim accepted_ranges:<campaign> against status.json remaining (CDN-lag guard).
+    const accKey = `accepted_ranges:${c.id}`;
+    let accRaw = [];
+    try { accRaw = parseRanges(JSON.parse(set[accKey] || '[]')); } catch { accRaw = []; }
+    const accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
+    if (accRaw.length && JSON.stringify(accActive) !== JSON.stringify(accRaw)) {
+      await setSetting(env, accKey, accActive.length ? JSON.stringify(accActive) : '');
+    }
+    freeRangePool = subtractRanges(subtractRanges(st.remaining || [], liveIvs), accActive);
   }
   let costs = null;   // seconds of the finished parts of this campaign, read when the first fork gets work
   const useStride = !isRange && !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
@@ -1320,8 +1437,11 @@ export async function schedule(env, opts = {}) {
         reasons.push(`${f.repo}: no open tasks left`);
         continue;
       }
-      const share = Math.max(1, Math.ceil(remTasks / Math.max(1, strideNow)));
-      const { taken: slice, rest } = takeRanges(freeRangePool, share, 120);
+      const budget = await estimateRangeBudget(env, c.id, f.repo);
+      const nForksNow = Math.max(1, strideNow);
+      const fairShare = Math.max(1, Math.ceil(remTasks / nForksNow));
+      const share = remTasks <= nForksNow * budget ? fairShare : Math.max(1, Math.min(fairShare, budget));
+      const { taken: slice, rest } = takeRanges(freeRangePool, share, MAX_RANGE_INTERVALS);
       if (!slice.length) {
         reasons.push(`${f.repo}: no open tasks left`);
         continue;

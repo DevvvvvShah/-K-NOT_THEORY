@@ -29,7 +29,13 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
         return Err("usage: u2rs N [options]".to_string());
     }
     let mut c = Cfg::new();
-    let mut opts = driver::RunOpts { out: None, range: None, max_secs: None, count_tasks: false };
+    let mut opts = driver::RunOpts {
+        out: None,
+        range: None,
+        max_secs: None,
+        count_tasks: false,
+        perm: driver::PermMode::Identity,
+    };
     c.n = args[1].parse::<i32>().unwrap_or(0);
     c.threads = match std::thread::available_parallelism() {
         Ok(v) => v.get(),
@@ -92,6 +98,17 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
                 }
             }
             "-count-tasks" => opts.count_tasks = true,
+            "-perm" => {
+                i += 1;
+                if i >= args.len() {
+                    return Err("missing option value".to_string());
+                }
+                opts.perm = match args[i].as_str() {
+                    "identity" => driver::PermMode::Identity,
+                    "affine-phi-v1" => driver::PermMode::AffinePhiV1,
+                    other => return Err(format!("unknown -perm mode {} (expected identity or affine-phi-v1)", other)),
+                };
+            }
             "-threads" => c.threads = arg_i(args, &mut i)? as usize,
             "-out" => {
                 i += 1;

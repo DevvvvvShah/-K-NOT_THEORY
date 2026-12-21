@@ -1910,3 +1910,53 @@ test('collected: witness status auto-pauses controller and fires alert without s
   assert.ok(sent.length >= 1 && /witness/i.test(sent[0].content));
   delete env.ALERT_WEBHOOK;
 });
+
+test('PR2: accepted_ranges CDN-lag guard, collect cap=2, failure without artifact skips collect', async () => {
+  gh.campaign.mode = 'range';
+  gh.campaign.total_tasks = 1000;
+  gh.status = {
+    campaign: 'C', mode: 'range', total_tasks: 1000, covered_tasks: 0,
+    remaining: [[0, 1000]], n_wus: 1000, accepted: 0, need0: [], need1: [], disputed: [], credit: {},
+  };
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  await addFork(9, 'carol/-K-NOT_THEORY');
+  await schedule(env, {});
+  const asgs = all(`SELECT id, repo, wus FROM assignments ORDER BY repo`);
+  assert.equal(asgs.length, 3);
+
+  // 1. Alice finishes [0, 100) while status.json still lags at [[0, 1000]].
+  await collectedReq({ assignment: asgs[0].id, status: 'accepted', tasks_accepted: 100, ranges_accepted: [[0, 100]] });
+  const savedAcc = JSON.parse(all(`SELECT v FROM settings WHERE k = 'accepted_ranges:C'`)[0].v);
+  assert.deepEqual(savedAcc, [[0, 100]]);
+  await schedule(env, {});
+  const aliceNext = all(`SELECT wus FROM assignments WHERE repo = 'alice/-K-NOT_THEORY' AND state = 'dispatched'`)[0];
+  assert.deepEqual(JSON.parse(aliceNext.wus), ['100:334']);
+
+  // Once status.json catches up past 100, accepted_ranges is trimmed automatically.
+  gh.status.remaining = [[100, 1000]];
+  await schedule(env, {});
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'accepted_ranges:C'`).length, 0);
+
+  // 2. Collect concurrency cap = 2: 3rd completed run queues with dispatches = 0, dequeues on /collected.
+  gh.calls.length = 0;
+  const aliceId = aliceNext ? all(`SELECT id FROM assignments WHERE repo = 'alice/-K-NOT_THEORY' AND state = 'dispatched'`)[0].id : asgs[0].id;
+  await hook('workflow_run', runEvent('completed', aliceId, { id: 1001 }));
+  await hook('workflow_run', { ...runEvent('completed', asgs[1].id, { id: 1002 }), repository: { full_name: 'bob/-K-NOT_THEORY' } });
+  await hook('workflow_run', { ...runEvent('completed', asgs[2].id, { id: 1003 }), repository: { full_name: 'carol/-K-NOT_THEORY' } });
+  assert.equal(collectCalls().length, 2);
+  assert.equal(all(`SELECT dispatches FROM collecting WHERE assignment = '${asgs[2].id}'`)[0].dispatches, 0);
+  await collectedReq({ assignment: aliceId, status: 'accepted', tasks_accepted: 234, ranges_accepted: [[100, 334]] });
+  assert.equal(collectCalls().length, 3);
+  assert.equal(all(`SELECT dispatches FROM collecting WHERE assignment = '${asgs[2].id}'`)[0].dispatches, 1);
+
+  // 3. Failure run with total_count: 0 skips vol-collect and fails immediately.
+  extraRoutes([[/\/actions\/runs\/2001\/artifacts\?name=result/, () => reply({ total_count: 0, artifacts: [] })]]);
+  gh.status.remaining = [[334, 1200]];
+  await schedule(env, {});
+  const aliceFailId = all(`SELECT id FROM assignments WHERE repo = 'alice/-K-NOT_THEORY' AND state = 'dispatched'`)[0].id;
+  const callsBefore = collectCalls().length;
+  await hook('workflow_run', runEvent('completed', aliceFailId, { id: 2001, conclusion: 'failure' }));
+  assert.equal(collectCalls().length, callsBefore);
+  assert.equal(all(`SELECT state, outcome FROM assignments WHERE id = '${aliceFailId}'`)[0].state, 'failed');
+});
