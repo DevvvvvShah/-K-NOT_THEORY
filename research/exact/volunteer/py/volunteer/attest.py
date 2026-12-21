@@ -36,7 +36,7 @@ ASSIGNMENT_RE = re.compile(r"^[0-9a-f]{32}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 MAX_RESULT_BYTES = 64 * 1024 * 1024
-# What the compare API says about S...main when S is part of main (S is behind main, or is main).
+# What the compare API says about main...S when S is part of main (S is behind main, or is main).
 ANCESTOR_STATUSES = ("behind", "identical")
 # What it says about min_commit...S when S is not older than min_commit (S is ahead of it, or is it).
 NOT_OLDER_STATUSES = ("ahead", "identical")
@@ -95,7 +95,7 @@ def check_certificate(att: object, result_sha256: str, fork: str, run_id: str,
     an old commit with an early, buggy vol-run.yml.  min_status is the "status" of
     GET /repos/<ours>/compare/<min_commit>...S: "ahead" or "identical" means S is not older.
 
-    compare_status is the "status" field of GET /repos/<ours>/compare/S...main ("not-found" if GitHub
+    compare_status is the "status" field of GET /repos/<ours>/compare/main...S ("not-found" if GitHub
     answered 404).  collect() handles a failed call (None, "error") before it gets here.  The attestation is accepted only if S is an ancestor of our main (status "behind" or
     "identical").  Testing "the commit exists in our repository" would be wrong: GitHub serves the
     commits of forks under the parent's URL as well.
@@ -215,6 +215,7 @@ class Outcome:
     wus_disputed: list[int] = field(default_factory=list)    # a part differs from a trusted part
     tasks_accepted: int = 0                                  # range mode: total tasks covered in this run
     ranges_accepted: list[list[int]] = field(default_factory=list)  # range mode: [[lo, hi], ...]
+    witness: bool = False                                    # valid attested run reported ok=false (quarantined)
 
     def to_json(self) -> dict:
         d = {"accepted": self.accepted, "error": self.error, "kind": self.kind, "reason": self.reason,
@@ -222,6 +223,9 @@ class Outcome:
         if self.tasks_accepted or self.ranges_accepted:
             d["tasks_accepted"] = self.tasks_accepted
             d["ranges_accepted"] = self.ranges_accepted
+        if self.witness:
+            d["witness"] = True
+            d["status"] = "witness"
         return d
 
 
@@ -247,16 +251,20 @@ def _in_assigned_ranges(lo: int, hi: int, assigned: list[tuple[int, int]]) -> bo
 
 
 def _check_range_result(result: object, c: Campaign, fork: str, assignment: str, run_id: str,
-                        assigned_ranges: list[tuple[int, int]]) -> tuple[list[str], list[dict]]:
-    """Validate result.json for a liquid range-mode campaign."""
+                        assigned_ranges: list[tuple[int, int]], expected_campaign: str | None = None
+                        ) -> tuple[list[str], list[dict], list[dict]]:
+    """Validate result.json for a liquid range-mode campaign.
+    Returns (errors, verified_ranges, witness_ranges).
+    Valid attested runs with ok=false are quarantined into witness_ranges (never refused as bad)."""
     from volunteer.campaign import expected_targets
     errors: list[str] = []
+    want_camp = expected_campaign or c.id
     if not isinstance(result, dict):
-        return ["result.json is not an object"], []
+        return ["result.json is not an object"], [], []
     if result.get("v") != 1:
         errors.append(f"version {result.get('v')!r}, expected 1")
-    if result.get("campaign") != c.id:
-        errors.append(f"campaign {result.get('campaign')!r}, expected {c.id!r}")
+    if result.get("campaign") != want_camp or c.id != want_camp:
+        errors.append(f"campaign {result.get('campaign')!r}, expected {want_camp!r}")
     if result.get("assignment") != assignment:
         errors.append("assignment in the file differs from the one we were told")
     if str(result.get("fork", "")).lower() != fork.lower():
@@ -274,13 +282,27 @@ def _check_range_result(result: object, c: Campaign, fork: str, assignment: str,
         pin = ((c.runner or {}).get("check42") or {}).get("sha256")
         if pin is not None and result["check42_sha256"] != pin:
             errors.append(f"check42_sha256 {result['check42_sha256']} is not the pinned binary {pin}")
+    # Range mode requires u2rs pinned and matched on result.json.
+    upin = ((c.runner or {}).get("u2rs") or {}).get("sha256")
+    if not (isinstance(upin, str) and SHA256_RE.match(upin)):
+        errors.append("range-mode campaign must pin runner.u2rs.sha256")
+    elif not (isinstance(result.get("u2rs_sha256"), str) and SHA256_RE.match(result["u2rs_sha256"])):
+        errors.append("u2rs_sha256 is missing or not 64 hex digits")
+    elif result["u2rs_sha256"] != upin:
+        errors.append(f"u2rs_sha256 {result['u2rs_sha256']} is not the pinned binary {upin}")
+    total = int(c.total_tasks or 0)
+    if not _is_int(result.get("total_tasks")) or int(result["total_tasks"]) != total:
+        errors.append(f"total_tasks {result.get('total_tasks')!r} does not match campaign total_tasks={total}")
     raw_ranges = result.get("ranges")
     if not isinstance(raw_ranges, list):
         errors.append("ranges must be a list")
-        return errors, []
+        return errors, [], []
+    if not raw_ranges:
+        return errors, [], []
     want_targets = expected_targets(c)
-    total = int(c.total_tasks or 0)
     verified: list[dict] = []
+    witnesses: list[dict] = []
+    seen_bounds: list[tuple[int, int]] = []
     for i, rec in enumerate(raw_ranges):
         if not isinstance(rec, dict):
             errors.append(f"range {i} is not an object")
@@ -298,33 +320,63 @@ def _check_range_result(result: object, c: Campaign, fork: str, assignment: str,
         stderr = str(rec.get("stderr", ""))
         stdout = str(rec.get("stdout", ""))
         seen_t: list[str] = []
+        bad_targets: list[str] = []
+        hdr_bad = False
         for line in stderr.splitlines():
             m = re.fullmatch(r"RESULT n=(\d+) lo=(\d+) hi=(\d+) total=(\d+) target=(\S+) ok=(true|false)", line.strip())
             if m:
                 if (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))) != (c.N, lo, hi, total):
                     errors.append(f"range [{lo}, {hi}): RESULT header mismatch")
+                    hdr_bad = True
                 elif m.group(6) != "true":
-                    errors.append(f"range [{lo}, {hi}): target {m.group(5)} reported ok=false")
+                    bad_targets.append(m.group(5))
                 seen_t.append(m.group(5))
+        if hdr_bad:
+            continue
         if seen_t != want_targets:
             errors.append(f"range [{lo}, {hi}): targets {seen_t} != expected {want_targets}")
             continue
+        seen_bounds.append((lo, hi))
         canon = sha256_bytes((stdout + "\n---\n" + stderr).encode("utf-8"))
-        words = [ln for ln in stdout.splitlines() if ln.strip()]
+        words_raw = rec.get("words") if isinstance(rec.get("words"), list) else [ln for ln in stdout.splitlines() if ln.strip()]
+        words_count = int(rec["words_count"]) if _is_int(rec.get("words_count")) else len(words_raw)
         m_nodes = re.search(r"nodes=(\d+)", stderr)
-        nodes = int(m_nodes.group(1)) if m_nodes else 0
-        verified.append({"lo": lo, "hi": hi, "canon": canon, "words": len(words), "nodes": nodes})
-    return errors, verified
+        nodes = int(rec["nodes"]) if _is_int(rec.get("nodes")) else (int(m_nodes.group(1)) if m_nodes else 0)
+        elapsed_s = float(rec["elapsed_s"]) if isinstance(rec.get("elapsed_s"), (int, float)) and not isinstance(rec.get("elapsed_s"), bool) else 0.0
+        w_sha = rec.get("words_sha256") if isinstance(rec.get("words_sha256"), str) and SHA256_RE.match(rec["words_sha256"]) else ""
+        if bad_targets:
+            witnesses.append({
+                "lo": lo, "hi": hi, "canon": canon, "words_count": words_count,
+                "words_sha256": w_sha, "nodes": nodes, "elapsed_s": elapsed_s,
+                "bad_targets": bad_targets, "words": words_raw, "raw": rec,
+            })
+        else:
+            verified.append({
+                "lo": lo, "hi": hi, "canon": canon, "words": words_count,
+                "words_count": words_count, "words_sha256": w_sha,
+                "nodes": nodes, "elapsed_s": elapsed_s,
+            })
+    # Check pairwise non-overlap across all reported intervals.
+    seen_bounds.sort()
+    for (a1, b1), (a2, b2) in zip(seen_bounds, seen_bounds[1:]):
+        if a2 < b1:
+            errors.append(f"overlapping ranges [{a1}, {b1}) and [{a2}, {b2})")
+    return errors, verified, witnesses
 
 
 def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: object, fork: str,
             run_id: str, assignment: str, compare_status: str | None,
             min_status: str | None = None, assigned_wus: list[int],
-            assigned_ranges: list[tuple[int, int]] | None = None) -> Outcome:
+            assigned_ranges: list[tuple[int, int]] | None = None,
+            expected_campaign: str | None = None) -> Outcome:
     """Verify one run and write the ledger files (not state.json and status.json: the caller runs
     transition afterwards).  attestation is the parsed output of `gh attestation verify --format json`.
     assigned_wus are the work units the controller gave this assignment; the result may not hold others.
     """
+    if expected_campaign is not None and c.id != expected_campaign:
+        return refuse([f"campaign {c.id!r} does not match expected {expected_campaign!r}"])
+    if not c.open:
+        return refuse([f"campaign {c.id} is closed"])
     if not FORK_RE.match(fork):
         return refuse(["bad fork name"])
     if not re.fullmatch(r"[0-9]{1,20}", run_id):
@@ -350,10 +402,12 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
         result = json.loads(result_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return refuse(["result.json is not JSON"])
+    if expected_campaign is not None and isinstance(result, dict) and result.get("campaign") != expected_campaign:
+        return refuse([f"campaign {result.get('campaign')!r} in result.json does not match expected {expected_campaign!r}"])
     if c.mode == "range":
         if not assigned_ranges:
             return refuse(["no assigned ranges for range-mode campaign"])
-        errors, verified = _check_range_result(result, c, fork, assignment, run_id, assigned_ranges)
+        errors, verified, witnesses = _check_range_result(result, c, fork, assignment, run_id, assigned_ranges, expected_campaign)
         if errors:
             return refuse(errors)
         entry = pick_entry(attestation, digest)
@@ -361,13 +415,47 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
         if not isinstance(bundle, dict):
             return refuse(["the verification output has no bundle"])
         bhash = bundle_hash(bundle)
+        if witnesses:
+            for w in witnesses:
+                ledger.append_witness({
+                    "lo": w["lo"], "hi": w["hi"], "canon": w["canon"],
+                    "account": owner, "fork": fork, "run_id": run_id, "assignment": assignment,
+                    "source_commit": S, "check42_sha256": result["check42_sha256"],
+                    "u2rs_sha256": result["u2rs_sha256"], "result_sha256": digest,
+                    "attestation_sha256": bhash, "bad_targets": w["bad_targets"],
+                    "words_count": w["words_count"], "words_sha256": w["words_sha256"],
+                    "nodes": w["nodes"], "elapsed_s": w["elapsed_s"],
+                    "perm": str(result.get("perm") or "identity"),
+                    "words": w["words"], "range": w["raw"],
+                })
+            ledger.write_attestation(bhash, bundle)
+            names = sorted({t for w in witnesses for t in w["bad_targets"]})
+            return Outcome(False, f"counterexample witness reported for {', '.join(names)} across {len(witnesses)} range(s)",
+                           kind="witness", witness=True)
+        # Idempotency guard: if this exact (assignment, run_id, attestation_sha256) was already collected,
+        # return the previously recorded ranges without duplicating rows in ranges.ndjson.
+        prior = ledger.has_range_submission(assignment, run_id, bhash)
+        if prior:
+            out = Outcome(True, "already collected (idempotent)")
+            for r in prior:
+                lo, hi = int(r["lo"]), int(r["hi"])
+                out.tasks_accepted += (hi - lo)
+                out.ranges_accepted.append([lo, hi])
+            return out
+        if not verified:
+            return Outcome(True, "no ranges completed")
+        perm = str(result.get("perm") or "identity")
         out = Outcome(True)
         for v in verified:
             ledger.append_range({
                 "lo": v["lo"], "hi": v["hi"], "canon": v["canon"],
                 "account": owner, "fork": fork, "run_id": run_id, "assignment": assignment,
                 "source_commit": S, "check42_sha256": result["check42_sha256"],
-                "attestation": bhash, "nodes": v["nodes"], "words": v["words"],
+                "u2rs_sha256": result["u2rs_sha256"], "result_sha256": digest,
+                "attestation": bhash, "attestation_sha256": bhash,
+                "nodes": v["nodes"], "elapsed_s": v["elapsed_s"],
+                "words": v["words"], "words_count": v["words_count"],
+                "words_sha256": v["words_sha256"], "perm": perm,
             })
             out.tasks_accepted += (v["hi"] - v["lo"])
             out.ranges_accepted.append([v["lo"], v["hi"]])

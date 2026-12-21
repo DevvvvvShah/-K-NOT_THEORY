@@ -380,5 +380,120 @@ class TestCli(TempDirCase):
         self.assertFalse((self.tmp / "L" / c.id / "trusted.ndjson").exists())
 
 
+class TestRangeModePR1(TempDirCase):
+    def range_campaign(self, open_=True, **runner_over):
+        r = {
+            "source_commit": SRC, "min_commit": MIN, "max_jobs": 20, "assignment_wus": 8, "deadline_hours": 6,
+            "check42": {"url": "https://github.com/owner/repo/releases/download/check42-x/check42-x", "sha256": BIN},
+            "u2rs": {"url": "https://github.com/owner/repo/releases/download/u2rs-x/u2rs-x", "sha256": "1" * 64},
+        }
+        r.update(runner_over)
+        return replace(make_campaign(M=1, wu_size=1), open=open_, mode="range", total_tasks=100, runner=r)
+
+    def range_doc(self, c, ranges, **over):
+        doc = {
+            "v": 1, "mode": "range", "campaign": c.id, "assignment": ASSIGN, "fork": FORK, "run_id": RUN,
+            "source_commit": SRC, "check42_sha256": BIN, "u2rs_sha256": "1" * 64, "total_tasks": 100,
+            "perm": "identity", "assigned_ranges": ["0:50"], "ranges": ranges,
+        }
+        doc.update(over)
+        return doc
+
+    def range_rec(self, c, lo, hi, ok=True, total=100, stdout=""):
+        targets = camp.expected_targets(c)
+        stderr = "CFG rcMain\n" + "".join(
+            f"RESULT n={c.N} lo={lo} hi={hi} total={total} target={t} ok={'true' if ok or i > 0 else 'false'}\n"
+            for i, t in enumerate(targets)
+        ) + f"N={c.N} range={lo}..{hi}/{total} nodes=42 words=0 gwCalls=0 gwDead=0 gwStates=0\n"
+        return {"N": c.N, "P": c.P, "lo": lo, "hi": hi, "exit": 0, "stdout": stdout, "stderr": stderr}
+
+    def run_range(self, c, doc, assigned=((0, 50),), expected_campaign=None):
+        data = to_bytes(doc)
+        L = Ledger(self.tmp / "ledger", c.id)
+        return L, attest.collect(
+            c, L, result_bytes=data, attestation=att_for(data), fork=FORK, run_id=RUN,
+            assignment=ASSIGN, compare_status="behind", min_status="ahead",
+            assigned_wus=[], assigned_ranges=list(assigned), expected_campaign=expected_campaign,
+        )
+
+    def test_cross_campaign_and_closed_campaign_rejected(self):
+        c = self.range_campaign()
+        doc = self.range_doc(c, [self.range_rec(c, 0, 10)])
+        _, out = self.run_range(c, doc, expected_campaign="OTHER")
+        self.assertFalse(out.accepted)
+        self.assertIn("does not match expected", out.reason)
+        c_closed = self.range_campaign(open_=False)
+        _, out2 = self.run_range(c_closed, doc)
+        self.assertFalse(out2.accepted)
+        self.assertIn("closed", out2.reason)
+
+    def test_u2rs_sha_total_tasks_overlap_and_empty(self):
+        c = self.range_campaign()
+        # wrong u2rs_sha256
+        _, out = self.run_range(c, self.range_doc(c, [self.range_rec(c, 0, 10)], u2rs_sha256="2" * 64))
+        self.assertFalse(out.accepted)
+        self.assertIn("u2rs_sha256", out.reason)
+        # wrong total_tasks
+        _, out = self.run_range(c, self.range_doc(c, [self.range_rec(c, 0, 10)], total_tasks=99))
+        self.assertFalse(out.accepted)
+        self.assertIn("total_tasks", out.reason)
+        # overlapping intervals
+        _, out = self.run_range(c, self.range_doc(c, [self.range_rec(c, 0, 20), self.range_rec(c, 15, 30)]))
+        self.assertFalse(out.accepted)
+        self.assertIn("overlapping", out.reason)
+        # empty ranges is neutral accept with 0 tasks
+        L, out = self.run_range(c, self.range_doc(c, []))
+        self.assertTrue(out.accepted)
+        self.assertEqual(out.tasks_accepted, 0)
+        self.assertEqual(L.ranges(), [])
+
+    def test_witness_quarantine(self):
+        c = self.range_campaign()
+        doc = self.range_doc(c, [self.range_rec(c, 0, 10, ok=False, stdout="enws\n")])
+        L, out = self.run_range(c, doc)
+        self.assertFalse(out.accepted)
+        self.assertTrue(out.witness)
+        self.assertEqual(out.to_json()["status"], "witness")
+        self.assertEqual(L.ranges(), [])
+        ws = L.witnesses()
+        self.assertEqual(len(ws), 1)
+        self.assertEqual(ws[0]["words"], ["enws"])
+
+    def test_idempotent_range_collection(self):
+        c = self.range_campaign()
+        doc = self.range_doc(c, [self.range_rec(c, 0, 10), self.range_rec(c, 10, 25)])
+        data = to_bytes(doc)
+        L = Ledger(self.tmp / "ledger", c.id)
+        out1 = attest.collect(
+            c, L, result_bytes=data, attestation=att_for(data), fork=FORK, run_id=RUN,
+            assignment=ASSIGN, compare_status="behind", min_status="ahead",
+            assigned_wus=[], assigned_ranges=[(0, 50)],
+        )
+        out2 = attest.collect(
+            c, L, result_bytes=data, attestation=att_for(data), fork=FORK, run_id=RUN,
+            assignment=ASSIGN, compare_status="behind", min_status="ahead",
+            assigned_wus=[], assigned_ranges=[(0, 50)],
+        )
+        self.assertTrue(out1.accepted and out2.accepted)
+        self.assertEqual(out1.tasks_accepted, 25)
+        self.assertEqual(out2.tasks_accepted, 25)
+        self.assertEqual(len(L.ranges()), 2)
+
+    def test_decide_ranges_bisect_credit_and_coverage(self):
+        c = self.range_campaign()
+        rows = [
+            {"lo": 10, "hi": 30, "account": "alice"},
+            {"lo": 20, "hi": 40, "account": "bob"},    # overlaps [20, 30) -> gains 10
+            {"lo": 0, "hi": 10, "account": "carol"},   # adjacent left -> gains 10
+            {"lo": 5, "hi": 35, "account": "dave"},    # fully covered -> gains 0
+            {"lo": 30, "hi": 50, "account": "eve"},    # overlaps [30, 40) -> gains 10
+        ]
+        state, status = tr.decide_ranges(c, rows, NOW)
+        self.assertEqual(state["covered"], [[0, 50]])
+        self.assertEqual(state["remaining"], [[50, 100]])
+        self.assertEqual(status["covered_tasks"], 50)
+        self.assertEqual(status["credit"], {"alice": 20, "bob": 10, "carol": 10, "eve": 10})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -48,6 +48,7 @@ jobs:
       source_commit: ${{ steps.camp.outputs.source_commit }}
       mode: ${{ steps.camp.outputs.mode }}
       total_tasks: ${{ steps.camp.outputs.total_tasks }}
+      perm: ${{ steps.camp.outputs.perm }}
     steps:
       # Inputs are text from the caller. They are checked here and reach the shell only through env.
       - name: check the inputs
@@ -180,6 +181,7 @@ jobs:
           else:
               print("use_u2rs=0")
           print("source_commit=" + commit)
+          print("perm=" + str(r.get("perm") or "identity"))
           print("N=%d" % N)
           print("P=%d" % P)
           print("M=%d" % M)
@@ -432,12 +434,17 @@ jobs:
                 if [ "$rc" = 0 ]; then
                   done_hi=$(grep -Eo 'RANGE lo=[0-9]+ hi=[0-9]+' "$d/u2rs.err" | tail -n1 | sed -E 's/.*hi=([0-9]+)/\1/' || true)
                   done_hi=${done_hi:-$lo}
+                  u2rs_total=$(grep -Eo 'total_tasks=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true)
+                  if [ -z "$u2rs_total" ] || [ "$u2rs_total" != "$TOTAL_TASKS" ]; then
+                    echo "ERROR: u2rs total_tasks=${u2rs_total:-missing} != campaign TOTAL_TASKS=$TOTAL_TASKS" >&2
+                    exit 1
+                  fi
                   if [ "$done_hi" -gt "$lo" ]; then
                     nodes=$(grep -Eo 'nodes=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); nodes=${nodes:-0}
                     gw_calls=$(grep -Eo 'calls=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_calls=${gw_calls:-0}
                     gw_dead=$(grep -Eo 'dead=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_dead=${gw_dead:-0}
                     gw_states=$(grep -Eo 'states=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_states=${gw_states:-0}
-                    ./bin/check42 --sep-range "$N" "$lo" "$done_hi" "$TOTAL_TASKS" "$P" "$nodes" "$gw_calls" "$gw_dead" "$gw_states" < "$d/u2rs.out" > "$d/stdout" 2> "$d/stderr"
+                    ./bin/check42 --sep-range "$N" "$lo" "$done_hi" "$u2rs_total" "$P" "$nodes" "$gw_calls" "$gw_dead" "$gw_states" < "$d/u2rs.out" > "$d/stdout" 2> "$d/stderr"
                     echo $? > "$d/exit"
                     D="$d" LO="$lo" HI="$done_hi" python3 -I - <<'PY'
           import json, os
@@ -538,6 +545,8 @@ jobs:
           CAMPAIGN: ${{ needs.build.outputs.campaign }}
           WUS: ${{ needs.build.outputs.wus }}
           MODE: ${{ needs.build.outputs.mode }}
+          TOTAL_TASKS: ${{ needs.build.outputs.total_tasks }}
+          PERM: ${{ needs.build.outputs.perm }}
           SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
           FORK: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
@@ -546,6 +555,7 @@ jobs:
           import glob, json, os
           sha = open("bin/check42.sha256", encoding="utf-8").read().strip()
           if os.environ.get("MODE") == "range":
+              usha = open("bin/u2rs.sha256", encoding="utf-8").read().strip() if os.path.exists("bin/u2rs.sha256") else ""
               ranges = []
               for path in glob.glob("parts/parts-*/range-*.json"):
                   rec = json.load(open(path, encoding="utf-8"))
@@ -555,6 +565,8 @@ jobs:
               result = {"v": 1, "mode": "range", "campaign": os.environ["CAMPAIGN"], "assignment": os.environ["ASSIGNMENT"],
                         "fork": os.environ["FORK"], "run_id": os.environ["RUN_ID"],
                         "source_commit": os.environ["SOURCE_COMMIT"], "check42_sha256": sha,
+                        "u2rs_sha256": usha, "total_tasks": int(os.environ["TOTAL_TASKS"]),
+                        "perm": os.environ.get("PERM") or "identity",
                         "assigned_ranges": json.loads(os.environ["WUS"]), "ranges": ranges}
               json.dump(result, open("result.json", "w", encoding="utf-8"), sort_keys=True)
               print("ranges in result.json:", len(ranges), "tasks:", sum(r["hi"] - r["lo"] for r in ranges))

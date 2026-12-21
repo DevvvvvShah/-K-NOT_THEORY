@@ -61,9 +61,9 @@ jobs:
           action, cid = spec.get("action"), spec.get("id")
           assert action in ("new", "update"), "action must be new or update"
           assert isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9-]{1,40}", cid), "bad campaign id"
-          hexes = {"source_commit": 40, "min_commit": 40, "check42_sha256": 64}
-          ints = {"N": (4, 60), "P": (0, 1), "wu_size": (1, 4096), "assignment_wus": (1, 64), "max_jobs": (1, 20), "deadline_hours": (1, 24)}
-          allowed = set(hexes) | set(ints) | {"action", "id", "check42_url", "open"}
+          hexes = {"source_commit": 40, "min_commit": 40, "check42_sha256": 64, "u2rs_sha256": 64}
+          ints = {"N": (4, 60), "P": (0, 1), "wu_size": (1, 4096), "assignment_wus": (1, 512), "max_jobs": (1, 20), "deadline_hours": (1, 24), "total_tasks": (1, 10**12)}
+          allowed = set(hexes) | set(ints) | {"action", "id", "check42_url", "u2rs_url", "mode", "perm", "open"}
           extra = set(spec) - allowed
           assert not extra, f"unknown fields {sorted(extra)}"
           for k, n in hexes.items():
@@ -73,6 +73,11 @@ jobs:
           if "check42_url" in spec:
               assert isinstance(spec["check42_url"], str) and re.fullmatch(r"https://github\.com/[A-Za-z0-9._/-]{1,200}", spec["check42_url"]), "bad check42_url"
               assert "/u2rs-" not in spec["check42_url"], "check42_url must point to a check42 release, not u2rs"
+          if "u2rs_url" in spec:
+              assert isinstance(spec["u2rs_url"], str) and re.fullmatch(r"https://github\.com/[A-Za-z0-9._/-]{1,200}", spec["u2rs_url"]), "bad u2rs_url"
+              assert "/check42-" not in spec["u2rs_url"], "u2rs_url must point to a u2rs release, not check42"
+          if "mode" in spec: assert spec["mode"] in ("wu", "range"), "mode must be wu or range"
+          if "perm" in spec: assert spec["perm"] in ("identity", "affine-phi-v1"), "perm must be identity or affine-phi-v1"
           if "open" in spec: assert spec["open"] in ("yes", "no"), "open must be yes or no"
           camp_dir = f"{W}/ledger/{V}/campaigns"
           flag = lambda k: "--" + k.replace("_", "-")
@@ -81,11 +86,13 @@ jobs:
               assert not os.path.exists(f"{camp_dir}/{cid}/campaign.json"), f"campaign {cid} exists already"
               args = ["campaign-new", "--id", cid, "--repo", os.environ["REPO"], "--out", camp_dir,
                       "--targets", f"{W}/code/research/exact/lean44/L42/Targets.lean"]
-              keys = ("N", "P", "wu_size", "source_commit", "min_commit", "assignment_wus", "max_jobs", "deadline_hours", "check42_url", "check42_sha256")
+              keys = ("N", "P", "wu_size", "source_commit", "min_commit", "assignment_wus", "max_jobs", "deadline_hours",
+                      "check42_url", "check42_sha256", "u2rs_url", "u2rs_sha256", "mode", "total_tasks", "perm")
           else:
               assert os.path.exists(f"{camp_dir}/{cid}/campaign.json"), f"no campaign {cid}"
               args = ["campaign-update", "--campaign", f"{camp_dir}/{cid}/campaign.json", "--repo", os.environ["REPO"]]
-              keys = ("source_commit", "min_commit", "assignment_wus", "max_jobs", "deadline_hours", "check42_url", "check42_sha256", "open")
+              keys = ("source_commit", "min_commit", "assignment_wus", "max_jobs", "deadline_hours",
+                      "check42_url", "check42_sha256", "u2rs_url", "u2rs_sha256", "mode", "total_tasks", "perm", "open")
           for k in keys:
               if k in spec: args += [flag(k), str(spec[k])]
           subprocess.run([sys.executable, "-I", f"{W}/code/{V}/py/vol_cli.py", *args], check=True)

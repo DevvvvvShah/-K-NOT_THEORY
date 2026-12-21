@@ -213,9 +213,10 @@ tbody tr:hover{background:var(--sub)}
     <div class="presets" id="presets">
       <button class="preset" type="button" data-id="DRYRUN-N24" data-n="24" data-p="0" data-wu="1" data-awu="1">DRYRUN (N=24)</button>
       <button class="preset active" type="button" data-id="N36" data-n="36" data-p="0" data-wu="8" data-awu="16">N=36</button>
-      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="4" data-awu="20">N=42</button>
-      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="20">N=48</button>
-      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="4" data-awu="20">N=50</button>
+      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="4" data-awu="20">L=44 (N=42)</button>
+      <button class="preset" type="button" data-id="N44" data-n="44" data-p="0" data-wu="4" data-awu="20">L=46 (N=44)</button>
+      <button class="preset" type="button" data-id="N46" data-n="46" data-p="0" data-wu="4" data-awu="20">L=48 (N=46)</button>
+      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="20">L=50 (N=48)</button>
     </div>
     <div class="hero-controls">
       <label class="hero-n">Length N<input id="qs-n" type="number" min="4" max="60" value="36"></label>
@@ -1550,7 +1551,7 @@ async function command(env, H, who, body) {
     }
     case 'assignment': {
       if (!ID_RE.test(body.id || '')) return { error: 'bad assignment id' };
-      const a = await H.one(env, 'SELECT id, repo, state, run_id, wus FROM assignments WHERE id = ?', body.id);
+      const a = await H.one(env, 'SELECT id, campaign, repo, state, run_id, wus FROM assignments WHERE id = ?', body.id);
       if (!a) return { error: 'no such assignment' };
       const f = await H.one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (body.action === 'cancel') {
@@ -1938,7 +1939,7 @@ async function log(env, kind, detail) {
 // Alerts: the events the operator should hear about at once are posted to ALERT_WEBHOOK (a Discord
 // or Slack incoming-webhook URL, kept as a secret). At most one alert per kind every 15 minutes; the
 // next one says how many were held back, so a burst of expiries is one message, not fifty.
-const ALERT_KINDS = new Set(['error', 'expired', 'paused', 'refused', 'needs_sync', 'campaign_done', 'test']);
+const ALERT_KINDS = new Set(['error', 'expired', 'paused', 'refused', 'needs_sync', 'campaign_done', 'witness', 'test']);
 const ALERT_GAP_MS = 15 * 60 * 1000;
 export async function alert(env, kind, detail, force = false) {
   if (!env.ALERT_WEBHOOK || !/^https:\/\//.test(env.ALERT_WEBHOOK)) return false;
@@ -2196,7 +2197,7 @@ async function assignmentOfRun(env, run, repoFull) {
 /** The inputs of vol-collect.yml. `wus` lets the collector refuse a result that holds other work units
  *  than the ones we gave (a fork chooses its own workflow inputs). */
 function collectInputs(a, runId) {
-  return { fork: a.repo, run_id: String(runId), assignment: a.id, wus: JSON.parse(a.wus).join(',') };
+  return { fork: a.repo, run_id: String(runId), assignment: a.id, campaign: a.campaign, wus: JSON.parse(a.wus).join(',') };
 }
 
 /** Start vol-collect.yml for an assignment. Returns the HTTP status (0 if the call itself failed). */
@@ -2509,6 +2510,13 @@ async function collected(request, env, ctx) {
         outcome.wus_accepted.map(w => q(env, 'INSERT OR IGNORE INTO accepted (campaign, wu) VALUES (?, ?)', a.campaign, w)));
       await log(env, 'collected', `${a.repo}: ${outcome.wus_accepted.length} work unit(s) recorded, ${outcome.wus_unfinished.length} unfinished`);
     }
+  } else if (b.status === 'witness') {
+    // Valid attested counterexample found (ok=false): quarantine, auto-pause scheduler, and alert immediately.
+    await setSetting(env, 'paused', '1');
+    await finish(env, a.id, 'done', outcome);
+    const msg = `WITNESS QUARANTINED from ${a.repo} (assignment ${a.id.slice(0, 8)}): ${outcome.reason || 'ok=false reported'}`;
+    await log(env, 'witness', msg);
+    try { await alert(env, 'witness', msg, true); } catch { /* never fail /collected on alert error */ }
   } else if (b.status === 'error' && b.kind === 'stale') {
     // The fork is behind (or beside) our main. That is fixed by "Sync fork", so the fork is held as needs_sync,
     // not suspended; the scheduler checks it again at every pass.
@@ -2915,7 +2923,7 @@ async function unstick(env, t) {
     await log(env, 'expired', `${a.repo}: assignment ${a.id.slice(0, 8)} did not start within 30 minutes`);
     await cancelRun(env, a);
   }
-  for (const a of await rows(env, `SELECT id, repo, wus, run_id FROM assignments WHERE state = 'running' AND run_id IS NOT NULL AND created < ?`, stuck)) {
+  for (const a of await rows(env, `SELECT id, campaign, repo, wus, run_id FROM assignments WHERE state = 'running' AND run_id IS NOT NULL AND created < ?`, stuck)) {
     try {
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (!f) continue;
@@ -2928,7 +2936,7 @@ async function unstick(env, t) {
       }
     } catch { /* tried again at the next pass */ }
   }
-  const rowsC = await rows(env, `SELECT a.id, a.repo, a.wus, a.run_id, c.since, c.dispatches FROM assignments a
+  const rowsC = await rows(env, `SELECT a.id, a.campaign, a.repo, a.wus, a.run_id, c.since, c.dispatches FROM assignments a
                                  LEFT JOIN collecting c ON c.assignment = a.id WHERE a.state = 'collecting'`);
   for (const a of rowsC) {
     if (!a.since) {   // an assignment from before the table existed: its clock starts now

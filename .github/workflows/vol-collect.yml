@@ -11,6 +11,7 @@ on:
       fork: { description: "fork, owner/name", required: true, type: string }
       run_id: { description: "run id in the fork (digits)", required: true, type: string }
       assignment: { description: "assignment id (32 hex digits)", required: true, type: string }
+      campaign: { description: "campaign id (from controller, never trusted from result.json)", required: true, type: string }
       wus: { description: "work units of the assignment, comma separated (given by the controller)", required: true, type: string }
 
 permissions: { contents: write }
@@ -34,6 +35,7 @@ jobs:
           IN_FORK: ${{ inputs.fork }}
           IN_RUN: ${{ inputs.run_id }}
           IN_ASSIGNMENT: ${{ inputs.assignment }}
+          IN_CAMPAIGN: ${{ inputs.campaign }}
           IN_WUS: ${{ inputs.wus }}
         run: |
           set -euo pipefail
@@ -43,6 +45,7 @@ jobs:
           ok "$IN_FORK" '^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$' || { echo "bad fork"; exit 1; }
           ok "$IN_RUN" '^[0-9]{1,20}$' || { echo "bad run id"; exit 1; }
           ok "$IN_ASSIGNMENT" '^[0-9a-f]{32}$' || { echo "bad assignment"; exit 1; }
+          ok "$IN_CAMPAIGN" '^[A-Za-z0-9-]{1,40}$' || { echo "bad campaign"; exit 1; }
           ok "$IN_WUS" '^([0-9]+(,[0-9]+){0,511}|[0-9]+:[0-9]+(,[0-9]+:[0-9]+){0,127})$' || { echo "bad work units"; exit 1; }
           {
             echo "fork=$IN_FORK"
@@ -50,6 +53,7 @@ jobs:
             echo "repo=${IN_FORK#*/}"
             echo "run_id=$IN_RUN"
             echo "assignment=$IN_ASSIGNMENT"
+            echo "campaign=$IN_CAMPAIGN"
             echo "wus=$IN_WUS"
           } >> "$GITHUB_OUTPUT"
 
@@ -135,6 +139,7 @@ jobs:
         if: steps.verify.outputs.verified == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
+          CAMPAIGN: ${{ steps.check.outputs.campaign }}
         run: |
           set -uo pipefail
           W="$GITHUB_WORKSPACE"
@@ -150,7 +155,8 @@ jobs:
             cat "$3"
           }
           S=$(py attest-commit --result "$W/work/res/result.json" --attestation "$W/work/attestation.json") || S=""
-          camp=$(python3 -I -c 'import json,re,sys; c=json.load(open(sys.argv[1], encoding="utf-8"))["campaign"]; assert re.fullmatch(r"[A-Za-z0-9-]{1,40}", c); print(c)' "$W/work/res/result.json") || camp=""
+          # Never trust campaign id from unverified result.json; use the controller-provided input.
+          camp="$CAMPAIGN"
           min=""
           if [ -n "$camp" ] && [ -f "$W/ledger/$VOLUNTEER/campaigns/$camp/campaign.json" ]; then
             min=$(python3 -I -c 'import json,re,sys; m=json.load(open(sys.argv[1], encoding="utf-8"))["runner"]["min_commit"]; assert re.fullmatch(r"[0-9a-f]{40}", m); print(m)' "$W/ledger/$VOLUNTEER/campaigns/$camp/campaign.json") || min=""
@@ -170,14 +176,14 @@ jobs:
           FORK: ${{ steps.check.outputs.fork }}
           RUN_ID: ${{ steps.check.outputs.run_id }}
           ASSIGNMENT: ${{ steps.check.outputs.assignment }}
+          CAMPAIGN: ${{ steps.check.outputs.campaign }}
           WUS: ${{ steps.check.outputs.wus }}
         run: |
           set +e
           set -uo pipefail
           W="$GITHUB_WORKSPACE"
-          # The campaign is named by the (still unverified) file; the name is checked and the file
-          # must exist on the ledger branch. attest-collect then checks that the file agrees with it.
-          camp=$(python3 -I -c 'import json,re,sys; c=json.load(open(sys.argv[1], encoding="utf-8"))["campaign"]; assert re.fullmatch(r"[A-Za-z0-9-]{1,40}", c); print(c)' "$W/work/res/result.json") || camp=""
+          # Always use the controller-provided campaign input, never result.json["campaign"].
+          camp="$CAMPAIGN"
           if [ -z "$camp" ] || [ ! -f "$W/ledger/$VOLUNTEER/campaigns/$camp/campaign.json" ]; then
             echo '{"accepted": false, "error": false, "reason": "unknown campaign", "wus_accepted": [], "wus_unfinished": [], "wus_disputed": []}' > "$W/work/outcome.json"
             exit 0
@@ -185,12 +191,13 @@ jobs:
           echo "campaign=$camp" > "$W/work/campaign.env"
           code=0
           python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" attest-collect \
-            --campaign "$W/ledger/$VOLUNTEER/campaigns/$camp/campaign.json" --ledger "$W/ledger/$VOLUNTEER/ledger" \
+            --campaign "$W/ledger/$VOLUNTEER/campaigns/$camp/campaign.json" --expected-campaign "$camp" \
+            --ledger "$W/ledger/$VOLUNTEER/ledger" \
             --result "$W/work/res/result.json" --attestation "$W/work/attestation.json" --compare "$W/work/compare.json" \
             --compare-min "$W/work/compare_min.json" \
             --fork "$FORK" --run-id "$RUN_ID" --assignment "$ASSIGNMENT" --wus "$WUS" --out "$W/work/outcome.json" || code=$?
           echo "attest-collect exit status: $code"
-          [ "$code" = 0 ] || [ "$code" = 3 ] || [ "$code" = 4 ] || exit "$code"
+          [ "$code" = 0 ] || [ "$code" = 3 ] || [ "$code" = 4 ] || [ "$code" = 5 ] || exit "$code"
 
       # Step 5 of FORKS.md section 5: decide every work unit again, with the credit and the conflicts
       # that attest-collect has just written, so that state.json and status.json are never stale.
@@ -240,7 +247,7 @@ jobs:
           [ -n "${CONTROLLER_URL:-}" ] || { echo "VOL_CONTROLLER_URL is not set"; exit 0; }
           if [ -f work/outcome.json ] && [ "$JOB_STATUS" = success ]; then
             jq -c --arg a "$ASSIGNMENT" '{assignment: $a,
-              status: (if .accepted then "accepted" elif .error then "error" else "refused" end),
+              status: (if .witness then "witness" elif .accepted then "accepted" elif .error then "error" else "refused" end),
               kind: (.kind // ""), reason: .reason, wus_accepted: .wus_accepted, wus_unfinished: .wus_unfinished,
               wus_disputed: .wus_disputed, tasks_accepted: (.tasks_accepted // 0),
               ranges_accepted: (.ranges_accepted // [])}' work/outcome.json > body.json
@@ -248,5 +255,5 @@ jobs:
             jq -nc --arg a "$ASSIGNMENT" '{assignment: $a, status: "error", kind: "", reason: "the collector failed",
               wus_accepted: [], wus_unfinished: [], wus_disputed: []}' > body.json
           fi
-          curl -sS --max-time 20 -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 5 --max-time 20 -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
             --data @body.json "$CONTROLLER_URL/collected"

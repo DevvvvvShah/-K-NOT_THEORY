@@ -67,6 +67,9 @@ def main (args0 : List String) : IO UInt32 := do
           IO.eprintln s!"sep-range: invalid word {line}"
           return 1
         | some w =>
+          if w.length != N then
+            IO.eprintln s!"sep-range: word length {w.length} != {N}: {line}"
+            return 1
           words := w :: words
           IO.println line
       words := words.reverse
@@ -94,6 +97,9 @@ def main (args0 : List String) : IO UInt32 := do
           IO.eprintln s!"sep-stdin: invalid word {line}"
           return 1
         | some w =>
+          if w.length != N then
+            IO.eprintln s!"sep-stdin: word length {w.length} != {N}: {line}"
+            return 1
           words := w :: words
           IO.println line
       words := words.reverse

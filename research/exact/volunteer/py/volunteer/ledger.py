@@ -111,10 +111,45 @@ class Ledger:
         """The lines of ranges.ndjson: verified contiguous prefix intervals [lo, hi)."""
         return self._read_ndjson(self._file("ranges.ndjson"))
 
-    def append_range(self, rec: dict) -> None:
+    def has_range_submission(self, assignment: str, run_id: str, attestation: str) -> list[dict]:
+        """Return existing range rows matching (assignment, run_id, attestation_sha256)."""
+        run_s = str(run_id)
+        return [
+            r for r in self.ranges()
+            if r.get("assignment") == assignment
+            and str(r.get("run_id")) == run_s
+            and (r.get("attestation_sha256") or r.get("attestation")) == attestation
+        ]
+
+    def append_range(self, rec: dict) -> bool:
+        """Append a verified range record, idempotent on (assignment, run_id, attestation_sha256, lo, hi).
+        Returns True if written, False if an identical entry already existed."""
         self.dir.mkdir(parents=True, exist_ok=True)
+        att_id = rec.get("attestation_sha256") or rec.get("attestation")
+        key = (rec.get("assignment"), str(rec.get("run_id")), att_id, int(rec["lo"]), int(rec["hi"]))
+        for existing in self.ranges():
+            ekey = (
+                existing.get("assignment"),
+                str(existing.get("run_id")),
+                existing.get("attestation_sha256") or existing.get("attestation"),
+                int(existing["lo"]),
+                int(existing["hi"]),
+            )
+            if ekey == key:
+                return False
         rec = dict(rec, time=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
         with open(self._file("ranges.ndjson"), "a", encoding="utf-8") as f:
+            f.write(_ndjson_line(rec))
+        return True
+
+    def witnesses(self) -> list[dict]:
+        """The lines of witnesses.ndjson: quarantined counterexample runs (ok=false)."""
+        return self._read_ndjson(self._file("witnesses.ndjson"))
+
+    def append_witness(self, rec: dict) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        rec = dict(rec, time=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        with open(self._file("witnesses.ndjson"), "a", encoding="utf-8") as f:
             f.write(_ndjson_line(rec))
 
     def append_conflict(self, rec: dict) -> None:

@@ -552,7 +552,7 @@ async function command(env, H, who, body) {
     }
     case 'assignment': {
       if (!ID_RE.test(body.id || '')) return { error: 'bad assignment id' };
-      const a = await H.one(env, 'SELECT id, repo, state, run_id, wus FROM assignments WHERE id = ?', body.id);
+      const a = await H.one(env, 'SELECT id, campaign, repo, state, run_id, wus FROM assignments WHERE id = ?', body.id);
       if (!a) return { error: 'no such assignment' };
       const f = await H.one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (body.action === 'cancel') {

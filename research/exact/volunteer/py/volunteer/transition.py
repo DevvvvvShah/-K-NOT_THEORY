@@ -12,6 +12,7 @@ Per work unit the outcome is one of:
 """
 from __future__ import annotations
 
+from bisect import bisect_right
 from datetime import datetime, timezone
 
 from volunteer.campaign import Campaign, n_wus, wu_parts
@@ -190,16 +191,35 @@ def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[d
     remaining = subtract_intervals(total, covered)
     covered_tasks = sum(b - a for a, b in covered)
     credit: dict[str, int] = {}
-    # Credit each account for the non-overlapping tasks it contributed (in submission order).
-    seen: list[list[int]] = []
+    # Credit each account for the non-overlapping tasks it contributed (in submission order)
+    # using sorted disjoint interval maintenance + bisect (O(log k) lookup per entry).
+    starts: list[int] = []
+    ends: list[int] = []
     for r in range_rows:
         acc = str(r.get("account", ""))
         lo, hi = max(0, min(total, int(r["lo"]))), max(0, min(total, int(r["hi"])))
         if hi <= lo or not acc:
             continue
-        before = sum(b - a for a, b in seen)
-        seen = merge_intervals([(a, b) for a, b in seen] + [(lo, hi)])
-        gained = sum(b - a for a, b in seen) - before
+        i = bisect_right(starts, lo)
+        if i > 0 and ends[i - 1] >= lo:
+            i -= 1
+        j = i
+        overlap = 0
+        new_lo, new_hi = lo, hi
+        while j < len(starts) and starts[j] <= hi:
+            if ends[j] > lo and starts[j] < hi:
+                ov_lo = max(lo, starts[j])
+                ov_hi = min(hi, ends[j])
+                if ov_hi > ov_lo:
+                    overlap += ov_hi - ov_lo
+            if starts[j] < new_lo:
+                new_lo = starts[j]
+            if ends[j] > new_hi:
+                new_hi = ends[j]
+            j += 1
+        gained = (hi - lo) - overlap
+        starts[i:j] = [new_lo]
+        ends[i:j] = [new_hi]
         if gained > 0:
             credit[acc] = credit.get(acc, 0) + gained
     state = {"mode": "range", "total_tasks": total, "covered": covered, "remaining": remaining,

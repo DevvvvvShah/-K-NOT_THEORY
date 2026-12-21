@@ -211,9 +211,10 @@ tbody tr:hover{background:var(--sub)}
     <div class="presets" id="presets">
       <button class="preset" type="button" data-id="DRYRUN-N24" data-n="24" data-p="0" data-wu="1" data-awu="1">DRYRUN (N=24)</button>
       <button class="preset active" type="button" data-id="N36" data-n="36" data-p="0" data-wu="8" data-awu="16">N=36</button>
-      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="4" data-awu="20">N=42</button>
-      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="20">N=48</button>
-      <button class="preset" type="button" data-id="N50" data-n="50" data-p="0" data-wu="4" data-awu="20">N=50</button>
+      <button class="preset" type="button" data-id="N42" data-n="42" data-p="0" data-wu="4" data-awu="20">L=44 (N=42)</button>
+      <button class="preset" type="button" data-id="N44" data-n="44" data-p="0" data-wu="4" data-awu="20">L=46 (N=44)</button>
+      <button class="preset" type="button" data-id="N46" data-n="46" data-p="0" data-wu="4" data-awu="20">L=48 (N=46)</button>
+      <button class="preset" type="button" data-id="N48" data-n="48" data-p="0" data-wu="4" data-awu="20">L=50 (N=48)</button>
     </div>
     <div class="hero-controls">
       <label class="hero-n">Length N<input id="qs-n" type="number" min="4" max="60" value="36"></label>

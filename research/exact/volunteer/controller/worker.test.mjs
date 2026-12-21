@@ -447,7 +447,7 @@ test('workflow_run: requested, in_progress and completed move the assignment and
   assert.equal(all('SELECT state FROM assignments')[0].state, 'collecting');
   const d = gh.calls.find(c => /vol-collect.yml\/dispatches$/.test(c.url));
   assert.ok(d.url.includes(`/repos/${REPO}/`));
-  assert.deepEqual(d.body, { ref: 'main', inputs: { fork: 'alice/-K-NOT_THEORY', run_id: '4242', assignment: id, wus: '0,1,2' } });
+  assert.deepEqual(d.body, { ref: 'main', inputs: { fork: 'alice/-K-NOT_THEORY', run_id: '4242', assignment: id, campaign: 'C', wus: '0,1,2' } });
 });
 
 test('workflow_run: a run of another workflow, another repository or a bad name is ignored', async () => {
@@ -961,7 +961,7 @@ test('collecting: after 20 minutes vol-collect is started again, at most twice, 
   env.CLOCK = () => T0 + 21 * 60e3;
   await schedule(env, {});
   assert.equal(collectCalls().length, 2);
-  assert.deepEqual(collectCalls()[1].body.inputs, { fork: 'alice/-K-NOT_THEORY', run_id: '4242', assignment: id, wus: '0,1,2' });
+  assert.deepEqual(collectCalls()[1].body.inputs, { fork: 'alice/-K-NOT_THEORY', run_id: '4242', assignment: id, campaign: 'C', wus: '0,1,2' });
   env.CLOCK = () => T0 + 43 * 60e3;
   await schedule(env, {});
   assert.equal(collectCalls().length, 3);
@@ -1894,4 +1894,19 @@ test('liquid range mode: divides remaining intervals evenly across F forks and b
   assert.equal(sr2.assigned, 1);
   const aliceNext = all(`SELECT wus FROM assignments WHERE repo = 'alice/-K-NOT_THEORY' AND state = 'dispatched'`)[0];
   assert.deepEqual(JSON.parse(aliceNext.wus), ['120:334']);
+});
+
+test('collected: witness status auto-pauses controller and fires alert without suspending fork', async () => {
+  const sent = [];
+  env.ALERT_WEBHOOK = 'https://discord.example/hook';
+  extraRoutes([[/^https:\/\/discord\.example\//, (m, init) => { sent.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); }]]);
+  const id = await oneAssignment();
+  const r = await collectedReq({ assignment: id, status: 'witness', kind: 'witness', reason: 'counterexample witness for 5_2' });
+  assert.equal(r.status, 200);
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'paused'`)[0].v, '1');
+  assert.equal(forks()[0].state, 'active');
+  assert.equal(all(`SELECT state FROM assignments WHERE id = '${id}'`)[0].state, 'done');
+  assert.ok(events().some(e => e.kind === 'witness' && /WITNESS QUARANTINED/.test(e.detail)));
+  assert.ok(sent.length >= 1 && /witness/i.test(sent[0].content));
+  delete env.ALERT_WEBHOOK;
 });

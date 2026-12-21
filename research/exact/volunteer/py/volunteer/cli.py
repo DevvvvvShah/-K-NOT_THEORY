@@ -60,6 +60,8 @@ def cmd_campaign_new(a: argparse.Namespace) -> int:
             runner["check42"] = {"url": a.check42_url, "sha256": a.check42_sha256}
         if a.u2rs_url or a.u2rs_sha256:
             runner["u2rs"] = {"url": a.u2rs_url, "sha256": a.u2rs_sha256}
+        if a.perm:
+            runner["perm"] = a.perm
     c = camp.new(a.id, a.N, a.P, a.wu_size, a.targets, a.repo, runner=runner,
                  mode=a.mode, total_tasks=a.total_tasks)
     camp.save(c, out)
@@ -94,8 +96,8 @@ def cmd_campaign_update(a: argparse.Namespace) -> int:
         runner.pop("check42", None)   # a binary pinned for another commit would be refused by vol-run
     if a.u2rs_url or a.u2rs_sha256:
         runner["u2rs"] = {"url": a.u2rs_url, "sha256": a.u2rs_sha256}
-    elif a.source_commit and a.source_commit != (c.runner or {}).get("source_commit"):
-        runner.pop("u2rs", None)
+    if a.perm:
+        runner["perm"] = a.perm
     if a.open is not None:
         c.open = a.open == "yes"
     if a.mode is not None:
@@ -182,10 +184,13 @@ def cmd_attest_collect(a: argparse.Namespace) -> int:
     outcome = attest.collect(
         c, ledger, result_bytes=Path(a.result).read_bytes(), attestation=_read_json(a.attestation),
         fork=a.fork, run_id=a.run_id, assignment=a.assignment, compare_status=status,
-        min_status=min_status, assigned_wus=wus, assigned_ranges=assigned_ranges)
+        min_status=min_status, assigned_wus=wus, assigned_ranges=assigned_ranges,
+        expected_campaign=a.expected_campaign)
     # state.json and status.json are written by the next workflow step (the transition command).
     Path(a.out).write_text(json.dumps(outcome.to_json(), sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(outcome.to_json(), sort_keys=True))
+    if outcome.witness:
+        return 5
     return 0 if outcome.accepted else (4 if outcome.error else 3)
 
 
@@ -209,6 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--check42-sha256", help="its sha256")
     s.add_argument("--u2rs-url", help="the u2rs release asset printed by vol-build")
     s.add_argument("--u2rs-sha256", help="its sha256")
+    s.add_argument("--perm", choices=["identity", "affine-phi-v1"], help="u2rs task permutation mode")
     s.add_argument("--mode", choices=["wu", "range"], help="campaign mode (wu or range)")
     s.add_argument("--total-tasks", type=int, help="total prefix tasks T (for mode=range)")
     s.add_argument("--out", required=True, help="directory; the campaign goes to DIR/<id>/campaign.json")
@@ -226,6 +232,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--check42-sha256")
     s.add_argument("--u2rs-url")
     s.add_argument("--u2rs-sha256")
+    s.add_argument("--perm", choices=["identity", "affine-phi-v1"])
     s.add_argument("--mode", choices=["wu", "range"])
     s.add_argument("--total-tasks", type=int)
     s.add_argument("--open", choices=["yes", "no"])
@@ -258,6 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("attest-collect", help="verify one fork run and record its parts as trusted")
     s.add_argument("--campaign", required=True)
+    s.add_argument("--expected-campaign", help="expected campaign id (from controller, never from unverified result.json)")
     s.add_argument("--ledger", required=True)
     s.add_argument("--result", required=True)
     s.add_argument("--attestation", required=True)
