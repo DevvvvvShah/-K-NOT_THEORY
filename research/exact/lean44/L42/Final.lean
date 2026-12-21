@@ -32,6 +32,8 @@ structure Target where
   name : String
   L : Nat
   qs : List (LQ × List Nat)
+  /-- the knot is prime; Lemma 3 (`PlaneHyp`) is only claimed for prime knots -/
+  isPrime : Bool
 
 /-- the topological hypothesis: the counts of every regular diagram of every polygon of T are allowed -/
 def TopHypQ (T : List Nat → Prop) (t : Target) : Prop :=

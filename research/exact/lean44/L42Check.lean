@@ -1,4 +1,5 @@
 import L42.Targets
+import L42.Batch
 import L42.Split
 open L42
 
@@ -35,6 +36,9 @@ def rcOf (p : Nat) : RunCfg × String :=
   | 3 => (rcPlaneAotp, "rcPlaneAotp")
   | _ => (rcMain, "rcMain")
 
+/-- `rcPlane` and `rcPlaneAotp` assume Lemma 3, which is about prime knots: no result for the others -/
+def applies (P : Nat) (t : Target) : Bool := t.isPrime || (P != 1 && P != 3)
+
 def cfgRc (rc : RunCfg) (n r : Nat) : Cfg :=
   SP.cfgOf n (rc.split n) (rc.parts n) r (rc.lo n) (rc.hi n) rc.lim (rc.plane n) (rc.aotp n) (rc.face n)
 
@@ -50,58 +54,6 @@ def parseWord (s : String) : Option (List Nat) :=
     | 'u' => some 4
     | 'd' => some 5
     | _ => none
-
-def lqEq (a b : L42.Col.LQ) : Bool :=
-  a.p == b.p && a.k == b.k && a.T == b.T
-
-def firstDiagram (w : List Nat) : Option (List L42.Col.Crossing) :=
-  L42.Col.colDirs.findSome? fun D => L42.Col.diagram D w
-
-/-- Evaluate `sepW` for a target using a shared pre-extracted diagram `csOpt` and per-word
-    `countCert` cache; falls back to `sepW t w` if the first diagram does not separate,
-    guaranteeing exact Boolean equivalence with `sepW t w`. -/
-def sepWordCached (t : Target) (w : List Nat) (csOpt : Option (List L42.Col.Crossing))
-    (cache : Array (L42.Col.LQ × Option Nat)) : Bool × Array (L42.Col.LQ × Option Nat) :=
-  match csOpt with
-  | none => (sepW t w, cache)
-  | some cs =>
-    let rec go : List (L42.Col.LQ × List Nat) → Array (L42.Col.LQ × Option Nat) → Bool × Array (L42.Col.LQ × Option Nat)
-      | [], c => (sepW t w, c)
-      | (q, allowed) :: rest, c =>
-        if q.p == 0 then go rest c
-        else
-          let (res, c') :=
-            match c.find? (fun p => lqEq p.1 q) with
-            | some (_, v) => (v, c)
-            | none =>
-              let v := if cs.isEmpty then some (q.p ^ q.k) else L42.Col.countCert q cs
-              (v, c.push (q, v))
-          match res with
-          | some cnt => if !allowed.contains cnt then (true, c') else go rest c'
-          | none => go rest c'
-    go t.qs cache
-
-/-- Evaluate `words.all (sepW t)` for all active targets (`N < t.L`) in a single pass over `words`,
-    hoisting `diagram D w` and sharing per-word `countCert` evaluations across targets. -/
-def sepBatch (active : Array Target) (words : List (List Nat)) : Array Bool := Id.run do
-  let mut oks : Array Bool := Array.replicate active.size true
-  for w in words do
-    let mut needAny := false
-    for i in [0:active.size] do
-      if oks.getD i false then
-        needAny := true
-    if !needAny then
-      break
-    let csOpt := firstDiagram w
-    let mut cache : Array (L42.Col.LQ × Option Nat) := #[]
-    for i in [0:active.size] do
-      if oks.getD i false then
-        if let some t := active[i]? then
-          let (ok, cache') := sepWordCached t w csOpt cache
-          cache := cache'
-          if !ok then
-            oks := oks.set! i false
-  return oks
 
 def main (args0 : List String) : IO UInt32 := do
   match args0 with
@@ -126,12 +78,8 @@ def main (args0 : List String) : IO UInt32 := do
           IO.println line
       words := words.reverse
       IO.eprintln s!"CFG {nm}"
-      let active := (targets.filter (fun t => N < t.L)).toArray
-      let oks := sepBatch active words
-      for i in [0:active.size] do
-        if let some t := active[i]? then
-          let ok := oks.getD i false
-          IO.eprintln s!"RESULT n={N} lo={lo} hi={hi} total={totalTasks} target={t.name} ok={ok}"
+      for (t, ok) in sepBatch (targets.filter (fun t => N < t.L && applies P t)) words do
+        IO.eprintln s!"RESULT n={N} lo={lo} hi={hi} total={totalTasks} target={t.name} ok={ok}"
       IO.eprintln s!"N={N} range={lo}..{hi}/{totalTasks} nodes={nodes} words={words.length} gwCalls={gwCalls} gwDead={gwDead} gwStates={gwStates}"
       return 0
     | _ =>
@@ -158,12 +106,8 @@ def main (args0 : List String) : IO UInt32 := do
           IO.println line
       words := words.reverse
       IO.eprintln s!"CFG {nm}"
-      let active := (targets.filter (fun t => N < t.L)).toArray
-      let oks := sepBatch active words
-      for i in [0:active.size] do
-        if let some t := active[i]? then
-          let ok := oks.getD i false
-          IO.eprintln s!"RESULT n={N} r={R} m={rc.parts N} target={t.name} ok={ok}"
+      for (t, ok) in sepBatch (targets.filter (fun t => N < t.L && applies P t)) words do
+        IO.eprintln s!"RESULT n={N} r={R} m={rc.parts N} target={t.name} ok={ok}"
       IO.eprintln s!"N={N} part={R}/{rc.parts N} nodes={nodes} words={words.length} gwCalls={gwCalls} gwDead={gwDead} gwStates={gwStates}"
       return 0
     | _ =>
@@ -179,7 +123,7 @@ def main (args0 : List String) : IO UInt32 := do
       IO.eprintln s!"CFG {nm}"
       let e := enumPart cfg D
       for k in e.keys do IO.println (toString k)
-      IO.eprintln s!"ENUM n={N} part={R}/{cfg.M} d={D} nodes={e.acc.nodes} gwCalls={e.acc.gwCalls} gwDead={e.acc.gwDead} gwStates={e.acc.gwStates} subs={e.keys.length} targets={",".intercalate ((targets.filter (fun t => N < t.L)).map (·.name))}"
+      IO.eprintln s!"ENUM n={N} part={R}/{cfg.M} d={D} nodes={e.acc.nodes} gwCalls={e.acc.gwCalls} gwDead={e.acc.gwDead} gwStates={e.acc.gwStates} subs={e.keys.length} targets={",".intercalate ((targets.filter (fun t => N < t.L && applies P t)).map (·.name))}"
       return 0
     | _ => IO.eprintln "usage: check42 enum N R P D"; return 2
   | "sub" :: rest =>
@@ -195,12 +139,13 @@ def main (args0 : List String) : IO UInt32 := do
         | some acc =>
           IO.println s!"= {k}"
           for w in acc.out.reverse do IO.println (wordStr w)
-          let oks := (targets.filter (fun t => N < t.L)).map fun t => s!"{t.name}:{acc.out.all (sepW t)}"
+          let oks := (targets.filter (fun t => N < t.L && applies P t)).map fun t => s!"{t.name}:{acc.out.all (sepW t)}"
           IO.eprintln s!"SUB key={k} nodes={acc.nodes} words={acc.out.length} gwCalls={acc.gwCalls} gwDead={acc.gwDead} gwStates={acc.gwStates} ok={",".intercalate oks}"
       return 0
     | _ => IO.eprintln "usage: check42 sub N R P D K..."; return 2
   | _ => pure ()
   let args := args0.map String.toNat!
+  let P := args.getD 2 0
   let (args, rc, nm) := match args with
     | [N, R, 1] => ([N, R], rcPlane, "rcPlane")
     | [N, R, 2] => ([N, R], rcAotp, "rcAotp")
@@ -213,7 +158,7 @@ def main (args0 : List String) : IO UInt32 := do
     for w in acc.out.reverse do
       IO.println (String.mk (w.map fun d => "ewnsud".toList.getD d (Char.ofNat 63)))
     for t in targets do
-      if N < t.L then
+      if N < t.L && applies P t then
         let ok := acc.out.all (sepW t)          -- = checkPart2 t rc N R
         IO.eprintln s!"RESULT n={N} r={R} m={rc.parts N} target={t.name} ok={ok}"
     IO.eprintln s!"N={N} part={R}/{rc.parts N} nodes={acc.nodes} words={acc.out.length} gwCalls={acc.gwCalls} gwDead={acc.gwDead} gwStates={acc.gwStates}"
