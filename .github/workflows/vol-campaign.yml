@@ -70,7 +70,9 @@ jobs:
               if k in spec: assert isinstance(spec[k], str) and re.fullmatch(f"[0-9a-f]{{{n}}}", spec[k]), f"bad {k}"
           for k, (lo, hi) in ints.items():
               if k in spec: assert type(spec[k]) is int and lo <= spec[k] <= hi, f"bad {k}"
-          if "check42_url" in spec: assert isinstance(spec["check42_url"], str) and re.fullmatch(r"https://github\.com/[A-Za-z0-9._/-]{1,200}", spec["check42_url"]), "bad check42_url"
+          if "check42_url" in spec:
+              assert isinstance(spec["check42_url"], str) and re.fullmatch(r"https://github\.com/[A-Za-z0-9._/-]{1,200}", spec["check42_url"]), "bad check42_url"
+              assert "/u2rs-" not in spec["check42_url"], "check42_url must point to a check42 release, not u2rs"
           if "open" in spec: assert spec["open"] in ("yes", "no"), "open must be yes or no"
           camp_dir = f"{W}/ledger/{V}/campaigns"
           flag = lambda k: "--" + k.replace("_", "-")

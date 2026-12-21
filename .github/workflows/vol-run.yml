@@ -261,6 +261,7 @@ jobs:
           SKIP_STARTED: ${{ needs.build.outputs.skip_started }}
           PARTS: ${{ join(matrix.bin, ' ') }}
         run: |
+          set +e
           set -uo pipefail
           post_bin() {  # send ONE batched bin_done progress report for this matrix VM; never fails the job
             python3 -I - "$ASSIGNMENT" "$1" > work/bin_body.json <<'PY' || return 0
