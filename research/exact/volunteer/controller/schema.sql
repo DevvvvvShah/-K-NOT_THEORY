@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS settings (
 
 -- Secondary indexes to prevent full-table scans on D1 (assignments, progress, live_wus).
 CREATE INDEX IF NOT EXISTS idx_assignments_campaign_created ON assignments(campaign, created DESC);
+CREATE INDEX IF NOT EXISTS idx_assignments_campaign_state ON assignments(campaign, state);
+CREATE INDEX IF NOT EXISTS idx_assignments_created ON assignments(created DESC);
 CREATE INDEX IF NOT EXISTS idx_assignments_repo_created ON assignments(repo, created DESC);
 CREATE INDEX IF NOT EXISTS idx_assignments_state_created ON assignments(state, created);
 CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, finished);

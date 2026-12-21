@@ -111,7 +111,13 @@ const ALERT_GAP_MS = 15 * 60 * 1000;
 
 const q = (env, sql, ...args) => env.DB.prepare(sql).bind(...args);
 const one = (env, sql, ...args) => q(env, sql, ...args).first();
-const rows = async (env, sql, ...args) => (await q(env, sql, ...args).all()).results || [];
+const rows = async (env, sql, ...args) => {
+  const res = await q(env, sql, ...args).all();
+  if (res?.meta?.rows_read > 500) {
+    console.warn(`D1 high scan: ${res.meta.rows_read} rows_read on ${String(sql).slice(0, 100)}`);
+  }
+  return res.results || [];
+};
 const exec = (env, sql, ...args) => q(env, sql, ...args).run();
 
 let indexedDbs = new WeakSet();
@@ -127,6 +133,8 @@ async function ensureIndexes(env) {
   try {
     await env.DB.batch([
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_campaign_created ON assignments(campaign, created DESC)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_campaign_state ON assignments(campaign, state)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_created ON assignments(created DESC)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_repo_created ON assignments(repo, created DESC)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_state_created ON assignments(state, created)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, finished)'),
@@ -1184,7 +1192,11 @@ async function prune(env) {
     stmts.push(q(env, `DELETE FROM progress WHERE assignment IN (${ph})`, ...ids));
     stmts.push(q(env, `DELETE FROM jobs WHERE assignment IN (${ph})`, ...ids));
   }
-  stmts.push(q(env, 'DELETE FROM events WHERE rowid NOT IN (SELECT rowid FROM events ORDER BY rowid DESC LIMIT 200)'));
+  stmts.push(q(env, 'DELETE FROM events WHERE rowid <= (SELECT COALESCE(MAX(rowid), 0) - 200 FROM events)'));
+  const asgCutoff = iso(t - 7 * 24 * 3600 * 1000);
+  stmts.push(q(env, `DELETE FROM assignments
+    WHERE state NOT IN (${LIVE_SQL}) AND finished IS NOT NULL AND finished < ?
+      AND id NOT IN (SELECT id FROM assignments ORDER BY created DESC LIMIT 100)`, asgCutoff));
   await env.DB.batch(stmts);
   if (oldRows.length) {
     const nextWatermark = oldRows[oldRows.length - 1].finished;
@@ -1638,12 +1650,12 @@ async function webhook(request, env, ctx) {
   let p;
   try { p = JSON.parse(dec.decode(raw)); } catch { return json({ error: 'bad json' }, 400); }
   const event = request.headers.get('X-GitHub-Event');
+  if (event === 'workflow_job') return json({ ok: true });
   await noteWebhook(env, event);
   const soon = () => { if (ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true })); };
   if (event === 'installation') { await onInstallation(env, p); if (p.action === 'created' || p.action === 'unsuspend') soon(); }
   else if (event === 'installation_repositories') { await onInstallationRepositories(env, p); if ((p.repositories_added || []).length) soon(); }
   else if (event === 'workflow_run') await onWorkflowRun(env, p, ctx);
-  else if (event === 'workflow_job') await onWorkflowJob(env, p);
   else if (event === 'push' && String(p.repository?.full_name || '').toLowerCase() === String(env.REPO || '').toLowerCase() && p.ref === 'refs/heads/main') {
     if (ctx?.waitUntil) ctx.waitUntil(onPushMain(env)); else await onPushMain(env);
   }
@@ -2056,7 +2068,7 @@ async function badge(env, owner) {
 
 async function cachedStatus(request, env, ctx) {
   const t = now(env);
-  const headers = { ...CORS, 'Cache-Control': `public, max-age=${STATUS_CACHE_S}, stale-while-revalidate=300` };
+  const headers = { ...CORS, 'Cache-Control': `public, max-age=${STATUS_CACHE_S}, s-maxage=120, stale-while-revalidate=300` };
   if (statusMemo && statusMemo.db === env.DB && t - statusMemo.t < STATUS_CACHE_S * 1000) {
     return new Response(statusMemo.body, { status: 200, headers: { 'Content-Type': 'application/json', ...headers } });
   }

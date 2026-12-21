@@ -13,7 +13,13 @@ export const ALERT_GAP_MS = 15 * 60 * 1000;
 
 export const q = (env, sql, ...args) => env.DB.prepare(sql).bind(...args);
 export const one = (env, sql, ...args) => q(env, sql, ...args).first();
-export const rows = async (env, sql, ...args) => (await q(env, sql, ...args).all()).results || [];
+export const rows = async (env, sql, ...args) => {
+  const res = await q(env, sql, ...args).all();
+  if (res?.meta?.rows_read > 500) {
+    console.warn(`D1 high scan: ${res.meta.rows_read} rows_read on ${String(sql).slice(0, 100)}`);
+  }
+  return res.results || [];
+};
 export const exec = (env, sql, ...args) => q(env, sql, ...args).run();
 
 let indexedDbs = new WeakSet();
@@ -29,6 +35,8 @@ export async function ensureIndexes(env) {
   try {
     await env.DB.batch([
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_campaign_created ON assignments(campaign, created DESC)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_campaign_state ON assignments(campaign, state)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_created ON assignments(created DESC)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_repo_created ON assignments(repo, created DESC)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_state_created ON assignments(state, created)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, finished)'),

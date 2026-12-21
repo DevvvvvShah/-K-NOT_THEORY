@@ -142,12 +142,12 @@ export async function webhook(request, env, ctx) {
   let p;
   try { p = JSON.parse(dec.decode(raw)); } catch { return json({ error: 'bad json' }, 400); }
   const event = request.headers.get('X-GitHub-Event');
+  if (event === 'workflow_job') return json({ ok: true });
   await noteWebhook(env, event);
   const soon = () => { if (ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true })); };
   if (event === 'installation') { await onInstallation(env, p); if (p.action === 'created' || p.action === 'unsuspend') soon(); }
   else if (event === 'installation_repositories') { await onInstallationRepositories(env, p); if ((p.repositories_added || []).length) soon(); }
   else if (event === 'workflow_run') await onWorkflowRun(env, p, ctx);
-  else if (event === 'workflow_job') await onWorkflowJob(env, p);
   else if (event === 'push' && String(p.repository?.full_name || '').toLowerCase() === String(env.REPO || '').toLowerCase() && p.ref === 'refs/heads/main') {
     if (ctx?.waitUntil) ctx.waitUntil(onPushMain(env)); else await onPushMain(env);
   }
