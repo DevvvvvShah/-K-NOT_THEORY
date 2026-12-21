@@ -6,7 +6,7 @@ main = "worker.mjs"
 compatibility_date = "2025-01-01"
 
 [triggers]
-crons = ["*/5 * * * *"]   # a tick every 5 minutes; the scheduler runs at the interval set on /admin (default 5)
+crons = ["*/15 * * * *"]   # 15-min safety-net cron; scheduling is event-driven on workflow_run & /collected
 
 [[d1_databases]]
 binding = "DB"

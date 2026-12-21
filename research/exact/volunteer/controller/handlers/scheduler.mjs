@@ -165,7 +165,11 @@ export async function prune(env) {
     stmts.push(q(env, `DELETE FROM progress WHERE assignment IN (${ph})`, ...ids));
     stmts.push(q(env, `DELETE FROM jobs WHERE assignment IN (${ph})`, ...ids));
   }
-  stmts.push(q(env, 'DELETE FROM events WHERE rowid NOT IN (SELECT rowid FROM events ORDER BY rowid DESC LIMIT 200)'));
+  stmts.push(q(env, 'DELETE FROM events WHERE rowid <= (SELECT COALESCE(MAX(rowid), 0) - 200 FROM events)'));
+  const asgCutoff = iso(t - 7 * 24 * 3600 * 1000);
+  stmts.push(q(env, `DELETE FROM assignments
+    WHERE state NOT IN (${LIVE_SQL}) AND finished IS NOT NULL AND finished < ?
+      AND id NOT IN (SELECT id FROM assignments ORDER BY created DESC LIMIT 100)`, asgCutoff));
   await env.DB.batch(stmts);
   if (oldRows.length) {
     const nextWatermark = oldRows[oldRows.length - 1].finished;

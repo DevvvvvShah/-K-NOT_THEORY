@@ -177,7 +177,7 @@ export async function badge(env, owner) {
 
 export async function cachedStatus(request, env, ctx) {
   const t = now(env);
-  const headers = { ...CORS, 'Cache-Control': `public, max-age=${STATUS_CACHE_S}, stale-while-revalidate=300` };
+  const headers = { ...CORS, 'Cache-Control': `public, max-age=${STATUS_CACHE_S}, s-maxage=120, stale-while-revalidate=300` };
   if (statusMemo && statusMemo.db === env.DB && t - statusMemo.t < STATUS_CACHE_S * 1000) {
     return new Response(statusMemo.body, { status: 200, headers: { 'Content-Type': 'application/json', ...headers } });
   }
