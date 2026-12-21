@@ -213,10 +213,16 @@ class Outcome:
     wus_accepted: list[int] = field(default_factory=list)    # recorded as trusted and credited
     wus_unfinished: list[int] = field(default_factory=list)  # some part missing; nothing recorded
     wus_disputed: list[int] = field(default_factory=list)    # a part differs from a trusted part
+    tasks_accepted: int = 0                                  # range mode: total tasks covered in this run
+    ranges_accepted: list[list[int]] = field(default_factory=list)  # range mode: [[lo, hi], ...]
 
     def to_json(self) -> dict:
-        return {"accepted": self.accepted, "error": self.error, "kind": self.kind, "reason": self.reason, "wus_accepted": self.wus_accepted,
-                "wus_unfinished": self.wus_unfinished, "wus_disputed": self.wus_disputed}
+        d = {"accepted": self.accepted, "error": self.error, "kind": self.kind, "reason": self.reason,
+             "wus_accepted": self.wus_accepted, "wus_unfinished": self.wus_unfinished, "wus_disputed": self.wus_disputed}
+        if self.tasks_accepted or self.ranges_accepted:
+            d["tasks_accepted"] = self.tasks_accepted
+            d["ranges_accepted"] = self.ranges_accepted
+        return d
 
 
 def refuse(errors: list[str]) -> Outcome:
@@ -224,9 +230,97 @@ def refuse(errors: list[str]) -> Outcome:
     return Outcome(False, "; ".join(errors[:5]) + more)
 
 
+def _in_assigned_ranges(lo: int, hi: int, assigned: list[tuple[int, int]]) -> bool:
+    """True iff [lo, hi) is completely contained in the union of assigned intervals."""
+    if hi <= lo:
+        return False
+    cur = lo
+    for a, b in sorted(assigned):
+        if b <= cur:
+            continue
+        if a > cur:
+            return False
+        cur = max(cur, b)
+        if cur >= hi:
+            return True
+    return cur >= hi
+
+
+def _check_range_result(result: object, c: Campaign, fork: str, assignment: str, run_id: str,
+                        assigned_ranges: list[tuple[int, int]]) -> tuple[list[str], list[dict]]:
+    """Validate result.json for a liquid range-mode campaign."""
+    from volunteer.campaign import expected_targets
+    errors: list[str] = []
+    if not isinstance(result, dict):
+        return ["result.json is not an object"], []
+    if result.get("v") != 1:
+        errors.append(f"version {result.get('v')!r}, expected 1")
+    if result.get("campaign") != c.id:
+        errors.append(f"campaign {result.get('campaign')!r}, expected {c.id!r}")
+    if result.get("assignment") != assignment:
+        errors.append("assignment in the file differs from the one we were told")
+    if str(result.get("fork", "")).lower() != fork.lower():
+        errors.append(f"fork in the file is {result.get('fork')!r}, expected {fork!r}")
+    if str(result.get("run_id", "")) != run_id:
+        errors.append(f"run_id in the file is {result.get('run_id')!r}, expected {run_id!r}")
+    want_commit = (c.runner or {}).get("source_commit")
+    if want_commit is None:
+        errors.append("the campaign has no runner block")
+    elif result.get("source_commit") != want_commit:
+        errors.append(f"source_commit {result.get('source_commit')!r} is not the pinned {want_commit!r}")
+    if not (isinstance(result.get("check42_sha256"), str) and SHA256_RE.match(result["check42_sha256"])):
+        errors.append("check42_sha256 is not 64 hex digits")
+    else:
+        pin = ((c.runner or {}).get("check42") or {}).get("sha256")
+        if pin is not None and result["check42_sha256"] != pin:
+            errors.append(f"check42_sha256 {result['check42_sha256']} is not the pinned binary {pin}")
+    raw_ranges = result.get("ranges")
+    if not isinstance(raw_ranges, list):
+        errors.append("ranges must be a list")
+        return errors, []
+    want_targets = expected_targets(c)
+    total = int(c.total_tasks or 0)
+    verified: list[dict] = []
+    for i, rec in enumerate(raw_ranges):
+        if not isinstance(rec, dict):
+            errors.append(f"range {i} is not an object")
+            continue
+        lo, hi = rec.get("lo"), rec.get("hi")
+        if not (_is_int(lo) and _is_int(hi) and 0 <= lo < hi <= total):
+            errors.append(f"range {i} has invalid bounds [{lo}, {hi}) for total_tasks={total}")
+            continue
+        if not _in_assigned_ranges(lo, hi, assigned_ranges):
+            errors.append(f"range [{lo}, {hi}) is outside the assigned ranges")
+            continue
+        if rec.get("N") != c.N or rec.get("P") != c.P or rec.get("exit") != 0:
+            errors.append(f"range [{lo}, {hi}): bad N/P/exit")
+            continue
+        stderr = str(rec.get("stderr", ""))
+        stdout = str(rec.get("stdout", ""))
+        seen_t: list[str] = []
+        for line in stderr.splitlines():
+            m = re.fullmatch(r"RESULT n=(\d+) lo=(\d+) hi=(\d+) total=(\d+) target=(\S+) ok=(true|false)", line.strip())
+            if m:
+                if (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))) != (c.N, lo, hi, total):
+                    errors.append(f"range [{lo}, {hi}): RESULT header mismatch")
+                elif m.group(6) != "true":
+                    errors.append(f"range [{lo}, {hi}): target {m.group(5)} reported ok=false")
+                seen_t.append(m.group(5))
+        if seen_t != want_targets:
+            errors.append(f"range [{lo}, {hi}): targets {seen_t} != expected {want_targets}")
+            continue
+        canon = sha256_bytes((stdout + "\n---\n" + stderr).encode("utf-8"))
+        words = [ln for ln in stdout.splitlines() if ln.strip()]
+        m_nodes = re.search(r"nodes=(\d+)", stderr)
+        nodes = int(m_nodes.group(1)) if m_nodes else 0
+        verified.append({"lo": lo, "hi": hi, "canon": canon, "words": len(words), "nodes": nodes})
+    return errors, verified
+
+
 def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: object, fork: str,
             run_id: str, assignment: str, compare_status: str | None,
-            min_status: str | None = None, assigned_wus: list[int]) -> Outcome:
+            min_status: str | None = None, assigned_wus: list[int],
+            assigned_ranges: list[tuple[int, int]] | None = None) -> Outcome:
     """Verify one run and write the ledger files (not state.json and status.json: the caller runs
     transition afterwards).  attestation is the parsed output of `gh attestation verify --format json`.
     assigned_wus are the work units the controller gave this assignment; the result may not hold others.
@@ -256,6 +350,30 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
         result = json.loads(result_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return refuse(["result.json is not JSON"])
+    if c.mode == "range":
+        if not assigned_ranges:
+            return refuse(["no assigned ranges for range-mode campaign"])
+        errors, verified = _check_range_result(result, c, fork, assignment, run_id, assigned_ranges)
+        if errors:
+            return refuse(errors)
+        entry = pick_entry(attestation, digest)
+        bundle = entry.get("attestation", {}).get("bundle") if entry else None
+        if not isinstance(bundle, dict):
+            return refuse(["the verification output has no bundle"])
+        bhash = bundle_hash(bundle)
+        out = Outcome(True)
+        for v in verified:
+            ledger.append_range({
+                "lo": v["lo"], "hi": v["hi"], "canon": v["canon"],
+                "account": owner, "fork": fork, "run_id": run_id, "assignment": assignment,
+                "source_commit": S, "check42_sha256": result["check42_sha256"],
+                "attestation": bhash, "nodes": v["nodes"], "words": v["words"],
+            })
+            out.tasks_accepted += (v["hi"] - v["lo"])
+            out.ranges_accepted.append([v["lo"], v["hi"]])
+        if out.ranges_accepted:
+            ledger.write_attestation(bhash, bundle)
+        return out
     errors, parts, wus = check_result(result, c, fork, assignment, run_id)
     if not errors and not set(wus) <= set(assigned_wus):
         extra = sorted(set(wus) - set(assigned_wus))

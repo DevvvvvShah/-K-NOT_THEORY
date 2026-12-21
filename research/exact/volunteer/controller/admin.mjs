@@ -331,10 +331,24 @@ async function state(env, H) {
     const urls = H.campaignUrls(env, set);
     const [camp, st] = await Promise.all([H.getJson(urls.campaignUrl, env), H.getJson(urls.statusUrl, env)]);
     activeCamp = camp || null;
-    const left = Math.max(0, (st.n_wus || 0) - (st.accepted || 0));
-    const openCount = (st.need0 || []).length;
-    pace = { n_wus: st.n_wus, accepted: st.accepted, open: openCount, wus_per_day: wus24h, eta_hours: wus24h ? Math.round((left / wus24h) * 240) / 10 : null };
-    if (H.estimateAssignmentWus && camp && camp.id) {
+    const isRange = camp && camp.mode === 'range' && Number(camp.total_tasks) >= 1;
+    const totalUnits = isRange ? Number(camp.total_tasks) : (st.n_wus || 0);
+    const doneUnits = isRange ? Number(st.covered_tasks || st.accepted || 0) : (st.accepted || 0);
+    const left = Math.max(0, totalUnits - doneUnits);
+    const openCount = isRange ? (st.remaining || []).reduce((s, [a, b]) => s + (b - a), 0) : (st.need0 || []).length;
+    pace = { n_wus: totalUnits, accepted: doneUnits, open: openCount, mode: isRange ? 'range' : 'wu', credit: st.credit || {}, wus_per_day: wus24h, eta_hours: wus24h ? Math.round((left / wus24h) * 240) / 10 : null };
+    if (isRange) {
+      const activeForks = forks.filter(f => ['active', 'needs_sync', 'owner_paused'].includes(f.state)).length;
+      sizing = {
+        mode: 'range',
+        active_forks: activeForks,
+        open_wus: openCount,
+        total_tasks: totalUnits,
+        covered_tasks: doneUnits,
+        per_fork_tasks: activeForks > 0 ? Math.ceil(openCount / activeForks) : openCount,
+        target_run_minutes: targetMin,
+      };
+    } else if (H.estimateAssignmentWus && camp && camp.id) {
       const fallbackWus = Number(set.assignment_wus) >= 1 ? Number(set.assignment_wus) : (camp.runner?.assignment_wus || 8);
       const activeForks = forks.filter(f => ['active', 'needs_sync', 'owner_paused'].includes(f.state)).length;
       const est = await H.estimateAssignmentWus(env, camp.id, camp.wu_size, fallbackWus, targetMin, openCount, activeForks, targetMin === 0 ? hardMaxParts : maxParts);
@@ -641,7 +655,7 @@ async function command(env, H, who, body) {
           detail: `Started ${id} and scheduled across ready forks (${sr.assigned || 0} assigned${why ? ': ' + why : ''}).`,
         };
       }
-      const create_spec = JSON.stringify({ id, N, P, wu_size, assignment_wus });
+      const create_spec = JSON.stringify({ id, N, P, wu_size, assignment_wus, mode: body.mode === 'wu' ? 'wu' : 'range' });
       const r = await H.gh('POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await H.ownToken(env),
         { ref: 'main', inputs: { source_commit: '', pin_campaigns: '', create_spec } });
       if (r.status === 204) {

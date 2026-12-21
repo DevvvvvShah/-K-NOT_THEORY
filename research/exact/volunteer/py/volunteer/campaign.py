@@ -51,6 +51,8 @@ class Campaign:
     public_key: dict | None = None  # old campaigns only
     runner: dict | None = None  # fork runs: {source_commit, min_commit, max_jobs, assignment_wus,
     #                              deadline_hours, and optional parts_per_job and check42 {url, sha256}}
+    mode: str | None = None     # None/"wu" = legacy WU mode; "range" = liquid prefix-interval mode
+    total_tasks: int | None = None  # for mode == "range": total prefix count T from u2rs -count-tasks
 
 
 def _need(cond: bool, msg: str) -> None:
@@ -93,6 +95,11 @@ def _validate(c: Campaign) -> None:
     _need(isinstance(c.open, bool), "open must be a boolean")
     if c.runner is not None:
         _validate_runner(c.runner, c.repo)
+    if c.mode is not None:
+        _need(c.mode in ("wu", "range"), "mode must be 'wu' or 'range'")
+    if c.mode == "range":
+        _need(isinstance(c.total_tasks, int) and not isinstance(c.total_tasks, bool) and c.total_tasks >= 1,
+              "total_tasks must be a positive integer when mode == 'range'")
 
 
 def _validate_runner(r: object, repo: str = "") -> None:
@@ -130,7 +137,7 @@ def _validate_runner(r: object, repo: str = "") -> None:
 def load(path) -> Campaign:
     """Read and validate campaign.json."""
     d = json.loads(Path(path).read_text(encoding="utf-8"))
-    optional = ("engine", "public_key", "runner")
+    optional = ("engine", "public_key", "runner", "mode", "total_tasks")
     names = [f for f in Campaign.__dataclass_fields__ if f not in optional]
     missing = [n for n in names if n not in d]
     _need(not missing, f"campaign file lacks {missing}")
@@ -176,7 +183,7 @@ def expected_targets(c: Campaign) -> list[str]:
 
 
 def new(id: str, N: int, P: int, wu_size: int, targets_lean, repo: str, runner: dict | None = None,
-        **policy) -> Campaign:
+        mode: str | None = None, total_tasks: int | None = None, **policy) -> Campaign:
     """Make a new campaign.
 
     The targets (name and bound L, in order) are read from L42/Targets.lean, the file that check42 is
@@ -193,6 +200,7 @@ def new(id: str, N: int, P: int, wu_size: int, targets_lean, repo: str, runner: 
         audit_parts=fields["audit_parts"], ringer_rate=fields["ringer_rate"],
         min_account_age_days=fields["min_account_age_days"], repo=repo,
         ledger_branch=fields["ledger_branch"], open=fields["open"], runner=runner,
+        mode=mode, total_tasks=total_tasks,
     )
     _validate(c)
     return c

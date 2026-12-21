@@ -8,6 +8,14 @@ use u2rs::search::*;
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::time::Instant;
+
+pub struct RunOpts {
+    pub out: Option<String>,
+    pub range: Option<(usize, usize)>,
+    pub max_secs: Option<u64>,
+    pub count_tasks: bool,
+}
 
 /// One worker: pulls task indices from the shared counter, runs the ones of its part.
 /// C++: the lambda `worker`.
@@ -30,7 +38,8 @@ fn worker(cfg: &Cfg, tasks: &Vec<Vec<i32>>, next: &AtomicUsize, shared: &Mutex<(
 }
 
 /// Runs the whole search for the options in cfg and prints words (stdout or -out file) and counters (stderr).
-pub fn run(cfg: &Cfg, out: &Option<String>) {
+pub fn run(cfg: &Cfg, opts: &RunOpts) {
+    let t0 = Instant::now();
     let mut total = Stats::new();
     let tasks: Vec<Vec<i32>>;
     {
@@ -39,21 +48,48 @@ pub fn run(cfg: &Cfg, out: &Option<String>) {
         total.add(&s0.st);
         tasks = std::mem::take(&mut s0.collected);
     }
-    let next = AtomicUsize::new(0);
-    let shared = Mutex::new((Stats::new(), Vec::<Vec<u8>>::new()));
-    if cfg.threads <= 1 {
-        worker(cfg, &tasks, &next, &shared);
-    } else {
-        std::thread::scope(|sc| {
-            let mut i = 0;
-            while i < cfg.threads {
-                sc.spawn(|| worker(cfg, &tasks, &next, &shared));
-                i += 1;
-            }
-        });
+    if opts.count_tasks {
+        println!("TASKS={}", tasks.len());
+        return;
     }
-    let (wst, mut words) = shared.into_inner().unwrap();
-    total.add(&wst);
+    let mut words: Vec<Vec<u8>>;
+    let mut range_report: Option<(usize, usize, usize)> = None;
+    if let Some((raw_lo, raw_hi)) = opts.range {
+        let lo = raw_lo.min(tasks.len());
+        let target_hi = raw_hi.min(tasks.len());
+        let mut s = Search::new(cfg);
+        let mut done_hi = lo;
+        for t in lo..target_hi {
+            if let Some(lim) = opts.max_secs {
+                if t > lo && t0.elapsed().as_secs() >= lim {
+                    break;
+                }
+            }
+            s.run_prefix(&tasks[t]);
+            done_hi = t + 1;
+        }
+        s.st.giveup = s.tour_giveup;
+        total.add(&s.st);
+        words = s.out;
+        range_report = Some((lo, done_hi, target_hi));
+    } else {
+        let next = AtomicUsize::new(0);
+        let shared = Mutex::new((Stats::new(), Vec::<Vec<u8>>::new()));
+        if cfg.threads <= 1 {
+            worker(cfg, &tasks, &next, &shared);
+        } else {
+            std::thread::scope(|sc| {
+                let mut i = 0;
+                while i < cfg.threads {
+                    sc.spawn(|| worker(cfg, &tasks, &next, &shared));
+                    i += 1;
+                }
+            });
+        }
+        let (wst, w) = shared.into_inner().unwrap();
+        total.add(&wst);
+        words = w;
+    }
     words.sort();
     {
         let mut buf: Vec<u8> = Vec::new();
@@ -63,7 +99,7 @@ pub fn run(cfg: &Cfg, out: &Option<String>) {
             buf.push(b'\n');
             i += 1;
         }
-        match out {
+        match &opts.out {
             Some(path) => {
                 std::fs::write(path, &buf).expect("cannot write output file");
             }
@@ -76,6 +112,12 @@ pub fn run(cfg: &Cfg, out: &Option<String>) {
         }
     }
     let mut err = String::new();
+    if let Some((lo, done_hi, target_hi)) = range_report {
+        err += &format!(
+            "RANGE lo={} hi={} target_hi={} total_tasks={} elapsed_s={} nodes={}\n",
+            lo, done_hi, target_hi, tasks.len(), t0.elapsed().as_secs(), total.nodes
+        );
+    }
     if cfg.walk {
         err += &format!(
             "walk calls={} with_ray={} dead={} sitefull={} sitefull_by_ray={} limit={} limit_with_ray={} skip={} states={}\n",

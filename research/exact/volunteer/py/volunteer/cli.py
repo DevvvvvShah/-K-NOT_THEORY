@@ -60,7 +60,8 @@ def cmd_campaign_new(a: argparse.Namespace) -> int:
             runner["check42"] = {"url": a.check42_url, "sha256": a.check42_sha256}
         if a.u2rs_url or a.u2rs_sha256:
             runner["u2rs"] = {"url": a.u2rs_url, "sha256": a.u2rs_sha256}
-    c = camp.new(a.id, a.N, a.P, a.wu_size, a.targets, a.repo, runner=runner)
+    c = camp.new(a.id, a.N, a.P, a.wu_size, a.targets, a.repo, runner=runner,
+                 mode=a.mode, total_tasks=a.total_tasks)
     camp.save(c, out)
     print(f"wrote {out}", file=sys.stderr)
     print(json.dumps({"id": c.id, "N": c.N, "P": c.P, "M": c.M, "wu_size": c.wu_size, "runner": runner is not None}))
@@ -97,6 +98,10 @@ def cmd_campaign_update(a: argparse.Namespace) -> int:
         runner.pop("u2rs", None)
     if a.open is not None:
         c.open = a.open == "yes"
+    if a.mode is not None:
+        c.mode = a.mode
+    if a.total_tasks is not None:
+        c.total_tasks = a.total_tasks
     if a.repo:
         c.repo = a.repo
     c.runner = runner
@@ -165,11 +170,19 @@ def cmd_attest_collect(a: argparse.Namespace) -> int:
             return None
 
     status, min_status = status_of(a.compare), status_of(a.compare_min)
-    wus = [int(x) for x in a.wus.split(",")]   # a bad list is a ValueError: exit status 1
+    if c.mode == "range":
+        assigned_ranges = []
+        for tok in a.wus.split(","):
+            lo_s, hi_s = tok.split(":")
+            assigned_ranges.append((int(lo_s), int(hi_s)))
+        wus = []
+    else:
+        assigned_ranges = None
+        wus = [int(x) for x in a.wus.split(",")]   # a bad list is a ValueError: exit status 1
     outcome = attest.collect(
         c, ledger, result_bytes=Path(a.result).read_bytes(), attestation=_read_json(a.attestation),
         fork=a.fork, run_id=a.run_id, assignment=a.assignment, compare_status=status,
-        min_status=min_status, assigned_wus=wus)
+        min_status=min_status, assigned_wus=wus, assigned_ranges=assigned_ranges)
     # state.json and status.json are written by the next workflow step (the transition command).
     Path(a.out).write_text(json.dumps(outcome.to_json(), sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(outcome.to_json(), sort_keys=True))
@@ -196,6 +209,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--check42-sha256", help="its sha256")
     s.add_argument("--u2rs-url", help="the u2rs release asset printed by vol-build")
     s.add_argument("--u2rs-sha256", help="its sha256")
+    s.add_argument("--mode", choices=["wu", "range"], help="campaign mode (wu or range)")
+    s.add_argument("--total-tasks", type=int, help="total prefix tasks T (for mode=range)")
     s.add_argument("--out", required=True, help="directory; the campaign goes to DIR/<id>/campaign.json")
     s.set_defaults(func=cmd_campaign_new)
 
@@ -211,6 +226,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--check42-sha256")
     s.add_argument("--u2rs-url")
     s.add_argument("--u2rs-sha256")
+    s.add_argument("--mode", choices=["wu", "range"])
+    s.add_argument("--total-tasks", type=int)
     s.add_argument("--open", choices=["yes", "no"])
     s.set_defaults(func=cmd_campaign_update)
 

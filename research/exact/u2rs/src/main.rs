@@ -24,12 +24,12 @@ fn arg_i(args: &Vec<String>, i: &mut usize) -> Result<i64, String> {
     Ok(s[..end].parse::<i64>().unwrap_or(0))
 }
 
-fn parse(args: &Vec<String>) -> Result<(Cfg, Option<String>), String> {
+fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
     if args.len() < 2 {
         return Err("usage: u2rs N [options]".to_string());
     }
     let mut c = Cfg::new();
-    let mut out: Option<String> = None;
+    let mut opts = driver::RunOpts { out: None, range: None, max_secs: None, count_tasks: false };
     c.n = args[1].parse::<i32>().unwrap_or(0);
     c.threads = match std::thread::available_parallelism() {
         Ok(v) => v.get(),
@@ -77,13 +77,28 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, Option<String>), String> {
                 c.part_r = arg_i(args, &mut i)? as usize;
                 c.part_m = arg_i(args, &mut i)? as usize;
             }
+            "-range" => {
+                let lo = arg_i(args, &mut i)?;
+                let hi = arg_i(args, &mut i)?;
+                if lo < 0 || hi < lo {
+                    return Err("-range LO HI needs 0 <= LO <= HI".to_string());
+                }
+                opts.range = Some((lo as usize, hi as usize));
+            }
+            "-max-secs" => {
+                let s = arg_i(args, &mut i)?;
+                if s > 0 {
+                    opts.max_secs = Some(s as u64);
+                }
+            }
+            "-count-tasks" => opts.count_tasks = true,
             "-threads" => c.threads = arg_i(args, &mut i)? as usize,
             "-out" => {
                 i += 1;
                 if i >= args.len() {
                     return Err("missing option value".to_string());
                 }
-                out = Some(args[i].clone());
+                opts.out = Some(args[i].clone());
             }
             "-ax1d" => c.ax1d = true,
             "-mstonly" => c.mstonly = true,
@@ -138,17 +153,17 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, Option<String>), String> {
     if c.threads == 0 {
         c.threads = 1;
     }
-    Ok((c, out))
+    Ok((c, opts))
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let (c, out) = match parse(&args) {
+    let (c, opts) = match parse(&args) {
         Ok(c) => c,
         Err(m) => {
             eprintln!("{}", m);
             std::process::exit(1);
         }
     };
-    driver::run(&c, &out);
+    driver::run(&c, &opts);
 }

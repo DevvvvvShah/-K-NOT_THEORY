@@ -1381,7 +1381,7 @@ test('start-search: dispatches vol-build when campaign is missing/unpinned, sche
   const buildCall = gh.calls.find(c => /vol-build\.yml\/dispatches$/.test(c.url));
   assert.ok(buildCall, 'expected vol-build.yml dispatch');
   const spec = JSON.parse(buildCall.body.inputs.create_spec);
-  assert.deepEqual(spec, { id: 'N42', N: 42, P: 0, wu_size: 16, assignment_wus: 8 });
+  assert.deepEqual(spec, { id: 'N42', N: 42, P: 0, wu_size: 16, assignment_wus: 8, mode: 'range' });
   assert.equal(all(`SELECT v FROM settings WHERE k = 'campaign'`)[0].v, 'N42');
   assert.equal(all(`SELECT v FROM settings WHERE k = 'paused'`)[0]?.v || '', '');
 
@@ -1857,4 +1857,41 @@ test('progress: bin_done batches multiple done and failed parts in one request',
     [3, 'failed', 5, null],
   ]);
   assert.equal(all(`SELECT requests FROM assignments WHERE id = '${id}'`)[0].requests, 1);
+});
+
+test('liquid range mode: divides remaining intervals evenly across F forks and banks partial ranges on collect', async () => {
+  gh.campaign.mode = 'range';
+  gh.campaign.total_tasks = 1000;
+  gh.status = {
+    campaign: 'C', mode: 'range', total_tasks: 1000, covered_tasks: 0,
+    remaining: [[0, 1000]], n_wus: 1000, accepted: 0, need0: [], need1: [], disputed: [], credit: {},
+  };
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  await addFork(9, 'carol/-K-NOT_THEORY');
+  const sr = await schedule(env, {});
+  assert.equal(sr.assigned, 3);
+  const asgs = all(`SELECT id, repo, wus FROM assignments WHERE state = 'dispatched' ORDER BY repo`);
+  assert.equal(asgs.length, 3);
+  assert.deepEqual(JSON.parse(asgs[0].wus), ['0:334']);
+  assert.deepEqual(JSON.parse(asgs[1].wus), ['334:667']);
+  assert.deepEqual(JSON.parse(asgs[2].wus), ['667:1000']);
+  // Alice finishes [0, 120) and returns; status.json updates to remaining [[120, 1000]].
+  gh.status.covered_tasks = 120;
+  gh.status.remaining = [[120, 1000]];
+  const colRes = await worker.fetch(new Request('https://c.example/collected', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer collector-secret', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      assignment: asgs[0].id, status: 'accepted', kind: '', reason: '',
+      wus_accepted: [], wus_unfinished: [], wus_disputed: [],
+      tasks_accepted: 120, ranges_accepted: [[0, 120]],
+    }),
+  }), env);
+  assert.equal(colRes.status, 200);
+  // Next schedule gives Alice the uncovered tail [120, 334) without overlapping bob or carol.
+  const sr2 = await schedule(env, {});
+  assert.equal(sr2.assigned, 1);
+  const aliceNext = all(`SELECT wus FROM assignments WHERE repo = 'alice/-K-NOT_THEORY' AND state = 'dispatched'`)[0];
+  assert.deepEqual(JSON.parse(aliceNext.wus), ['120:334']);
 });

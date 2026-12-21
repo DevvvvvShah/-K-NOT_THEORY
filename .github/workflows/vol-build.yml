@@ -263,6 +263,7 @@ jobs:
       - name: auto-create and/or auto-pin campaigns on vol/ledger
         if: inputs.create_spec != '' || inputs.pin_campaigns != ''
         env:
+          GH_TOKEN: ${{ github.token }}
           CREATE_SPEC: ${{ inputs.create_spec }}
           PIN_CAMPAIGNS: ${{ inputs.pin_campaigns }}
           COMMIT: ${{ steps.check.outputs.commit }}
@@ -270,11 +271,18 @@ jobs:
           SHA: ${{ steps.final.outputs.sha256 }}
           UURL: ${{ steps.check.outputs.uurl }}
           USHA: ${{ steps.ufinal.outputs.sha256 }}
+          UTAG: ${{ steps.check.outputs.utag }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           W=$GITHUB_WORKSPACE
-          TOUCHED=$(python3 -I - <<'PY'
+          if [ ! -x "out/$UTAG" ]; then
+            mkdir -p out
+            gh release download "$UTAG" -R "$REPO" -p "$UTAG" -D out --clobber
+            chmod +x "out/$UTAG"
+          fi
+          U2RS_BIN="$W/out/$UTAG"
+          TOUCHED=$(U2RS_BIN="$U2RS_BIN" python3 -I - <<'PY'
           import json, os, re, subprocess, sys
           W = os.environ["GITHUB_WORKSPACE"]
           V = os.environ["VOLUNTEER"]
@@ -289,18 +297,36 @@ jobs:
           targets = f"{W}/code/research/exact/lean44/L42/Targets.lean"
           touched = []
 
+          def count_tasks(N, P):
+              split = 8 if N <= 34 else (9 if N == 36 else (10 if N == 38 else (11 if N == 40 else 12)))
+              hi = N // 2 + 2
+              cmd = [os.environ["U2RS_BIN"], str(N), "-mstonly", "-noreduce", "-notour", "-tau", "0",
+                     "-threads", "1", "-aot", "-aotm", "-alt", "4", "-adapt", "1", "-split", str(split),
+                     "-walk", "8", str(hi), "-gwv", "1", "-walkc", "2", "-w3ent", "2", "-w3nb", "4",
+                     "-w3inc", "2", "-gwlim", "100000", "-count-tasks"]
+              if P == 1:
+                  cmd.append("-prime")
+              out = subprocess.check_output(cmd, text=True)
+              for line in out.splitlines():
+                  if line.startswith("TASKS="):
+                      return int(line.split("=", 1)[1].strip())
+              raise RuntimeError(f"u2rs -count-tasks did not print TASKS=: {out!r}")
+
           cs = os.environ.get("CREATE_SPEC", "").strip()
           if cs:
               spec = json.loads(cs)
               assert isinstance(spec, dict) and len(cs) < 2000, "create_spec must be a small JSON object"
               cid = spec.get("id")
               assert isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9-]{1,40}", cid), "bad campaign id"
-              ints = {"N": (4, 60), "P": (0, 1), "wu_size": (1, 4096), "assignment_wus": (1, 64), "max_jobs": (1, 20), "deadline_hours": (1, 24)}
-              extra = set(spec) - (set(ints) | {"id"})
+              ints = {"N": (4, 60), "P": (0, 1), "wu_size": (1, 4096), "assignment_wus": (1, 512), "max_jobs": (1, 20), "deadline_hours": (1, 24)}
+              extra = set(spec) - (set(ints) | {"id", "mode"})
               assert not extra, f"unknown create_spec fields: {sorted(extra)}"
               for k, (lo, hi) in ints.items():
                   if k in spec:
                       assert type(spec[k]) is int and lo <= spec[k] <= hi, f"bad {k}"
+              mode = spec.get("mode")
+              if mode is not None:
+                  assert mode in ("wu", "range"), "bad mode"
               cpath = f"{camp_dir}/{cid}/campaign.json"
               if not os.path.exists(cpath):
                   for k in ("N", "wu_size"):
@@ -310,6 +336,9 @@ jobs:
                           "--source-commit", commit, "--min-commit", commit,
                           "--check42-url", url, "--check42-sha256", sha,
                           "--u2rs-url", uurl, "--u2rs-sha256", usha]
+                  if mode == "range":
+                      tt = count_tasks(spec["N"], spec.get("P", 0))
+                      args += ["--mode", "range", "--total-tasks", str(tt)]
                   for k in ("P", "assignment_wus", "max_jobs", "deadline_hours"):
                       if k in spec:
                           args += ["--" + k.replace("_", "-"), str(spec[k])]
@@ -319,6 +348,10 @@ jobs:
                           "--source-commit", commit, "--min-commit", commit,
                           "--check42-url", url, "--check42-sha256", sha,
                           "--u2rs-url", uurl, "--u2rs-sha256", usha, "--open", "yes"]
+                  if mode == "range":
+                      existing_c = json.load(open(cpath, encoding="utf-8"))
+                      tt = count_tasks(int(existing_c["N"]), int(existing_c.get("P", 0)))
+                      args += ["--mode", "range", "--total-tasks", str(tt)]
                   for k in ("assignment_wus", "max_jobs", "deadline_hours"):
                       if k in spec:
                           args += ["--" + k.replace("_", "-"), str(spec[k])]

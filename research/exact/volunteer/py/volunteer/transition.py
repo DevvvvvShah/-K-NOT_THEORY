@@ -152,11 +152,82 @@ def audit_queue(c: Campaign, state: dict, trusted: dict[int, str], ringers: dict
     return sorted(queue)
 
 
+def merge_intervals(ivs: list[tuple[int, int]]) -> list[list[int]]:
+    """Merge overlapping or adjacent [lo, hi) intervals into sorted disjoint [[lo, hi], ...]."""
+    clean = sorted((int(a), int(b)) for a, b in ivs if int(b) > int(a))
+    if not clean:
+        return []
+    out: list[list[int]] = [[clean[0][0], clean[0][1]]]
+    for a, b in clean[1:]:
+        if a <= out[-1][1]:
+            if b > out[-1][1]:
+                out[-1][1] = b
+        else:
+            out.append([a, b])
+    return out
+
+
+def subtract_intervals(total: int, covered: list[list[int]]) -> list[list[int]]:
+    """Return sorted disjoint uncovered intervals of [0, total)."""
+    rem: list[list[int]] = []
+    cur = 0
+    for a, b in covered:
+        a = max(0, min(total, int(a)))
+        b = max(0, min(total, int(b)))
+        if a > cur:
+            rem.append([cur, a])
+        if b > cur:
+            cur = b
+    if cur < total:
+        rem.append([cur, total])
+    return rem
+
+
+def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[dict, dict]:
+    """Build (state, status) for a liquid range-mode campaign."""
+    total = int(c.total_tasks or 0)
+    covered = merge_intervals([(int(r["lo"]), int(r["hi"])) for r in range_rows])
+    remaining = subtract_intervals(total, covered)
+    covered_tasks = sum(b - a for a, b in covered)
+    credit: dict[str, int] = {}
+    # Credit each account for the non-overlapping tasks it contributed (in submission order).
+    seen: list[list[int]] = []
+    for r in range_rows:
+        acc = str(r.get("account", ""))
+        lo, hi = max(0, min(total, int(r["lo"]))), max(0, min(total, int(r["hi"])))
+        if hi <= lo or not acc:
+            continue
+        before = sum(b - a for a, b in seen)
+        seen = merge_intervals([(a, b) for a, b in seen] + [(lo, hi)])
+        gained = sum(b - a for a, b in seen) - before
+        if gained > 0:
+            credit[acc] = credit.get(acc, 0) + gained
+    state = {"mode": "range", "total_tasks": total, "covered": covered, "remaining": remaining,
+             "credit": dict(sorted(credit.items())), "entries": len(range_rows)}
+    status = {
+        "campaign": c.id,
+        "mode": "range",
+        "generated": _iso_utc(now),
+        "total_tasks": total,
+        "covered_tasks": covered_tasks,
+        "remaining": remaining,
+        "n_wus": total,
+        "accepted": covered_tasks,
+        "need0": [],
+        "need1": [],
+        "disputed": [],
+        "credit": dict(sorted(credit.items())),
+    }
+    return state, status
+
+
 def decide_ledger(c: Campaign, ledger, secret: str | None, now: datetime) -> tuple[dict, dict]:
     """decide() on everything a ledger holds: results, trusted parts, ringers, credit and conflicts.
 
     Every caller that writes state.json and status.json (cli transition, vol-collect) must
     use this one function, so that none of them forgets the credit or the conflicts.
     """
+    if c.mode == "range":
+        return decide_ranges(c, ledger.ranges(), now)
     return decide(c, ledger.results(), ledger.trusted(), ledger.ringers(), secret, now,
                   ledger.credit(), ledger.conflicts())

@@ -651,17 +651,29 @@ async function collected(request, env, ctx) {
   if (!a) return json({ error: 'unknown assignment' }, 404);
   if (!LIVE.includes(a.state)) return json({ ok: true, ignored: `assignment is ${a.state}` });
   const list = x => (Array.isArray(x) ? x.filter(Number.isInteger) : []);
+  const rangesAcc = Array.isArray(b.ranges_accepted)
+    ? b.ranges_accepted.filter(r => Array.isArray(r) && r.length === 2 && Number.isInteger(r[0]) && Number.isInteger(r[1]) && r[1] > r[0])
+    : [];
+  const tasksAcc = Number.isInteger(b.tasks_accepted) && b.tasks_accepted > 0 ? b.tasks_accepted : rangesAcc.reduce((s, [lo, hi]) => s + (hi - lo), 0);
   const outcome = { status: b.status, reason: String(b.reason || '').slice(0, 300),
-    wus_accepted: list(b.wus_accepted), wus_unfinished: list(b.wus_unfinished), wus_disputed: list(b.wus_disputed) };
+    wus_accepted: list(b.wus_accepted), wus_unfinished: list(b.wus_unfinished), wus_disputed: list(b.wus_disputed),
+    ...(tasksAcc > 0 || rangesAcc.length ? { tasks_accepted: tasksAcc, ranges_accepted: rangesAcc } : {}) };
   if (b.status === 'accepted') {
-    // The published status.json can lag behind the ledger by minutes and would still list the accepted work
-    // units as open. They are held in the `accepted` table until status.json stops listing them (see schedule()).
-    // Only the work units that were accepted AND belong to this assignment are held: the others go back to the pool.
-    const mine = new Set(JSON.parse(a.wus));
-    outcome.wus_accepted = outcome.wus_accepted.filter(w => mine.has(w));
-    await finish(env, a.id, 'done', outcome,
-      outcome.wus_accepted.map(w => q(env, 'INSERT OR IGNORE INTO accepted (campaign, wu) VALUES (?, ?)', a.campaign, w)));
-    await log(env, 'collected', `${a.repo}: ${outcome.wus_accepted.length} work unit(s) recorded, ${outcome.wus_unfinished.length} unfinished`);
+    const rawWus = JSON.parse(a.wus || '[]');
+    const isRangeAsg = Array.isArray(rawWus) && rawWus.some(x => typeof x === 'string' && x.includes(':'));
+    if (isRangeAsg) {
+      await finish(env, a.id, 'done', outcome);
+      await log(env, 'collected', `${a.repo}: ${tasksAcc.toLocaleString()} task(s) recorded across ${rangesAcc.length} range(s)`);
+    } else {
+      // The published status.json can lag behind the ledger by minutes and would still list the accepted work
+      // units as open. They are held in the `accepted` table until status.json stops listing them (see schedule()).
+      // Only the work units that were accepted AND belong to this assignment are held: the others go back to the pool.
+      const mine = new Set(rawWus);
+      outcome.wus_accepted = outcome.wus_accepted.filter(w => mine.has(w));
+      await finish(env, a.id, 'done', outcome,
+        outcome.wus_accepted.map(w => q(env, 'INSERT OR IGNORE INTO accepted (campaign, wu) VALUES (?, ?)', a.campaign, w)));
+      await log(env, 'collected', `${a.repo}: ${outcome.wus_accepted.length} work unit(s) recorded, ${outcome.wus_unfinished.length} unfinished`);
+    }
   } else if (b.status === 'error' && b.kind === 'stale') {
     // The fork is behind (or beside) our main. That is fixed by "Sync fork", so the fork is held as needs_sync,
     // not suspended; the scheduler checks it again at every pass.
@@ -919,6 +931,62 @@ export function orderHint(parts, costs) {
   return parts.map(R => [R, est(R)]).sort((x, y) => y[1] - x[1] || x[0] - y[0]).map(x => x[0]).join(',');
 }
 
+// --- liquid interval helpers (range mode: zero powers of 2) ------------------------------------------
+
+export function parseRanges(raw) {
+  const out = [];
+  for (const item of raw || []) {
+    if (Array.isArray(item) && item.length === 2) {
+      const a = Number(item[0]), b = Number(item[1]);
+      if (Number.isInteger(a) && Number.isInteger(b) && b > a) out.push([a, b]);
+    } else if (typeof item === 'string' && item.includes(':')) {
+      const [as, bs] = item.split(':');
+      const a = Number(as), b = Number(bs);
+      if (Number.isInteger(a) && Number.isInteger(b) && b > a) out.push([a, b]);
+    }
+  }
+  out.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const merged = [];
+  for (const [a, b] of out) {
+    if (merged.length && a <= merged[merged.length - 1][1]) {
+      if (b > merged[merged.length - 1][1]) merged[merged.length - 1][1] = b;
+    } else merged.push([a, b]);
+  }
+  return merged;
+}
+
+export function subtractRanges(base, sub) {
+  const b = parseRanges(base), s = parseRanges(sub);
+  if (!b.length || !s.length) return b;
+  const out = [];
+  let j = 0;
+  for (let [lo, hi] of b) {
+    while (j < s.length && s[j][1] <= lo) j++;
+    let k = j;
+    while (k < s.length && s[k][0] < hi) {
+      if (s[k][0] > lo) out.push([lo, s[k][0]]);
+      lo = Math.max(lo, s[k][1]);
+      if (lo >= hi) break;
+      k++;
+    }
+    if (lo < hi) out.push([lo, hi]);
+  }
+  return out;
+}
+
+export function takeRanges(pool, want, maxSegments = 120) {
+  const taken = [], rest = [];
+  let rem = Math.max(0, Math.floor(want));
+  for (const [lo, hi] of pool) {
+    if (rem <= 0 || taken.length >= maxSegments) { rest.push([lo, hi]); continue; }
+    const take = Math.min(rem, hi - lo);
+    taken.push([lo, lo + take]);
+    rem -= take;
+    if (lo + take < hi) rest.push([lo + take, hi]);
+  }
+  return { taken, rest };
+}
+
 /** The most work units one assignment may hold: capped at maxParts (default HARD_MAX_PARTS_PER_RUN = 2048) and MAX_WUS_PER_RUN (512). */
 export function maxAssignmentWus(c, maxParts = HARD_MAX_PARTS_PER_RUN) {
   const size = Number(c && c.wu_size) >= 1 ? Number(c.wu_size) : 1;
@@ -1140,24 +1208,35 @@ export async function schedule(env, opts = {}) {
   // Work units that are live in an assignment, or were accepted and are still listed open by status.json.
   // Read once per pass, not once per fork. `taken` is read again only after a batch failed, because then
   // another pass was faster.
+  const isRange = c.mode === 'range' && Number(c.total_tasks) >= 1;
   const readTaken = async () => new Set((await rows(env, 'SELECT wu FROM live_wus WHERE campaign = ?', c.id)).map(x => x.wu));
-  let taken = await readTaken();
+  let taken = isRange ? new Set() : await readTaken();
+  let freeRangePool = [];
+  if (isRange) {
+    const liveRangeRows = await rows(env, `SELECT wus FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, c.id);
+    const liveIvs = [];
+    for (const row of liveRangeRows) {
+      try { liveIvs.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
+    }
+    freeRangePool = subtractRanges(st.remaining || [], liveIvs);
+  }
   let costs = null;   // seconds of the finished parts of this campaign, read when the first fork gets work
-  const useStride = !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
+  const useStride = !isRange && !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
-  const freeOpenCount = st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
+  const freeOpenCount = isRange ? freeRangePool.reduce((s, [a, b]) => s + (b - a), 0) : st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
   const totalActiveRow = await one(env, `SELECT COUNT(*) AS n FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
   const totalActiveForks = Math.max(forks.length, Number(totalActiveRow?.n) || 0);
-  const sizing = opts.dry
+  const sizing = opts.dry || isRange
     ? { wus: r.assignment_wus }
     : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts);
   r.assignment_wus = sizing.wus;
-  let remForks = useStride ? forks.length : 1;
+  let remForks = (useStride || isRange) ? forks.length : 1;
   for (const f of forks) {
     // A manual dispatch (opts.only) serves one fork.
     if (opts.only && f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue;
-    const strideNow = useStride ? Math.max(1, remForks) : 1;
-    if (useStride && remForks > 0) remForks--;
+    const useFairDiv = useStride || isRange;
+    const strideNow = useFairDiv ? Math.max(1, remForks) : 1;
+    if (useFairDiv && remForks > 0) remForks--;
     // A fork older than min_commit would run a workflow that vol-collect refuses: ask its owner to sync it
     // (the page shows a "Sync fork" link), and check again at every pass.
     // The volunteer paused the fork by disabling the vol-run workflow: no work until it is enabled again.
@@ -1228,53 +1307,82 @@ export async function schedule(env, opts = {}) {
       await log(env, 'fork', `${f.repo} is synced and active again`);
     }
     let made = null;
-    for (let attempt = 0; attempt < 3 && !made; attempt++) {
-      if (attempt > 0) taken = await readTaken();
-      let wus = st.need0.filter(w => !taken.has(w) && !held.has(w)).sort((x, y) => x - y);
-      // A manual dispatch may name the work units; only open, free ones are given.
-      if (Array.isArray(opts.wus) && opts.wus.length) { const want = new Set(opts.wus); wus = wus.filter(w => want.has(w)); }
-      if (useStride && strideNow > 1) wus = wus.filter((_, i) => i % strideNow === 0);
-      wus = wus.slice(0, r.assignment_wus);
-      if (opts.dry) {
-        const w = Number.isInteger(opts.wus?.[0]) ? opts.wus[0] : 0;
-        wus = w >= 0 && w * c.wu_size < c.M && !taken.has(w) ? [w] : [];
+    if (isRange) {
+      const remTasks = freeRangePool.reduce((s, [a, b]) => s + (b - a), 0);
+      if (remTasks <= 0) {
+        reasons.push(`${f.repo}: no open tasks left`);
+        continue;
       }
-      if (!wus.length) {
-        reasons.push(`${f.repo}: no open WUs left`);
-        break;
+      const share = Math.max(1, Math.ceil(remTasks / Math.max(1, strideNow)));
+      const { taken: slice, rest } = takeRanges(freeRangePool, share, 120);
+      if (!slice.length) {
+        reasons.push(`${f.repo}: no open tasks left`);
+        continue;
       }
+      const rangeTokens = slice.map(([a, b]) => `${a}:${b}`);
       const id = randomId();
       const created = iso(now(env));
       try {
-        // Pack live_wus into multi-row INSERT statements (30 rows each) so 256 WUs = 10 statements in one batch.
-        const liveStmts = [];
-        for (let i = 0; i < wus.length; i += 30) {
-          const chunk = wus.slice(i, i + 30);
-          const vals = chunk.map(() => '(?, ?, ?)').join(',');
-          const args = [];
-          for (const w of chunk) args.push(c.id, w, id);
-          liveStmts.push(q(env, `INSERT INTO live_wus (campaign, wu, assignment) VALUES ${vals}`, ...args));
-        }
-        await env.DB.batch([
-          q(env, `INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests) VALUES (?, ?, ?, ?, 'dispatched', ?, ?, 1, 0)`,
-            id, c.id, f.repo, JSON.stringify(wus), created, iso(now(env) + r.deadline_hours * 3600 * 1000)),
-          ...liveStmts,
-        ]);
-        made = { id, wus };
-        for (const w of wus) taken.add(w);
+        await exec(env, `INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests) VALUES (?, ?, ?, ?, 'dispatched', ?, ?, 1, 0)`,
+          id, c.id, f.repo, JSON.stringify(rangeTokens), created, iso(now(env) + r.deadline_hours * 3600 * 1000));
+        made = { id, wus: rangeTokens, tasks: slice.reduce((s, [a, b]) => s + (b - a), 0) };
+        freeRangePool = rest;
       } catch (e) {
-        if (attempt === 2) {
-          const msg = String(e?.message || e);
-          reasons.push(`${f.repo}: batch error (${msg.slice(0, 120)})`);
-          if (!/UNIQUE constraint/i.test(msg)) {
-            await log(env, 'error', `${f.repo}: assignment batch failed: ${msg}`);
+        const msg = String(e?.message || e);
+        reasons.push(`${f.repo}: range insert error (${msg.slice(0, 120)})`);
+      }
+    } else {
+      for (let attempt = 0; attempt < 3 && !made; attempt++) {
+        if (attempt > 0) taken = await readTaken();
+        let wus = st.need0.filter(w => !taken.has(w) && !held.has(w)).sort((x, y) => x - y);
+        // A manual dispatch may name the work units; only open, free ones are given.
+        if (Array.isArray(opts.wus) && opts.wus.length) { const want = new Set(opts.wus); wus = wus.filter(w => want.has(w)); }
+        if (useStride && strideNow > 1) wus = wus.filter((_, i) => i % strideNow === 0);
+        wus = wus.slice(0, r.assignment_wus);
+        if (opts.dry) {
+          const w = Number.isInteger(opts.wus?.[0]) ? opts.wus[0] : 0;
+          wus = w >= 0 && w * c.wu_size < c.M && !taken.has(w) ? [w] : [];
+        }
+        if (!wus.length) {
+          reasons.push(`${f.repo}: no open WUs left`);
+          break;
+        }
+        const id = randomId();
+        const created = iso(now(env));
+        try {
+          // Pack live_wus into multi-row INSERT statements (30 rows each) so 256 WUs = 10 statements in one batch.
+          const liveStmts = [];
+          for (let i = 0; i < wus.length; i += 30) {
+            const chunk = wus.slice(i, i + 30);
+            const vals = chunk.map(() => '(?, ?, ?)').join(',');
+            const args = [];
+            for (const w of chunk) args.push(c.id, w, id);
+            liveStmts.push(q(env, `INSERT INTO live_wus (campaign, wu, assignment) VALUES ${vals}`, ...args));
+          }
+          await env.DB.batch([
+            q(env, `INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests) VALUES (?, ?, ?, ?, 'dispatched', ?, ?, 1, 0)`,
+              id, c.id, f.repo, JSON.stringify(wus), created, iso(now(env) + r.deadline_hours * 3600 * 1000)),
+            ...liveStmts,
+          ]);
+          made = { id, wus };
+          for (const w of wus) taken.add(w);
+        } catch (e) {
+          if (attempt === 2) {
+            const msg = String(e?.message || e);
+            reasons.push(`${f.repo}: batch error (${msg.slice(0, 120)})`);
+            if (!/UNIQUE constraint/i.test(msg)) {
+              await log(env, 'error', `${f.repo}: assignment batch failed: ${msg}`);
+            }
           }
         }
       }
     }
     if (!made) continue;
-    if (costs === null) costs = await partCosts(env, c.id);
-    const order = orderHint(partsOf(c, made.wus), costs);
+    let order = '';
+    if (!isRange) {
+      if (costs === null) costs = await partCosts(env, c.id);
+      order = orderHint(partsOf(c, made.wus), costs);
+    }
     const inputs = { assignment: made.id, campaign: c.id, wus: made.wus.join(','), controller: env.CONTROLLER_URL, ...(order ? { order } : {}) };
     const send = async () => {
       try {
@@ -1286,7 +1394,11 @@ export async function schedule(env, opts = {}) {
     if (res.status >= 500) res = await send();   // GitHub had a bad moment: once more before the fork is paused
     if (res.status === 204) {
       assigned++;
-      await log(env, 'dispatch', `${f.repo}: ${opts.dry ? 'dry run, campaign ' + c.id + ', ' : ''}work units ${made.wus.join(',')}`);
+      if (isRange) {
+        await log(env, 'dispatch', `${f.repo}: liquid slice ${made.tasks.toLocaleString()} tasks (1/${forks.length}: ${made.wus.slice(0, 4).join(',')}${made.wus.length > 4 ? ',…' : ''})`);
+      } else {
+        await log(env, 'dispatch', `${f.repo}: ${opts.dry ? 'dry run, campaign ' + c.id + ', ' : ''}work units ${made.wus.join(',')}`);
+      }
     } else {
       const msg = String(res.data?.message || '');
       const why = /disabled|not enabled/i.test(msg) || res.status === 404

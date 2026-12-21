@@ -53,6 +53,33 @@ def parseWord (s : String) : Option (List Nat) :=
 
 def main (args0 : List String) : IO UInt32 := do
   match args0 with
+  | "--sep-range" :: rest =>
+    match rest.map String.toNat! with
+    | [N, lo, hi, totalTasks, P, nodes, gwCalls, gwDead, gwStates] =>
+      let (rc, nm) := rcOf P
+      let stdin ← IO.getStdin
+      let raw ← stdin.readToEnd
+      let lines := raw.splitOn "\n" |>.filter (fun s => !s.isEmpty)
+      let mut words : List (List Nat) := []
+      for line in lines do
+        match parseWord line with
+        | none =>
+          IO.eprintln s!"sep-range: invalid word {line}"
+          return 1
+        | some w =>
+          words := w :: words
+          IO.println line
+      words := words.reverse
+      IO.eprintln s!"CFG {nm}"
+      for t in targets do
+        if N < t.L then
+          let ok := words.all (sepW t)
+          IO.eprintln s!"RESULT n={N} lo={lo} hi={hi} total={totalTasks} target={t.name} ok={ok}"
+      IO.eprintln s!"N={N} range={lo}..{hi}/{totalTasks} nodes={nodes} words={words.length} gwCalls={gwCalls} gwDead={gwDead} gwStates={gwStates}"
+      return 0
+    | _ =>
+      IO.eprintln "usage: check42 --sep-range N lo hi totalTasks P nodes gwCalls gwDead gwStates"
+      return 2
   | "--sep-stdin" :: rest =>
     match rest.map String.toNat! with
     | [N, R, P, nodes, gwCalls, gwDead, gwStates] =>

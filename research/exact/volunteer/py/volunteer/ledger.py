@@ -107,6 +107,16 @@ class Ledger:
         """The lines of conflicts.ndjson: {wu, R, trusted, new, fork, run_id, time}."""
         return self._read_ndjson(self._file("conflicts.ndjson"))
 
+    def ranges(self) -> list[dict]:
+        """The lines of ranges.ndjson: verified contiguous prefix intervals [lo, hi)."""
+        return self._read_ndjson(self._file("ranges.ndjson"))
+
+    def append_range(self, rec: dict) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        rec = dict(rec, time=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        with open(self._file("ranges.ndjson"), "a", encoding="utf-8") as f:
+            f.write(_ndjson_line(rec))
+
     def append_conflict(self, rec: dict) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
         rec = dict(rec, time=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
