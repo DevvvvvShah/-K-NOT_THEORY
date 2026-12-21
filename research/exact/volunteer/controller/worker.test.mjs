@@ -1874,9 +1874,9 @@ test('liquid range mode: divides remaining intervals evenly across F forks and b
   const asgs = all(`SELECT id, repo, wus FROM assignments WHERE state = 'dispatched' ORDER BY repo`);
   assert.equal(asgs.length, 3);
   assert.deepEqual(JSON.parse(asgs[0].wus), ['0:334']);
-  assert.deepEqual(JSON.parse(asgs[1].wus), ['334:667']);
-  assert.deepEqual(JSON.parse(asgs[2].wus), ['667:1000']);
-  // Alice finishes [0, 120) and returns; status.json updates to remaining [[120, 1000]].
+  assert.deepEqual(JSON.parse(asgs[1].wus), ['334:668']);
+  assert.deepEqual(JSON.parse(asgs[2].wus), ['668:1000']);
+  // Alice finishes [0, 120) and returns with telemetry; status.json updates to remaining [[120, 1000]].
   gh.status.covered_tasks = 120;
   gh.status.remaining = [[120, 1000]];
   const colRes = await worker.fetch(new Request('https://c.example/collected', {
@@ -1886,9 +1886,14 @@ test('liquid range mode: divides remaining intervals evenly across F forks and b
       assignment: asgs[0].id, status: 'accepted', kind: '', reason: '',
       wus_accepted: [], wus_unfinished: [], wus_disputed: [],
       tasks_accepted: 120, ranges_accepted: [[0, 120]],
+      telemetry: { tasks: 120, nodes: 120000000, core_s: 1200, vm_cv: 0.08, mean_eff: 0.94 },
     }),
   }), env);
   assert.equal(colRes.status, 200);
+  const aliceFork = all(`SELECT ewma_campaign, ewma_tasks_ch, ewma_mnodes_cs, ewma_samples FROM forks WHERE repo = 'alice/-K-NOT_THEORY'`)[0];
+  assert.equal(aliceFork.ewma_campaign, 'C');
+  assert.equal(aliceFork.ewma_samples, 1);
+  assert.ok(aliceFork.ewma_tasks_ch > 0 && aliceFork.ewma_mnodes_cs > 0);
   // Next schedule gives Alice the uncovered tail [120, 334) without overlapping bob or carol.
   const sr2 = await schedule(env, {});
   assert.equal(sr2.assigned, 1);

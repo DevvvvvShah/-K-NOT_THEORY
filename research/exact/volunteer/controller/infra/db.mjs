@@ -58,6 +58,19 @@ export async function ensureIndexes(env) {
       if (!/duplicate column/i.test(String(e?.message || e))) ok = false;
     }
   }
+  for (const col of [
+    'ewma_campaign TEXT',
+    'ewma_tasks_ch REAL',
+    'ewma_mnodes_cs REAL',
+    'ewma_cv REAL',
+    'ewma_eff REAL',
+    'ewma_samples INTEGER DEFAULT 0',
+  ]) {
+    try { await exec(env, `ALTER TABLE forks ADD COLUMN ${col}`); }
+    catch (e) {
+      if (!/duplicate column/i.test(String(e?.message || e))) ok = false;
+    }
+  }
   if (ok) indexedDbs.add(env.DB);
 }
 

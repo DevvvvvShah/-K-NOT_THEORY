@@ -4,8 +4,9 @@ import { iso, now, randomId } from '../lib/util.mjs';
 import { MAX_RANGE_INTERVALS, intersectRanges, parseRanges, subtractRanges, takeRanges } from '../lib/intervals.mjs';
 import {
   DEFAULT_MAX_PARTS_PER_RUN, DEFAULT_TARGET_RUN_MIN, HARD_MAX_PARTS_PER_RUN,
-  estimateAssignmentWus, estimateRangeBudget, maxAssignmentWus, orderHint, partsOf,
+  estimateAssignmentWus, maxAssignmentWus, orderHint, partsOf,
 } from '../lib/sizing.mjs';
+import { budgetForkSlices } from '../lib/velocity.mjs';
 import {
   DEFAULT_INTERVAL_MIN, LIVE_SQL, MAX_DEADLINE_HOURS, PRUNE_AFTER_MS, PRUNE_EVERY_MS,
   campaignUrls, exec, finish, getSettings, log, one, q, rows, setSetting,
@@ -224,6 +225,7 @@ export async function schedule(env, opts = {}) {
 
   const forks = await rows(env, `
     SELECT f.installation_id, f.repo, f.state, f.default_branch,
+           f.ewma_campaign, f.ewma_tasks_ch, f.ewma_mnodes_cs, f.ewma_cv, f.ewma_eff, f.ewma_samples,
            (SELECT MAX(created) FROM assignments a WHERE a.repo = f.repo) AS last_served,
            (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ?) AS runs_today
     FROM forks f
@@ -265,6 +267,14 @@ export async function schedule(env, opts = {}) {
     : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts);
   r.assignment_wus = sizing.wus;
   let remForks = (useStride || isRange) ? forks.length : 1;
+  const rangeBudgets = isRange
+    ? budgetForkSlices(
+        forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
+        c.id,
+        freeRangePool.reduce((s, [a, b]) => s + (b - a), 0),
+        { done: st.done ?? st.covered_tasks ?? 0, total_nodes: st.total_nodes ?? st.totals?.nodes ?? 0 },
+      )
+    : null;
 
   for (const f of forks) {
     if (opts.only && f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue;
@@ -346,10 +356,7 @@ export async function schedule(env, opts = {}) {
     if (isRange) {
       const remTasks = freeRangePool.reduce((s, [a, b]) => s + (b - a), 0);
       if (remTasks <= 0) { reasons.push(`${f.repo}: no open tasks left`); continue; }
-      const budget = await estimateRangeBudget(env, c.id, f.repo);
-      const nForksNow = Math.max(1, strideNow);
-      const fairShare = Math.max(1, Math.ceil(remTasks / nForksNow));
-      const share = remTasks <= nForksNow * budget ? fairShare : Math.max(1, Math.min(fairShare, budget));
+      const share = Math.min(remTasks, Math.max(1, rangeBudgets?.get(f.repo) ?? Math.ceil(remTasks / Math.max(1, strideNow))));
       const { taken: slice, rest } = takeRanges(freeRangePool, share, MAX_RANGE_INTERVALS);
       if (!slice.length) { reasons.push(`${f.repo}: no open tasks left`); continue; }
       const rangeTokens = slice.map(([a, b]) => `${a}:${b}`);

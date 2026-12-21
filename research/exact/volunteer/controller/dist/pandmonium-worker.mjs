@@ -156,6 +156,19 @@ async function ensureIndexes(env) {
       if (!/duplicate column/i.test(String(e?.message || e))) ok = false;
     }
   }
+  for (const col of [
+    'ewma_campaign TEXT',
+    'ewma_tasks_ch REAL',
+    'ewma_mnodes_cs REAL',
+    'ewma_cv REAL',
+    'ewma_eff REAL',
+    'ewma_samples INTEGER DEFAULT 0',
+  ]) {
+    try { await exec(env, `ALTER TABLE forks ADD COLUMN ${col}`); }
+    catch (e) {
+      if (!/duplicate column/i.test(String(e?.message || e))) ok = false;
+    }
+  }
   if (ok) indexedDbs.add(env.DB);
 }
 
@@ -848,6 +861,137 @@ async function estimateRangeBudget(env, campaign, repo) {
 }
 return { DEFAULT_TARGET_RUN_MIN: DEFAULT_TARGET_RUN_MIN, MAX_TARGET_RUN_MIN: MAX_TARGET_RUN_MIN, DEFAULT_MAX_PARTS_PER_RUN: DEFAULT_MAX_PARTS_PER_RUN, HARD_MAX_PARTS_PER_RUN: HARD_MAX_PARTS_PER_RUN, MAX_WUS_PER_RUN: MAX_WUS_PER_RUN, CORES_PER_FORK: CORES_PER_FORK, DEFAULT_RANGE_BOOTSTRAP_BUDGET: DEFAULT_RANGE_BOOTSTRAP_BUDGET, partsOf: partsOf, orderHint: orderHint, maxAssignmentWus: maxAssignmentWus, estimateAssignmentWus: estimateAssignmentWus, estimateRangeBudget: estimateRangeBudget };
 })();
+// --- lib/velocity.mjs ---
+const __m_lib_velocity = (() => {
+// Adaptive per-fork Dual-EWMA velocity estimation and heterogeneous slice budgeting (Layer 1).
+
+const SOFT_LIMIT_H = 5.0; // 300m
+const CORES_PER_VM = 4;
+const ALPHA_RATE = 0.35;
+const ALPHA_VAR = 0.25;
+const ALPHA_EFF = 0.30;
+const SAFETY_Z = 1.0;
+
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+/** Pure EWMA state update called inside callbacks.mjs `collected()`. */
+function updateForkVelocity(fork, camp, tel) {
+  const { tasks = 0, nodes = 0, core_s = 0, vm_cv = null, mean_eff = null } = tel || {};
+  if (core_s < 600 || tasks <= 0) return null; // skip <10 core-min aborted/empty runs
+
+  const obsTasksCh = tasks / (core_s / 3600);
+  const obsMnodesCs = nodes > 0 ? (nodes / 1e6) / core_s : null;
+  const obsCv = vm_cv != null && Number.isFinite(vm_cv) ? clamp(vm_cv, 0.03, 0.35) : null;
+  const obsEff = mean_eff != null && Number.isFinite(mean_eff) ? clamp(mean_eff, 0.50, 0.98) : null;
+
+  // Hardware speed (Mnodes/core-s) persists across campaigns
+  let ewmaMnodes = fork?.ewma_mnodes_cs ?? null;
+  if (obsMnodesCs != null) {
+    ewmaMnodes = ewmaMnodes == null
+      ? obsMnodesCs
+      : ALPHA_RATE * clamp(obsMnodesCs, 0.5 * ewmaMnodes, 2.0 * ewmaMnodes) + (1 - ALPHA_RATE) * ewmaMnodes;
+  }
+
+  // Task velocity resets on campaign change
+  const sameCamp = fork?.ewma_campaign === camp && (fork?.ewma_samples || 0) > 0 && fork?.ewma_tasks_ch > 0;
+  const prevTasks = sameCamp ? fork.ewma_tasks_ch : null;
+  const ewmaTasks = prevTasks == null
+    ? obsTasksCh
+    : ALPHA_RATE * clamp(obsTasksCh, 0.5 * prevTasks, 2.0 * prevTasks) + (1 - ALPHA_RATE) * prevTasks;
+
+  const prevCv = sameCamp && fork?.ewma_cv != null ? fork.ewma_cv : 0.10;
+  const ewmaCv = obsCv == null ? prevCv : ALPHA_VAR * obsCv + (1 - ALPHA_VAR) * prevCv;
+
+  const prevEff = fork?.ewma_eff != null ? fork.ewma_eff : 0.90;
+  const ewmaEff = obsEff == null ? prevEff : ALPHA_EFF * obsEff + (1 - ALPHA_EFF) * prevEff;
+
+  return {
+    ewma_campaign: camp,
+    ewma_tasks_ch: ewmaTasks,
+    ewma_mnodes_cs: ewmaMnodes,
+    ewma_cv: ewmaCv,
+    ewma_eff: ewmaEff,
+    ewma_samples: sameCamp ? (fork.ewma_samples || 0) + 1 : 1,
+  };
+}
+
+/** Per-fork slice budget (tasks) replacing fleet-wide `estPerFork * 1.5` in scheduler.mjs. */
+function budgetForkSlices(idleForks, camp, remLen, statusTotals) {
+  if (!idleForks.length || remLen <= 0) return new Map();
+
+  // Campaign-wide nodes/task (if any work done on this campaign) for hardware-projected cold starts
+  const campDoneTasks = statusTotals?.done || 0;
+  const campNodes = statusTotals?.total_nodes || 0;
+  const nodesPerTask = campDoneTasks > 0 && campNodes > 0 ? campNodes / campDoneTasks : null;
+
+  const knownRates = idleForks
+    .filter(f => f.ewma_campaign === camp && f.ewma_tasks_ch > 0)
+    .map(f => f.ewma_tasks_ch)
+    .sort((a, b) => a - b);
+  const fleetPrior = knownRates.length ? knownRates[knownRates.length >> 1] : null;
+
+  // Estimate each fork's effective 5h capacity C_f and steady-state target B_f
+  const caps = idleForks.map(f => {
+    const maxJobs = clamp(f.max_jobs ?? 20, 1, 20);
+    const eff = clamp(f.ewma_eff ?? 0.90, 0.50, 0.98);
+    const cv = clamp(f.ewma_cv ?? 0.10, 0.03, 0.35);
+    const same = f.ewma_campaign === camp && (f.ewma_samples || 0) > 0 && f.ewma_tasks_ch > 0;
+
+    // Hardware projection for Sprint-1 of a new campaign
+    const hwProj = (f.ewma_mnodes_cs > 0 && nodesPerTask)
+      ? (3.6e9 * f.ewma_mnodes_cs) / nodesPerTask
+      : null;
+
+    let rateCh;
+    if (same) {
+      const priorW = f.ewma_samples < 5 ? Math.pow(0.5, f.ewma_samples) : 0;
+      const anchor = fleetPrior ?? hwProj ?? f.ewma_tasks_ch;
+      rateCh = (1 - priorW) * f.ewma_tasks_ch + priorW * anchor;
+    } else if (hwProj != null) {
+      rateCh = hwProj * 0.85; // calibrated cold start
+    } else if (fleetPrior != null) {
+      rateCh = fleetPrior * 0.85;
+    } else {
+      rateCh = null; // Sprint 1 of campaign with zero history -> fall back to proportional share
+    }
+
+    const effCoreH = maxJobs * CORES_PER_VM * SOFT_LIMIT_H * eff;
+    const targetFrac = clamp(1 / (1 + SAFETY_Z * cv), 0.78, 0.91);
+    const cap5h = rateCh != null ? rateCh * effCoreH : null;
+    const steady = cap5h != null ? Math.max(maxJobs, Math.round(cap5h * targetFrac)) : null;
+    return { repo: f.repo, maxJobs, cap5h, steady };
+  });
+
+  // Fallback on very first sprint of brand-new campaign: proportional to max_jobs, capped cleanly
+  if (caps.every(c => c.cap5h == null)) {
+    const sumJobs = caps.reduce((s, c) => s + c.maxJobs, 0);
+    return new Map(caps.map(c => [c.repo, Math.max(c.maxJobs, Math.ceil((remLen * c.maxJobs) / sumJobs))]));
+  }
+
+  const totalCap5h = caps.reduce((s, c) => s + (c.cap5h ?? 0), 0);
+  const endgame = remLen <= totalCap5h;
+
+  const budgets = new Map();
+  let left = remLen;
+  for (let i = 0; i < caps.length; i++) {
+    const c = caps[i];
+    if (left <= 0) { budgets.set(c.repo, 0); continue; }
+    let want;
+    if (endgame) {
+      want = i === caps.length - 1
+        ? left
+        : Math.ceil(remLen * ((c.cap5h ?? 0) / Math.max(1, totalCap5h)));
+    } else {
+      want = c.steady ?? Math.ceil(remLen / caps.length);
+    }
+    const alloc = Math.min(left, Math.max(1, want));
+    budgets.set(c.repo, alloc);
+    left -= alloc;
+  }
+  return budgets;
+}
+return { updateForkVelocity: updateForkVelocity, budgetForkSlices: budgetForkSlices };
+})();
 // --- handlers/scheduler.mjs ---
 const __m_handlers_scheduler = (() => {
 const iso = __m_lib_util.iso;
@@ -862,10 +1006,10 @@ const DEFAULT_MAX_PARTS_PER_RUN = __m_lib_sizing.DEFAULT_MAX_PARTS_PER_RUN;
 const DEFAULT_TARGET_RUN_MIN = __m_lib_sizing.DEFAULT_TARGET_RUN_MIN;
 const HARD_MAX_PARTS_PER_RUN = __m_lib_sizing.HARD_MAX_PARTS_PER_RUN;
 const estimateAssignmentWus = __m_lib_sizing.estimateAssignmentWus;
-const estimateRangeBudget = __m_lib_sizing.estimateRangeBudget;
 const maxAssignmentWus = __m_lib_sizing.maxAssignmentWus;
 const orderHint = __m_lib_sizing.orderHint;
 const partsOf = __m_lib_sizing.partsOf;
+const budgetForkSlices = __m_lib_velocity.budgetForkSlices;
 const DEFAULT_INTERVAL_MIN = __m_infra_db.DEFAULT_INTERVAL_MIN;
 const LIVE_SQL = __m_infra_db.LIVE_SQL;
 const MAX_DEADLINE_HOURS = __m_infra_db.MAX_DEADLINE_HOURS;
@@ -890,6 +1034,7 @@ const installationToken = __m_infra_github.installationToken;
 const ownerPaused = __m_infra_github.ownerPaused;
 const syncFork = __m_infra_github.syncFork;
 // Scheduler, stuck-state recovery, collect queue management, and D1 pruning (Layer 3).
+
 
 
 
@@ -1106,6 +1251,7 @@ async function schedule(env, opts = {}) {
 
   const forks = await rows(env, `
     SELECT f.installation_id, f.repo, f.state, f.default_branch,
+           f.ewma_campaign, f.ewma_tasks_ch, f.ewma_mnodes_cs, f.ewma_cv, f.ewma_eff, f.ewma_samples,
            (SELECT MAX(created) FROM assignments a WHERE a.repo = f.repo) AS last_served,
            (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ?) AS runs_today
     FROM forks f
@@ -1147,6 +1293,14 @@ async function schedule(env, opts = {}) {
     : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts);
   r.assignment_wus = sizing.wus;
   let remForks = (useStride || isRange) ? forks.length : 1;
+  const rangeBudgets = isRange
+    ? budgetForkSlices(
+        forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
+        c.id,
+        freeRangePool.reduce((s, [a, b]) => s + (b - a), 0),
+        { done: st.done ?? st.covered_tasks ?? 0, total_nodes: st.total_nodes ?? st.totals?.nodes ?? 0 },
+      )
+    : null;
 
   for (const f of forks) {
     if (opts.only && f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue;
@@ -1228,10 +1382,7 @@ async function schedule(env, opts = {}) {
     if (isRange) {
       const remTasks = freeRangePool.reduce((s, [a, b]) => s + (b - a), 0);
       if (remTasks <= 0) { reasons.push(`${f.repo}: no open tasks left`); continue; }
-      const budget = await estimateRangeBudget(env, c.id, f.repo);
-      const nForksNow = Math.max(1, strideNow);
-      const fairShare = Math.max(1, Math.ceil(remTasks / nForksNow));
-      const share = remTasks <= nForksNow * budget ? fairShare : Math.max(1, Math.min(fairShare, budget));
+      const share = Math.min(remTasks, Math.max(1, rangeBudgets?.get(f.repo) ?? Math.ceil(remTasks / Math.max(1, strideNow))));
       const { taken: slice, rest } = takeRanges(freeRangePool, share, MAX_RANGE_INTERVALS);
       if (!slice.length) { reasons.push(`${f.repo}: no open tasks left`); continue; }
       const rangeTokens = slice.map(([a, b]) => `${a}:${b}`);
@@ -1520,6 +1671,7 @@ const json = __m_lib_util.json;
 const now = __m_lib_util.now;
 const sameSecret = __m_lib_util.sameSecret;
 const parseRanges = __m_lib_intervals.parseRanges;
+const updateForkVelocity = __m_lib_velocity.updateForkVelocity;
 const LIVE = __m_infra_db.LIVE;
 const alert = __m_infra_db.alert;
 const exec = __m_infra_db.exec;
@@ -1534,6 +1686,7 @@ const verifyOidc = __m_infra_auth.verifyOidc;
 const drainCollectQueue = __m_handlers_scheduler.drainCollectQueue;
 const schedule = __m_handlers_scheduler.schedule;
 // POST /progress (OIDC from fork VMs) and POST /collected (bearer token from vol-collect) (Layer 3).
+
 
 
 
@@ -1662,7 +1815,34 @@ async function collected(request, env, ctx) {
         const merged = parseRanges([...prev, ...rangesAcc]);
         await setSetting(env, setKey, JSON.stringify(merged));
       }
-      await finish(env, a.id, 'done', outcome);
+      const extra = [];
+      try {
+        const forkRow = await one(env, 'SELECT ewma_campaign, ewma_tasks_ch, ewma_mnodes_cs, ewma_cv, ewma_eff, ewma_samples FROM forks WHERE lower(repo) = lower(?)', a.repo);
+        if (forkRow) {
+          const rawTel = b.telemetry && typeof b.telemetry === 'object' ? b.telemetry : null;
+          const tel = rawTel && Number(rawTel.core_s) > 0
+            ? {
+                tasks: tasksAcc,
+                nodes: Number(rawTel.nodes) || Number(a.nodes_done) || 0,
+                core_s: Number(rawTel.core_s),
+                vm_cv: typeof rawTel.vm_cv === 'number' ? rawTel.vm_cv : null,
+                mean_eff: typeof rawTel.mean_eff === 'number' ? rawTel.mean_eff : null,
+              }
+            : {
+                tasks: tasksAcc,
+                nodes: Number(a.nodes_done) || 0,
+                core_s: (Number(a.cpu_secs) || 0) * 4,
+                vm_cv: null,
+                mean_eff: null,
+              };
+          const upd = updateForkVelocity(forkRow, a.campaign, tel);
+          if (upd) {
+            extra.push(q(env, `UPDATE forks SET ewma_campaign = ?, ewma_tasks_ch = ?, ewma_mnodes_cs = ?, ewma_cv = ?, ewma_eff = ?, ewma_samples = ? WHERE lower(repo) = lower(?)`,
+              upd.ewma_campaign, upd.ewma_tasks_ch, upd.ewma_mnodes_cs, upd.ewma_cv, upd.ewma_eff, upd.ewma_samples, a.repo));
+          }
+        }
+      } catch { /* never fail /collected on EWMA update error */ }
+      await finish(env, a.id, 'done', outcome, extra);
       await log(env, 'collected', `${a.repo}: ${tasksAcc.toLocaleString()} task(s) recorded across ${rangesAcc.length} range(s)`);
     } else {
       const mine = new Set(rawWus);
