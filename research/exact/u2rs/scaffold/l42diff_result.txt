@@ -72,3 +72,9 @@ n=28 split=8 M=2 r=all walk=8-16 plane=1 aotp=1 face=1 (L42 words with a cyclic 
 n=28 split=8 M=2 r=all walk=1000-0 plane=0 aotp=1 face=0 SKIP aotp=1 needs prime (plane=1) in Rust
 n=28 split=8 M=2 r=all walk=8-16 plane=0 aotp=1 face=0 SKIP aotp=1 needs prime (plane=1) in Rust
 finished
+
+2026-12-03 n=28 plane cases (in-scope options incl. -alt 4 -adapt 1)
+n=28 split=8 M=2 r=all walk=1000-0 plane=1 aotp=0 face=0 (walk off): RUST_SUPERSET 245, l42=467 rust=712
+n=28 split=8 M=2 r=all walk=8-16 plane=1 aotp=0 face=0 (walk on): RUST_SUPERSET 245, l42=467 rust=712
+n=28 split=8 M=2 r=all walk=1000-0 plane=1 aotp=1 face=0 (walk off): RUST_SUPERSET 245, l42=467 rust=712
+n=28 split=8 M=2 r=all walk=8-16 plane=1 aotp=1 face=0 (walk on): RUST_SUPERSET 245, l42=467 rust=712

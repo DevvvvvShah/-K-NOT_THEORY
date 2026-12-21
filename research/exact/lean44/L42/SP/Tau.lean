@@ -1,7 +1,7 @@
 /-
   L42.SP.Tau — the DMON8 test of the search is sound.
 
-  Setting: w has `Survive` and `TauOK` and N <= 46 letters; the state after a step holds w's first H
+  Setting: w has `Survive` and `TauOK` and N <= 48 letters; the state after a step holds w's first H
   letters and w's last T letters (H + T < N), and the occupancy after the step is exactly the placed
   vertices.  Then every obligation that `tauStep` adds has a site in the gap of w.
 
@@ -271,7 +271,7 @@ theorem pk_ray (v : V3) (hy : v.y = 0) (hz : v.z = 0) (hx : 0 ≤ v.x) :
     pk v = ORG + v.x.toNat := by
   unfold pk ORG; rw [hy, hz]; omega
 
-theorem tauStep_ok {w : List Nat} (hS : Survive w) (hN : w.length ≤ 46) (hτ : TauOK w)
+theorem tauStep_ok {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48) (hτ : TauOK w)
     {H T : Nat} (hHT : H + T < w.length) {occ : Array Bool} {nx : Nat} {s1 : St}
     (hd : s1.hd = hdW w H) (htd : s1.td = tdW w T) (hO : OccIs w H T (occ' occ nx)) (p : List Ob) :
     ∀ ob ∈ (tauStep occ w.length s1 nx p).2, ob ∈ p ∨ ∃ x ∈ ob, Gap w H T x := by

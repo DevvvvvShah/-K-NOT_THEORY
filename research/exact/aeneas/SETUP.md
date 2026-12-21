@@ -50,20 +50,28 @@ library (`aeneas-src/backends/lean`) and must be on Lean v4.36.0.
 **Standard library functions.** Aeneas models most of `core` (integers with overflow checks, arrays,
 slices, `Vec`). A function it has no model for becomes an `axiom` in the output. In the smoke test this
 happens to `u64::count_ones`. Each such axiom must be replaced by a definition, with a proof that it
-agrees with Rust, before a theorem may rest on it; `#print axioms` shows any that remain.
+agrees with Rust, before a theorem may rest on it; `#print axioms` shows any that remain. The `u2rs`
+kernel has done this: its standard functions are definitions with proofs (`lean/U2rs/FunsExternal.lean`,
+`lean/U2rs/Proofs/StdSpecs.lean`), and `u2rs/lean/axioms.txt` shows only `propext`, `Classical.choice`
+and `Quot.sound`.
 
 **What Aeneas accepts.** Safe Rust only, no threads, no trait objects, no closures that capture by
 mutable reference. The search kernel of `u2rs` (`search.rs`, `gw3.rs`, `reducer.rs`) is safe Rust
-without threads; the thread pool lives in `driver.rs`. The kernel is a library crate (`u2rs/src/lib.rs`); see `u2rs/AENEAS.md` for the result.
+without threads; the thread pool lives in `driver.rs`. The kernel is a library crate (`u2rs/src/lib.rs`).
+The `u2rs` translation is done: `u2rs/aeneas.sh` runs Charon and Aeneas on it, and `u2rs/AENEAS.md` says
+what was rewritten and what is translated.
 
-**Memory.** Charon runs the Rust compiler with extra analyses. On the whole `u2rs` crate it was killed
-for lack of memory while other builds ran; run it alone, on the kernel crate only.
+**Memory.** Charon runs the Rust compiler with extra analyses, and Aeneas is also heavy. A full
+`u2rs/aeneas.sh` run takes about 5 minutes and about 10 GB peak memory. Run nothing else beside it. On the
+whole `u2rs` crate, an earlier run was killed for lack of memory while other builds ran. Set a limit
+around the run (see the pilot notes below).
 
 ## Notes from the `u2rs` pilot (2026-12-03)
 
 - Charon needs the rustup component `miri` on the nightly: `rustup component add --toolchain nightly-2026-11-25 miri`.
 - The command is `charon cargo --preset=aeneas --start-from crate -- --lib` (the `--lib` goes after `--`). `--start-from`
-  does not accept inherent impl methods; mark a method `#[charon::opaque]` instead. This needs
+  does not accept inherent impl methods. (The method was then marked `#[charon::opaque]`; no function is
+  opaque now, so no mark is used.) The marks need
   `RUSTFLAGS="--cfg charon -Zcrate-attr=feature(register_tool) -Zcrate-attr=register_tool(charon)"`; `u2rs/aeneas.sh` sets it.
 - Set `ulimit -v 14000000` around Charon and Aeneas. A function with many early returns makes Charon or Aeneas
   grow without bound (Aeneas reached 12 GB after 34 minutes); the limit turns that into an error.

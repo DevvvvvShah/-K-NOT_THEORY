@@ -1,0 +1,38 @@
+name: u2rs-check
+
+# Verifies the Aeneas-generated Rust -> Lean refinement proof (research/exact/u2rs/lean)
+# using elan + lake build. Triggered manually or on push to u2rs-proofs.
+on:
+  workflow_dispatch:
+  push:
+    branches: [u2rs-proofs]
+    paths: ['research/exact/u2rs/lean/**', '.github/workflows/u2rs-check.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: u2rs-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lake-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          set -euo pipefail
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch Mathlib cache and build U2rs
+        working-directory: research/exact/u2rs/lean
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.elan/bin:$PATH"
+          elan toolchain install "$(cat lean-toolchain)"
+          lake exe cache get || true
+          lake build
