@@ -162,6 +162,13 @@ tbody tr:hover{background:var(--sub)}
       <div class="kpi-label"><span>Campaign progress</span><span class="mono" id="kpi-camp">—</span></div>
       <div class="kpi-val" id="kpi-prog">—</div>
       <div class="bar"><span id="kpi-bar"></span></div>
+      <div id="cov-strip-wrap" style="display:none;margin:6px 0 4px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;font-size:11px">
+          <span class="mute">Coverage [0, T)</span>
+          <span class="pill warn" id="cov-intervals-badge">Open intervals: 0</span>
+        </div>
+        <svg id="cov-strip" viewBox="0 0 100 10" preserveAspectRatio="none" style="width:100%;height:12px;border-radius:3px;border:1px solid var(--line);display:block;background:var(--sub)"></svg>
+      </div>
       <div class="kpi-sub" id="kpi-pace">Loading…</div>
     </div>
     <div class="card">
@@ -249,12 +256,23 @@ tbody tr:hover{background:var(--sub)}
     </div>
   </section>
 
+  <!-- Fork Competition Leaderboard -->
+  <section id="lb-section" style="display:none">
+    <h2><span>Fork Competition Leaderboard</span><span class="fix" id="lb-fleet" style="margin:0;font-weight:400"></span></h2>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>#</th><th>Owner</th><th>% of Campaign</th><th>Verified Tasks</th><th>Nodes</th><th>Mnodes/sec</th><th>Live Sprint</th></tr></thead>
+        <tbody id="leaderboard"></tbody>
+      </table>
+    </div>
+  </section>
+
   <!-- Live & Recent Assignments -->
   <section>
     <h2>Assignments</h2>
     <div class="wrap">
       <table>
-        <thead><tr><th>Id</th><th>Run</th><th>Fork</th><th>Work units</th><th>State</th><th>Created</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Id</th><th>Run</th><th>Fork</th><th id="asg-unit-hdr">Work units</th><th>State</th><th>Created</th><th>Actions</th></tr></thead>
         <tbody id="asg"></tbody>
       </table>
     </div>
@@ -633,7 +651,9 @@ async function refresh(fresh) {
     if (sz) {
       if (sz.mode === 'range') {
         const forksTxt = (sz.active_forks || 0) + ' active fork' + (sz.active_forks === 1 ? '' : 's');
-        $('sizinginfo').textContent = 'Liquid range mode · ' + forksTxt + ' · ' + (sz.open_wus ?? 0).toLocaleString() + ' / ' + (sz.total_tasks ?? 0).toLocaleString() + ' tasks left → ' + (sz.per_fork_tasks ?? 0).toLocaleString() + ' tasks/fork (each fork subdivides across 80 cores for 5h)';
+        const oiTxt = 'Open Intervals: ' + (sz.open_intervals ?? 0);
+        const capTxt = sz.slice_cap ? 'Slice Cap: ' + Number(sz.slice_cap).toLocaleString() : '';
+        $('sizinginfo').textContent = 'Liquid range mode · ' + forksTxt + ' · ' + oiTxt + (capTxt ? ' · ' + capTxt : '') + ' · ' + (sz.open_wus ?? 0).toLocaleString() + ' / ' + (sz.total_tasks ?? 0).toLocaleString() + ' tasks left → ' + (sz.per_fork_tasks ?? 0).toLocaleString() + ' tasks/fork';
       } else {
         const forksTxt = (sz.active_forks || 0) + ' active fork' + (sz.active_forks === 1 ? '' : 's') + ', ' + (sz.open_wus ?? '?') + ' open WUs';
         const capTxt = sz.max_parts ? ', cap ' + sz.max_parts + ' parts/fork' : '';
@@ -649,20 +669,43 @@ async function refresh(fresh) {
       $('sizinginfo').textContent = '';
     }
 
-    // KPI 1: Campaign progress
+    // KPI 1: Campaign progress + 100-bin SVG coverage strip for range mode
     $('kpi-camp').textContent = savedCampaign || '—';
     const p = s.pace;
+    const isRangeMode = Boolean(p && p.mode === 'range');
+    $('asg-unit-hdr').textContent = isRangeMode ? 'Tasks' : 'Work units';
+    const covWrap = $('cov-strip-wrap');
+    if (s.coverage && Array.isArray(s.coverage.bins) && s.coverage.bins.length) {
+      covWrap.style.display = 'block';
+      $('cov-intervals-badge').textContent = 'Open intervals: ' + s.coverage.open_intervals;
+      const svg = $('cov-strip');
+      svg.replaceChildren();
+      const ns = 'http://www.w3.org/2000/svg';
+      const fillOf = st => st === 'verified' ? '#157347' : st === 'live' ? '#2563eb' : '#d97706';
+      s.coverage.bins.forEach((st, i) => {
+        const rect = document.createElementNS(ns, 'rect');
+        rect.setAttribute('x', String(i));
+        rect.setAttribute('y', '0');
+        rect.setAttribute('width', '1.05');
+        rect.setAttribute('height', '10');
+        rect.setAttribute('fill', fillOf(st));
+        svg.appendChild(rect);
+      });
+    } else {
+      covWrap.style.display = 'none';
+    }
     if (!p) {
       $('kpi-prog').textContent = '—';
       $('kpi-bar').style.width = '0%';
       $('kpi-pace').textContent = 'Campaign status unavailable';
     } else {
       const pct = p.n_wus > 0 ? Math.round((p.accepted / p.n_wus) * 1000) / 10 : 0;
-      $('kpi-prog').textContent = p.accepted + ' / ' + p.n_wus + ' (' + pct + '%)';
+      $('kpi-prog').textContent = p.accepted.toLocaleString() + ' / ' + p.n_wus.toLocaleString() + ' (' + pct + '%)';
       $('kpi-bar').style.width = Math.min(100, Math.max(0, pct)) + '%';
+      const unitLbl = isRangeMode ? 'tasks' : 'WUs';
       $('kpi-pace').textContent = p.wus_per_day
-        ? p.wus_per_day + '/day · ETA ' + (p.eta_hours < 48 ? p.eta_hours + 'h' : Math.round(p.eta_hours / 24) + 'd') + ' · ' + p.open + ' open'
-        : p.open + ' open · no completions in 24h';
+        ? p.wus_per_day.toLocaleString() + '/day · ETA ' + (p.eta_hours < 48 ? p.eta_hours + 'h' : Math.round(p.eta_hours / 24) + 'd') + ' · ' + p.open.toLocaleString() + ' ' + unitLbl + ' open'
+        : p.open.toLocaleString() + ' ' + unitLbl + ' open · no completions in 24h';
     }
 
     // KPI 2: Scheduler + Hero pause toggle
@@ -835,7 +878,9 @@ async function refresh(fresh) {
         let wusTxt = ''; try { wusTxt = ' WUs ' + JSON.parse(live.wus).join(','); } catch {}
         wrap.append(pill(live.state + wusTxt, 'acc'));
         const pr = liveProg[live.id];
-        if (pr && pr.total_parts > 0) {
+        if (pr && isRangeMode && (pr.vms_done > 0 || pr.tasks_done > 0 || pr.nodes_done > 0)) {
+          wrap.append(el('span', pr.vms_done + '/20 VMs · ' + pr.tasks_done.toLocaleString() + ' tasks · ' + pr.nodes_done.toLocaleString() + ' nodes', 'mono mute'));
+        } else if (pr && pr.total_parts > 0) {
           wrap.append(el('span', pr.done_parts + '/' + pr.total_parts + ' parts', 'mono mute'));
         }
         if (live.run_id) {
@@ -866,6 +911,37 @@ async function refresh(fresh) {
     }
     if (keepFork && [...fsel.options].some(o => o.value === keepFork)) fsel.value = keepFork;
 
+    // Fork Competition Leaderboard
+    const lbSec = $('lb-section');
+    const lbBody = $('leaderboard');
+    lbBody.replaceChildren();
+    const lbRows = Array.isArray(s.leaderboard) ? s.leaderboard : [];
+    if (lbRows.length) {
+      lbSec.style.display = 'block';
+      const fleetMn = lbRows.reduce((sum, x) => sum + (Number(x.mnodes_per_sec) || 0), 0);
+      const etaTxt = p && p.eta_hours ? ' · ETA ' + (p.eta_hours < 48 ? p.eta_hours + 'h' : Math.round(p.eta_hours / 24) + 'd') : '';
+      $('lb-fleet').textContent = 'Fleet: ' + fleetMn.toFixed(2) + ' Mnodes/s' + etaTxt;
+      lbRows.forEach((row, idx) => {
+        const tr = el('tr');
+        const lv = row.live || {};
+        const liveTxt = (lv.vms_done || lv.tasks_done || lv.nodes_done)
+          ? (lv.vms_done || 0) + '/20 VMs · ' + Number(lv.tasks_done || 0).toLocaleString() + ' tasks · ' + Number(lv.nodes_done || 0).toLocaleString() + ' nodes'
+          : '—';
+        tr.append(
+          el('td', String(idx + 1), 'mono mute'),
+          el('td', row.owner, 'mono'),
+          el('td', Number(row.pct || 0).toFixed(2) + '%', 'mono'),
+          el('td', Number(row.tasks || 0).toLocaleString(), 'mono'),
+          el('td', Number(row.nodes || 0).toLocaleString(), 'mono'),
+          el('td', Number(row.mnodes_per_sec || 0).toFixed(2), 'mono'),
+          el('td', liveTxt, 'mono mute'),
+        );
+        lbBody.append(tr);
+      });
+    } else {
+      lbSec.style.display = 'none';
+    }
+
     // Assignments table
     const ab = $('asg'); ab.replaceChildren();
     for (const a of s.assignments) {
@@ -877,7 +953,14 @@ async function refresh(fresh) {
       else runTd.append(el('span', '—', 'mute'));
       const forkTd = el('td');
       forkTd.append(linkEl('https://github.com/' + a.repo, a.repo, 'mono'));
-      const wusTd = el('td', JSON.parse(a.wus).join(','), 'mono');
+      let unitTxt = '';
+      try {
+        const arr = JSON.parse(a.wus || '[]');
+        unitTxt = isRangeMode && arr.some(x => typeof x === 'string' && x.includes(':'))
+          ? arr.reduce((sum, tok) => { const [lo, hi] = tok.split(':').map(Number); return sum + (hi > lo ? hi - lo : 0); }, 0).toLocaleString() + ' tasks (' + arr.length + ' iv)'
+          : arr.join(',');
+      } catch { unitTxt = String(a.wus || ''); }
+      const wusTd = el('td', unitTxt, 'mono');
       const stTd = el('td');
       stTd.append(pill(a.state + (why ? ': ' + why : ''), stateCls(a.state)));
       const actTd = el('td');
@@ -885,7 +968,9 @@ async function refresh(fresh) {
       if (['dispatched', 'running', 'collecting'].includes(a.state)) {
         btns.append(button('Cancel', b => confirm('Cancel this assignment? Its run is cancelled and its work units return.') && cmd({ cmd: 'assignment', id: a.id, action: 'cancel' }, undefined, b)));
       }
-      if (a.run_id) {
+      if (a.run_id && (a.state === 'collecting' || a.state === 'failed')) {
+        btns.append(button('Retry Collect', b => cmd({ cmd: 'assignment', id: a.id, action: 'recollect' }, 'vol-collect started', b), 'main'));
+      } else if (a.run_id) {
         btns.append(button('Collect again', b => cmd({ cmd: 'assignment', id: a.id, action: 'recollect' }, 'vol-collect started', b)));
       }
       actTd.append(btns);

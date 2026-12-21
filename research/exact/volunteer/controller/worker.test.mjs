@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 // BUNDLE=1 runs the same tests against the one-file bundle that is pasted into Cloudflare.
 const mod = await import(process.env.BUNDLE ? './dist/pandmonium-worker.mjs' : './worker.mjs');
 const { default: worker, resetCaches, schedule, pkcs1ToPkcs8, campaignUrls, alert, orderHint } = mod;
-const { resetAdminCaches } = process.env.BUNDLE ? mod : await import('./admin.mjs');
+const { resetAdminCaches } = process.env.BUNDLE ? mod : await import('./admin/index.mjs');
 
 const SCHEMA = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 const T0 = Date.parse('2026-12-02T12:00:00Z');

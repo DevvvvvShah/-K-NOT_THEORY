@@ -61,8 +61,60 @@ jobs:
             open=$(python3 -I -c 'import json,sys; print("yes" if json.load(open(sys.argv[1]))["open"] else "no")' "$camp")
             [ "$open" = yes ] || continue
             id=$(basename "$(dirname "$camp")")
+            mode=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("mode") or "wu")' "$camp")
             N=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["N"])' "$camp")
             P=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["P"])' "$camp")
+            if [ "$mode" = "range" ]; then
+              # Range spot-auditor: sample 1-2% of accepted chunks from ranges.ndjson, re-run u2rs,
+              # and verify WORDS_SHA256 matches bit-for-bit.
+              python3 -I - "$camp" "$VOL/ledger/$id/ranges.ndjson" "${GITHUB_REPOSITORY}" <<'PY' || failed=1
+          import json, os, random, re, subprocess, sys, tempfile, urllib.request
+          camp_path, ranges_path, repo = sys.argv[1], sys.argv[2], sys.argv[3]
+          if not os.path.exists(ranges_path):
+              print(f"range audit {camp_path}: no ranges.ndjson yet")
+              raise SystemExit(0)
+          c = json.load(open(camp_path, encoding="utf-8"))
+          upin = (c.get("runner") or {}).get("u2rs") or {}
+          if not upin.get("url") or not re.fullmatch(r"[0-9a-f]{64}", upin.get("sha256", "")):
+              print(f"range audit {c['id']}: skipped (no pinned u2rs)")
+              raise SystemExit(0)
+          rows = [json.loads(ln) for ln in open(ranges_path, encoding="utf-8") if ln.strip()]
+          rows = [r for r in rows if re.fullmatch(r"[0-9a-f]{64}", r.get("words_sha256") or "")]
+          if not rows:
+              print(f"range audit {c['id']}: no chunks with words_sha256 yet")
+              raise SystemExit(0)
+          k = max(1, min(len(rows), max(1, int(round(len(rows) * 0.02)))))
+          sample = random.Random().sample(rows, k)
+          N, P = int(c["N"]), int(c["P"])
+          split = 8 if N <= 34 else (9 if N == 36 else (10 if N == 38 else (11 if N == 40 else 12)))
+          hi_w = N // 2 + 2
+          with tempfile.TemporaryDirectory() as td:
+              ubin = os.path.join(td, "u2rs")
+              urllib.request.urlretrieve(upin["url"], ubin)
+              os.chmod(ubin, 0o755)
+              import hashlib
+              got_bin = hashlib.sha256(open(ubin, "rb").read()).hexdigest()
+              if got_bin != upin["sha256"]:
+                  raise SystemExit(f"range audit {c['id']}: u2rs sha256 mismatch {got_bin} != {upin['sha256']}")
+              for r in sample:
+                  lo, hi = int(r["lo"]), int(r["hi"])
+                  perm = r.get("perm") or "identity"
+                  cmd = [ubin, str(N), "-mstonly", "-noreduce", "-notour", "-tau", "0", "-threads", "4",
+                         "-perm", perm, "-aot", "-aotm", "-alt", "4", "-adapt", "1", "-split", str(split),
+                         "-walk", "8", str(hi_w), "-gwv", "1", "-walkc", "2", "-w3ent", "2", "-w3nb", "4",
+                         "-w3inc", "2", "-gwlim", "100000", "-range", str(lo), str(hi)]
+                  if P == 1:
+                      cmd.append("-prime")
+                  proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=True)
+                  m = re.search(r"words_sha256=([0-9a-f]{64})", proc.stderr)
+                  if not m:
+                      raise SystemExit(f"range audit {c['id']} [{lo},{hi}): missing words_sha256 in u2rs stderr")
+                  if m.group(1) != r["words_sha256"]:
+                      raise SystemExit(f"range audit MISMATCH {c['id']} [{lo},{hi}): got {m.group(1)} != ledger {r['words_sha256']}")
+                  print(f"range audit OK {c['id']} [{lo},{hi}) perm={perm} words_sha256={m.group(1)}")
+          PY
+              continue
+            fi
             queue=$(cd "$VOL/py" && python3 -m volunteer audit-queue --campaign "../campaigns/$id/campaign.json" --ledger ../ledger | head -n 200)
             tmp=$(mktemp -d)
             printf '%s\n' "$queue" | grep -E '^[0-9]+$' | xargs -r -P4 -I{} sh -c '

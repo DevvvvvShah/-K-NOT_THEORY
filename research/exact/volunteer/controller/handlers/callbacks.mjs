@@ -1,0 +1,163 @@
+// POST /progress (OIDC from fork VMs) and POST /collected (bearer token from vol-collect) (Layer 3).
+
+import { ID_RE, iso, json, now, sameSecret } from '../lib/util.mjs';
+import { parseRanges } from '../lib/intervals.mjs';
+import { LIVE, alert, exec, finish, getSettings, log, one, q, setSetting } from '../infra/db.mjs';
+import { WORKFLOW_PATH } from '../infra/github.mjs';
+import { verifyOidc } from '../infra/auth.mjs';
+import { drainCollectQueue, schedule } from './scheduler.mjs';
+
+const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
+
+export async function progress(request, env) {
+  const m = /^Bearer (\S+)$/.exec(request.headers.get('Authorization') || '');
+  if (!m) return json({ error: 'no token' }, 401);
+  let claims = null;
+  try { claims = await verifyOidc(env, m[1]); } catch { claims = null; }
+  if (!claims) return json({ error: 'bad token' }, 401);
+  const text = await request.text();
+  if (text.length > 65536) return json({ error: 'too large' }, 413);
+  let b;
+  try { b = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400); }
+  if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
+  const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
+  if (!a) return json({ error: 'unknown assignment' }, 404);
+  const repo = String(claims.repository || '').toLowerCase();
+  const ref = String(claims.workflow_ref || '').toLowerCase();
+  if (repo !== String(a.repo).toLowerCase()) return json({ error: 'wrong repository' }, 403);
+  if (!ref.startsWith(`${repo}/${WORKFLOW_PATH}@`)) return json({ error: 'wrong workflow' }, 403);
+  if (claims.runner_environment !== 'github-hosted') return json({ error: 'runner is not github-hosted' }, 403);
+  if (!LIVE.includes(a.state)) return json({ error: 'assignment is not live' }, 409);
+  const used = await exec(env, 'UPDATE assignments SET requests = requests + 1 WHERE id = ? AND requests < ?', a.id, MAX_REQUESTS_PER_ASSIGNMENT);
+  if (!used.meta?.changes) return json({ error: 'rate limit' }, 429);
+
+  const t = iso(now(env));
+  const R = b.R;
+  const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+  const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
+  if (b.event === 'built') {
+    await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
+  } else if (b.event === 'vm_done') {
+    await exec(env, `UPDATE assignments SET
+        vms_done = COALESCE(vms_done, 0) + 1,
+        tasks_done = COALESCE(tasks_done, 0) + ?,
+        nodes_done = COALESCE(nodes_done, 0) + ?,
+        cpu_secs = COALESCE(cpu_secs, 0) + ?
+      WHERE id = ? AND state IN ('dispatched', 'running')`,
+      int0(b.tasks), int0(b.nodes), int0(b.secs), a.id);
+  } else if (b.event === 'bin_done') {
+    const items = [];
+    if (Array.isArray(b.done)) {
+      for (const row of b.done.slice(0, 200)) {
+        if (Array.isArray(row) && Number.isInteger(row[0]) && row[0] >= 0) {
+          items.push([row[0], 'done', num(row[1]), num(row[2])]);
+        }
+      }
+    }
+    if (Array.isArray(b.failed)) {
+      for (const row of b.failed.slice(0, 200)) {
+        if (Array.isArray(row) && Number.isInteger(row[0]) && row[0] >= 0) {
+          items.push([row[0], 'failed', num(row[1]), null]);
+        }
+      }
+    }
+    if (items.length) {
+      const stmts = [];
+      for (let i = 0; i < items.length; i += 15) {
+        const chunk = items.slice(i, i + 15);
+        const vals = chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(',');
+        const args = [];
+        for (const [rNum, st, secs, nds] of chunk) args.push(a.id, rNum, st, secs, nds, t);
+        stmts.push(q(env, `INSERT INTO progress (assignment, R, state, seconds, nodes, updated)
+          VALUES ${vals}
+          ON CONFLICT(assignment, R) DO UPDATE SET
+            state = excluded.state,
+            seconds = COALESCE(excluded.seconds, progress.seconds),
+            nodes = COALESCE(excluded.nodes, progress.nodes),
+            updated = excluded.updated`, ...args));
+      }
+      await env.DB.batch(stmts);
+    }
+  } else if (['started', 'done', 'failed'].includes(b.event) && Number.isInteger(R) && R >= 0) {
+    const state = b.event === 'started' ? 'running' : b.event;
+    await exec(env, `INSERT INTO progress (assignment, R, state, seconds, nodes, updated)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(assignment, R) DO UPDATE SET
+        state = excluded.state,
+        seconds = COALESCE(excluded.seconds, progress.seconds),
+        nodes = COALESCE(excluded.nodes, progress.nodes),
+        updated = excluded.updated`,
+      a.id, R, state, num(b.seconds), num(b.nodes), t);
+  } else if (b.event !== 'finished') {
+    return json({ error: 'bad event' }, 400);
+  }
+  return json({ ok: true });
+}
+
+export async function collected(request, env, ctx) {
+  const m = /^Bearer (\S+)$/.exec(request.headers.get('Authorization') || '');
+  if (!m || !env.COLLECTOR_TOKEN || !(await sameSecret(m[1], env.COLLECTOR_TOKEN))) return json({ error: 'unauthorized' }, 401);
+  let b;
+  try { b = JSON.parse(await request.text()); } catch { return json({ error: 'bad json' }, 400); }
+  if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
+  const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
+  if (!a) return json({ error: 'unknown assignment' }, 404);
+  if (!LIVE.includes(a.state)) return json({ ok: true, ignored: `assignment is ${a.state}` });
+  const list = x => (Array.isArray(x) ? x.filter(Number.isInteger) : []);
+  const rangesAcc = Array.isArray(b.ranges_accepted)
+    ? b.ranges_accepted.filter(r => Array.isArray(r) && r.length === 2 && Number.isInteger(r[0]) && Number.isInteger(r[1]) && r[1] > r[0])
+    : [];
+  const tasksAcc = Number.isInteger(b.tasks_accepted) && b.tasks_accepted > 0 ? b.tasks_accepted : rangesAcc.reduce((s, [lo, hi]) => s + (hi - lo), 0);
+  const outcome = {
+    status: b.status,
+    reason: String(b.reason || '').slice(0, 300),
+    wus_accepted: list(b.wus_accepted),
+    wus_unfinished: list(b.wus_unfinished),
+    wus_disputed: list(b.wus_disputed),
+    ...(tasksAcc > 0 || rangesAcc.length ? { tasks_accepted: tasksAcc, ranges_accepted: rangesAcc } : {}),
+  };
+  if (b.status === 'accepted') {
+    const rawWus = JSON.parse(a.wus || '[]');
+    const isRangeAsg = Array.isArray(rawWus) && rawWus.some(x => typeof x === 'string' && x.includes(':'));
+    if (isRangeAsg) {
+      if (rangesAcc.length) {
+        const setKey = `accepted_ranges:${a.campaign}`;
+        const curSet = await getSettings(env);
+        let prev = [];
+        try { prev = parseRanges(JSON.parse(curSet[setKey] || '[]')); } catch { prev = []; }
+        const merged = parseRanges([...prev, ...rangesAcc]);
+        await setSetting(env, setKey, JSON.stringify(merged));
+      }
+      await finish(env, a.id, 'done', outcome);
+      await log(env, 'collected', `${a.repo}: ${tasksAcc.toLocaleString()} task(s) recorded across ${rangesAcc.length} range(s)`);
+    } else {
+      const mine = new Set(rawWus);
+      outcome.wus_accepted = outcome.wus_accepted.filter(w => mine.has(w));
+      await finish(env, a.id, 'done', outcome,
+        outcome.wus_accepted.map(w => q(env, 'INSERT OR IGNORE INTO accepted (campaign, wu) VALUES (?, ?)', a.campaign, w)));
+      await log(env, 'collected', `${a.repo}: ${outcome.wus_accepted.length} work unit(s) recorded, ${outcome.wus_unfinished.length} unfinished`);
+    }
+  } else if (b.status === 'witness') {
+    await setSetting(env, 'paused', '1');
+    await finish(env, a.id, 'done', outcome);
+    const msg = `WITNESS QUARANTINED from ${a.repo} (assignment ${a.id.slice(0, 8)}): ${outcome.reason || 'ok=false reported'}`;
+    await log(env, 'witness', msg);
+    try { await alert(env, 'witness', msg, true); } catch { /* never fail /collected on alert error */ }
+  } else if (b.status === 'error' && b.kind === 'stale') {
+    await finish(env, a.id, 'failed', outcome);
+    await exec(env, `UPDATE forks SET state = 'needs_sync', suspended_reason = ?, updated = ? WHERE lower(repo) = lower(?) AND state IN ('active', 'paused', 'needs_sync')`,
+      'out of date: press "Sync fork" on GitHub', iso(now(env)), a.repo);
+    await log(env, 'needs_sync', `${a.repo}: the signed commit is not between min_commit and main (${outcome.reason.slice(0, 120)})`);
+  } else if (b.status === 'refused') {
+    await finish(env, a.id, 'failed', outcome);
+    await exec(env, `UPDATE forks SET state = 'suspended', suspended_reason = ?, updated = ? WHERE lower(repo) = lower(?)`,
+      outcome.reason || 'result refused', iso(now(env)), a.repo);
+    await log(env, 'refused', `${a.repo}: ${outcome.reason}`);
+  } else {
+    await finish(env, a.id, 'failed', outcome);
+    await log(env, 'error', `${a.repo}: collection failed (${outcome.reason})`);
+  }
+  try { await drainCollectQueue(env); } catch { /* retried on next unstick/cron */ }
+  if (ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true }));
+  return json({ ok: true });
+}
