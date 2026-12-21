@@ -25,7 +25,7 @@ export function resetDbCaches() {
 /** Ensure secondary indexes and range-counter columns exist once per isolate (idempotent). */
 export async function ensureIndexes(env) {
   if (!env?.DB || typeof env.DB.batch !== 'function' || indexedDbs.has(env.DB)) return;
-  indexedDbs.add(env.DB);
+  let ok = true;
   try {
     await env.DB.batch([
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_campaign_created ON assignments(campaign, created DESC)'),
@@ -38,7 +38,7 @@ export async function ensureIndexes(env) {
       q(env, 'CREATE INDEX IF NOT EXISTS idx_progress_asg_state ON progress(assignment, state)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_forks_state ON forks(state)'),
     ]);
-  } catch { /* non-fatal: tables may not exist yet on a fresh DB */ }
+  } catch { ok = false; }
   for (const col of [
     'vms_done INTEGER DEFAULT 0',
     'tasks_done INTEGER DEFAULT 0',
@@ -46,8 +46,11 @@ export async function ensureIndexes(env) {
     'cpu_secs INTEGER DEFAULT 0',
   ]) {
     try { await exec(env, `ALTER TABLE assignments ADD COLUMN ${col}`); }
-    catch { /* column already exists */ }
+    catch (e) {
+      if (!/duplicate column/i.test(String(e?.message || e))) ok = false;
+    }
   }
+  if (ok) indexedDbs.add(env.DB);
 }
 
 export async function getSettings(env) {
