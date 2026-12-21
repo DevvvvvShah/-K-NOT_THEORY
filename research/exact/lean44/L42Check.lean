@@ -51,12 +51,64 @@ def parseWord (s : String) : Option (List Nat) :=
     | 'd' => some 5
     | _ => none
 
+def lqEq (a b : L42.Col.LQ) : Bool :=
+  a.p == b.p && a.k == b.k && a.T == b.T
+
+def firstDiagram (w : List Nat) : Option (List L42.Col.Crossing) :=
+  L42.Col.colDirs.findSome? fun D => L42.Col.diagram D w
+
+/-- Evaluate `sepW` for a target using a shared pre-extracted diagram `csOpt` and per-word
+    `countCert` cache; falls back to `sepW t w` if the first diagram does not separate,
+    guaranteeing exact Boolean equivalence with `sepW t w`. -/
+def sepWordCached (t : Target) (w : List Nat) (csOpt : Option (List L42.Col.Crossing))
+    (cache : Array (L42.Col.LQ × Option Nat)) : Bool × Array (L42.Col.LQ × Option Nat) :=
+  match csOpt with
+  | none => (sepW t w, cache)
+  | some cs =>
+    let rec go : List (L42.Col.LQ × List Nat) → Array (L42.Col.LQ × Option Nat) → Bool × Array (L42.Col.LQ × Option Nat)
+      | [], c => (sepW t w, c)
+      | (q, allowed) :: rest, c =>
+        if q.p == 0 then go rest c
+        else
+          let (res, c') :=
+            match c.find? (fun p => lqEq p.1 q) with
+            | some (_, v) => (v, c)
+            | none =>
+              let v := if cs.isEmpty then some (q.p ^ q.k) else L42.Col.countCert q cs
+              (v, c.push (q, v))
+          match res with
+          | some cnt => if !allowed.contains cnt then (true, c') else go rest c'
+          | none => go rest c'
+    go t.qs cache
+
+/-- Evaluate `words.all (sepW t)` for all active targets (`N < t.L`) in a single pass over `words`,
+    hoisting `diagram D w` and sharing per-word `countCert` evaluations across targets. -/
+def sepBatch (active : Array Target) (words : List (List Nat)) : Array Bool := Id.run do
+  let mut oks : Array Bool := Array.replicate active.size true
+  for w in words do
+    let mut needAny := false
+    for i in [0:active.size] do
+      if oks.getD i false then
+        needAny := true
+    if !needAny then
+      break
+    let csOpt := firstDiagram w
+    let mut cache : Array (L42.Col.LQ × Option Nat) := #[]
+    for i in [0:active.size] do
+      if oks.getD i false then
+        if let some t := active[i]? then
+          let (ok, cache') := sepWordCached t w csOpt cache
+          cache := cache'
+          if !ok then
+            oks := oks.set! i false
+  return oks
+
 def main (args0 : List String) : IO UInt32 := do
   match args0 with
   | "--sep-range" :: rest =>
     match rest.map String.toNat! with
     | [N, lo, hi, totalTasks, P, nodes, gwCalls, gwDead, gwStates] =>
-      let (rc, nm) := rcOf P
+      let (_rc, nm) := rcOf P
       let stdin ← IO.getStdin
       let raw ← stdin.readToEnd
       let lines := raw.splitOn "\n" |>.filter (fun s => !s.isEmpty)
@@ -74,9 +126,11 @@ def main (args0 : List String) : IO UInt32 := do
           IO.println line
       words := words.reverse
       IO.eprintln s!"CFG {nm}"
-      for t in targets do
-        if N < t.L then
-          let ok := words.all (sepW t)
+      let active := (targets.filter (fun t => N < t.L)).toArray
+      let oks := sepBatch active words
+      for i in [0:active.size] do
+        if let some t := active[i]? then
+          let ok := oks.getD i false
           IO.eprintln s!"RESULT n={N} lo={lo} hi={hi} total={totalTasks} target={t.name} ok={ok}"
       IO.eprintln s!"N={N} range={lo}..{hi}/{totalTasks} nodes={nodes} words={words.length} gwCalls={gwCalls} gwDead={gwDead} gwStates={gwStates}"
       return 0
@@ -104,9 +158,11 @@ def main (args0 : List String) : IO UInt32 := do
           IO.println line
       words := words.reverse
       IO.eprintln s!"CFG {nm}"
-      for t in targets do
-        if N < t.L then
-          let ok := words.all (sepW t)
+      let active := (targets.filter (fun t => N < t.L)).toArray
+      let oks := sepBatch active words
+      for i in [0:active.size] do
+        if let some t := active[i]? then
+          let ok := oks.getD i false
           IO.eprintln s!"RESULT n={N} r={R} m={rc.parts N} target={t.name} ok={ok}"
       IO.eprintln s!"N={N} part={R}/{rc.parts N} nodes={nodes} words={words.length} gwCalls={gwCalls} gwDead={gwDead} gwStates={gwStates}"
       return 0

@@ -367,10 +367,15 @@ jobs:
                   assert re.fullmatch(r"[A-Za-z0-9-]{1,40}", cid), f"bad pin campaign id: {cid}"
                   cpath = f"{camp_dir}/{cid}/campaign.json"
                   assert os.path.exists(cpath), f"no campaign {cid} on vol/ledger"
-                  subprocess.run([sys.executable, "-I", cli, "campaign-update", "--campaign", cpath, "--repo", repo,
-                                  "--source-commit", commit, "--min-commit", commit,
-                                  "--check42-url", url, "--check42-sha256", sha,
-                                  "--u2rs-url", uurl, "--u2rs-sha256", usha, "--open", "yes"], stdout=sys.stderr, check=True)
+                  existing_c = json.load(open(cpath, encoding="utf-8"))
+                  pargs = ["campaign-update", "--campaign", cpath, "--repo", repo,
+                           "--source-commit", commit, "--min-commit", commit,
+                           "--check42-url", url, "--check42-sha256", sha,
+                           "--u2rs-url", uurl, "--u2rs-sha256", usha,
+                           "--targets", targets, "--open", "yes"]
+                  if existing_c.get("mode") == "range":
+                      pargs += ["--perm", (existing_c.get("runner") or {}).get("perm") or "affine-phi-v1"]
+                  subprocess.run([sys.executable, "-I", cli, *pargs], stdout=sys.stderr, check=True)
                   if cid not in touched:
                       touched.append(cid)
 

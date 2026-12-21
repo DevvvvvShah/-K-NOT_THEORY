@@ -106,6 +106,8 @@ def cmd_campaign_update(a: argparse.Namespace) -> int:
         c.total_tasks = a.total_tasks
     if a.repo:
         c.repo = a.repo
+    if a.targets:
+        c.targets = read_targets(a.targets)
     c.runner = runner
     camp.save(c, path)      # validates
     print(json.dumps({"id": c.id, "open": c.open, "runner": runner}, sort_keys=True))
@@ -235,6 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--perm", choices=["identity", "affine-phi-v1"])
     s.add_argument("--mode", choices=["wu", "range"])
     s.add_argument("--total-tasks", type=int)
+    s.add_argument("--targets", help="optional L42/Targets.lean to refresh campaign targets when pinning a new check42")
     s.add_argument("--open", choices=["yes", "no"])
     s.set_defaults(func=cmd_campaign_update)
 
