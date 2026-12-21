@@ -86,6 +86,68 @@ theorem compCert2_of_checks (t : Target) (rc : RunCfg) (hsq : squareCheck t = tr
     CompCert2 t rc :=
   ⟨hsq, fun n h6 hL he r hr w hw => List.all_eq_true.1 (h n h6 hL he r hr) w hw⟩
 
+/-- An interval `[lo, hi)` of part or task indices. -/
+abbrev Interval := Nat × Nat
+
+/-- The list of intervals `ivs` covers every natural number `r < M` (for any `M`, not just powers of 2). -/
+def Covers (ivs : List Interval) (M : Nat) : Prop :=
+  ∀ r, r < M → ∃ iv ∈ ivs, iv.1 ≤ r ∧ r < iv.2
+
+/-- Decidable check that `ivs` covers `[0, M)`. -/
+def coversCheck (ivs : List Interval) (M : Nat) : Bool :=
+  (List.range M).all fun r => ivs.any fun iv => decide (iv.1 ≤ r ∧ r < iv.2)
+
+theorem covers_of_check (ivs : List Interval) (M : Nat) (h : coversCheck ivs M = true) :
+    Covers ivs M := by
+  intro r hr
+  have h1 := List.all_eq_true.1 h r (List.mem_range.2 hr)
+  obtain ⟨iv, hiv, hdec⟩ := List.any_eq_true.1 h1
+  exact ⟨iv, hiv, of_decide_eq_true hdec⟩
+
+/-- Checking a single interval `[lo, hi)` of parts for length `n`. -/
+def checkInterval2 (t : Target) (rc : RunCfg) (n : Nat) (iv : Interval) : Bool :=
+  ((List.range (iv.2 - iv.1)).map (iv.1 + ·)).all fun r => checkPart2 t rc n r
+
+/-- Contiguous/arbitrary interval covering theorem for `CompCert2`:
+for any list of intervals `ivs n` covering `[0, rc.parts n)` (any `rc.parts n > 0`), if every part
+`r` in every interval passes `checkPart2 t rc n r`, then `CompCert2 t rc` holds. -/
+theorem compCert2_of_intervals (t : Target) (rc : RunCfg) (ivs : Nat → List Interval)
+    (hsq : squareCheck t = true)
+    (hcov : ∀ n, 4 ≤ n → n < t.L → n % 2 = 0 → Covers (ivs n) (rc.parts n))
+    (hchk : ∀ n, 4 ≤ n → n < t.L → n % 2 = 0 →
+      ∀ iv ∈ ivs n, ∀ r, iv.1 ≤ r → r < iv.2 → checkPart2 t rc n r = true) :
+    CompCert2 t rc := by
+  refine compCert2_of_checks t rc hsq ?_
+  intro n h4 hL he r hr
+  obtain ⟨iv, hiv, hlo, hhi⟩ := hcov n h4 hL he r hr
+  exact hchk n h4 hL he iv hiv r hlo hhi
+
+/-- Boolean-checked variant of `compCert2_of_intervals`. -/
+theorem compCert2_of_intervalChecks (t : Target) (rc : RunCfg) (ivs : Nat → List Interval)
+    (hsq : squareCheck t = true)
+    (hcov : ∀ n, 4 ≤ n → n < t.L → n % 2 = 0 → coversCheck (ivs n) (rc.parts n) = true)
+    (hchk : ∀ n, 4 ≤ n → n < t.L → n % 2 = 0 →
+      ∀ iv ∈ ivs n, checkInterval2 t rc n iv = true) :
+    CompCert2 t rc := by
+  refine compCert2_of_intervals t rc ivs hsq
+    (fun n h4 hL he => covers_of_check _ _ (hcov n h4 hL he)) ?_
+  intro n h4 hL he iv hiv r hlo hhi
+  have hall := List.all_eq_true.1 (hchk n h4 hL he iv hiv) r
+  apply hall
+  refine List.mem_map.2 ⟨r - iv.1, List.mem_range.2 (by omega), by omega⟩
+
+/-- Generic prefix-interval covering theorem: for any task list `tasks`, predicate `P`, and
+covering list of intervals `ivs`, if every task at index `lo ≤ i < hi` satisfies `P`, then every
+task in `tasks` satisfies `P`. -/
+theorem forall_of_interval_cover {α : Type} (tasks : List α) (P : α → Prop)
+    (ivs : List Interval) (hcov : Covers ivs tasks.length)
+    (h : ∀ iv ∈ ivs, ∀ i (hi : i < tasks.length), iv.1 ≤ i → i < iv.2 → P tasks[i]) :
+    ∀ x ∈ tasks, P x := by
+  intro x hx
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+  obtain ⟨iv, hiv, hlo, hhi⟩ := hcov i hi
+  exact h iv hiv i hi hlo hhi
+
 /-- **the lower bound**, for run configurations that use the DMON9 plane test at some lengths: then
     Lemma 3 is a hypothesis (`PlaneHyp T`, needed only if some length below t.L uses the test) -/
 theorem no_short3 (T : List Nat → Prop) (hT : KnotClass T) (t : Target) (hL : t.L ≤ 50)
