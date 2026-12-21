@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass, field
 
@@ -44,6 +45,29 @@ NOT_OLDER_STATUSES = ("ahead", "identical")
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def affine_multiplier(total: int) -> int:
+    """Deterministic coprime multiplier A nearest to floor(T / phi) for affine-phi-v1.
+    Matches u2rs/src/driver.rs exactly (searches 0, +1, -1, +2, -2, ...)."""
+    if total <= 1:
+        return 0
+    phi = (1.0 + math.sqrt(5.0)) / 2.0
+    base = math.floor(float(total) / phi)
+    off = 0
+    while off <= total:
+        if off == 0:
+            if 0 < base < total and math.gcd(base, total) == 1:
+                return base
+        else:
+            hi = base + off
+            if 0 < hi < total and math.gcd(hi, total) == 1:
+                return hi
+            lo = base - off
+            if 0 < lo < total and math.gcd(lo, total) == 1:
+                return lo
+        off += 1
+    return 1
 
 
 def bundle_hash(bundle: dict) -> str:
@@ -215,6 +239,7 @@ class Outcome:
     wus_disputed: list[int] = field(default_factory=list)    # a part differs from a trusted part
     tasks_accepted: int = 0                                  # range mode: total tasks covered in this run
     ranges_accepted: list[list[int]] = field(default_factory=list)  # range mode: [[lo, hi], ...]
+    telemetry: dict | None = None                            # range mode: {tasks, nodes, core_s, vm_cv, mean_eff}
     witness: bool = False                                    # valid attested run reported ok=false (quarantined)
 
     def to_json(self) -> dict:
@@ -223,6 +248,8 @@ class Outcome:
         if self.tasks_accepted or self.ranges_accepted:
             d["tasks_accepted"] = self.tasks_accepted
             d["ranges_accepted"] = self.ranges_accepted
+        if self.telemetry is not None:
+            d["telemetry"] = self.telemetry
         if self.witness:
             d["witness"] = True
             d["status"] = "witness"
@@ -293,6 +320,12 @@ def _check_range_result(result: object, c: Campaign, fork: str, assignment: str,
     total = int(c.total_tasks or 0)
     if not _is_int(result.get("total_tasks")) or int(result["total_tasks"]) != total:
         errors.append(f"total_tasks {result.get('total_tasks')!r} does not match campaign total_tasks={total}")
+    perm = str(result.get("perm") or "identity")
+    expected_a = affine_multiplier(total) if perm == "affine-phi-v1" else 1
+    top_perm_a = result.get("perm_a")
+    if perm == "affine-phi-v1" and top_perm_a is not None:
+        if not _is_int(top_perm_a) or int(top_perm_a) != expected_a:
+            errors.append(f"perm_a {top_perm_a!r} does not match expected {expected_a} for affine-phi-v1 (T={total})")
     raw_ranges = result.get("ranges")
     if not isinstance(raw_ranges, list):
         errors.append("ranges must be a list")
@@ -316,6 +349,15 @@ def _check_range_result(result: object, c: Campaign, fork: str, assignment: str,
             continue
         if rec.get("N") != c.N or rec.get("P") != c.P or rec.get("exit") != 0:
             errors.append(f"range [{lo}, {hi}): bad N/P/exit")
+            continue
+        rec_perm = str(rec.get("perm") or perm)
+        rec_perm_a = rec.get("perm_a")
+        if rec_perm == "affine-phi-v1" and rec_perm_a is not None:
+            if not _is_int(rec_perm_a) or int(rec_perm_a) != expected_a:
+                errors.append(f"range [{lo}, {hi}): perm_a {rec_perm_a!r} != expected {expected_a}")
+                continue
+        if top_perm_a is not None and rec_perm_a is not None and int(top_perm_a) != int(rec_perm_a):
+            errors.append(f"range [{lo}, {hi}): perm_a {rec_perm_a!r} != result perm_a {top_perm_a!r}")
             continue
         stderr = str(rec.get("stderr", ""))
         stdout = str(rec.get("stdout", ""))
@@ -343,18 +385,42 @@ def _check_range_result(result: object, c: Campaign, fork: str, assignment: str,
         m_nodes = re.search(r"nodes=(\d+)", stderr)
         nodes = int(rec["nodes"]) if _is_int(rec.get("nodes")) else (int(m_nodes.group(1)) if m_nodes else 0)
         elapsed_s = float(rec["elapsed_s"]) if isinstance(rec.get("elapsed_s"), (int, float)) and not isinstance(rec.get("elapsed_s"), bool) else 0.0
+        threads = int(rec["threads"]) if _is_int(rec.get("threads")) and int(rec["threads"]) >= 1 else 1
+        core_s = float(rec["core_s"]) if isinstance(rec.get("core_s"), (int, float)) and not isinstance(rec.get("core_s"), bool) else round(elapsed_s * threads, 2)
+        check42_s = float(rec["check42_s"]) if isinstance(rec.get("check42_s"), (int, float)) and not isinstance(rec.get("check42_s"), bool) else 0.0
+        m_calls = re.search(r"calls=(\d+)", stderr)
+        m_dead = re.search(r"dead=(\d+)", stderr)
+        m_states = re.search(r"states=(\d+)", stderr)
+        gw_calls = int(rec["gw_calls"]) if _is_int(rec.get("gw_calls")) else (int(m_calls.group(1)) if m_calls else 0)
+        gw_dead = int(rec["gw_dead"]) if _is_int(rec.get("gw_dead")) else (int(m_dead.group(1)) if m_dead else 0)
+        gw_states = int(rec["gw_states"]) if _is_int(rec.get("gw_states")) else (int(m_states.group(1)) if m_states else 0)
+        runner_cpu = str(rec.get("runner_cpu") or "")[:120]
+        ok_sorted = sorted(t for t in seen_t if t not in bad_targets)
+        targets_count = int(rec["targets_count"]) if _is_int(rec.get("targets_count")) else len(ok_sorted)
+        t_sha = rec.get("targets_sha256")
+        if not (isinstance(t_sha, str) and SHA256_RE.match(t_sha)):
+            t_sha = sha256_bytes("\n".join(ok_sorted).encode("utf-8")) if ok_sorted else ""
         w_sha = rec.get("words_sha256") if isinstance(rec.get("words_sha256"), str) and SHA256_RE.match(rec["words_sha256"]) else ""
+        eff_perm_a = int(rec_perm_a) if _is_int(rec_perm_a) else (int(top_perm_a) if _is_int(top_perm_a) else expected_a)
+        tel_fields = {
+            "perm": rec_perm, "perm_a": eff_perm_a,
+            "gw_calls": gw_calls, "gw_dead": gw_dead, "gw_states": gw_states,
+            "threads": threads, "core_s": round(core_s, 2), "check42_s": round(check42_s, 2),
+            "runner_cpu": runner_cpu, "targets_count": targets_count, "targets_sha256": t_sha,
+        }
         if bad_targets:
             witnesses.append({
                 "lo": lo, "hi": hi, "canon": canon, "words_count": words_count,
                 "words_sha256": w_sha, "nodes": nodes, "elapsed_s": elapsed_s,
                 "bad_targets": bad_targets, "words": words_raw, "raw": rec,
+                **tel_fields,
             })
         else:
             verified.append({
                 "lo": lo, "hi": hi, "canon": canon, "words": words_count,
                 "words_count": words_count, "words_sha256": w_sha,
                 "nodes": nodes, "elapsed_s": elapsed_s,
+                **tel_fields,
             })
     # Check pairwise non-overlap across all reported intervals.
     seen_bounds.sort()
@@ -425,7 +491,11 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
                     "attestation_sha256": bhash, "bad_targets": w["bad_targets"],
                     "words_count": w["words_count"], "words_sha256": w["words_sha256"],
                     "nodes": w["nodes"], "elapsed_s": w["elapsed_s"],
-                    "perm": str(result.get("perm") or "identity"),
+                    "perm": w["perm"], "perm_a": w["perm_a"],
+                    "gw_calls": w["gw_calls"], "gw_dead": w["gw_dead"], "gw_states": w["gw_states"],
+                    "threads": w["threads"], "core_s": w["core_s"], "check42_s": w["check42_s"],
+                    "runner_cpu": w["runner_cpu"], "targets_count": w["targets_count"],
+                    "targets_sha256": w["targets_sha256"],
                     "words": w["words"], "range": w["raw"],
                 })
             ledger.write_attestation(bhash, bundle)
@@ -444,7 +514,6 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
             return out
         if not verified:
             return Outcome(True, "no ranges completed")
-        perm = str(result.get("perm") or "identity")
         out = Outcome(True)
         for v in verified:
             ledger.append_range({
@@ -455,10 +524,34 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
                 "attestation": bhash, "attestation_sha256": bhash,
                 "nodes": v["nodes"], "elapsed_s": v["elapsed_s"],
                 "words": v["words"], "words_count": v["words_count"],
-                "words_sha256": v["words_sha256"], "perm": perm,
+                "words_sha256": v["words_sha256"],
+                "perm": v["perm"], "perm_a": v["perm_a"],
+                "gw_calls": v["gw_calls"], "gw_dead": v["gw_dead"], "gw_states": v["gw_states"],
+                "threads": v["threads"], "core_s": v["core_s"], "check42_s": v["check42_s"],
+                "runner_cpu": v["runner_cpu"], "targets_count": v["targets_count"],
+                "targets_sha256": v["targets_sha256"],
             })
             out.tasks_accepted += (v["hi"] - v["lo"])
             out.ranges_accepted.append([v["lo"], v["hi"]])
+        raw_tel = result.get("telemetry")
+        if isinstance(raw_tel, dict) and isinstance(raw_tel.get("core_s"), (int, float)):
+            vm_cv = raw_tel.get("vm_cv")
+            mean_eff = raw_tel.get("mean_eff")
+            out.telemetry = {
+                "tasks": out.tasks_accepted,
+                "nodes": sum(int(v["nodes"]) for v in verified),
+                "core_s": round(sum(float(v["core_s"]) for v in verified), 2),
+                "vm_cv": float(vm_cv) if isinstance(vm_cv, (int, float)) and not isinstance(vm_cv, bool) else None,
+                "mean_eff": float(mean_eff) if isinstance(mean_eff, (int, float)) and not isinstance(mean_eff, bool) else None,
+            }
+        else:
+            out.telemetry = {
+                "tasks": out.tasks_accepted,
+                "nodes": sum(int(v["nodes"]) for v in verified),
+                "core_s": round(sum(float(v["core_s"]) for v in verified), 2),
+                "vm_cv": None,
+                "mean_eff": None,
+            }
         if out.ranges_accepted:
             ledger.write_attestation(bhash, bundle)
         return out

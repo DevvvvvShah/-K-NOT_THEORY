@@ -121,6 +121,12 @@ def cmd_transition(a: argparse.Namespace) -> int:
     state, status = _decide(c, ledger, _secret_from_env(required=False))
     ledger.write_state(state)
     ledger.write_status(status)
+    if c.mode == "range":
+        snap = transition.metrics_snapshot(status)
+        existing = ledger.metrics()
+        key = lambda m: (m.get("done"), m.get("remaining_intervals"), m.get("chunks"), m.get("total_nodes"))
+        if a.record_metrics or not existing or key(existing[-1]) != key(snap):
+            ledger.append_metrics(snap)
     print(json.dumps(status, sort_keys=True))
     return 0
 
@@ -245,6 +251,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("transition", help="decide every work unit; write state.json and status.json")
     s.add_argument("--campaign", required=True)
     s.add_argument("--ledger", required=True)
+    s.add_argument("--record-metrics", action="store_true", help="force-append a metrics.ndjson snapshot")
     s.set_defaults(func=cmd_transition)
 
     s = sub.add_parser("audit-queue", help="print the part numbers to run now (needs VOL_SECRET)")

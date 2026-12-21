@@ -314,6 +314,7 @@ jobs:
           PERM: ${{ needs.build.outputs.perm }}
           SKIP_STARTED: ${{ needs.build.outputs.skip_started }}
           PARTS: ${{ join(matrix.bin, ' ') }}
+          VM_IDX: ${{ strategy.job-index }}
         run: |
           set +e
           set -uo pipefail
@@ -432,11 +433,15 @@ jobs:
           PY
           }
           cores=$(nproc)
+          RUNNER_CPU=$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | xargs || true)
+          RUNNER_CPU=${RUNNER_CPU:-$(uname -m 2>/dev/null || echo unknown)}
           JOB_START=$(date +%s)
           JITTER_MIN=$(ASG="$ASSIGNMENT" python3 -I -c 'import hashlib,os; print(int(hashlib.sha256(os.environ["ASG"].encode()).hexdigest()[:8],16)%15)')
-          SOFT_LIMIT=$((JOB_START + (290 + JITTER_MIN) * 60))
+          SOFT_LIMIT_SECS=$(( (290 + JITTER_MIN) * 60 ))
+          SOFT_LIMIT=$((JOB_START + SOFT_LIMIT_SECS))
           HARD_WAIT_LIMIT=$((JOB_START + 325 * 60))
           if [ "${MODE:-wu}" = "range" ]; then
+            SETUP_S=$(( $(date +%s) - JOB_START ))
             split=12
             if [ "$N" -le 34 ]; then split=8
             elif [ "$N" -eq 36 ]; then split=9
@@ -475,13 +480,18 @@ jobs:
                 nodes=$(grep -Eo 'nodes=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); nodes=${nodes:-0}
                 elapsed_s=$(grep -Eo 'elapsed_s=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); elapsed_s=${elapsed_s:-0}
                 words_sha=$(grep -Eo 'words_sha256=[0-9a-f]{64}' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); words_sha=${words_sha:-}
+                perm_a=$(grep -Eo 'perm_a=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); perm_a=${perm_a:-}
                 gw_calls=$(grep -Eo 'calls=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_calls=${gw_calls:-0}
                 gw_dead=$(grep -Eo 'dead=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_dead=${gw_dead:-0}
                 gw_states=$(grep -Eo 'states=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_states=${gw_states:-0}
+                c42_t0=$(python3 -I -c 'import time; print(time.monotonic())')
                 ./bin/check42 --sep-range "$N" "$cur_lo" "$done_hi" "$u2rs_total" "$P" "$nodes" "$gw_calls" "$gw_dead" "$gw_states" < "$d/u2rs.out" > "$d/stdout" 2> "$d/stderr"
                 echo $? > "$d/exit"
-                D="$d" LO="$cur_lo" HI="$done_hi" NODES="$nodes" ELAPSED="$elapsed_s" WSHA="$words_sha" python3 -I - <<'PY'
-          import json, os, re
+                c42_s=$(python3 -I -c 'import sys,time; print(round(max(0.0, time.monotonic() - float(sys.argv[1])), 2))' "$c42_t0")
+                D="$d" LO="$cur_lo" HI="$done_hi" NODES="$nodes" ELAPSED="$elapsed_s" WSHA="$words_sha" \
+                PERM_MODE="$perm_mode" PERM_A="$perm_a" GW_CALLS="$gw_calls" GW_DEAD="$gw_dead" GW_STATES="$gw_states" \
+                THREADS="$cores" CHECK42_S="$c42_s" RUNNER_CPU="$RUNNER_CPU" python3 -I - <<'PY'
+          import hashlib, json, os, re
           d = os.environ["D"]
           rd = lambda n: open(os.path.join(d, n), "rb").read().decode("utf-8", "replace")
           stderr = rd("stderr")
@@ -496,12 +506,28 @@ jobs:
                   targets.append({"target": m.group(1), "ok": ok})
                   if not ok:
                       has_witness = True
+          ok_names = sorted(t["target"] for t in targets if t["ok"])
+          targets_sha = hashlib.sha256("\n".join(ok_names).encode("utf-8")).hexdigest() if ok_names else ""
           raw_words = [ln for ln in stdout.splitlines() if ln.strip()]
+          elapsed_s = int(os.environ["ELAPSED"] or 0)
+          threads = int(os.environ["THREADS"] or 1)
+          perm_a_raw = os.environ.get("PERM_A", "")
           rec = {
               "N": int(os.environ["N"]), "P": int(os.environ["P"]),
               "lo": int(os.environ["LO"]), "hi": int(os.environ["HI"]),
               "exit": ex, "nodes": int(os.environ["NODES"] or 0),
-              "elapsed_s": int(os.environ["ELAPSED"] or 0),
+              "elapsed_s": elapsed_s,
+              "threads": threads,
+              "core_s": round(elapsed_s * threads, 2),
+              "check42_s": float(os.environ.get("CHECK42_S") or 0.0),
+              "gw_calls": int(os.environ.get("GW_CALLS") or 0),
+              "gw_dead": int(os.environ.get("GW_DEAD") or 0),
+              "gw_states": int(os.environ.get("GW_STATES") or 0),
+              "perm": os.environ.get("PERM_MODE") or "identity",
+              "perm_a": int(perm_a_raw) if perm_a_raw.isdigit() else None,
+              "runner_cpu": os.environ.get("RUNNER_CPU") or "",
+              "targets_count": len(ok_names),
+              "targets_sha256": targets_sha,
               "words_count": len(raw_words),
               "words_sha256": os.environ.get("WSHA", ""),
               "targets": targets,
@@ -516,6 +542,35 @@ jobs:
                 cur_lo=$done_hi
               done
             done
+            VM_IDX="${VM_IDX:-0}" SETUP_S="$SETUP_S" SOFT_LIMIT_SECS="$SOFT_LIMIT_SECS" RUNNER_CPU="$RUNNER_CPU" python3 -I - <<'PY' || true
+          import glob, json, os
+          idx = int(os.environ.get("VM_IDX") or 0)
+          setup_s = float(os.environ.get("SETUP_S") or 0.0)
+          soft_s = max(1.0, float(os.environ.get("SOFT_LIMIT_SECS") or 18000.0))
+          eff = max(0.50, min(0.98, (soft_s - setup_s) / soft_s))
+          tasks = nodes = failed = chunks = 0
+          core_s = 0.0
+          for p in sorted(glob.glob("out/range-*.json")):
+              try:
+                  rec = json.load(open(p, encoding="utf-8"))
+                  if rec.get("exit") == 0 and rec.get("hi", 0) > rec.get("lo", 0):
+                      tasks += int(rec["hi"]) - int(rec["lo"])
+                      nodes += int(rec.get("nodes") or 0)
+                      core_s += float(rec.get("core_s") or 0.0)
+                      chunks += 1
+                  else:
+                      failed += 1
+              except Exception:
+                  failed += 1
+          rate = (tasks / (core_s / 3600.0)) if core_s > 0 else 0.0
+          vm = {
+              "idx": idx, "tasks": tasks, "nodes": nodes,
+              "core_s": round(core_s, 2), "eff": round(eff, 4),
+              "rate_tasks_ch": round(rate, 4), "chunks": chunks,
+              "failed_chunks": failed, "runner_cpu": os.environ.get("RUNNER_CPU") or "",
+          }
+          json.dump(vm, open("out/vm-%d.json" % idx, "w", encoding="utf-8"))
+          PY
           else
             running=0
             for R in $PARTS; do
@@ -583,21 +638,50 @@ jobs:
           import glob, json, os
           sha = open("bin/check42.sha256", encoding="utf-8").read().strip()
           if os.environ.get("MODE") == "range":
+              import math
               usha = open("bin/u2rs.sha256", encoding="utf-8").read().strip() if os.path.exists("bin/u2rs.sha256") else ""
               ranges = []
+              perm_a_vals = set()
               for path in glob.glob("parts/parts-*/range-*.json"):
                   rec = json.load(open(path, encoding="utf-8"))
                   if rec.get("exit") == 0 and rec.get("hi", 0) > rec.get("lo", 0):
                       ranges.append(rec)
+                      if isinstance(rec.get("perm_a"), int) and not isinstance(rec.get("perm_a"), bool):
+                          perm_a_vals.add(rec["perm_a"])
               ranges.sort(key=lambda p: (p["lo"], p["hi"]))
+              vm_rows = []
+              for path in sorted(glob.glob("parts/parts-*/vm-*.json")):
+                  try:
+                      vm_rows.append(json.load(open(path, encoding="utf-8")))
+                  except Exception:
+                      pass
+              tot_tasks = sum(r["hi"] - r["lo"] for r in ranges)
+              tot_nodes = sum(int(r.get("nodes") or 0) for r in ranges)
+              tot_core_s = round(sum(float(r.get("core_s") or 0.0) for r in ranges), 2)
+              rates = [float(v.get("rate_tasks_ch") or 0.0) for v in vm_rows if float(v.get("core_s") or 0.0) > 0 and float(v.get("rate_tasks_ch") or 0.0) > 0]
+              vm_cv = None
+              if len(rates) >= 2:
+                  mu = sum(rates) / len(rates)
+                  if mu > 0:
+                      var = sum((x - mu) ** 2 for x in rates) / len(rates)
+                      vm_cv = round(math.sqrt(var) / mu, 4)
+              effs = [float(v["eff"]) for v in vm_rows if isinstance(v.get("eff"), (int, float))]
+              mean_eff = round(sum(effs) / len(effs), 4) if effs else None
+              telemetry = {
+                  "tasks": tot_tasks, "nodes": tot_nodes, "core_s": tot_core_s,
+                  "vm_cv": vm_cv, "mean_eff": mean_eff,
+              }
+              perm_a = next(iter(perm_a_vals)) if len(perm_a_vals) == 1 else None
               result = {"v": 1, "mode": "range", "campaign": os.environ["CAMPAIGN"], "assignment": os.environ["ASSIGNMENT"],
                         "fork": os.environ["FORK"], "run_id": os.environ["RUN_ID"],
                         "source_commit": os.environ["SOURCE_COMMIT"], "check42_sha256": sha,
                         "u2rs_sha256": usha, "total_tasks": int(os.environ["TOTAL_TASKS"]),
                         "perm": os.environ.get("PERM") or "identity",
+                        "perm_a": perm_a,
+                        "telemetry": telemetry,
                         "assigned_ranges": json.loads(os.environ["WUS"]), "ranges": ranges}
               json.dump(result, open("result.json", "w", encoding="utf-8"), sort_keys=True)
-              print("ranges in result.json:", len(ranges), "tasks:", sum(r["hi"] - r["lo"] for r in ranges))
+              print("ranges in result.json:", len(ranges), "tasks:", tot_tasks, "telemetry:", telemetry)
           else:
               parts = []
               for path in glob.glob("parts/parts-*/part-*.json"):

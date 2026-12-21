@@ -152,6 +152,26 @@ class Ledger:
         with open(self._file("witnesses.ndjson"), "a", encoding="utf-8") as f:
             f.write(_ndjson_line(rec))
 
+    def audits(self) -> list[dict]:
+        """The lines of audits.ndjson: range-mode stratified audit records."""
+        return self._read_ndjson(self._file("audits.ndjson"))
+
+    def append_audit(self, rec: dict) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        if "at" not in rec:
+            rec = dict(rec, at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        with open(self._file("audits.ndjson"), "a", encoding="utf-8") as f:
+            f.write(_ndjson_line(rec))
+
+    def metrics(self) -> list[dict]:
+        """The lines of metrics.ndjson: time-series snapshots for paper plots."""
+        return self._read_ndjson(self._file("metrics.ndjson"))
+
+    def append_metrics(self, rec: dict) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        with open(self._file("metrics.ndjson"), "a", encoding="utf-8") as f:
+            f.write(_ndjson_line(rec))
+
     def append_conflict(self, rec: dict) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
         rec = dict(rec, time=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))

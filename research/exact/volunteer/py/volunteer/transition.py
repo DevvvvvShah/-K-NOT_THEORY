@@ -184,8 +184,10 @@ def subtract_intervals(total: int, covered: list[list[int]]) -> list[list[int]]:
     return rem
 
 
-def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[dict, dict]:
+def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime,
+                  audit_rows: list[dict] | None = None) -> tuple[dict, dict]:
     """Build (state, status) for a liquid range-mode campaign."""
+    from volunteer.attest import affine_multiplier
     total = int(c.total_tasks or 0)
     covered = merge_intervals([(int(r["lo"]), int(r["hi"])) for r in range_rows])
     remaining = subtract_intervals(total, covered)
@@ -193,6 +195,13 @@ def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[d
     credit: dict[str, int] = {}
     nodes_by_account: dict[str, int] = {}
     elapsed_by_account: dict[str, float] = {}
+    core_s_by_account: dict[str, float] = {}
+    totals = {
+        "nodes": 0, "words": 0, "core_s": 0.0, "check42_s": 0.0,
+        "gw_calls": 0, "gw_dead": 0, "gw_states": 0,
+    }
+    perm = (c.runner or {}).get("perm") or "identity"
+    perm_a = affine_multiplier(total) if perm == "affine-phi-v1" else 1
     # Credit each account for the non-overlapping tasks it contributed (in submission order)
     # using sorted disjoint interval maintenance + bisect (O(log k) lookup per entry).
     starts: list[int] = []
@@ -200,7 +209,22 @@ def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[d
     for r in range_rows:
         acc = str(r.get("account", ""))
         lo, hi = max(0, min(total, int(r["lo"]))), max(0, min(total, int(r["hi"])))
-        if hi <= lo or not acc:
+        if hi <= lo:
+            continue
+        nd = int(r.get("nodes") or 0)
+        el = float(r.get("elapsed_s") or 0.0)
+        th = int(r.get("threads") or 1)
+        cs = float(r["core_s"]) if r.get("core_s") is not None else round(el * th, 2)
+        c42_s = float(r.get("check42_s") or 0.0)
+        wc = int(r.get("words_count") if r.get("words_count") is not None else (r.get("words") or 0))
+        totals["nodes"] += nd
+        totals["words"] += wc
+        totals["core_s"] = round(totals["core_s"] + cs, 2)
+        totals["check42_s"] = round(totals["check42_s"] + c42_s, 2)
+        totals["gw_calls"] += int(r.get("gw_calls") or 0)
+        totals["gw_dead"] += int(r.get("gw_dead") or 0)
+        totals["gw_states"] += int(r.get("gw_states") or 0)
+        if not acc:
             continue
         i = bisect_right(starts, lo)
         if i > 0 and ends[i - 1] >= lo:
@@ -224,18 +248,43 @@ def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[d
         ends[i:j] = [new_hi]
         if gained > 0:
             credit[acc] = credit.get(acc, 0) + gained
-            nodes_by_account[acc] = nodes_by_account.get(acc, 0) + int(r.get("nodes") or 0)
-            elapsed_by_account[acc] = round(elapsed_by_account.get(acc, 0.0) + float(r.get("elapsed_s") or 0.0), 3)
+            nodes_by_account[acc] = nodes_by_account.get(acc, 0) + nd
+            elapsed_by_account[acc] = round(elapsed_by_account.get(acc, 0.0) + el, 3)
+            core_s_by_account[acc] = round(core_s_by_account.get(acc, 0.0) + cs, 2)
+    auds = audit_rows or []
+    chunks_audited = len(auds)
+    audit_mismatches = sum(1 for a in auds if not a.get("match", False))
     state = {"mode": "range", "total_tasks": total, "covered": covered, "remaining": remaining,
              "credit": dict(sorted(credit.items())), "nodes": dict(sorted(nodes_by_account.items())),
-             "elapsed_s": dict(sorted(elapsed_by_account.items())), "entries": len(range_rows)}
+             "elapsed_s": dict(sorted(elapsed_by_account.items())),
+             "core_s": dict(sorted(core_s_by_account.items())),
+             "totals": totals, "entries": len(range_rows)}
     status = {
         "campaign": c.id,
         "mode": "range",
         "generated": _iso_utc(now),
         "total_tasks": total,
         "covered_tasks": covered_tasks,
+        "done": covered_tasks,
+        "complete": covered_tasks >= total and not remaining,
+        "open": bool(c.open),
+        "quorum": c.quorum,
+        "perm": perm,
+        "perm_a": perm_a,
         "remaining": remaining,
+        "remaining_intervals": len(remaining),
+        "chunks_accepted": len(range_rows),
+        "total_chunks": len(range_rows),
+        "chunks_audited": chunks_audited,
+        "audit_mismatches": audit_mismatches,
+        "total_nodes": totals["nodes"],
+        "total_words": totals["words"],
+        "total_core_s": totals["core_s"],
+        "total_check42_s": totals["check42_s"],
+        "total_gw_calls": totals["gw_calls"],
+        "total_gw_dead": totals["gw_dead"],
+        "total_gw_states": totals["gw_states"],
+        "totals": totals,
         "n_wus": total,
         "accepted": covered_tasks,
         "need0": [],
@@ -244,8 +293,23 @@ def decide_ranges(c: Campaign, range_rows: list[dict], now: datetime) -> tuple[d
         "credit": dict(sorted(credit.items())),
         "nodes": dict(sorted(nodes_by_account.items())),
         "elapsed_s": dict(sorted(elapsed_by_account.items())),
+        "core_s": dict(sorted(core_s_by_account.items())),
     }
     return state, status
+
+
+def metrics_snapshot(status: dict) -> dict:
+    """Compact 1-line metrics.ndjson snapshot derived from a range-mode status.json."""
+    return {
+        "at": status["generated"],
+        "done": int(status.get("done", status.get("covered_tasks", 0))),
+        "total_tasks": int(status.get("total_tasks", 0)),
+        "remaining_intervals": int(status.get("remaining_intervals", len(status.get("remaining") or []))),
+        "chunks": int(status.get("chunks_accepted", status.get("total_chunks", 0))),
+        "total_nodes": int(status.get("total_nodes", (status.get("totals") or {}).get("nodes", 0))),
+        "total_core_s": round(float(status.get("total_core_s", (status.get("totals") or {}).get("core_s", 0.0))), 2),
+        "active_accounts": len(status.get("credit") or {}),
+    }
 
 
 def decide_ledger(c: Campaign, ledger, secret: str | None, now: datetime) -> tuple[dict, dict]:
@@ -255,6 +319,7 @@ def decide_ledger(c: Campaign, ledger, secret: str | None, now: datetime) -> tup
     use this one function, so that none of them forgets the credit or the conflicts.
     """
     if c.mode == "range":
-        return decide_ranges(c, ledger.ranges(), now)
+        auds = ledger.audits() if hasattr(ledger, "audits") else []
+        return decide_ranges(c, ledger.ranges(), now, auds)
     return decide(c, ledger.results(), ledger.trusted(), ledger.ringers(), secret, now,
                   ledger.credit(), ledger.conflicts())

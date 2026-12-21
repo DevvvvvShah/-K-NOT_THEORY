@@ -18,10 +18,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: main
+          path: code
+          sparse-checkout: research/exact/volunteer/py
+
+      - uses: actions/checkout@v7
+        with:
           ref: vol/ledger
+          path: ledger
 
       # The same install as lean-enum.yml, with the version read from ci/lean-toolchain and the digest check kept.
       - name: install Lean (version read from ci/lean-toolchain, official release from GitHub)
+        working-directory: ledger
         run: |
           # The version is the one the checked-out sources pin, so an old source_commit still builds with its own Lean.
           LEAN_VERSION=$(sed -e 's/^.*:v//' -e 's/^v//' research/exact/lean44/ci/lean-toolchain | tr -d '[:space:]')
@@ -38,9 +46,11 @@ jobs:
           echo /opt/lean/lean-${LEAN_VERSION}-linux/bin >> "$GITHUB_PATH"
 
       - name: build the native check42
+        working-directory: ledger
         run: cd research/exact/lean44/ci && lake build check42
 
       - name: git identity for the bot commits
+        working-directory: ledger
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -49,9 +59,11 @@ jobs:
       # at most 200 per run, 4 in parallel. Only numbers and the exit status reach the shell
       # command; the stdout and stderr of each run go to a temporary directory.
       - name: run the audit queue
+        working-directory: ledger
         env:
           VOL_SECRET: ${{ secrets.VOL_SECRET }}
           VOL_BIN: research/exact/lean44/ci/.lake/build/bin/check42
+          CODE_PY: ${{ github.workspace }}/code/research/exact/volunteer/py
         run: |
           set -uo pipefail
           VOL=research/exact/volunteer
@@ -65,38 +77,86 @@ jobs:
             N=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["N"])' "$camp")
             P=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["P"])' "$camp")
             if [ "$mode" = "range" ]; then
-              # Range spot-auditor: sample 1-2% of accepted chunks from ranges.ndjson, re-run u2rs,
-              # and verify WORDS_SHA256 matches bit-for-bit.
-              python3 -I - "$camp" "$VOL/ledger/$id/ranges.ndjson" "${GITHUB_REPOSITORY}" <<'PY' || failed=1
-          import json, os, random, re, subprocess, sys, tempfile, urllib.request
-          camp_path, ranges_path, repo = sys.argv[1], sys.argv[2], sys.argv[3]
-          if not os.path.exists(ranges_path):
-              print(f"range audit {camp_path}: no ranges.ndjson yet")
-              raise SystemExit(0)
-          c = json.load(open(camp_path, encoding="utf-8"))
-          upin = (c.get("runner") or {}).get("u2rs") or {}
+              # Stratified range spot-auditor: Stratum 1 (3-sigma density outliers + top 1% by nodes)
+              # + Stratum 2 (PPS random sample by nodes). Compares (words_sha256, nodes, words_count),
+              # records to audits.ndjson (with Merkle proof if in a sealed epoch), writes conflicts.ndjson
+              # and fails hard on mismatch.
+              python3 -I - "$camp" "$VOL/ledger/$id" "$CODE_PY" "${GITHUB_RUN_ID:-}" <<'PY' || failed=1
+          import gzip, hashlib, json, os, re, subprocess, sys, tempfile, urllib.request
+          from pathlib import Path
+          camp_path, camp_ledger_dir, code_py, audit_run_id = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+          sys.path.insert(0, code_py)
+          from volunteer import audit, campaign as camp_mod
+          from volunteer.ledger import Ledger
+          c = camp_mod.load(camp_path)
+          upin = (c.runner or {}).get("u2rs") or {}
           if not upin.get("url") or not re.fullmatch(r"[0-9a-f]{64}", upin.get("sha256", "")):
-              print(f"range audit {c['id']}: skipped (no pinned u2rs)")
+              print(f"range audit {c.id}: skipped (no pinned u2rs)")
               raise SystemExit(0)
-          rows = [json.loads(ln) for ln in open(ranges_path, encoding="utf-8") if ln.strip()]
-          rows = [r for r in rows if re.fullmatch(r"[0-9a-f]{64}", r.get("words_sha256") or "")]
-          if not rows:
-              print(f"range audit {c['id']}: no chunks with words_sha256 yet")
+          ldir = Path(camp_ledger_dir)
+          ledger = Ledger(ldir.parent, c.id)
+          # Collect all available chunk rows (from epochs if compacted, plus active/legacy ranges)
+          rows_with_epoch = []
+          manifest_path = ldir / "epochs" / "manifest.ndjson"
+          if manifest_path.exists():
+              for line in manifest_path.read_text(encoding="utf-8").splitlines():
+                  if not line.strip():
+                      continue
+                  m = json.loads(line)
+                  gz_p = ldir / "epochs" / f"epoch-{int(m['epoch']):04d}.ndjson.gz"
+                  if gz_p.exists():
+                      raw = gzip.decompress(gz_p.read_bytes())
+                      for idx, ln in enumerate(ln for ln in raw.splitlines() if ln):
+                          rows_with_epoch.append((int(m["epoch"]), idx, json.loads(ln)))
+          for fname in ("active.ndjson", "ranges.ndjson"):
+              fp = ldir / fname
+              if fp.exists():
+                  for ln in fp.read_text(encoding="utf-8").splitlines():
+                      if ln.strip():
+                          rows_with_epoch.append((None, None, json.loads(ln)))
+          if not rows_with_epoch:
+              print(f"range audit {c.id}: no range chunks yet")
               raise SystemExit(0)
-          k = max(1, min(len(rows), max(1, int(round(len(rows) * 0.02)))))
-          sample = random.Random().sample(rows, k)
-          N, P = int(c["N"]), int(c["P"])
+          rows = [r for _, _, r in rows_with_epoch]
+          row_meta = {(int(r["lo"]), int(r["hi"]), str(r.get("words_sha256") or "")): (ep, idx)
+                      for ep, idx, r in rows_with_epoch if r.get("words_sha256")}
+          already = {(int(a["lo"]), int(a["hi"]), str(a.get("orig_words_sha256") or "")) for a in ledger.audits()}
+          sample = audit.select_range_audit_sample(rows, rate=float(c.audit_rate or 0.02), already_audited=already)
+          if not sample:
+              print(f"range audit {c.id}: no eligible unaudited chunks")
+              raise SystemExit(0)
+          audit_cpu = ""
+          try:
+              for ln in open("/proc/cpuinfo", encoding="utf-8", errors="replace"):
+                  if ln.lower().startswith("model name"):
+                      audit_cpu = ln.split(":", 1)[1].strip()
+                      break
+          except OSError:
+              audit_cpu = ""
+          N, P = int(c.N), int(c.P)
           split = 8 if N <= 34 else (9 if N == 36 else (10 if N == 38 else (11 if N == 40 else 12)))
           hi_w = N // 2 + 2
+          mismatches = 0
+          def merkle_proof_for(ep_id, leaf_idx):
+              if ep_id is None or leaf_idx is None:
+                  return None
+              try:
+                  from volunteer.epochs import merkle_root_and_proof
+                  gz_p = ldir / "epochs" / f"epoch-{ep_id:04d}.ndjson.gz"
+                  raw_lines = [ln for ln in gzip.decompress(gz_p.read_bytes()).splitlines() if ln]
+                  l_hashes = [hashlib.sha256(b"\x00" + ln).digest() for ln in raw_lines]
+                  _, proof = merkle_root_and_proof(l_hashes, proof_idx=leaf_idx)
+                  return proof
+              except Exception:
+                  return None
           with tempfile.TemporaryDirectory() as td:
               ubin = os.path.join(td, "u2rs")
               urllib.request.urlretrieve(upin["url"], ubin)
               os.chmod(ubin, 0o755)
-              import hashlib
               got_bin = hashlib.sha256(open(ubin, "rb").read()).hexdigest()
               if got_bin != upin["sha256"]:
-                  raise SystemExit(f"range audit {c['id']}: u2rs sha256 mismatch {got_bin} != {upin['sha256']}")
-              for r in sample:
+                  raise SystemExit(f"range audit {c.id}: u2rs sha256 mismatch {got_bin} != {upin['sha256']}")
+              for stratum, r in sample:
                   lo, hi = int(r["lo"]), int(r["hi"])
                   perm = r.get("perm") or "identity"
                   cmd = [ubin, str(N), "-mstonly", "-noreduce", "-notour", "-tau", "0", "-threads", "4",
@@ -105,14 +165,33 @@ jobs:
                          "-w3inc", "2", "-gwlim", "100000", "-range", str(lo), str(hi)]
                   if P == 1:
                       cmd.append("-prime")
-                  proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=True)
-                  m = re.search(r"words_sha256=([0-9a-f]{64})", proc.stderr)
-                  if not m:
-                      raise SystemExit(f"range audit {c['id']} [{lo},{hi}): missing words_sha256 in u2rs stderr")
-                  if m.group(1) != r["words_sha256"]:
-                      raise SystemExit(f"range audit MISMATCH {c['id']} [{lo},{hi}): got {m.group(1)} != ledger {r['words_sha256']}")
-                  print(f"range audit OK {c['id']} [{lo},{hi}) perm={perm} words_sha256={m.group(1)}")
+                  wout = os.path.join(td, "audit.out")
+                  with open(wout, "wb") as fout:
+                      proc = subprocess.run(cmd, stdout=fout, stderr=subprocess.PIPE, text=True, check=True)
+                  m_sha = re.search(r"words_sha256=([0-9a-f]{64})", proc.stderr)
+                  m_nd = re.search(r"nodes=([0-9]+)", proc.stderr)
+                  if not m_sha:
+                      raise SystemExit(f"range audit {c.id} [{lo},{hi}): missing words_sha256 in u2rs stderr")
+                  audit_sha = m_sha.group(1)
+                  audit_nodes = int(m_nd.group(1)) if m_nd else 0
+                  audit_wc = sum(1 for ln in open(wout, "rb") if ln.strip())
+                  ep_id, leaf_idx = row_meta.get((lo, hi, str(r["words_sha256"])), (None, None))
+                  proof = merkle_proof_for(ep_id, leaf_idx)
+                  rec = audit.record_range_audit(
+                      c, ledger, r, stratum=stratum,
+                      audit_words_sha256=audit_sha, audit_nodes=audit_nodes, audit_words_count=audit_wc,
+                      audit_cpu=audit_cpu, audit_run_id=audit_run_id, merkle_proof=proof, epoch=ep_id,
+                  )
+                  status_s = "OK" if rec["match"] else "MISMATCH"
+                  print(f"range audit {status_s} {c.id} [{lo},{hi}) stratum={stratum} perm={perm} words_sha256={audit_sha}")
+                  if not rec["match"]:
+                      mismatches += 1
+          if mismatches:
+              raise SystemExit(f"range audit {c.id}: {mismatches} MISMATCH(ES) recorded in conflicts.ndjson")
           PY
+              bash "$CODE_PY/push_ledger.sh" . vol/ledger "vol: range audit $id run $GITHUB_RUN_ID" "$VOL/ledger/$id" -- \
+                python3 -I "$CODE_PY/vol_cli.py" transition --campaign "$PWD/$VOL/campaigns/$id/campaign.json" --ledger "$PWD/$VOL/ledger" \
+                || { echo "the range audit of $id could not be pushed" >&2; failed=1; }
               continue
             fi
             queue=$(cd "$VOL/py" && python3 -m volunteer audit-queue --campaign "../campaigns/$id/campaign.json" --ledger ../ledger | head -n 200)

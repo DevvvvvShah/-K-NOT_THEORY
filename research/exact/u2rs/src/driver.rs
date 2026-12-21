@@ -315,9 +315,13 @@ pub fn run(cfg: &Cfg, opts: &RunOpts) {
     }
     let mut err = String::new();
     if let Some((lo, done_hi, target_hi)) = range_report {
+        let report_perm_a = match opts.perm {
+            PermMode::Identity => 1,
+            PermMode::AffinePhiV1 => perm_a,
+        };
         err += &format!(
-            "RANGE lo={} hi={} target_hi={} total_tasks={} elapsed_s={} nodes={} words_sha256={} perm={}\n",
-            lo, done_hi, target_hi, tasks.len(), t0.elapsed().as_secs(), total.nodes, words_sha256, opts.perm.as_str()
+            "RANGE lo={} hi={} target_hi={} total_tasks={} elapsed_s={} nodes={} words_sha256={} perm={} perm_a={}\n",
+            lo, done_hi, target_hi, tasks.len(), t0.elapsed().as_secs(), total.nodes, words_sha256, opts.perm.as_str(), report_perm_a
         );
     }
     if cfg.walk {
