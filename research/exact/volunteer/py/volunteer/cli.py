@@ -18,6 +18,7 @@ from pathlib import Path
 from volunteer import attest, audit, campaign as camp, transition
 from volunteer.formats import PartResult
 from volunteer.ledger import Ledger
+from volunteer.targets import read_targets
 
 VOLUNTEER_DIR = Path(__file__).resolve().parents[2]   # .../research/exact/volunteer
 TARGETS_LEAN = VOLUNTEER_DIR.parent / "lean44" / "L42" / "Targets.lean"
