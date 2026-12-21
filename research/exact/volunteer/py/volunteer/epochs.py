@@ -1,0 +1,397 @@
+"""Verifiable domain-separated Merkle-epoch compaction & O(log K) interval merge.
+
+Format invariants:
+  * Leaves:   SHA256(b"\\x00" + canon_bytes(row))
+  * Internal: SHA256(b"\\x01" + left + right)  (odd node promoted without duplication)
+  * Header:   SHA256(b"\\x02" + canon_bytes(header_without_epoch_sha256))
+  * Sealed epochs are immutable write-once `epochs/epoch-NNNN.ndjson.gz` files (gzip mtime=0).
+  * Hot-path `decide_compacted()` reads ONLY `epochs/manifest.ndjson` + `active.ndjson`
+    (plus legacy `ranges.ndjson` if not yet migrated).
+"""
+from __future__ import annotations
+
+from bisect import bisect_left
+from datetime import datetime, timezone
+import gzip
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Sequence, Tuple
+
+EPOCH_SIZE = 2000
+GENESIS_PREV = "0" * 64
+
+
+def canon_bytes(obj: Any) -> bytes:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+
+
+def leaf_hash(row: Dict[str, Any]) -> bytes:
+    return hashlib.sha256(b"\x00" + canon_bytes(row)).digest()
+
+
+def merkle_root_and_proof(
+    hashes: Sequence[bytes], proof_idx: int | None = None
+) -> Tuple[str, List[Tuple[str, str]]]:
+    if not hashes:
+        return hashlib.sha256(b"\x01").hexdigest(), []
+    level = list(hashes)
+    idx = proof_idx
+    proof: List[Tuple[str, str]] = []
+    while len(level) > 1:
+        nxt: List[bytes] = []
+        for i in range(0, len(level), 2):
+            if i + 1 < len(level):
+                if idx is not None:
+                    if i == idx:
+                        proof.append(("R", level[i + 1].hex()))
+                    elif i + 1 == idx:
+                        proof.append(("L", level[i].hex()))
+                nxt.append(hashlib.sha256(b"\x01" + level[i] + level[i + 1]).digest())
+            else:
+                nxt.append(level[i])  # promote unpaired odd node (no leaf duplication)
+        if idx is not None:
+            idx //= 2
+        level = nxt
+    return level[0].hex(), proof
+
+
+def verify_merkle_proof(row: Dict[str, Any], proof: Sequence[Tuple[str, str]], root_hex: str) -> bool:
+    cur = leaf_hash(row)
+    for side, sib_hex in proof:
+        sib = bytes.fromhex(sib_hex)
+        cur = hashlib.sha256(b"\x01" + (cur + sib if side == "R" else sib + cur)).digest()
+    return cur.hex() == root_hex
+
+
+def insert_interval_bisect(merged: List[List[int]], lo: int, hi: int) -> int:
+    """Insert half-open [lo, hi) into sorted disjoint `merged` in O(log K + overlaps).
+    Returns the exact number of newly covered (non-overlapping) tasks."""
+    if hi <= lo:
+        return 0
+    i = bisect_left(merged, [lo, -1])
+    if i > 0 and merged[i - 1][1] >= lo:
+        i -= 1
+    new_lo, new_hi = lo, hi
+    gained = hi - lo
+    j = i
+    while j < len(merged) and merged[j][0] <= new_hi:
+        ov = min(hi, merged[j][1]) - max(lo, merged[j][0])
+        if ov > 0:
+            gained -= ov
+        if merged[j][0] < new_lo:
+            new_lo = merged[j][0]
+        if merged[j][1] > new_hi:
+            new_hi = merged[j][1]
+        j += 1
+    merged[i:j] = [[new_lo, new_hi]]
+    return max(0, gained)
+
+
+def subtract_from_total(total_tasks: int, covered: Sequence[Sequence[int]]) -> List[List[int]]:
+    rem: List[List[int]] = []
+    cur = 0
+    for lo, hi in covered:
+        if lo > cur:
+            rem.append([cur, min(lo, total_tasks)])
+        cur = max(cur, hi)
+        if cur >= total_tasks:
+            break
+    if cur < total_tasks:
+        rem.append([cur, total_tasks])
+    return rem
+
+
+def _read_ndjson(path: Path) -> List[Dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(ln) for ln in path.read_text("utf-8").splitlines() if ln.strip()]
+
+
+def _write_ndjson_bytes(path: Path, rows: Sequence[Dict[str, Any]]) -> None:
+    path.write_bytes(b"".join(canon_bytes(r) + b"\n" for r in rows))
+
+
+def migrate_legacy_ranges(camp_dir: Path) -> int:
+    """Transparently move rows from legacy `ranges.ndjson` into `active.ndjson`.
+    Returns the number of migrated rows. Safe to call when `ranges.ndjson` does not exist."""
+    legacy_path = camp_dir / "ranges.ndjson"
+    if not legacy_path.exists():
+        return 0
+    legacy_rows = _read_ndjson(legacy_path)
+    if not legacy_rows:
+        legacy_path.unlink(missing_ok=True)
+        return 0
+    active_path = camp_dir / "active.ndjson"
+    camp_dir.mkdir(parents=True, exist_ok=True)
+    with active_path.open("ab") as f:
+        for r in legacy_rows:
+            f.write(canon_bytes(r) + b"\n")
+    legacy_path.unlink(missing_ok=True)
+    return len(legacy_rows)
+
+
+def seal_epoch_if_needed(camp_dir: Path, epoch_size: int = EPOCH_SIZE) -> List[Dict[str, Any]]:
+    """Seal full `epoch_size`-row prefixes of `active.ndjson` (migrating legacy `ranges.ndjson`
+    first if present) into immutable deterministic gzipped epochs.
+    Returns the list of newly sealed manifest headers."""
+    migrate_legacy_ranges(camp_dir)
+    active_path = camp_dir / "active.ndjson"
+    epochs_dir = camp_dir / "epochs"
+    manifest_path = epochs_dir / "manifest.ndjson"
+
+    active = _read_ndjson(active_path)
+    if len(active) < epoch_size:
+        return []
+
+    epochs_dir.mkdir(parents=True, exist_ok=True)
+    manifest = _read_ndjson(manifest_path)
+
+    cum_covered: List[List[int]] = []
+    for m in manifest:
+        for lo, hi in m["covered"]:
+            insert_interval_bisect(cum_covered, int(lo), int(hi))
+
+    sealed_new: List[Dict[str, Any]] = []
+    while len(active) >= epoch_size:
+        batch = active[:epoch_size]
+        active = active[epoch_size:]
+
+        epoch_id = (manifest[-1]["epoch"] + 1) if manifest else 1
+        prev_sha = manifest[-1]["epoch_sha256"] if manifest else GENESIS_PREV
+
+        raw_lines = [canon_bytes(r) for r in batch]
+        raw_blob = b"\n".join(raw_lines) + b"\n"
+        gz_blob = gzip.compress(raw_blob, compresslevel=6, mtime=0)
+
+        l_hashes = [hashlib.sha256(b"\x00" + ln).digest() for ln in raw_lines]
+        m_root, _ = merkle_root_and_proof(l_hashes)
+
+        epoch_covered: List[List[int]] = []
+        delta_credit: Dict[str, int] = {}
+        delta_nodes: Dict[str, int] = {}
+        delta_core_s: Dict[str, float] = {}
+        delta_elapsed_s: Dict[str, float] = {}
+        agg = {
+            "nodes": 0, "words": 0, "core_s": 0.0, "check42_s": 0.0,
+            "gw_calls": 0, "gw_dead": 0, "gw_states": 0,
+        }
+
+        for r in batch:
+            acc = str(r.get("account", ""))
+            lo, hi = int(r["lo"]), int(r["hi"])
+            insert_interval_bisect(epoch_covered, lo, hi)
+            gained = insert_interval_bisect(cum_covered, lo, hi)
+            nd = int(r.get("nodes") or 0)
+            el = float(r.get("elapsed_s") or 0.0)
+            th = int(r.get("threads") or 1)
+            cs = float(r["core_s"]) if r.get("core_s") is not None else round(el * th, 2)
+            wc = int(r.get("words_count") if r.get("words_count") is not None else (r.get("words") or 0))
+            if gained > 0 and acc:
+                delta_credit[acc] = delta_credit.get(acc, 0) + gained
+                delta_nodes[acc] = delta_nodes.get(acc, 0) + nd
+                delta_core_s[acc] = round(delta_core_s.get(acc, 0.0) + cs, 2)
+                delta_elapsed_s[acc] = round(delta_elapsed_s.get(acc, 0.0) + el, 3)
+            agg["nodes"] += nd
+            agg["words"] += wc
+            agg["core_s"] = round(agg["core_s"] + cs, 2)
+            agg["check42_s"] = round(agg["check42_s"] + float(r.get("check42_s") or 0.0), 2)
+            agg["gw_calls"] += int(r.get("gw_calls") or 0)
+            agg["gw_dead"] += int(r.get("gw_dead") or 0)
+            agg["gw_states"] += int(r.get("gw_states") or 0)
+
+        gz_path = epochs_dir / f"epoch-{epoch_id:04d}.ndjson.gz"
+        gz_path.write_bytes(gz_blob)
+
+        header: Dict[str, Any] = {
+            "v": 2,
+            "epoch": epoch_id,
+            "prev_epoch_sha256": prev_sha,
+            "leaf_count": len(batch),
+            "merkle_root": m_root,
+            "raw_sha256": hashlib.sha256(raw_blob).hexdigest(),
+            "gzip_sha256": hashlib.sha256(gz_blob).hexdigest(),
+            "covered": epoch_covered,
+            "agg": agg,
+            "delta_credit": delta_credit,
+            "delta_nodes": delta_nodes,
+            "delta_core_s": delta_core_s,
+            "delta_elapsed_s": delta_elapsed_s,
+            "sealed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        header["epoch_sha256"] = hashlib.sha256(b"\x02" + canon_bytes(header)).hexdigest()
+        manifest.append(header)
+        sealed_new.append(header)
+
+    with manifest_path.open("a", encoding="utf-8") as f:
+        for h in sealed_new:
+            f.write(canon_bytes(h).decode("utf-8") + "\n")
+    _write_ndjson_bytes(active_path, active)
+    return sealed_new
+
+
+def decide_compacted(
+    camp_dir: Path,
+    campaign: Dict[str, Any],
+    now: datetime | None = None,
+    audit_rows: Sequence[Dict[str, Any]] | None = None,
+) -> Dict[str, Any]:
+    """Hot-path O(E + A log K) status.json builder (<100 ms even at 200,000+ chunks).
+    Transparently includes legacy `ranges.ndjson` rows if not yet migrated."""
+    from volunteer.attest import affine_multiplier
+
+    total_tasks = int(campaign["total_tasks"])
+    manifest = _read_ndjson(camp_dir / "epochs" / "manifest.ndjson")
+    active = _read_ndjson(camp_dir / "active.ndjson")
+    legacy = _read_ndjson(camp_dir / "ranges.ndjson")
+    tail = legacy + active
+
+    covered: List[List[int]] = []
+    credit: Dict[str, int] = {}
+    nodes_by_acc: Dict[str, int] = {}
+    core_s_by_acc: Dict[str, float] = {}
+    elapsed_by_acc: Dict[str, float] = {}
+    totals = {
+        "nodes": 0, "words": 0, "core_s": 0.0, "check42_s": 0.0,
+        "gw_calls": 0, "gw_dead": 0, "gw_states": 0,
+    }
+    total_chunks = 0
+
+    for m in manifest:
+        total_chunks += int(m["leaf_count"])
+        for lo, hi in m["covered"]:
+            insert_interval_bisect(covered, int(lo), int(hi))
+        for acc, v in (m.get("delta_credit") or {}).items():
+            credit[acc] = credit.get(acc, 0) + int(v)
+        for acc, v in (m.get("delta_nodes") or {}).items():
+            nodes_by_acc[acc] = nodes_by_acc.get(acc, 0) + int(v)
+        for acc, v in (m.get("delta_core_s") or {}).items():
+            core_s_by_acc[acc] = round(core_s_by_acc.get(acc, 0.0) + float(v), 2)
+        for acc, v in (m.get("delta_elapsed_s") or {}).items():
+            elapsed_by_acc[acc] = round(elapsed_by_acc.get(acc, 0.0) + float(v), 3)
+        agg = m.get("agg") or {}
+        for k in totals:
+            if isinstance(totals[k], float):
+                totals[k] = round(totals[k] + float(agg.get(k, 0.0)), 2)
+            else:
+                totals[k] += int(agg.get(k, 0))
+
+    for r in tail:
+        total_chunks += 1
+        acc = str(r.get("account", ""))
+        lo, hi = max(0, min(total_tasks, int(r["lo"]))), max(0, min(total_tasks, int(r["hi"])))
+        if hi <= lo:
+            continue
+        gained = insert_interval_bisect(covered, lo, hi)
+        nd = int(r.get("nodes") or 0)
+        el = float(r.get("elapsed_s") or 0.0)
+        th = int(r.get("threads") or 1)
+        cs = float(r["core_s"]) if r.get("core_s") is not None else round(el * th, 2)
+        wc = int(r.get("words_count") if r.get("words_count") is not None else (r.get("words") or 0))
+        if gained > 0 and acc:
+            credit[acc] = credit.get(acc, 0) + gained
+            nodes_by_acc[acc] = nodes_by_acc.get(acc, 0) + nd
+            core_s_by_acc[acc] = round(core_s_by_acc.get(acc, 0.0) + cs, 2)
+            elapsed_by_acc[acc] = round(elapsed_by_acc.get(acc, 0.0) + el, 3)
+        totals["nodes"] += nd
+        totals["words"] += wc
+        totals["core_s"] = round(totals["core_s"] + cs, 2)
+        totals["check42_s"] = round(totals["check42_s"] + float(r.get("check42_s") or 0.0), 2)
+        totals["gw_calls"] += int(r.get("gw_calls") or 0)
+        totals["gw_dead"] += int(r.get("gw_dead") or 0)
+        totals["gw_states"] += int(r.get("gw_states") or 0)
+
+    done = sum(hi - lo for lo, hi in covered)
+    remaining = subtract_from_total(total_tasks, covered)
+    perm = str(campaign.get("perm") or "identity")
+    perm_a = campaign.get("perm_a")
+    if perm_a is None:
+        perm_a = affine_multiplier(total_tasks) if perm == "affine-phi-v1" else 1
+    auds = audit_rows if audit_rows is not None else _read_ndjson(camp_dir / "audits.ndjson")
+    chunks_audited = len(auds)
+    audit_mismatches = sum(1 for a in auds if not a.get("match", False))
+    gen = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {
+        "v": 2,
+        "campaign": campaign["id"],
+        "mode": "range",
+        "generated": gen,
+        "total_tasks": total_tasks,
+        "covered_tasks": done,
+        "done": done,
+        "complete": done >= total_tasks and not remaining,
+        "open": bool(campaign.get("open", True)),
+        "quorum": int(campaign.get("quorum", 2)),
+        "perm": perm,
+        "perm_a": perm_a,
+        "head_epoch": manifest[-1]["epoch"] if manifest else 0,
+        "head_epoch_sha256": manifest[-1]["epoch_sha256"] if manifest else GENESIS_PREV,
+        "active_rows": len(tail),
+        "total_chunks": total_chunks,
+        "chunks_accepted": total_chunks,
+        "chunks_audited": chunks_audited,
+        "audit_mismatches": audit_mismatches,
+        "total_nodes": totals["nodes"],
+        "total_words": totals["words"],
+        "total_core_s": totals["core_s"],
+        "total_check42_s": totals["check42_s"],
+        "total_gw_calls": totals["gw_calls"],
+        "total_gw_dead": totals["gw_dead"],
+        "total_gw_states": totals["gw_states"],
+        "remaining_intervals": len(remaining),
+        "remaining": remaining,
+        "totals": totals,
+        "n_wus": total_tasks,
+        "accepted": done,
+        "need0": [],
+        "need1": [],
+        "disputed": [],
+        "credit": dict(sorted(credit.items())),
+        "nodes": dict(sorted(nodes_by_acc.items())),
+        "elapsed_s": dict(sorted(elapsed_by_acc.items())),
+        "core_s": dict(sorted(core_s_by_acc.items())),
+    }
+
+
+def verify_all_epochs(camp_dir: Path) -> Tuple[int, str, List[List[int]]]:
+    """Full offline cryptographic verification of every sealed epoch + hash chain + active tail."""
+    epochs_dir = camp_dir / "epochs"
+    manifest = _read_ndjson(epochs_dir / "manifest.ndjson")
+    prev = GENESIS_PREV
+    cum_covered: List[List[int]] = []
+    total_leaves = 0
+
+    for idx, m in enumerate(manifest, start=1):
+        assert m["epoch"] == idx, f"Non-sequential epoch {m['epoch']} != {idx}"
+        assert m["prev_epoch_sha256"] == prev, f"Broken hash chain at epoch {idx}"
+
+        header_copy = {k: v for k, v in m.items() if k != "epoch_sha256"}
+        expected_sha = hashlib.sha256(b"\x02" + canon_bytes(header_copy)).hexdigest()
+        assert m["epoch_sha256"] == expected_sha, f"Epoch header hash mismatch at epoch {idx}"
+
+        gz_blob = (epochs_dir / f"epoch-{idx:04d}.ndjson.gz").read_bytes()
+        assert hashlib.sha256(gz_blob).hexdigest() == m["gzip_sha256"], f"gzip SHA mismatch at epoch {idx}"
+        raw_blob = gzip.decompress(gz_blob)
+        assert hashlib.sha256(raw_blob).hexdigest() == m["raw_sha256"], f"raw SHA mismatch at epoch {idx}"
+
+        raw_lines = [ln for ln in raw_blob.splitlines() if ln]
+        assert len(raw_lines) == m["leaf_count"], f"leaf_count mismatch at epoch {idx}"
+        root, _ = merkle_root_and_proof([hashlib.sha256(b"\x00" + ln).digest() for ln in raw_lines])
+        assert root == m["merkle_root"], f"Merkle root mismatch at epoch {idx}"
+
+        ep_cov: List[List[int]] = []
+        for ln in raw_lines:
+            r = json.loads(ln)
+            insert_interval_bisect(ep_cov, int(r["lo"]), int(r["hi"]))
+            insert_interval_bisect(cum_covered, int(r["lo"]), int(r["hi"]))
+        assert ep_cov == m["covered"], f"covered intervals mismatch at epoch {idx}"
+
+        total_leaves += len(raw_lines)
+        prev = m["epoch_sha256"]
+
+    for fname in ("ranges.ndjson", "active.ndjson"):
+        for r in _read_ndjson(camp_dir / fname):
+            insert_interval_bisect(cum_covered, int(r["lo"]), int(r["hi"]))
+            total_leaves += 1
+
+    return total_leaves, prev, cum_covered

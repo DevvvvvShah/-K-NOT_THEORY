@@ -82,7 +82,8 @@ class TestCollect(TempDirCase):
         self.assertEqual(rec["provenance"]["fork"], FORK)
         self.assertEqual(rec["provenance"]["source_commit"], COMMIT)
         self.assertEqual(rec["provenance"]["check42_sha256"], BIN)
-        bundle_file = self.L.dir / "attestations" / f"{rec['provenance']['attestation']}.json"
+        att_sha = rec["provenance"]["attestation"]
+        bundle_file = self.L.dir / "attestations" / att_sha[:2] / f"{att_sha}.json"
         self.assertTrue(bundle_file.exists())
         self.assertEqual([r["account"] for r in self.L.credit()], ["alice", "alice"])
 

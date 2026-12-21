@@ -320,6 +320,30 @@ def decide_ledger(c: Campaign, ledger, secret: str | None, now: datetime) -> tup
     """
     if c.mode == "range":
         auds = ledger.audits() if hasattr(ledger, "audits") else []
+        if (ledger.dir / "epochs" / "manifest.ndjson").exists() or (ledger.dir / "active.ndjson").exists():
+            from volunteer.epochs import decide_compacted
+            perm = (c.runner or {}).get("perm") or "identity"
+            from volunteer.attest import affine_multiplier
+            perm_a = affine_multiplier(int(c.total_tasks or 0)) if perm == "affine-phi-v1" else 1
+            camp_dict = {
+                "id": c.id, "total_tasks": c.total_tasks, "open": c.open,
+                "quorum": c.quorum, "perm": perm, "perm_a": perm_a,
+            }
+            status = decide_compacted(ledger.dir, camp_dict, now=now, audit_rows=auds)
+            state = {
+                "mode": "range",
+                "total_tasks": status["total_tasks"],
+                "remaining": status["remaining"],
+                "credit": status["credit"],
+                "nodes": status["nodes"],
+                "elapsed_s": status["elapsed_s"],
+                "core_s": status["core_s"],
+                "totals": status["totals"],
+                "entries": status["total_chunks"],
+                "head_epoch": status["head_epoch"],
+                "head_epoch_sha256": status["head_epoch_sha256"],
+            }
+            return state, status
         return decide_ranges(c, ledger.ranges(), now, auds)
     return decide(c, ledger.results(), ledger.trusted(), ledger.ringers(), secret, now,
                   ledger.credit(), ledger.conflicts())

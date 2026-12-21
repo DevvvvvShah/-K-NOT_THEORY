@@ -118,6 +118,11 @@ def cmd_campaign_update(a: argparse.Namespace) -> int:
 def cmd_transition(a: argparse.Namespace) -> int:
     c = camp.load(a.campaign)
     ledger = Ledger(Path(a.ledger), c.id)
+    if a.compact_if_needed and c.mode == "range":
+        from volunteer import epochs
+        sealed = epochs.seal_epoch_if_needed(ledger.dir, epoch_size=a.epoch_size)
+        if sealed:
+            print(f"sealed {len(sealed)} epoch(s) up to {sealed[-1]['epoch']}", file=sys.stderr)
     state, status = _decide(c, ledger, _secret_from_env(required=False))
     ledger.write_state(state)
     ledger.write_status(status)
@@ -252,6 +257,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--campaign", required=True)
     s.add_argument("--ledger", required=True)
     s.add_argument("--record-metrics", action="store_true", help="force-append a metrics.ndjson snapshot")
+    s.add_argument("--compact-if-needed", action="store_true", help="seal full Merkle epochs from active.ndjson")
+    s.add_argument("--epoch-size", type=int, default=2000, help="rows per sealed Merkle epoch (default: 2000)")
     s.set_defaults(func=cmd_transition)
 
     s = sub.add_parser("audit-queue", help="print the part numbers to run now (needs VOL_SECRET)")

@@ -553,6 +553,7 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
                 "mean_eff": None,
             }
         if out.ranges_accepted:
+            ledger.append_seen_run(assignment, run_id, bhash, out.ranges_accepted)
             ledger.write_attestation(bhash, bundle)
         return out
     errors, parts, wus = check_result(result, c, fork, assignment, run_id)

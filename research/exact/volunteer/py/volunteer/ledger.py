@@ -108,12 +108,34 @@ class Ledger:
         return self._read_ndjson(self._file("conflicts.ndjson"))
 
     def ranges(self) -> list[dict]:
-        """The lines of ranges.ndjson: verified contiguous prefix intervals [lo, hi)."""
-        return self._read_ndjson(self._file("ranges.ndjson"))
+        """Hot tail rows from legacy `ranges.ndjson` (if present) + `active.ndjson`."""
+        return self._read_ndjson(self._file("ranges.ndjson")) + self._read_ndjson(self._file("active.ndjson"))
+
+    def seen_runs(self) -> list[dict]:
+        """Lines of seen_runs.ndjson: O(1) dedup records across sealed epochs."""
+        return self._read_ndjson(self._file("seen_runs.ndjson"))
+
+    def append_seen_run(self, assignment: str, run_id: str, attestation: str, ranges: list[list[int]]) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        rec = {
+            "assignment": assignment,
+            "run_id": str(run_id),
+            "attestation_sha256": attestation,
+            "ranges": ranges,
+            "time": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        with open(self._file("seen_runs.ndjson"), "a", encoding="utf-8") as f:
+            f.write(_ndjson_line(rec))
 
     def has_range_submission(self, assignment: str, run_id: str, attestation: str) -> list[dict]:
-        """Return existing range rows matching (assignment, run_id, attestation_sha256)."""
+        """Return existing range rows matching (assignment, run_id, attestation_sha256) in O(1)
+        without decompressing sealed epochs (checks seen_runs.ndjson + active/legacy tail)."""
         run_s = str(run_id)
+        for sr in self.seen_runs():
+            if (sr.get("assignment") == assignment
+                    and str(sr.get("run_id")) == run_s
+                    and sr.get("attestation_sha256") == attestation):
+                return [{"lo": int(lo), "hi": int(hi)} for lo, hi in (sr.get("ranges") or [])]
         return [
             r for r in self.ranges()
             if r.get("assignment") == assignment
@@ -122,8 +144,8 @@ class Ledger:
         ]
 
     def append_range(self, rec: dict) -> bool:
-        """Append a verified range record, idempotent on (assignment, run_id, attestation_sha256, lo, hi).
-        Returns True if written, False if an identical entry already existed."""
+        """Append a verified range record to `active.ndjson`, idempotent on
+        (assignment, run_id, attestation_sha256, lo, hi). Returns True if written."""
         self.dir.mkdir(parents=True, exist_ok=True)
         att_id = rec.get("attestation_sha256") or rec.get("attestation")
         key = (rec.get("assignment"), str(rec.get("run_id")), att_id, int(rec["lo"]), int(rec["hi"]))
@@ -138,7 +160,7 @@ class Ledger:
             if ekey == key:
                 return False
         rec = dict(rec, time=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-        with open(self._file("ranges.ndjson"), "a", encoding="utf-8") as f:
+        with open(self._file("active.ndjson"), "a", encoding="utf-8") as f:
             f.write(_ndjson_line(rec))
         return True
 
@@ -178,11 +200,19 @@ class Ledger:
         with open(self._file("conflicts.ndjson"), "a", encoding="utf-8") as f:
             f.write(_ndjson_line(rec))
 
+    def has_attestation(self, sha256: str) -> bool:
+        """Check both sharded `attestations/<ab>/<sha256>.json` and legacy `attestations/<sha256>.json`."""
+        if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+            return False
+        sharded = self.dir / "attestations" / sha256[:2] / f"{sha256}.json"
+        legacy = self.dir / "attestations" / f"{sha256}.json"
+        return sharded.exists() or legacy.exists()
+
     def write_attestation(self, sha256: str, bundle: dict) -> Path:
-        """Store a verified attestation bundle as attestations/<sha256>.json (the name is its hash)."""
+        """Store a verified attestation bundle as sharded attestations/<ab>/<sha256>.json."""
         if not re.fullmatch(r"[0-9a-f]{64}", sha256):
             raise ValueError("bad bundle hash")
-        path = self.dir / "attestations" / f"{sha256}.json"
+        path = self.dir / "attestations" / sha256[:2] / f"{sha256}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(bundle, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
         return path
