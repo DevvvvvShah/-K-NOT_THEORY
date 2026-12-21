@@ -40,10 +40,11 @@ const PRUNE_AFTER_MS = 2 * 24 * 3600 * 1000;
 const PRUNE_EVERY_MS = 24 * 3600 * 1000;
 const MAX_DEADLINE_HOURS = 24;             // the longest deadline the operator may set
 const DEFAULT_INTERVAL_MIN = 5;            // minutes between scheduler passes unless the operator sets another
-const DEFAULT_TARGET_RUN_MIN = 60;         // dynamic target wall time per run (0 = disabled / fixed assignment_wus)
-const MAX_TARGET_RUN_MIN = 240;
-const DEFAULT_MAX_PARTS_PER_RUN = 80;      // 20 matrix runners × 4 cores = 80 tasks/fork by default
-const HARD_MAX_PARTS_PER_RUN = 320;        // hard ceiling even if operator raises max_parts_per_run
+const DEFAULT_TARGET_RUN_MIN = 300;        // 5h target sprint per fork (matches vol-run.yml 300m soft timeout; 0 = manual fixed WUs)
+const MAX_TARGET_RUN_MIN = 300;
+const DEFAULT_MAX_PARTS_PER_RUN = 2048;    // double-scheduling: fork subdivides up to 2048 parts across 20 VMs × 4 cores
+const HARD_MAX_PARTS_PER_RUN = 2048;       // matches vol-run.yml assert 1 <= len(parts) <= 2048
+const MAX_WUS_PER_RUN = 512;               // matches vol-run.yml IN_WUS regex (at most 512 WUs)
 const CORES_PER_FORK = 80;                 // 20 matrix runners × 4 cores each
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 const ID_RE = /^[0-9a-f]{32}$/;
@@ -917,11 +918,11 @@ export function orderHint(parts, costs) {
   return parts.map(R => [R, est(R)]).sort((x, y) => y[1] - x[1] || x[0] - y[0]).map(x => x[0]).join(',');
 }
 
-/** The most work units one assignment may hold: capped at maxParts (default HARD_MAX_PARTS_PER_RUN = 320). */
+/** The most work units one assignment may hold: capped at maxParts (default HARD_MAX_PARTS_PER_RUN = 2048) and MAX_WUS_PER_RUN (512). */
 export function maxAssignmentWus(c, maxParts = HARD_MAX_PARTS_PER_RUN) {
   const size = Number(c && c.wu_size) >= 1 ? Number(c.wu_size) : 1;
   const cap = Math.max(1, Math.min(HARD_MAX_PARTS_PER_RUN, Math.floor(Number(maxParts) || HARD_MAX_PARTS_PER_RUN)));
-  return Math.max(1, Math.min(Math.floor(cap / size), HARD_MAX_PARTS_PER_RUN));
+  return Math.max(1, Math.min(Math.floor(cap / size), MAX_WUS_PER_RUN));
 }
 
 function medianOf(values) {
@@ -952,6 +953,9 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
   const sampleCount = samples.length;
   const medSec = sampleCount > 0 ? Math.max(0.5, medianOf(samples)) : null;
 
+  const nForks = Math.max(0, Number(activeForks) || 0);
+  const nOpen = Math.max(0, Number(openWus) || 0);
+
   let mode;
   let desired;
   let targetParts = null;
@@ -960,15 +964,15 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
     desired = fb;
   } else if (sampleCount < 4) {
     mode = 'cold-start';
-    desired = fb;
+    // Divide remaining open WUs evenly across active forks (capped at maxWus); vol-run's 5h soft timeout commits partial results safely.
+    const fair = nOpen > 0 ? Math.ceil(nOpen / Math.max(1, nForks)) : fb;
+    desired = Math.max(1, Math.min(maxWus, fair));
   } else {
     mode = 'auto';
     targetParts = (tMin * 60 * CORES_PER_FORK) / medSec;
     desired = Math.max(1, Math.min(maxWus, Math.round(targetParts / size)));
   }
 
-  const nForks = Math.max(0, Number(activeForks) || 0);
-  const nOpen = Math.max(0, Number(openWus) || 0);
   if (nForks > 1 && nOpen > 0 && nOpen < desired * nForks) {
     desired = Math.max(1, Math.ceil(nOpen / nForks));
   }

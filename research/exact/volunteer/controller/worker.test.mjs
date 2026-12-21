@@ -116,8 +116,11 @@ function makeGitHub() {
 
 beforeEach(() => {
   resetCaches();
+  const db = fakeD1();
+  // Legacy unit tests expect fixed CAMPAIGN.runner.assignment_wus (3); dynamic 5h sizing is tested explicitly below.
+  db.raw.prepare(`INSERT INTO settings (k, v) VALUES ('target_run_minutes', '0')`).run();
   env = {
-    DB: fakeD1(), REPO, CAMPAIGN_URL: 'https://raw.example/campaign.json', STATUS_URL: 'https://raw.example/status.json',
+    DB: db, REPO, CAMPAIGN_URL: 'https://raw.example/campaign.json', STATUS_URL: 'https://raw.example/status.json',
     CONTROLLER_URL: CONTROLLER, APP_ID: '12345', WEBHOOK_SECRET: 'whsec', COLLECTOR_TOKEN: 'collector-secret',
     APP_PRIVATE_KEY: APP_PEM, CLOCK: () => T0,
   };
@@ -1209,17 +1212,17 @@ test('the cron entry runs the prune and then the scheduler', async () => {
   assert.equal(all('SELECT * FROM assignments').length, 1);
 });
 
-test('admin: work units per assignment are limited by the campaign (320 / wu_size); the deadline is at most 24 hours', async () => {
+test('admin: work units per assignment are limited by the campaign (min(2048 / wu_size, 512)); the deadline is at most 24 hours', async () => {
   withAdmin();
   const set = async settings => (await (await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'settings', settings } })).json());
-  assert.equal((await set({ assignment_wus: 40 })).ok, true);            // wu_size 8: 320 / 8 = 40
-  assert.match((await set({ assignment_wus: 41 })).error, /1 to 40/);
-  gh.campaign.wu_size = 2;                                               // 320 / 2 = 160
-  assert.equal((await set({ assignment_wus: 160 })).ok, true);
-  assert.match((await set({ assignment_wus: 161 })).error, /1 to 160/);
-  gh.campaign.wu_size = 64;                                              // 320 / 64 = 5
-  assert.match((await set({ assignment_wus: 6 })).error, /1 to 5/);
-  assert.equal((await set({ assignment_wus: 5 })).ok, true);
+  assert.equal((await set({ assignment_wus: 256 })).ok, true);            // wu_size 8: 2048 / 8 = 256
+  assert.match((await set({ assignment_wus: 257 })).error, /1 to 256/);
+  gh.campaign.wu_size = 2;                                               // min(2048 / 2, 512) = 512
+  assert.equal((await set({ assignment_wus: 512 })).ok, true);
+  assert.match((await set({ assignment_wus: 513 })).error, /1 to 512/);
+  gh.campaign.wu_size = 64;                                              // 2048 / 64 = 32
+  assert.match((await set({ assignment_wus: 33 })).error, /1 to 32/);
+  assert.equal((await set({ assignment_wus: 32 })).ok, true);
   assert.equal((await set({ assignment_wus: '' })).ok, true);
   assert.equal((await set({ deadline_hours: 24 })).ok, true);
   assert.match((await set({ deadline_hours: 25 })).error, /1 to 24/);
@@ -1232,7 +1235,7 @@ test('admin: work units per assignment are limited by the campaign (320 / wu_siz
   gh.status.need0 = Array.from({ length: 400 }, (_, i) => i);
   await schedule(env, {});
   const a = all('SELECT wus, deadline FROM assignments')[0];
-  assert.equal(JSON.parse(a.wus).length, 40);
+  assert.equal(JSON.parse(a.wus).length, 256);
   assert.equal(Date.parse(a.deadline), T0 + 24 * 3600e3);
 });
 
@@ -1243,8 +1246,8 @@ test('admin: the campaign of the same call is used for the work unit limit', asy
   extraRoutes([[/campaigns\/OTHER\/campaign\.json$/, () => reply(other)]]);
   env.CAMPAIGN_URL = 'https://raw.example/campaigns/C/campaign.json';
   env.STATUS_URL = 'https://raw.example/ledger/C/status.json';
-  const r = await (await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'settings', settings: { campaign: 'OTHER', assignment_wus: 6 } } })).json();
-  assert.match(r.error, /1 to 5/);
+  const r = await (await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'settings', settings: { campaign: 'OTHER', assignment_wus: 33 } } })).json();
+  assert.match(r.error, /1 to 32/);
 });
 
 test('admin: an unknown Access key id forces a refetch of the keys at most once a minute', async () => {
@@ -1524,18 +1527,18 @@ test('/admin/api/state: ci_runs shows live step progress and pending_ci persists
   assert.equal(st.ci_runs[0].step_total, 3);
 });
 
-test('admin: rejects wu_size * assignment_wus > 320; cancel-all pauses scheduler and cancels active runs', async () => {
+test('admin: rejects wu_size * assignment_wus > 2048; cancel-all pauses scheduler and cancels active runs', async () => {
   withAdmin();
-  // 1. start-search rejects > 320 parts per run
+  // 1. start-search rejects > 2048 parts per run
   let r = await (await adminReq('/admin/api/command', {
-    method: 'POST', body: { cmd: 'start-search', id: 'N48', N: 48, P: 0, wu_size: 32, assignment_wus: 20 },
+    method: 'POST', body: { cmd: 'start-search', id: 'N48', N: 48, P: 0, wu_size: 64, assignment_wus: 33 },
   })).json();
-  assert.match(r.error, /320/);
-  // campaign also rejects > 320 parts per run
+  assert.match(r.error, /2048/);
+  // campaign also rejects > 2048 parts per run
   r = await (await adminReq('/admin/api/command', {
-    method: 'POST', body: { cmd: 'campaign', spec: { action: 'new', id: 'N48', N: 48, P: 0, wu_size: 32, assignment_wus: 20 } },
+    method: 'POST', body: { cmd: 'campaign', spec: { action: 'new', id: 'N48', N: 48, P: 0, wu_size: 64, assignment_wus: 33 } },
   })).json();
-  assert.match(r.error, /320/);
+  assert.match(r.error, /2048/);
 
   // 2. cancel-all pauses scheduler and cancels all live assignments
   await addFork(7, 'alice/-K-NOT_THEORY');
@@ -1752,8 +1755,9 @@ test('getJson: prefers GitHub Contents API for raw.githubusercontent.com URLs an
   assert.deepEqual(JSON.parse(asg.wus), [1, 2, 3]);
 });
 
-test('dynamic sizing: auto-sizes fast/slow parts, respects cold-start, manual mode, and fair-share tail cap', async () => {
+test('dynamic sizing: auto-sizes fast/slow parts, respects cold-start fair-share, manual mode, and tail cap', async () => {
   withAdmin();
+  env.DB.raw.prepare(`DELETE FROM settings WHERE k = 'target_run_minutes'`).run();
   const seedDoneParts = (secsList) => {
     env.DB.raw.prepare(`INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests, finished)
       VALUES ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ?, 'seed/-K-NOT_THEORY', '[0]', 'done', '2026-12-01T00:00:00Z', '2026-12-01T06:00:00Z', 1, 0, '2026-12-01T01:00:00Z')`).run(gh.campaign.id);
@@ -1765,31 +1769,32 @@ test('dynamic sizing: auto-sizes fast/slow parts, respects cold-start, manual mo
   gh.status.need0 = Array.from({ length: 1000 }, (_, i) => i);
   await addFork(7, 'alice/-K-NOT_THEORY');
 
-  // 1. Cold start (< 4 samples): falls back to 8 WUs
+  // 1. Cold start (< 4 samples): fair-share ceil(1000 / 1) clamped to 2048 parts = 256 WUs
   seedDoneParts([10, 10, 10]);
   let st = await (await adminReq('/admin/api/state')).json();
   assert.equal(st.sizing.mode, 'cold-start');
-  assert.equal(st.sizing.computed_wus, 8);
+  assert.equal(st.sizing.target_run_minutes, 300);
+  assert.equal(st.sizing.computed_wus, 256);
 
-  // 2. Fast parts (10s median, 60 min target => capped at default 80 parts/fork = 10 WUs)
+  // 2. Fast parts (10s median, 300 min target => clamped to default 2048 parts/fork = 256 WUs)
   env.DB.raw.exec(`DELETE FROM progress; DELETE FROM assignments;`);
   seedDoneParts([10, 10, 10, 10, 10]);
   st = await (await adminReq('/admin/api/state')).json();
   assert.equal(st.sizing.mode, 'auto');
   assert.equal(st.sizing.med_sec, 10);
-  assert.equal(st.sizing.max_parts, 80);
-  assert.equal(st.sizing.computed_wus, 10);
-  assert.equal(st.sizing.computed_parts, 80);
+  assert.equal(st.sizing.max_parts, 2048);
+  assert.equal(st.sizing.computed_wus, 256);
+  assert.equal(st.sizing.computed_parts, 2048);
 
-  // 3. Slow parts (3600s median, 60 min target => 80 parts => 10 WUs to saturate 80 cores)
+  // 3. Slow parts (3600s median, 300 min target => 400 parts => 50 WUs)
   env.DB.raw.exec(`DELETE FROM progress; DELETE FROM assignments;`);
   seedDoneParts([3600, 3600, 3600, 3600]);
   st = await (await adminReq('/admin/api/state')).json();
   assert.equal(st.sizing.mode, 'auto');
-  assert.equal(st.sizing.computed_wus, 10);
-  assert.equal(st.sizing.computed_parts, 80);
+  assert.equal(st.sizing.computed_wus, 50);
+  assert.equal(st.sizing.computed_parts, 400);
 
-  // 4. Mid-range parts with raised max_parts_per_run=320 (600s median => 480 parts => clamped to 320 parts = 40 WUs)
+  // 4. Lowered max_parts_per_run=320 (600s median => 2400 parts => clamped to 320 parts = 40 WUs)
   await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'settings', settings: { max_parts_per_run: 320 } } });
   env.DB.raw.exec(`DELETE FROM progress; DELETE FROM assignments;`);
   seedDoneParts([600, 600, 600, 600]);

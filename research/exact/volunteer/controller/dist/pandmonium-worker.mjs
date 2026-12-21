@@ -272,9 +272,9 @@ tbody tr:hover{background:var(--sub)}
             <label>Active campaign<select id="campaign"></select></label>
             <div class="fields">
               <label>Interval (min)<input id="interval_min" type="number" min="5" max="1440"></label>
-              <label title="Dynamic auto-sizing target per run (0 = manual fixed WUs)">Target run (min)<input id="target_run_minutes" type="number" min="0" max="240" placeholder="60"></label>
-              <label title="Hard cap on parts assigned per fork per run (default 80 = 20 VMs × 4 cores)">Max parts / fork<input id="max_parts_per_run" type="number" min="1" max="320" placeholder="80"></label>
-              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="320" placeholder="campaign"></label>
+              <label title="Dynamic auto-sizing target per run (default 300 min = 5h soft timeout; 0 = manual fixed WUs)">Target run (min)<input id="target_run_minutes" type="number" min="0" max="300" placeholder="300"></label>
+              <label title="Cap on parts assigned per fork per sprint (default 2048; fork subdivides across 20 VMs × 4 cores)">Max parts / fork<input id="max_parts_per_run" type="number" min="1" max="2048" placeholder="2048"></label>
+              <label>WUs / assignment<input id="assignment_wus" type="number" min="1" max="512" placeholder="campaign"></label>
               <label>Deadline (hours)<input id="deadline_hours" type="number" min="1" max="24" placeholder="campaign"></label>
               <label>State<select id="paused"><option value="">Running</option><option value="1">Paused</option></select></label>
             </div>
@@ -509,8 +509,8 @@ $('qs-start').onclick = async () => {
   const id = $('qs-id').value.trim();
   const wu_size = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.wu_size || 16);
   const assignment_wus = n === 24 && id === 'DRYRUN-N24' ? 1 : (qsPreset.assignment_wus || 8);
-  if (wu_size * assignment_wus > 320) {
-    say('wu_size * assignment_wus must be <= 320 (vol-run limit).', true);
+  if (wu_size * assignment_wus > 2048) {
+    say('wu_size * assignment_wus must be <= 2048 (vol-run limit).', true);
     return;
   }
   await cmd({ cmd: 'start-search', id, N: n, P: qsPreset.P || 0, wu_size, assignment_wus }, 'Search started', $('qs-start'));
@@ -623,8 +623,8 @@ async function refresh(fresh) {
     if (!loadedSettings) {
       loadedSettings = true;
       $('interval_min').value = st.interval_min || 5;
-      $('target_run_minutes').value = st.target_run_minutes !== undefined && st.target_run_minutes !== '' ? st.target_run_minutes : 60;
-      $('max_parts_per_run').value = st.max_parts_per_run || 80;
+      $('target_run_minutes').value = st.target_run_minutes !== undefined && st.target_run_minutes !== '' ? st.target_run_minutes : 300;
+      $('max_parts_per_run').value = st.max_parts_per_run || 2048;
       $('assignment_wus').value = st.assignment_wus || '';
       $('deadline_hours').value = st.deadline_hours || '';
       $('paused').value = st.paused || '';
@@ -636,7 +636,7 @@ async function refresh(fresh) {
       if (sz.mode === 'auto') {
         $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): median ' + sz.med_sec + 's/part (' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
       } else if (sz.mode === 'cold-start') {
-        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): cold start (' + sz.sample_count + '/4 samples) → using fallback ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): cold start (' + sz.sample_count + '/4 samples) → fair-share ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
       } else {
         $('sizinginfo').textContent = 'Manual fixed: ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
       }
@@ -1315,9 +1315,9 @@ async function state(env, H) {
   let pace = null;
   let sizing = null;
   let activeCamp = null;
-  const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 60) : Number(set.target_run_minutes);
-  const hardMaxParts = H.HARD_MAX_PARTS_PER_RUN ?? 320;
-  const defaultMaxParts = H.DEFAULT_MAX_PARTS_PER_RUN ?? 80;
+  const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 300) : Number(set.target_run_minutes);
+  const hardMaxParts = H.HARD_MAX_PARTS_PER_RUN ?? 2048;
+  const defaultMaxParts = H.DEFAULT_MAX_PARTS_PER_RUN ?? 2048;
   const maxParts = Number(set.max_parts_per_run) >= 1 ? Math.min(Math.floor(Number(set.max_parts_per_run)), hardMaxParts) : defaultMaxParts;
   try {
     const urls = H.campaignUrls(env, set);
@@ -1426,7 +1426,7 @@ async function command(env, H, who, body) {
       if ('target_run_minutes' in s) {
         if (s.target_run_minutes === '') out.target_run_minutes = '';
         else {
-          const maxT = H.MAX_TARGET_RUN_MIN || 240;
+          const maxT = H.MAX_TARGET_RUN_MIN || 300;
           const n = intOr(s.target_run_minutes, 0, maxT);
           if (Number.isNaN(n)) return { error: `target run duration: 0 to ${maxT} minutes (0 = manual fixed WUs), or empty` };
           out.target_run_minutes = n;
@@ -1435,17 +1435,17 @@ async function command(env, H, who, body) {
       if ('max_parts_per_run' in s) {
         if (s.max_parts_per_run === '') out.max_parts_per_run = '';
         else {
-          const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+          const hardMax = H.HARD_MAX_PARTS_PER_RUN || 2048;
           const n = intOr(s.max_parts_per_run, 1, hardMax);
-          if (Number.isNaN(n)) return { error: `max parts per fork: 1 to ${hardMax}, or empty (default ${H.DEFAULT_MAX_PARTS_PER_RUN || 80})` };
+          if (Number.isNaN(n)) return { error: `max parts per fork: 1 to ${hardMax}, or empty (default ${H.DEFAULT_MAX_PARTS_PER_RUN || 2048})` };
           out.max_parts_per_run = n;
         }
       }
       if ('assignment_wus' in s && s.assignment_wus !== '') {
-        // A run has at most HARD_MAX_PARTS_PER_RUN (320) parts, so the limit depends on the size of a
+        // A run has at most HARD_MAX_PARTS_PER_RUN (2048) parts, so the limit depends on the size of a
         // work unit in the active campaign (the one being saved now, if the campaign is changed in the same call).
         const cid = 'campaign' in s ? s.campaign : (await H.getSettings(env)).campaign;
-        const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+        const hardMax = H.HARD_MAX_PARTS_PER_RUN || 2048;
         let cap;
         try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env), hardMax); }
         catch { return { error: 'cannot read the campaign to check the number of work units per assignment' }; }
@@ -1571,7 +1571,7 @@ async function command(env, H, who, body) {
         if (spec.min_commit === 'main') spec.min_commit = sha;
         if (spec.source_commit === 'main') spec.source_commit = sha;
       }
-      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 2048;
       if (spec.wu_size !== undefined && spec.assignment_wus !== undefined &&
           Number(spec.wu_size) * Number(spec.assignment_wus) > hardMax) {
         return { error: `wu_size * assignment_wus must be <= ${hardMax} (vol-run limit)` };
@@ -1600,7 +1600,7 @@ async function command(env, H, who, body) {
       if (!Number.isInteger(N) || N < 4 || N > 60) return { error: 'N must be an integer between 4 and 60' };
       if (!Number.isInteger(P) || (P !== 0 && P !== 1)) return { error: 'P must be 0 or 1' };
       if (!Number.isInteger(wu_size) || wu_size < 1 || wu_size > 4096) return { error: 'wu_size must be 1..4096' };
-      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 2048;
       if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > hardMax) return { error: `assignment_wus must be 1..${hardMax}` };
       if (wu_size * assignment_wus > hardMax) return { error: `wu_size * assignment_wus must be <= ${hardMax} (vol-run limit)` };
       await H.setSetting(env, 'campaign', id);
@@ -1853,10 +1853,11 @@ const PRUNE_AFTER_MS = 2 * 24 * 3600 * 1000;
 const PRUNE_EVERY_MS = 24 * 3600 * 1000;
 const MAX_DEADLINE_HOURS = 24;             // the longest deadline the operator may set
 const DEFAULT_INTERVAL_MIN = 5;            // minutes between scheduler passes unless the operator sets another
-const DEFAULT_TARGET_RUN_MIN = 60;         // dynamic target wall time per run (0 = disabled / fixed assignment_wus)
-const MAX_TARGET_RUN_MIN = 240;
-const DEFAULT_MAX_PARTS_PER_RUN = 80;      // 20 matrix runners × 4 cores = 80 tasks/fork by default
-const HARD_MAX_PARTS_PER_RUN = 320;        // hard ceiling even if operator raises max_parts_per_run
+const DEFAULT_TARGET_RUN_MIN = 300;        // 5h target sprint per fork (matches vol-run.yml 300m soft timeout; 0 = manual fixed WUs)
+const MAX_TARGET_RUN_MIN = 300;
+const DEFAULT_MAX_PARTS_PER_RUN = 2048;    // double-scheduling: fork subdivides up to 2048 parts across 20 VMs × 4 cores
+const HARD_MAX_PARTS_PER_RUN = 2048;       // matches vol-run.yml assert 1 <= len(parts) <= 2048
+const MAX_WUS_PER_RUN = 512;               // matches vol-run.yml IN_WUS regex (at most 512 WUs)
 const CORES_PER_FORK = 80;                 // 20 matrix runners × 4 cores each
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 const ID_RE = /^[0-9a-f]{32}$/;
@@ -2730,11 +2731,11 @@ export function orderHint(parts, costs) {
   return parts.map(R => [R, est(R)]).sort((x, y) => y[1] - x[1] || x[0] - y[0]).map(x => x[0]).join(',');
 }
 
-/** The most work units one assignment may hold: capped at maxParts (default HARD_MAX_PARTS_PER_RUN = 320). */
+/** The most work units one assignment may hold: capped at maxParts (default HARD_MAX_PARTS_PER_RUN = 2048) and MAX_WUS_PER_RUN (512). */
 export function maxAssignmentWus(c, maxParts = HARD_MAX_PARTS_PER_RUN) {
   const size = Number(c && c.wu_size) >= 1 ? Number(c.wu_size) : 1;
   const cap = Math.max(1, Math.min(HARD_MAX_PARTS_PER_RUN, Math.floor(Number(maxParts) || HARD_MAX_PARTS_PER_RUN)));
-  return Math.max(1, Math.min(Math.floor(cap / size), HARD_MAX_PARTS_PER_RUN));
+  return Math.max(1, Math.min(Math.floor(cap / size), MAX_WUS_PER_RUN));
 }
 
 function medianOf(values) {
@@ -2765,6 +2766,9 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
   const sampleCount = samples.length;
   const medSec = sampleCount > 0 ? Math.max(0.5, medianOf(samples)) : null;
 
+  const nForks = Math.max(0, Number(activeForks) || 0);
+  const nOpen = Math.max(0, Number(openWus) || 0);
+
   let mode;
   let desired;
   let targetParts = null;
@@ -2773,15 +2777,15 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
     desired = fb;
   } else if (sampleCount < 4) {
     mode = 'cold-start';
-    desired = fb;
+    // Divide remaining open WUs evenly across active forks (capped at maxWus); vol-run's 5h soft timeout commits partial results safely.
+    const fair = nOpen > 0 ? Math.ceil(nOpen / Math.max(1, nForks)) : fb;
+    desired = Math.max(1, Math.min(maxWus, fair));
   } else {
     mode = 'auto';
     targetParts = (tMin * 60 * CORES_PER_FORK) / medSec;
     desired = Math.max(1, Math.min(maxWus, Math.round(targetParts / size)));
   }
 
-  const nForks = Math.max(0, Number(activeForks) || 0);
-  const nOpen = Math.max(0, Number(openWus) || 0);
   if (nForks > 1 && nOpen > 0 && nOpen < desired * nForks) {
     desired = Math.max(1, Math.ceil(nOpen / nForks));
   }

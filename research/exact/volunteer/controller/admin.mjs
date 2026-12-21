@@ -323,9 +323,9 @@ async function state(env, H) {
   let pace = null;
   let sizing = null;
   let activeCamp = null;
-  const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 60) : Number(set.target_run_minutes);
-  const hardMaxParts = H.HARD_MAX_PARTS_PER_RUN ?? 320;
-  const defaultMaxParts = H.DEFAULT_MAX_PARTS_PER_RUN ?? 80;
+  const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? (H.DEFAULT_TARGET_RUN_MIN ?? 300) : Number(set.target_run_minutes);
+  const hardMaxParts = H.HARD_MAX_PARTS_PER_RUN ?? 2048;
+  const defaultMaxParts = H.DEFAULT_MAX_PARTS_PER_RUN ?? 2048;
   const maxParts = Number(set.max_parts_per_run) >= 1 ? Math.min(Math.floor(Number(set.max_parts_per_run)), hardMaxParts) : defaultMaxParts;
   try {
     const urls = H.campaignUrls(env, set);
@@ -434,7 +434,7 @@ async function command(env, H, who, body) {
       if ('target_run_minutes' in s) {
         if (s.target_run_minutes === '') out.target_run_minutes = '';
         else {
-          const maxT = H.MAX_TARGET_RUN_MIN || 240;
+          const maxT = H.MAX_TARGET_RUN_MIN || 300;
           const n = intOr(s.target_run_minutes, 0, maxT);
           if (Number.isNaN(n)) return { error: `target run duration: 0 to ${maxT} minutes (0 = manual fixed WUs), or empty` };
           out.target_run_minutes = n;
@@ -443,17 +443,17 @@ async function command(env, H, who, body) {
       if ('max_parts_per_run' in s) {
         if (s.max_parts_per_run === '') out.max_parts_per_run = '';
         else {
-          const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+          const hardMax = H.HARD_MAX_PARTS_PER_RUN || 2048;
           const n = intOr(s.max_parts_per_run, 1, hardMax);
-          if (Number.isNaN(n)) return { error: `max parts per fork: 1 to ${hardMax}, or empty (default ${H.DEFAULT_MAX_PARTS_PER_RUN || 80})` };
+          if (Number.isNaN(n)) return { error: `max parts per fork: 1 to ${hardMax}, or empty (default ${H.DEFAULT_MAX_PARTS_PER_RUN || 2048})` };
           out.max_parts_per_run = n;
         }
       }
       if ('assignment_wus' in s && s.assignment_wus !== '') {
-        // A run has at most HARD_MAX_PARTS_PER_RUN (320) parts, so the limit depends on the size of a
+        // A run has at most HARD_MAX_PARTS_PER_RUN (2048) parts, so the limit depends on the size of a
         // work unit in the active campaign (the one being saved now, if the campaign is changed in the same call).
         const cid = 'campaign' in s ? s.campaign : (await H.getSettings(env)).campaign;
-        const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+        const hardMax = H.HARD_MAX_PARTS_PER_RUN || 2048;
         let cap;
         try { cap = H.maxAssignmentWus(await H.getJson(H.campaignUrls(env, { campaign: cid || '' }).campaignUrl, env), hardMax); }
         catch { return { error: 'cannot read the campaign to check the number of work units per assignment' }; }
@@ -579,7 +579,7 @@ async function command(env, H, who, body) {
         if (spec.min_commit === 'main') spec.min_commit = sha;
         if (spec.source_commit === 'main') spec.source_commit = sha;
       }
-      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 2048;
       if (spec.wu_size !== undefined && spec.assignment_wus !== undefined &&
           Number(spec.wu_size) * Number(spec.assignment_wus) > hardMax) {
         return { error: `wu_size * assignment_wus must be <= ${hardMax} (vol-run limit)` };
@@ -608,7 +608,7 @@ async function command(env, H, who, body) {
       if (!Number.isInteger(N) || N < 4 || N > 60) return { error: 'N must be an integer between 4 and 60' };
       if (!Number.isInteger(P) || (P !== 0 && P !== 1)) return { error: 'P must be 0 or 1' };
       if (!Number.isInteger(wu_size) || wu_size < 1 || wu_size > 4096) return { error: 'wu_size must be 1..4096' };
-      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 320;
+      const hardMax = H.HARD_MAX_PARTS_PER_RUN || 2048;
       if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > hardMax) return { error: `assignment_wus must be 1..${hardMax}` };
       if (wu_size * assignment_wus > hardMax) return { error: `wu_size * assignment_wus must be <= ${hardMax} (vol-run limit)` };
       await H.setSetting(env, 'campaign', id);
