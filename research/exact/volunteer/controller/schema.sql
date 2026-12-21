@@ -12,7 +12,13 @@ CREATE TABLE IF NOT EXISTS forks (
   suspended_reason TEXT,
   created TEXT,
   default_branch TEXT DEFAULT 'main',  -- the branch the workflow is started on
-  updated TEXT                         -- last change of state (a paused fork is tried again after 6 hours)
+  updated TEXT,                        -- last change of state (a paused fork is tried again after 6 hours)
+  ewma_campaign TEXT,                  -- campaign id for ewma_tasks_ch / ewma_samples
+  ewma_tasks_ch REAL,                  -- per-fork EWMA tasks / core-hour on ewma_campaign
+  ewma_mnodes_cs REAL,                 -- campaign-invariant hardware speed (Mnodes / core-sec)
+  ewma_cv REAL,                        -- within-sprint VM-to-VM speed CV [0.03, 0.35]
+  ewma_eff REAL,                       -- effective compute uptime fraction [0.50, 0.98]
+  ewma_samples INTEGER DEFAULT 0       -- completed sprints on ewma_campaign
 );
 
 -- One row per set of work units given to a fork.

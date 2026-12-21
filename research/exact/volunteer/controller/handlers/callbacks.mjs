@@ -2,6 +2,7 @@
 
 import { ID_RE, iso, json, now, sameSecret } from '../lib/util.mjs';
 import { parseRanges } from '../lib/intervals.mjs';
+import { updateForkVelocity } from '../lib/velocity.mjs';
 import { LIVE, alert, exec, finish, getSettings, log, one, q, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH } from '../infra/github.mjs';
 import { verifyOidc } from '../infra/auth.mjs';
@@ -128,7 +129,34 @@ export async function collected(request, env, ctx) {
         const merged = parseRanges([...prev, ...rangesAcc]);
         await setSetting(env, setKey, JSON.stringify(merged));
       }
-      await finish(env, a.id, 'done', outcome);
+      const extra = [];
+      try {
+        const forkRow = await one(env, 'SELECT ewma_campaign, ewma_tasks_ch, ewma_mnodes_cs, ewma_cv, ewma_eff, ewma_samples FROM forks WHERE lower(repo) = lower(?)', a.repo);
+        if (forkRow) {
+          const rawTel = b.telemetry && typeof b.telemetry === 'object' ? b.telemetry : null;
+          const tel = rawTel && Number(rawTel.core_s) > 0
+            ? {
+                tasks: tasksAcc,
+                nodes: Number(rawTel.nodes) || Number(a.nodes_done) || 0,
+                core_s: Number(rawTel.core_s),
+                vm_cv: typeof rawTel.vm_cv === 'number' ? rawTel.vm_cv : null,
+                mean_eff: typeof rawTel.mean_eff === 'number' ? rawTel.mean_eff : null,
+              }
+            : {
+                tasks: tasksAcc,
+                nodes: Number(a.nodes_done) || 0,
+                core_s: (Number(a.cpu_secs) || 0) * 4,
+                vm_cv: null,
+                mean_eff: null,
+              };
+          const upd = updateForkVelocity(forkRow, a.campaign, tel);
+          if (upd) {
+            extra.push(q(env, `UPDATE forks SET ewma_campaign = ?, ewma_tasks_ch = ?, ewma_mnodes_cs = ?, ewma_cv = ?, ewma_eff = ?, ewma_samples = ? WHERE lower(repo) = lower(?)`,
+              upd.ewma_campaign, upd.ewma_tasks_ch, upd.ewma_mnodes_cs, upd.ewma_cv, upd.ewma_eff, upd.ewma_samples, a.repo));
+          }
+        }
+      } catch { /* never fail /collected on EWMA update error */ }
+      await finish(env, a.id, 'done', outcome, extra);
       await log(env, 'collected', `${a.repo}: ${tasksAcc.toLocaleString()} task(s) recorded across ${rangesAcc.length} range(s)`);
     } else {
       const mine = new Set(rawWus);
