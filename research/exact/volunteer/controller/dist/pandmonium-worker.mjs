@@ -1273,7 +1273,8 @@ async function state(env, H) {
   // Single query on forks + single bounded query on recent assignments (replaces 7 correlated subqueries per fork).
   const rawForks = await H.rows(env, `SELECT installation_id, repo, state, suspended_reason, budget_runs_per_day, updated
       FROM forks WHERE state != 'removed' ORDER BY repo`);
-  const recentAsg = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
+  const recentAsg = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished,
+      COALESCE(vms_done, 0) AS vms_done, COALESCE(tasks_done, 0) AS tasks_done, COALESCE(nodes_done, 0) AS nodes_done, COALESCE(cpu_secs, 0) AS cpu_secs
       FROM assignments ORDER BY created DESC LIMIT 100`);
   const assignments = recentAsg.slice(0, 40);
   const statsByRepo = new Map();
@@ -1387,7 +1388,30 @@ async function state(env, H) {
           total = wusArr.reduce((acc, w) => acc + (campM > 0 ? Math.max(0, Math.min(campM, (w + 1) * campWuSize) - w * campWuSize) : campWuSize), 0);
         } catch { /* keep pRow.total_parts */ }
       }
-      live_progress[a.id] = { total_parts: Math.max(total, pRow.done_parts), done_parts: pRow.done_parts };
+      live_progress[a.id] = {
+        total_parts: Math.max(total, pRow.done_parts),
+        done_parts: pRow.done_parts,
+        vms_done: Number(a.vms_done) || 0,
+        tasks_done: Number(a.tasks_done) || 0,
+        nodes_done: Number(a.nodes_done) || 0,
+        cpu_secs: Number(a.cpu_secs) || 0,
+      };
+    }
+    // On-demand live job status for currently running assignments (replaces workflow_job D1 writes; covered by 30s stateMemo).
+    const forkIdMap = new Map(forks.map(f => [String(f.repo).toLowerCase(), f.installation_id]));
+    for (const a of liveAssignments.filter(x => x.state === 'running' && x.run_id).slice(0, 10)) {
+      const iid = forkIdMap.get(String(a.repo).toLowerCase());
+      if (!iid) continue;
+      try {
+        const jr = await H.gh('GET', `/repos/${a.repo}/actions/runs/${a.run_id}/jobs?per_page=30`, await H.installationToken(env, iid));
+        if (jr.status === 200 && Array.isArray(jr.data?.jobs)) {
+          const jobs = { queued: 0, in_progress: 0, completed: 0 };
+          for (const j of jr.data.jobs) {
+            if (j.status in jobs) jobs[j.status]++;
+          }
+          live_progress[a.id].jobs = jobs;
+        }
+      } catch { /* non-fatal */ }
     }
   }
   const ci_runs = await fetchCiRuns(env, H);
@@ -1989,7 +2013,7 @@ let jwksCache = { t: 0, tried: 0, keys: null };
 let statusMemo = null;              // {t, db, body}: the last /status answer, kept STATUS_CACHE_S seconds in this isolate
 let indexedDbs = new WeakSet();     // D1 handles whose secondary indexes have been ensured in this isolate
 
-/** Ensure secondary indexes exist once per isolate (idempotent, prevents full-table scans on existing D1s). */
+/** Ensure secondary indexes and new range-counter columns exist once per isolate (idempotent). */
 async function ensureIndexes(env) {
   if (!env?.DB || typeof env.DB.batch !== 'function' || indexedDbs.has(env.DB)) return;
   indexedDbs.add(env.DB);
@@ -2003,8 +2027,13 @@ async function ensureIndexes(env) {
       q(env, 'CREATE INDEX IF NOT EXISTS idx_live_wus_assignment ON live_wus(assignment)'),
       q(env, 'DROP INDEX IF EXISTS idx_progress_state_updated'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_progress_asg_state ON progress(assignment, state)'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_forks_state ON forks(state)'),
     ]);
   } catch { /* non-fatal: tables may not exist yet on a fresh DB */ }
+  for (const col of ['vms_done INTEGER DEFAULT 0', 'tasks_done INTEGER DEFAULT 0', 'nodes_done INTEGER DEFAULT 0', 'cpu_secs INTEGER DEFAULT 0']) {
+    try { await exec(env, `ALTER TABLE assignments ADD COLUMN ${col}`); }
+    catch { /* column already exists */ }
+  }
 }
 
 /** Forget everything cached. For tests. */
@@ -2059,7 +2088,7 @@ export async function appJwt(env) {
   return `${head}.${body}.${bytesToB64url(new Uint8Array(sig))}`;
 }
 
-/** One call to the GitHub API. Returns {status, data}. data is null for an empty or non-JSON answer. */
+/** One call to the GitHub API. Returns {status, data, retryAfterMs}. Respects Retry-After / X-RateLimit-Reset. */
 async function gh(method, path, token, body) {
   const r = await fetch(API + path, {
     method,
@@ -2070,9 +2099,20 @@ async function gh(method, path, token, body) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  let retryAfterMs = 0;
+  const ra = r.headers?.get?.('Retry-After');
+  const rlReset = r.headers?.get?.('X-RateLimit-Reset');
+  const rlRem = r.headers?.get?.('X-RateLimit-Remaining');
+  if (ra) {
+    const secs = Number(ra);
+    retryAfterMs = Number.isFinite(secs) ? Math.max(0, secs * 1000) : Math.max(0, (Date.parse(ra) || 0) - Date.now());
+  } else if ((r.status === 429 || (r.status === 403 && rlRem === '0')) && rlReset) {
+    const ts = Number(rlReset) * 1000;
+    if (Number.isFinite(ts) && ts > Date.now()) retryAfterMs = ts - Date.now();
+  }
   let data = null;
   try { data = await r.json(); } catch { /* empty body */ }
-  return { status: r.status, data };
+  return { status: r.status, data, retryAfterMs };
 }
 
 /** An installation token, cached until 5 minutes before it expires. */
@@ -2149,12 +2189,13 @@ async function releaseFork(env, repo, why) {
   }
 }
 
-/** Close an assignment and free its work units. `extra` are more statements for the same batch. */
+/** Close an assignment and immediately free its live_wus, collecting, and progress rows (D1 slimming). */
 async function finish(env, id, state, outcome, extra = []) {
   await env.DB.batch([
     q(env, 'UPDATE assignments SET state = ?, outcome = ?, finished = ? WHERE id = ?', state, JSON.stringify(outcome || {}), iso(now(env)), id),
     q(env, 'DELETE FROM live_wus WHERE assignment = ?', id),
     q(env, 'DELETE FROM collecting WHERE assignment = ?', id),
+    q(env, 'DELETE FROM progress WHERE assignment = ?', id),
     ...extra,
   ]);
 }
@@ -2315,18 +2356,10 @@ async function onWorkflowRun(env, p, ctx) {
   }
 }
 
-/** A job of a run. It is stored only when its run is the run of an assignment (run_id is known from the
- *  workflow_run event). There is no fallback to "the newest live assignment of the repository": any
- *  workflow of a fork could be matched to the wrong assignment that way. */
-async function onWorkflowJob(env, p) {
-  const job = p.workflow_job;
-  const repoFull = p.repository?.full_name;
-  if (!job || !Number.isInteger(job.id) || !Number.isInteger(job.run_id) || !repoFull) return;
-  const a = await one(env, `SELECT id, repo FROM assignments WHERE run_id = ?`, job.run_id);
-  if (!a || String(a.repo).toLowerCase() !== String(repoFull).toLowerCase()) return;
-  const status = ['queued', 'in_progress', 'completed'].includes(job.status) ? job.status : 'queued';
-  await exec(env, `INSERT INTO jobs (assignment, job_id, status) VALUES (?, ?, ?)
-                   ON CONFLICT(assignment, job_id) DO UPDATE SET status = excluded.status`, a.id, job.id, status);
+/** workflow_job webhooks are a fast 200 no-op to eliminate high-volume D1 writes.
+ *  Live job status is fetched on-demand in /admin/api/state for currently running assignments. */
+async function onWorkflowJob(_env, _p) {
+  return;
 }
 
 /** Write last_webhook (shown on /admin) at most once a minute. The time stored is compared first, so a
@@ -2463,8 +2496,18 @@ async function progress(request, env) {
   const t = iso(now(env));
   const R = b.R;
   const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+  const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
   if (b.event === 'built') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
+  } else if (b.event === 'vm_done') {
+    // Atomic range-mode VM summary counters on assignments row: 0 writes to progress table.
+    await exec(env, `UPDATE assignments SET
+        vms_done = COALESCE(vms_done, 0) + 1,
+        tasks_done = COALESCE(tasks_done, 0) + ?,
+        nodes_done = COALESCE(nodes_done, 0) + ?,
+        cpu_secs = COALESCE(cpu_secs, 0) + ?
+      WHERE id = ? AND state IN ('dispatched', 'running')`,
+      int0(b.tasks), int0(b.nodes), int0(b.secs), a.id);
   } else if (b.event === 'bin_done') {
     // Batched per-VM progress report: 1 HTTP call per matrix job instead of 1 per part.
     const items = [];
@@ -2702,7 +2745,7 @@ async function badge(env, owner) {
  *  it is available (it is not on workers.dev). The page of every visitor polls this URL. */
 async function cachedStatus(request, env, ctx) {
   const t = now(env);
-  const headers = { ...CORS, 'Cache-Control': `public, max-age=${STATUS_CACHE_S}` };
+  const headers = { ...CORS, 'Cache-Control': `public, max-age=${STATUS_CACHE_S}, stale-while-revalidate=300` };
   if (statusMemo && statusMemo.db === env.DB && t - statusMemo.t < STATUS_CACHE_S * 1000) return new Response(statusMemo.body, { status: 200, headers: { 'Content-Type': 'application/json', ...headers } });
   const cache = globalThis.caches?.default;
   const key = new Request(new URL('/status', request.url).toString());
@@ -3064,18 +3107,33 @@ async function unstick(env, t) {
   try { await drainCollectQueue(env); } catch { /* retried on next pass */ }
 }
 
-/** Once a day: the progress and job rows of assignments that ended more than 2 days ago are deleted, and events capped at 1000. */
+/** Periodically prune old progress/jobs rows using a monotonic `last_pruned_finished` watermark
+ *  so historical finished assignments are never rescanned, and cap events strictly by rowid. */
 export async function prune(env) {
   const set = await getSettings(env);
   const t = now(env);
   const last = Date.parse(set.last_prune || '');
   if (Number.isFinite(last) && t - last < PRUNE_EVERY_MS) return { skipped: true };
-  const old = `assignment IN (SELECT id FROM assignments WHERE state NOT IN (${LIVE_SQL}) AND finished < ?)`;
-  await env.DB.batch([
-    q(env, `DELETE FROM progress WHERE ${old}`, iso(t - PRUNE_AFTER_MS)),
-    q(env, `DELETE FROM jobs WHERE ${old}`, iso(t - PRUNE_AFTER_MS)),
-    q(env, 'DELETE FROM events WHERE rowid <= (SELECT MAX(rowid) FROM events) - 200'),
-  ]);
+  const watermark = set.last_pruned_finished || '';
+  const cutoff = iso(t - PRUNE_AFTER_MS);
+  const oldRows = await rows(env, `SELECT id, finished FROM assignments
+    WHERE state NOT IN (${LIVE_SQL}) AND finished IS NOT NULL AND finished > ? AND finished < ?
+    ORDER BY finished ASC LIMIT 500`, watermark, cutoff);
+  const stmts = [];
+  if (oldRows.length) {
+    const ph = oldRows.map(() => '?').join(',');
+    const ids = oldRows.map(r => r.id);
+    stmts.push(q(env, `DELETE FROM progress WHERE assignment IN (${ph})`, ...ids));
+    stmts.push(q(env, `DELETE FROM jobs WHERE assignment IN (${ph})`, ...ids));
+  }
+  stmts.push(q(env, 'DELETE FROM events WHERE rowid NOT IN (SELECT rowid FROM events ORDER BY rowid DESC LIMIT 200)'));
+  await env.DB.batch(stmts);
+  if (oldRows.length) {
+    const nextWatermark = oldRows[oldRows.length - 1].finished;
+    if (nextWatermark && nextWatermark > watermark) {
+      await setSetting(env, 'last_pruned_finished', nextWatermark);
+    }
+  }
   await setSetting(env, 'last_prune', iso(t));
   return { skipped: false };
 }
@@ -3197,6 +3255,16 @@ export async function schedule(env, opts = {}) {
     const useFairDiv = useStride || isRange;
     const strideNow = useFairDiv ? Math.max(1, remForks) : 1;
     if (useFairDiv && remForks > 0) remForks--;
+    // Respect transient backoff window (429 / 5xx) before calling GitHub for this fork again.
+    if (!opts.only && set[`backoff:${f.repo}`]) {
+      try {
+        const bo = JSON.parse(set[`backoff:${f.repo}`]);
+        if (bo.until && Date.parse(bo.until) > now(env)) {
+          reasons.push(`${f.repo}: backoff until ${bo.until}`);
+          continue;
+        }
+      } catch { /* ignore malformed backoff */ }
+    }
     // A fork older than min_commit would run a workflow that vol-collect refuses: ask its owner to sync it
     // (the page shows a "Sync fork" link), and check again at every pass.
     // The volunteer paused the fork by disabling the vol-run workflow: no work until it is enabled again.
@@ -3354,19 +3422,35 @@ export async function schedule(env, opts = {}) {
       } catch (e) { return { status: 0, data: { message: e.message } }; }
     };
     let res = await send();
-    if (res.status >= 500) res = await send();   // GitHub had a bad moment: once more before the fork is paused
+    if (res.status === 429 || res.status >= 500) res = await send();   // transient error: retry once
     if (res.status === 204) {
       assigned++;
+      if (set[`backoff:${f.repo}`]) await setSetting(env, `backoff:${f.repo}`, '');
       if (isRange) {
         await log(env, 'dispatch', `${f.repo}: liquid slice ${made.tasks.toLocaleString()} tasks (1/${forks.length}: ${made.wus.slice(0, 4).join(',')}${made.wus.length > 4 ? ',…' : ''})`);
       } else {
         await log(env, 'dispatch', `${f.repo}: ${opts.dry ? 'dry run, campaign ' + c.id + ', ' : ''}work units ${made.wus.join(',')}`);
       }
+    } else if (res.status === 429 || res.status >= 500) {
+      // Transient rate-limit / server error: exponential backoff without blaming or pausing the fork permanently.
+      const prev = (() => { try { return JSON.parse(set[`backoff:${f.repo}`] || '{}'); } catch { return {}; } })();
+      const tries = (Number(prev.tries) || 0) + 1;
+      const baseMs = Math.min(3600 * 1000, 5 * 60 * 1000 * Math.pow(2, Math.min(tries - 1, 4)));
+      const waitMs = Math.max(baseMs, Number(res.retryAfterMs) || 0);
+      const until = iso(now(env) + waitMs);
+      await finish(env, made.id, 'failed', { reason: `transient GitHub error (${res.status}), retrying after ${until}` });
+      await setSetting(env, `backoff:${f.repo}`, JSON.stringify({ tries, until }));
+      reasons.push(`${f.repo}: transient ${res.status} (backoff until ${until})`);
     } else {
+      // Actionable fork errors (403 Actions disabled, 409 diverged main, 404 deleted/inaccessible).
       const msg = String(res.data?.message || '');
-      const why = /disabled|not enabled/i.test(msg) || res.status === 404
-        ? `Actions are off in the fork (status ${res.status}): enable them on its Actions tab`
-        : `dispatch failed (status ${res.status}${msg ? ': ' + msg.slice(0, 100) : ''})`;
+      const why = res.status === 404
+        ? `fork deleted or inaccessible (status 404): reinstall App or remove fork`
+        : res.status === 409
+          ? `fork main has diverged (status 409): press "Sync fork" -> "Discard commits"`
+          : (res.status === 403 || /disabled|not enabled/i.test(msg))
+            ? `Actions are off in the fork (status ${res.status}): enable them on its Actions tab`
+            : `dispatch failed (status ${res.status}${msg ? ': ' + msg.slice(0, 100) : ''})`;
       await finish(env, made.id, 'failed', { reason: why });
       await exec(env, `UPDATE forks SET state = 'paused', suspended_reason = ?, updated = ? WHERE installation_id = ?`, why, iso(now(env)), f.installation_id);
       await log(env, 'paused', `${f.repo}: ${why}`);

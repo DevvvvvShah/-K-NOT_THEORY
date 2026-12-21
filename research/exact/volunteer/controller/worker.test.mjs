@@ -466,15 +466,15 @@ test('workflow_run: a cancelled run fails the assignment without collecting', as
   assert.equal(gh.calls.filter(c => /vol-collect/.test(c.url)).length, 0);
 });
 
-test('workflow_job updates the job counters', async () => {
+test('workflow_job webhook is a fast 200 no-op (zero D1 writes to jobs)', async () => {
   const id = await oneAssignment();
   await hook('workflow_run', runEvent('requested', id));
   const job = (job_id, status) => ({ repository: { full_name: 'alice/-K-NOT_THEORY' }, workflow_job: { id: job_id, run_id: 4242, status } });
-  await hook('workflow_job', job(1, 'queued'));
+  const r1 = await hook('workflow_job', job(1, 'queued'));
+  assert.equal(r1.status, 200);
   await hook('workflow_job', job(2, 'queued'));
   await hook('workflow_job', job(1, 'in_progress'));
-  const s = await (await worker.fetch(new Request('https://c.example/status'), env)).json();
-  assert.deepEqual(s.assignments[0].jobs, { queued: 1, in_progress: 1, completed: 0 });
+  assert.equal(all('SELECT * FROM jobs').length, 0);
 });
 
 function progressReq(token, body) {
@@ -483,16 +483,14 @@ function progressReq(token, body) {
   }), env);
 }
 
-test('workflow_job: a job whose run is not the run of an assignment is not stored (no fallback to the latest assignment)', async () => {
-  const id = await oneAssignment();                      // dispatched, run_id still unknown
+test('workflow_job: never writes to jobs table even when run_id matches', async () => {
+  const id = await oneAssignment();
   const job = (job_id, run_id) => ({ repository: { full_name: 'alice/-K-NOT_THEORY' }, workflow_job: { id: job_id, run_id, status: 'queued' } });
   await hook('workflow_job', job(1, 4242));
   assert.equal(all('SELECT * FROM jobs').length, 0);
   await hook('workflow_run', runEvent('requested', id));
-  await hook('workflow_job', job(2, 9999));              // another run of the same fork
-  assert.equal(all('SELECT * FROM jobs').length, 0);
   await hook('workflow_job', job(3, 4242));
-  assert.deepEqual(all('SELECT assignment, job_id FROM jobs'), [{ assignment: id, job_id: 3 }]);
+  assert.equal(all('SELECT * FROM jobs').length, 0);
 });
 
 test('progress: a good token updates the part', async () => {
@@ -894,7 +892,7 @@ test('alerts: posted to ALERT_WEBHOOK, at most one per kind in 15 minutes, the n
   extraRoutes([[/^https:\/\/discord\.example\//, (m, init) => { sent.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); }]]);
   let t = T0;
   env.CLOCK = () => t;
-  gh.dispatchStatus = 500;
+  gh.dispatchStatus = 403;
   await addFork(7, 'alice/-K-NOT_THEORY');
   await addFork(8, 'bob/-K-NOT_THEORY');
   await schedule(env, {});                          // two forks paused: one alert, one held
@@ -1039,7 +1037,7 @@ test('running: a cancelled run fails the assignment; a run that is gone fails it
   assert.ok(all(`SELECT outcome FROM assignments WHERE id = '${id}'`)[0].outcome.includes('the run is gone'));
 });
 
-test('dispatch: a 5xx answer is tried once more; two in a row pause the fork', async () => {
+test('dispatch: a 5xx answer is tried once more; two in a row back off without pausing the fork', async () => {
   gh.dispatchSeq = [503, 204];
   await addFork(7, 'alice/-K-NOT_THEORY');
   assert.equal((await schedule(env, {})).assigned, 1);
@@ -1051,12 +1049,13 @@ test('dispatch: a 5xx answer is tried once more; two in a row pause the fork', a
   gh.calls.length = 0;
   assert.equal((await schedule(env, { only: 'alice/-K-NOT_THEORY' })).assigned, 0);
   assert.equal(dispatchesTo(/vol-run\.yml\/dispatches$/).length, 2);
-  assert.equal(forks()[0].state, 'paused');
-  env.DB.raw.exec(`UPDATE forks SET state = 'active'`);
+  assert.equal(forks()[0].state, 'active');
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'backoff:alice/-K-NOT_THEORY'`).length, 1);
   gh.dispatchSeq = [422, 204];
   gh.calls.length = 0;
   await schedule(env, { only: 'alice/-K-NOT_THEORY' });
   assert.equal(dispatchesTo(/vol-run\.yml\/dispatches$/).length, 1, 'a 4xx is not retried');
+  assert.equal(forks()[0].state, 'paused');
 });
 
 test('webhook: last_webhook is written at most once a minute', async () => {
@@ -1194,13 +1193,14 @@ test('prune: progress and jobs of assignments that ended more than 6 hours ago a
   assert.deepEqual(all('SELECT DISTINCT assignment FROM progress ORDER BY 1').map(r => r.assignment), ['live', 'recent']);
   assert.deepEqual(all('SELECT DISTINCT assignment FROM jobs ORDER BY 1').map(r => r.assignment), ['live', 'recent']);
   assert.equal(all('SELECT * FROM assignments').length, 4, 'the assignments themselves stay');
-  ins('x', 'done', 10 * hr);
+  ins('x', 'done', 1 * hr);                     // newer than watermark, aged out after next 6h window
   assert.deepEqual(await prune(env), { skipped: true });
   assert.equal(all(`SELECT * FROM progress WHERE assignment = 'x'`).length, 1);
   env.CLOCK = () => T0 + 6 * hr + 1000;
   assert.deepEqual(await prune(env), { skipped: false });
   assert.equal(all(`SELECT * FROM progress WHERE assignment = 'x'`).length, 0);
   assert.deepEqual(all('SELECT DISTINCT assignment FROM progress ORDER BY 1').map(r => r.assignment), ['live']);
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'last_pruned_finished'`).length, 1);
 });
 
 test('the cron entry runs the prune and then the scheduler', async () => {
@@ -1959,4 +1959,41 @@ test('PR2: accepted_ranges CDN-lag guard, collect cap=2, failure without artifac
   await hook('workflow_run', runEvent('completed', aliceFailId, { id: 2001, conclusion: 'failure' }));
   assert.equal(collectCalls().length, callsBefore);
   assert.equal(all(`SELECT state, outcome FROM assignments WHERE id = '${aliceFailId}'`)[0].state, 'failed');
+});
+
+test('PR3: vm_done atomically updates assignments counters with zero progress rows; /status has SWR cache header', async () => {
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  const id = all('SELECT id FROM assignments')[0].id;
+  const r1 = await progressReq(await oidc(), { assignment: id, event: 'vm_done', tasks: 120, nodes: 50000, secs: 1800, failed_chunks: 0 });
+  const r2 = await progressReq(await oidc(), { assignment: id, event: 'vm_done', tasks: 80, nodes: 30000, secs: 1200, failed_chunks: 1 });
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+  assert.equal(all(`SELECT * FROM progress WHERE assignment = '${id}'`).length, 0);
+  assert.deepEqual(
+    all(`SELECT vms_done, tasks_done, nodes_done, cpu_secs FROM assignments WHERE id = '${id}'`)[0],
+    { vms_done: 2, tasks_done: 200, nodes_done: 80000, cpu_secs: 3000 },
+  );
+  const stRes = await worker.fetch(new Request('https://c.example/status'), env);
+  assert.match(stRes.headers.get('Cache-Control'), /stale-while-revalidate=300/);
+});
+
+test('PR3: transient 429/5xx triggers exponential backoff without pausing fork; 404/409 give actionable reason', async () => {
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  gh.dispatchStatus = 500;
+  await schedule(env, {});
+  assert.equal(forks()[0].state, 'active'); // NOT paused on transient 500
+  const bo = JSON.parse(all(`SELECT v FROM settings WHERE k = 'backoff:alice/-K-NOT_THEORY'`)[0].v);
+  assert.equal(bo.tries, 1);
+  // While backed off, next schedule skips the fork.
+  gh.dispatchStatus = 204;
+  const rSkip = await schedule(env, {});
+  assert.equal(rSkip.assigned, 0);
+  assert.ok(rSkip.reasons.some(x => /backoff/.test(x)));
+  // After backoff expires, actionable 409 pauses with clear reason.
+  env.CLOCK = () => T0 + 10 * 60e3;
+  gh.dispatchStatus = 409;
+  await schedule(env, {});
+  assert.equal(forks()[0].state, 'paused');
+  assert.match(forks()[0].suspended_reason, /diverged/i);
 });

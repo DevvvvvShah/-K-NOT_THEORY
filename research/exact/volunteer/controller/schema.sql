@@ -29,7 +29,11 @@ CREATE TABLE IF NOT EXISTS assignments (
   attempts INTEGER,
   outcome TEXT,                        -- JSON, set when the collector has answered
   finished TEXT,
-  requests INTEGER DEFAULT 0           -- progress calls so far (limit 600)
+  requests INTEGER DEFAULT 0,          -- progress calls so far (limit 600)
+  vms_done INTEGER DEFAULT 0,          -- range-mode atomic counter: completed VMs
+  tasks_done INTEGER DEFAULT 0,        -- range-mode atomic counter: completed tasks
+  nodes_done INTEGER DEFAULT 0,        -- range-mode atomic counter: total nodes
+  cpu_secs INTEGER DEFAULT 0           -- range-mode atomic counter: total elapsed seconds
 );
 
 -- A fork has at most one live assignment. The database enforces it, so that two cron runs
@@ -108,3 +112,4 @@ CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, 
 CREATE INDEX IF NOT EXISTS idx_assignments_run_id ON assignments(run_id);
 CREATE INDEX IF NOT EXISTS idx_live_wus_assignment ON live_wus(assignment);
 CREATE INDEX IF NOT EXISTS idx_progress_asg_state ON progress(assignment, state);
+CREATE INDEX IF NOT EXISTS idx_forks_state ON forks(state);

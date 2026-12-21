@@ -274,7 +274,8 @@ async function state(env, H) {
   // Single query on forks + single bounded query on recent assignments (replaces 7 correlated subqueries per fork).
   const rawForks = await H.rows(env, `SELECT installation_id, repo, state, suspended_reason, budget_runs_per_day, updated
       FROM forks WHERE state != 'removed' ORDER BY repo`);
-  const recentAsg = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished
+  const recentAsg = await H.rows(env, `SELECT id, repo, campaign, wus, state, created, deadline, run_id, outcome, finished,
+      COALESCE(vms_done, 0) AS vms_done, COALESCE(tasks_done, 0) AS tasks_done, COALESCE(nodes_done, 0) AS nodes_done, COALESCE(cpu_secs, 0) AS cpu_secs
       FROM assignments ORDER BY created DESC LIMIT 100`);
   const assignments = recentAsg.slice(0, 40);
   const statsByRepo = new Map();
@@ -388,7 +389,30 @@ async function state(env, H) {
           total = wusArr.reduce((acc, w) => acc + (campM > 0 ? Math.max(0, Math.min(campM, (w + 1) * campWuSize) - w * campWuSize) : campWuSize), 0);
         } catch { /* keep pRow.total_parts */ }
       }
-      live_progress[a.id] = { total_parts: Math.max(total, pRow.done_parts), done_parts: pRow.done_parts };
+      live_progress[a.id] = {
+        total_parts: Math.max(total, pRow.done_parts),
+        done_parts: pRow.done_parts,
+        vms_done: Number(a.vms_done) || 0,
+        tasks_done: Number(a.tasks_done) || 0,
+        nodes_done: Number(a.nodes_done) || 0,
+        cpu_secs: Number(a.cpu_secs) || 0,
+      };
+    }
+    // On-demand live job status for currently running assignments (replaces workflow_job D1 writes; covered by 30s stateMemo).
+    const forkIdMap = new Map(forks.map(f => [String(f.repo).toLowerCase(), f.installation_id]));
+    for (const a of liveAssignments.filter(x => x.state === 'running' && x.run_id).slice(0, 10)) {
+      const iid = forkIdMap.get(String(a.repo).toLowerCase());
+      if (!iid) continue;
+      try {
+        const jr = await H.gh('GET', `/repos/${a.repo}/actions/runs/${a.run_id}/jobs?per_page=30`, await H.installationToken(env, iid));
+        if (jr.status === 200 && Array.isArray(jr.data?.jobs)) {
+          const jobs = { queued: 0, in_progress: 0, completed: 0 };
+          for (const j of jr.data.jobs) {
+            if (j.status in jobs) jobs[j.status]++;
+          }
+          live_progress[a.id].jobs = jobs;
+        }
+      } catch { /* non-fatal */ }
     }
   }
   const ci_runs = await fetchCiRuns(env, H);
