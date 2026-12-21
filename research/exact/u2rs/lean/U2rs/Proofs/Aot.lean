@@ -1140,8 +1140,6 @@ theorem axNeed_eq (co : Nat → Int) (a b : Nat) (pl : List L42.Ob) :
         (L42.sglRange co pl (min (co a) (co b)) (max (co a) (co b))).2 pl := by
   unfold L42.axNeed
   dsimp only
-  cases L42.sglRange co pl (min (co a) (co b)) (max (co a) (co b))
-  rfl
 
 theorem trav_nonneg (ca cb l h : Int) (hla : l ≤ ca) (hah : ca ≤ h) (hlb : l ≤ cb) (hbh : cb ≤ h) :
     0 ≤ L42.trav ca cb l h := by
@@ -1211,11 +1209,9 @@ theorem right_le_rHi (ca cb : Int) (rs : List Int) : cb ≤ rHi ca cb rs :=
 theorem wp_spec_to_exists {α : Type} {e : Result α} {P : α → Prop} (h : WP.spec e P) :
     ∃ r, e = ok r ∧ P r := by
   cases e with
-  | ok v =>
-    simp only [WP.spec_ok] at h
-    exact ⟨v, rfl, h⟩
-  | fail _ => simp [WP.spec] at h
-  | div => simp [WP.spec] at h
+  | ret v => exact ⟨v, rfl, (WP.spec_ok v).mp h⟩
+  | vis err k => exact ((WP.spec_vis err k).mp h).elim
+  | div => exact (WP.spec_div.mp h).elim
 
 theorem wp_spec_of_ok {α : Type} {e : Result α} {r : α} {P : α → Prop}
     (he : e = ok r) (hr : P r) : WP.spec e P := by
@@ -1246,36 +1242,18 @@ theorem coord_spec (a p : Std.I32) (ha0 : 0 ≤ a.val) (ha3 : a.val < 3)
     · exact Or.inr (Or.inl (IScalar.eq_of_val_eq h))
     · exact Or.inr (Or.inr (IScalar.eq_of_val_eq h))
   rcases hcases with rfl | rfl | rfl
-  · have h0 : (0#i32).val = 0 := by scalar_tac
-    rw [h0]
-    unfold u2rs.cfg.coord
-    dsimp only
-    repeat split
-    all_goals
-      first
-      | exact WP.spec_mono (Geometry.cx_spec p hp0) (fun _ hr => hr)
-      | (exfalso; simp_all)
-      | (exfalso; scalar_tac)
-  · have h1 : (1#i32).val = 1 := by scalar_tac
-    rw [h1]
-    unfold u2rs.cfg.coord
-    dsimp only
-    repeat split
-    all_goals
-      first
-      | exact WP.spec_mono (Geometry.cy_spec p hp0) (fun _ hr => hr)
-      | (exfalso; simp_all)
-      | (exfalso; scalar_tac)
-  · have h2 : (2#i32).val = 2 := by scalar_tac
-    rw [h2]
-    unfold u2rs.cfg.coord
-    dsimp only
-    repeat split
-    all_goals
-      first
-      | exact WP.spec_mono (Geometry.cz_spec p hp0 hp1) (fun _ hr => hr)
-      | (exfalso; simp_all)
-      | (exfalso; scalar_tac)
+  · unfold u2rs.cfg.coord
+    simp only [↓reduceIte, show ((0#i32).val : Int).toNat = 0 by decide]
+    exact WP.spec_mono (Geometry.cx_spec p hp0) (fun _ hr => hr.1)
+  · unfold u2rs.cfg.coord
+    simp only [show ¬ ((1#i32 : Std.I32) = 0#i32) by decide, ↓reduceIte,
+      show ((1#i32).val : Int).toNat = 1 by decide]
+    exact WP.spec_mono (Geometry.cy_spec p hp0) (fun _ hr => hr.1)
+  · unfold u2rs.cfg.coord
+    simp only [show ¬ ((2#i32 : Std.I32) = 0#i32) by decide,
+      show ¬ ((2#i32 : Std.I32) = 1#i32) by decide, ↓reduceIte,
+      show ((2#i32).val : Int).toNat = 2 by decide]
+    exact WP.spec_mono (Geometry.cz_spec p hp0 hp1) (fun _ hr => hr.1)
 
 theorem usize_hcast_i32_val (q : Std.Usize) (hq : q.val < 3) :
     (UScalar.hcast IScalarTy.I32 q).val = (q.val : Int) := by
@@ -1297,10 +1275,11 @@ theorem i32_and_not_one_val (x : Std.I32) (hx0 : 0 ≤ x.val) :
   set m : Nat := 2 * (x.bv.toNat / 2) with hm
   have hm_lt : m < 2 ^ 31 := by omega
   have hbv : (x &&& ~~~ 1#i32).bv = BitVec.ofNat 32 m := by
-    have hand : (x &&& ~~~ 1#i32).bv = x.bv &&& (~~~ (1#i32)).bv := rfl
+    have hand : (x &&& ~~~ 1#i32).bv = BitVec.and x.bv (~~~ (1#i32)).bv := rfl
     rw [hand, hnot]
     apply BitVec.eq_of_getLsbD_eq
     intro j hj
+    change (x.bv &&& BitVec.ofNat 32 (2 * (2 ^ 31 - 1))).getLsbD j = (BitVec.ofNat 32 m).getLsbD j
     rw [BitVec.getLsbD_and]
     have hnot_bit : (BitVec.ofNat 32 (2 * (2 ^ 31 - 1))).getLsbD j = decide (0 < j) := by
       show Nat.testBit (BitVec.ofNat 32 (2 * (2 ^ 31 - 1))).toNat j = decide (0 < j)
@@ -1360,11 +1339,18 @@ theorem multi_need_le_all (m : Std.U64) (c0 ct l h t0 : Std.I32)
   intro v hv1 hv2 hbit
   obtain ⟨r', hok', hle'⟩ :=
     wp_spec_to_exists (multi_need_le m c0 ct l h t0 hc0 hct hl hlh hh ht0 v hv1 hv2 hbit)
-  have hrr' : r = r' := Result.ok.inj (hok.symm.trans hok')
+  have hrr' : r = r' := by
+    have h : ok r = ok r' := hok.symm.trans hok'
+    have heq : r' = r := (WP.spec_ok (p := fun x => r' = x) r).mp
+      (by rw [h]; exact (WP.spec_ok (p := fun x => r' = x) r').mpr rfl)
+    exact heq.symm
   rw [hrr']
   exact hle'
 
 /-! ## 11. Pending-obligation relation `PendRel` and `AotLow` postcondition -/
+
+private local instance : Inhabited u2rs.search.Ob :=
+  ⟨⟨0#usize, Array.repeat 3#usize 0#i32, Array.repeat 3#usize 0#u64, Array.repeat 56#usize 0#i32⟩⟩
 
 /-- Refinement relation between row `li` (of length `np`) of `s.pend` and the L42 pending list `pl`:
 every Rust pending entry is valid (in-bounds, not the ray obligation, valid sites, `MaskOk`, accurate
@@ -1432,7 +1418,7 @@ theorem sglList_hrs {s : Srch} {li np : Std.Usize} {pl : List L42.Ob}
     have hall : ∀ x ∈ C, x = (ob.site.val[0]!).val.toNat := by
       intro x hx
       obtain ⟨u, hu, hux⟩ := hC_sub x hx
-      have hu0 : u = 0 := by omega
+      have hu0 : u = 0 := by rw [hcnt] at hu; omega
       subst hu0
       exact hux.symm
     have hCs : C = [(ob.site.val[0]!).val.toNat] :=
@@ -1459,7 +1445,9 @@ theorem sglList_bounds {s : Srch} {li np : Std.Usize} {pl : List L42.Ob}
   · rw [if_pos hcnt] at hsg
     have hv_eq : (ob.c1.val[j]!).val = v := Option.some.inj hsg
     obtain ⟨hc0, hc1, hc2⟩ := hpr.ob_c1_ok k hk hcnt
-    have hs0 := hpr.ob_site_ok k hk 0 (by omega)
+    have hs0 := hpr.ob_site_ok k hk 0 (by rw [hcnt]; omega)
+    have hs0_0 : 0 ≤ (ob.site.val[0]!).val := hs0.1
+    have hs0_1 : (ob.site.val[0]!).val < 131072 := hs0.2
     have hp_lt : (ob.site.val[0]!).val.toNat < 131072 := by omega
     have hb := axCoord_bounds j (ob.site.val[0]!).val.toNat hp_lt
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl
@@ -1535,7 +1523,7 @@ theorem need3_multi_any_loop_spec (s : Srch) (li np : Std.Usize)
         · intro _
           obtain ⟨k, hk, hcnt⟩ := hinv.mp rfl
           exact ⟨k, by omega, hcnt⟩
-        · intro _; rfl
+        · intro _; trivial
       | false =>
         simp only [Bool.false_eq_true, ite_false]
         have h0 := hoi0 a.val ha'
@@ -1555,7 +1543,7 @@ theorem need3_multi_any_loop_spec (s : Srch) (li np : Std.Usize)
           simp only [alloc.vec.Vec.length]; omega
         step as ⟨o, ho⟩
         have ho_eq : o = s.obs.val[((s.pend.val[li.val]!).val[a.val]!).val.toNat]! := by
-          rw [ho, U2rs.gb s.obs.val i.val (by omega), hk]
+          rw [ho, ← U2rs.gb s.obs.val i.val (by omega), hk]
         step as ⟨a2, ha2⟩
         try simp only [WP.spec_ok]
         have hbne : (o.cnt != 1#usize) = true ↔ o.cnt.val ≠ 1 := by
@@ -1643,7 +1631,7 @@ theorem need3_loop_spec (c0 lo hi l h : Array Std.I32 3#usize) :
       simp only [hlt, ite_false, WP.spec_ok]
       intro j hj
       exact hinv j (by omega)
-  · refine ⟨by simp, fun j hj => by omega⟩
+  · exact ⟨by simp, fun j hj => absurd (by simpa using hj) (Nat.not_lt_zero j)⟩
 
 theorem need3_trav_spec (c0 ct l h : Array Std.I32 3#usize)
     (hc0 : ∀ j < 3, -100 ≤ (c0.val[j]!).val ∧ (c0.val[j]!).val ≤ 100)
@@ -1661,10 +1649,10 @@ theorem need3_trav_spec (c0 ct l h : Array Std.I32 3#usize)
   step as ⟨i1, hi1⟩
   step as ⟨i2, hi2⟩
   step as ⟨i3, hi3⟩
-  have hv0 : i.val = (c0.val[0]!).val := by rw [hi, U2rs.gb _ _ (by scalar_tac)]; rfl
-  have hv1 : i1.val = (ct.val[0]!).val := by rw [hi1, U2rs.gb _ _ (by scalar_tac)]; rfl
-  have hv2 : i2.val = (l.val[0]!).val := by rw [hi2, U2rs.gb _ _ (by scalar_tac)]; rfl
-  have hv3 : i3.val = (h.val[0]!).val := by rw [hi3, U2rs.gb _ _ (by scalar_tac)]; rfl
+  have hv0 : i.val = (c0.val[0]!).val := by rw [hi, U2rs.gb _ _ (by scalar_tac)]
+  have hv1 : i1.val = (ct.val[0]!).val := by rw [hi1, U2rs.gb _ _ (by scalar_tac)]
+  have hv2 : i2.val = (l.val[0]!).val := by rw [hi2, U2rs.gb _ _ (by scalar_tac)]
+  have hv3 : i3.val = (h.val[0]!).val := by rw [hi3, U2rs.gb _ _ (by scalar_tac)]
   step with trav_spec i i1 i2 i3 (by rw [hv0]; exact hc0 0 (by omega))
     (by rw [hv1]; exact hct 0 (by omega)) (by rw [hv2]; exact hl 0 (by omega))
     (by rw [hv3]; exact hh 0 (by omega)) as ⟨i4, hi4⟩
@@ -1672,10 +1660,10 @@ theorem need3_trav_spec (c0 ct l h : Array Std.I32 3#usize)
   step as ⟨i6, hi6⟩
   step as ⟨i7, hi7⟩
   step as ⟨i8, hi8⟩
-  have hv5 : i5.val = (c0.val[1]!).val := by rw [hi5, U2rs.gb _ _ (by scalar_tac)]; rfl
-  have hv6 : i6.val = (ct.val[1]!).val := by rw [hi6, U2rs.gb _ _ (by scalar_tac)]; rfl
-  have hv7 : i7.val = (l.val[1]!).val := by rw [hi7, U2rs.gb _ _ (by scalar_tac)]; rfl
-  have hv8 : i8.val = (h.val[1]!).val := by rw [hi8, U2rs.gb _ _ (by scalar_tac)]; rfl
+  have hv5 : i5.val = (c0.val[1]!).val := by rw [hi5, U2rs.gb _ _ (by scalar_tac)]
+  have hv6 : i6.val = (ct.val[1]!).val := by rw [hi6, U2rs.gb _ _ (by scalar_tac)]
+  have hv7 : i7.val = (l.val[1]!).val := by rw [hi7, U2rs.gb _ _ (by omega)]
+  have hv8 : i8.val = (h.val[1]!).val := by rw [hi8, U2rs.gb _ _ (by scalar_tac)]
   step with trav_spec i5 i6 i7 i8 (by rw [hv5]; exact hc0 1 (by omega))
     (by rw [hv6]; exact hct 1 (by omega)) (by rw [hv7]; exact hl 1 (by omega))
     (by rw [hv8]; exact hh 1 (by omega)) as ⟨i9, hi9⟩
@@ -1683,10 +1671,10 @@ theorem need3_trav_spec (c0 ct l h : Array Std.I32 3#usize)
   step as ⟨i11, hi11⟩
   step as ⟨i12, hi12⟩
   step as ⟨i13, hi13⟩
-  have hv10 : i10.val = (c0.val[2]!).val := by rw [hi10, U2rs.gb _ _ (by scalar_tac)]; rfl
-  have hv11 : i11.val = (ct.val[2]!).val := by rw [hi11, U2rs.gb _ _ (by scalar_tac)]; rfl
-  have hv12 : i12.val = (l.val[2]!).val := by rw [hi12, U2rs.gb _ _ (by scalar_tac)]; rfl
-  have hv13 : i13.val = (h.val[2]!).val := by rw [hi13, U2rs.gb _ _ (by scalar_tac)]; rfl
+  have hv10 : i10.val = (c0.val[2]!).val := by rw [hi10, U2rs.gb _ _ (by scalar_tac)]
+  have hv11 : i11.val = (ct.val[2]!).val := by rw [hi11, U2rs.gb _ _ (by scalar_tac)]
+  have hv12 : i12.val = (l.val[2]!).val := by rw [hi12, U2rs.gb _ _ (by scalar_tac)]
+  have hv13 : i13.val = (h.val[2]!).val := by rw [hi13, U2rs.gb _ _ (by scalar_tac)]
   step with trav_spec i10 i11 i12 i13 (by rw [hv10]; exact hc0 2 (by omega))
     (by rw [hv11]; exact hct 2 (by omega)) (by rw [hv12]; exact hl 2 (by omega))
     (by rw [hv13]; exact hh 2 (by omega)) as ⟨i14, hi14⟩
@@ -1910,7 +1898,7 @@ theorem need3_multi_loop0_spec (s : Srch) (li np : Std.Usize) (pl : List L42.Ob)
         simp only [alloc.vec.Vec.length]; omega
       step as ⟨o, ho⟩
       have ho_eq : o = s.obs.val[((s.pend.val[li.val]!).val[a.val]!).val.toNat]! := by
-        rw [ho, U2rs.gb s.obs.val oi.val (by omega), hk]
+        rw [ho, ← U2rs.gb s.obs.val oi.val (by omega), hk]
       split
       · have hmn : ∀ j < 3, u2rs.search.Search.multi_need (o.cm.val[j]!) (c0.val[j]!) (ct.val[j]!)
             (l.val[j]!) (h.val[j]!) (t0.val[j]!) ⦃ best =>
@@ -1972,12 +1960,10 @@ theorem need3_spec (s : Srch) (from_p : Std.I32) (li np : Std.Usize) (pl : List 
   step with need3_lo_spec s li np htl0 htl1 hpr.hli hpr.hnp hpr.hoi0 hpr.hoi1 hpr.no_ray as ⟨lo, hlo⟩
   step with need3_hi_spec s li np htl0 htl1 hpr.hli hpr.hnp hpr.hoi0 hpr.hoi1 hpr.no_ray as ⟨hi_arr, hhi⟩
   step with need3_multi_any_spec s li np hpr.hli hpr.hnp hpr.hoi0 hpr.hoi1 as ⟨multi, _⟩
-  dsimp only
   set c0 := Array.make 3#usize [i, i1, i2]
   set ct := Array.make 3#usize [i3, i4, i5]
   apply WP.spec_bind (need3_loop_spec c0 lo hi_arr (Array.repeat 3#usize 0#i32) (Array.repeat 3#usize 0#i32))
   rintro ⟨l1, h1⟩ hlh
-  dsimp only
   have hfrom_lt : from_p.val.toNat < 131072 := by omega
   have htl_lt : s.tl.val.toNat < 131072 := by omega
   have hc0_eq : ∀ j < 3, (c0.val[j]!).val = axCoord j from_p.val.toNat := by
@@ -2045,24 +2031,22 @@ theorem need3_spec (s : Srch) (from_p : Std.I32) (li np : Std.Usize) (pl : List 
   have hax1d' : ¬ (s.c.ax1d = true) := by rw [hax1d]; decide
   by_cases haotm : s.c.aotm = true
   · by_cases hmul : multi = true
-    · simp only [haotm, hmul, hax1d', ite_true, ite_false]
+    · simp only [haotm, hmul, hax1d', Bool.false_eq_true, ite_true, ite_false]
       step with need3_multi_spec s li np pl from_p.val.toNat s.tl.val.toNat
         hfrom_lt htl_lt hpr c0 ct l1 h1 tq hc0_eq hct_eq hl1_eq hh1_eq htq htq_le as ⟨tq1, htq1⟩
       try simp only [WP.spec_ok]
-      refine ⟨rfl, fun j hj => ?_⟩
+      refine fun j hj => ?_
       have h1 := htq_nonneg j hj
       have h2 := htq1 j hj
       exact ⟨by omega, le_trans h2.2 (min_le_left _ _), le_trans h2.2 (min_le_right _ _)⟩
-    · simp only [haotm, hmul, ite_true, ite_false, WP.spec_ok]
-      refine ⟨rfl, fun j hj => ?_⟩
-      have h1 := htq_nonneg j hj
-      have h2 := htq_le j hj
-      exact ⟨h1, le_trans h2 (min_le_left _ _), le_trans h2 (min_le_right _ _)⟩
-  · simp only [haotm, ite_false, WP.spec_ok]
-    refine ⟨rfl, fun j hj => ?_⟩
-    have h1 := htq_nonneg j hj
-    have h2 := htq_le j hj
-    exact ⟨h1, le_trans h2 (min_le_left _ _), le_trans h2 (min_le_right _ _)⟩
+    · simp only [haotm, hmul, hax1d', Bool.false_eq_true, ite_true, ite_false, WP.spec_ok]
+      exact ⟨trivial, fun j hj =>
+        ⟨htq_nonneg j hj, le_trans (htq_le j hj) (min_le_left _ _),
+          le_trans (htq_le j hj) (min_le_right _ _)⟩⟩
+  · simp only [haotm, hax1d', Bool.false_eq_true, ite_false, WP.spec_ok]
+    exact ⟨trivial, fun j hj =>
+      ⟨htq_nonneg j hj, le_trans (htq_le j hj) (min_le_left _ _),
+        le_trans (htq_le j hj) (min_le_right _ _)⟩⟩
 
 /-! ## 15. `aot_ok`: refinement of L42 `aotOk` -/
 
@@ -2102,16 +2086,26 @@ theorem aot_ok_loop_spec (s : Srch) (tq lo hi l : Array Std.I32 3#usize)
       have ll1 : l1.val.length = 3 := l1.property
       step as ⟨t, ht⟩
       have htv : t.val = (tq.val[q1.val]!).val := by rw [ht, U2rs.gb _ _ (by omega)]
-      step as ⟨i2, hi2⟩
-      have hi2v : i2.val = (s.cnt.val[q1.val]!).val := by rw [hi2, U2rs.gb _ _ (by omega)]
+      apply WP.spec_bind (Array.index_usize_spec s.cnt q1 (by simp only [Std.Array.length]; rw [lcnt]; exact hq1))
+      intro i2 hi2
+      have hi2v : i2.val = (s.cnt.val[q1.val]!).val := by rw [hi2, U2rs.gb _ _ (by rw [lcnt]; exact hq1)]
       have ht_rng : 0 ≤ t.val ∧ t.val ≤ 1000 := by rw [htv]; exact htq q1.val hq1
       have hi2_rng : 0 ≤ i2.val ∧ i2.val ≤ 1000 := by rw [hi2v]; exact hcnt q1.val hq1
-      step as ⟨i3, hi3⟩
-      step as ⟨i4, hi4⟩
-      step as ⟨a, ha⟩
-      step as ⟨q2, hq2⟩
-      try simp only [WP.spec_ok]
-      refine ⟨by omega, ?_, by omega⟩
+      apply WP.spec_bind (IScalar.add_spec (x := i2) (y := t) (by scalar_tac) (by scalar_tac))
+      intro i3 hi3
+      apply WP.spec_bind (IScalar.add_spec (x := i3) (y := 1#i32) (by scalar_tac) (by scalar_tac))
+      intro i4 hi4
+      apply WP.spec_bind (Array.update_spec l1 q1 (i4 &&& ~~~ 1#i32) (by simp only [Std.Array.length]; rw [ll1]; exact hq1))
+      intro a ha
+      apply WP.spec_bind (Std.Usize.add_spec (x := q1) (y := 1#usize) (by scalar_tac))
+      intro q2 hq2
+      show (ok (ControlFlow.cont (a, q2)) : Result (ControlFlow (Std.Array Std.I32 3#usize × Std.Usize) (Srch × Std.Array Std.I32 3#usize))) ⦃ r =>
+        match r with
+        | ControlFlow.done y => y.1 = s ∧ ∀ j < 3, (y.2.val[j]!).val = L42.evenUp ((s.cnt.val[j]!).val + (tq.val[j]!).val)
+        | ControlFlow.cont x' =>
+          (x'.2.val ≤ 3 ∧ ∀ j < x'.2.val, (x'.1.val[j]!).val = L42.evenUp ((s.cnt.val[j]!).val + (tq.val[j]!).val)) ∧ 3 - x'.2.val < 3 - q1.val ⦄
+      rw [WP.spec_ok]
+      refine ⟨⟨by omega, ?_⟩, by omega⟩
       intro j hj
       have ha_j : (a.val[j]!).val =
           if j = q1.val then (i4 &&& ~~~ 1#i32).val else (l1.val[j]!).val := by
@@ -2126,8 +2120,8 @@ theorem aot_ok_loop_spec (s : Srch) (tq lo hi l : Array Std.I32 3#usize)
         exact hinv j (by omega)
     · have hq_eq : q1.val = 3 := by scalar_tac
       simp only [hlt, ite_false, WP.spec_ok]
-      exact ⟨rfl, fun j hj => hinv j (by omega)⟩
-  · refine ⟨by simp, fun j hj => by omega⟩
+      exact ⟨trivial, fun j hj => hinv j (by omega)⟩
+  · exact ⟨by simp, fun j hj => absurd (by simpa using hj) (Nat.not_lt_zero j)⟩
 
 /-- Full WP specification of `aot_ok`: updates only `aot_l`, establishes `AotLow`, characterizes
 the boolean return value via `accTest`, and proves that L42 acceptance (`L42.aotOk`) implies
@@ -2154,19 +2148,17 @@ theorem aot_ok_spec (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat)
   have htl_nat : s.tl.val.toNat = b := by omega
   apply WP.spec_bind (need3_spec s s.hd li nn pl hax1d hhd0 hhd1 htl0 htl1 hpr)
   rintro ⟨⟨tq, lo, hi⟩, self1⟩ ⟨hself1, htq⟩
-  dsimp only
-  subst hself1
+  rw [show self1 = s from hself1]
   have hcnt : ∀ j < 3, 0 ≤ (s.cnt.val[j]!).val ∧ (s.cnt.val[j]!).val ≤ 1000 := by
     intro j hj
     have hlen : s.cnt.val.length = 3 := s.cnt.property
     have hj' : j < s.cnt.val.length := by omega
     have h := hinv.cnt_rng j hj'
-    rwa [U2rs.gb s.cnt.val j hj'] at h
+    rwa [← U2rs.gb s.cnt.val j hj'] at h
   apply WP.spec_bind (aot_ok_loop_spec s tq lo hi (Array.repeat 3#usize 0#i32)
     haotc haotp hhd0 hhd1 htl0 htl1 hcnt (fun j hj => ⟨(htq j hj).1, (htq j hj).2.1⟩))
   rintro ⟨self2, l1⟩ ⟨hself2, hl1⟩
-  dsimp only
-  subst hself2
+  rw [show self2 = s from hself2]
   have ll1 : l1.val.length = 3 := l1.property
   have hl1_props : ∀ j < 3, 0 ≤ (l1.val[j]!).val ∧ (l1.val[j]!).val ≤ 2002 ∧
       (l1.val[j]!).val % 2 = 0 ∧ (s.cnt.val[j]!).val ≤ (l1.val[j]!).val := by
@@ -2174,15 +2166,17 @@ theorem aot_ok_spec (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat)
     rw [hl1 j hj]
     have h1 := hcnt j hj
     have h2 := htq j hj
+    have h2_0 : 0 ≤ (tq.val[j]!).val := h2.1
+    have h2_1 : (tq.val[j]!).val ≤ 1000 := h2.2.1
     unfold L42.evenUp
     omega
   step as ⟨z, hz⟩
-  have hzv : z.val = (l1.val[2]!).val := by rw [hz, U2rs.gb _ _ (by scalar_tac)]; rfl
+  have hzv : z.val = (l1.val[2]!).val := by rw [hz, U2rs.gb _ _ (by scalar_tac)]
   step as ⟨i, hi_eq⟩
-  have hiv : i.val = (l1.val[1]!).val := by rw [hi_eq, U2rs.gb _ _ (by scalar_tac)]; rfl
+  have hiv : i.val = (l1.val[1]!).val := by rw [hi_eq, U2rs.gb _ _ (by scalar_tac)]
   step with imax_spec i z as ⟨y, hy⟩
   step as ⟨i1, hi1⟩
-  have hi1v : i1.val = (l1.val[0]!).val := by rw [hi1, U2rs.gb _ _ (by scalar_tac)]; rfl
+  have hi1v : i1.val = (l1.val[0]!).val := by rw [hi1, U2rs.gb _ _ (by scalar_tac)]
   step with imax_spec i1 y as ⟨x, hx⟩
   have h0 := hl1_props 0 (by omega)
   have h1 := hl1_props 1 (by omega)
@@ -2197,38 +2191,36 @@ theorem aot_ok_spec (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat)
     rw [hl1 0 (by omega), hrel.cx]
     have ht := (htq 0 (by omega)).2.2
     rw [hhd_nat, htl_nat] at ht
-    exact evenUp_mono (by omega)
+    exact evenUp_mono (Int.add_le_add_left ht _)
   have hL1 : (l1.val[1]!).val ≤ L42.evenUp ((st.c.y : Int) + L42.axNeed L42.cy a b pl) := by
     rw [hl1 1 (by omega), hrel.cy]
     have ht := (htq 1 (by omega)).2.2
     rw [hhd_nat, htl_nat] at ht
-    exact evenUp_mono (by omega)
+    exact evenUp_mono (Int.add_le_add_left ht _)
   have hL2 : (l1.val[2]!).val ≤ L42.evenUp ((st.c.z : Int) + L42.axNeed L42.cz a b pl) := by
     rw [hl1 2 (by omega), hrel.cz]
     have ht := (htq 2 (by omega)).2.2
     rw [hhd_nat, htl_nat] at ht
-    exact evenUp_mono (by omega)
+    exact evenUp_mono (Int.add_le_add_left ht _)
   have hi3_val : i3.val =
       max (l1.val[0]!).val (max (l1.val[1]!).val (l1.val[2]!).val) +
       max (l1.val[1]!).val (l1.val[2]!).val + (l1.val[2]!).val := by
     omega
-  have hiff : (i3 <= s.c.n) = true ↔
+  have hiff : (decide (i3.val ≤ s.c.n.val)) = true ↔
       accTest (N : Int) (l1.val[0]!).val (l1.val[1]!).val (l1.val[2]!).val := by
     unfold accTest
     have hN := hrel.hN
-    constructor
-    · intro h
-      have h' : i3 ≤ s.c.n := of_decide_eq_true h
-      have hle : i3.val ≤ s.c.n.val := by scalar_tac
-      omega
-    · intro h
-      have hle : i3.val ≤ s.c.n.val := by omega
-      have h' : i3 ≤ s.c.n := by scalar_tac
-      exact decide_eq_true h'
+    rw [decide_eq_true_eq]
+    omega
   refine ⟨⟨l1, rfl⟩, ⟨fun j hj => ⟨(hl1_props j hj).1, (hl1_props j hj).2.2.1, (hl1_props j hj).2.2.2⟩,
-    hL0, hL1, hL2⟩, hiff, fun haot => ?_⟩
-  rw [hiff]
-  exact accTest_of_le hL0 hL1 hL2 ((aotOk_iff N st.c a b pl).mp haot)
+    hL0, hL1, hL2⟩, ?_, fun haot => ?_⟩
+  · have hle_iff : (decide (i3 ≤ s.c.n)) = decide (i3.val ≤ s.c.n.val) := by
+      congr 1
+    rw [hle_iff]; exact hiff
+  · have hacc := accTest_of_le hL0 hL1 hL2 ((aotOk_iff N st.c a b pl).mp haot)
+    have hle_iff : (decide (i3 ≤ s.c.n)) = decide (i3.val ≤ s.c.n.val) := by
+      congr 1
+    rw [hle_iff]; exact hiff.mpr hacc
 
 /-- Main Surface B refinement theorem: if L42's `aotOk` accepts, then Rust's `aot_ok`
 succeeds with `ok (true, { s with aot_l := l1 })` and satisfies `AotLow`. -/

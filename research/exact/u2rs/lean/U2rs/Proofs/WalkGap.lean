@@ -79,6 +79,9 @@ def rustH2 (s : Srch) : Int :=
 
 /-- Minimal pending-obligation relation needed for the gap walk: every Rust pending entry
 `k < nn` of row `li` is in bounds and contains all sites of some L42 obligation in `pl`. -/
+private local instance : Inhabited u2rs.search.Ob :=
+  ⟨⟨0#usize, Std.Array.repeat 3#usize 0#i32, Std.Array.repeat 3#usize 0#u64, Std.Array.repeat 56#usize 0#i32⟩⟩
+
 structure PendRel (s : Srch) (li nn : Std.Usize) (pl : List L42.Ob) : Prop where
   hli : li.val < s.pend.val.length
   hnn : nn.val ≤ 224
@@ -147,12 +150,12 @@ theorem mv_eq_add_delta {u k : Nat} (hu : Box u) (hk : k < 6) :
     (mv u k : Int) = (u : Int) + stepDelta k := by
   unfold Box at hu
   rcases six_cases hk with rfl | rfl | rfl | rfl | rfl | rfl
-  · have e : mv u 0 = u + 1 := rfl; rw [e]; simp [stepDelta]; omega
+  · have e : mv u 0 = u + 1 := rfl; rw [e]; simp [stepDelta]
   · have e : mv u 1 = u - 1 := rfl; rw [e]; simp [stepDelta]; omega
-  · have e : mv u 2 = u + 64 := rfl; rw [e]; simp [stepDelta]; omega
+  · have e : mv u 2 = u + 64 := rfl; rw [e]; simp [stepDelta]
   · have e : mv u 3 = u - 64 := rfl; rw [e]; simp [stepDelta]; omega
-  · have e : mv u 4 = u + 4096 := rfl; rw [e]; simp [stepDelta]; omega
-  · have e : mv u 5 = u - 4096 := rfl; rw [e]; simp [stepDelta]; omega
+  · have e : mv u 4 = u + 4096 := rfl; rw [e]; simp [stepDelta]
+  · have e : mv u 5 = u - 4096 := rfl; have hs : stepDelta 5 = -4096 := rfl; rw [e, hs]; omega
 
 theorem axis_sum_one {d : Nat} (hd : d < 6) :
     (if axis d = 0 then 1 else 0) + (if axis d = 1 then 1 else 0) +
@@ -193,7 +196,7 @@ theorem gapV_pred {j : Nat} (hj : j < gapLen w st) :
     mv (gapV w st (j + 1)) (rev (gapK w st j)) = gapV w st j := by
   have := hG.gap
   unfold gapV gapK gapLen at *
-  have h := mvrev_Pv hS hN (i := st.H + j + 1) (by omega) (by omega)
+  have h := mvrev_Pv hS hN (p := st.H + j + 1) (by omega) (by omega)
   simpa [Nat.add_assoc] using h
 
 /-- `Box (Pv w p)` extended to `p ≤ w.length` (the closing vertex `v_N = 0` is `ORG`). -/
@@ -261,6 +264,8 @@ theorem gapV_occ_free {j : Nat} (hj1 : 1 ≤ j) (hj2 : j < gapLen w st) :
 
 theorem gapV_allowedB {j : Nat} (hj1 : 1 ≤ j) (hj2 : j < gapLen w st) :
     L42.allowedB (gapV w st j) = true := by
+  have hlt := gapV_lt hS hN hG (Nat.le_of_lt hj2)
+  rw [← Geometry.allowed_eq _ hlt]
   have := hG.gap
   unfold gapV gapLen at *
   exact allowed_vtx hS hN (by omega) (by omega)
@@ -270,8 +275,10 @@ theorem gapV_freeC {j : Nat} (hj1 : 1 ≤ j) (hj2 : j < gapLen w st) :
   have hne := gapV_ne_tl hS hN hG hj1 hj2
   have hocc := gapV_occ_free hS hN hG hj1 hj2
   have halw := gapV_allowedB hS hN hG hj1 hj2
+  have hlt := gapV_lt hS hN hG (Nat.le_of_lt hj2)
+  rw [← Geometry.allowed_eq _ hlt] at halw
   unfold freeC
-  simp [hne, hocc, halw]
+  simp [hne, occAt, hocc, halw]
 
 theorem gapV_src {j : Nat} (hj : j < gapLen w st) :
     Src occ st.hdE (gapV w st j) := by
@@ -312,12 +319,12 @@ theorem gap_legHalf_le {a b : Nat} (hab : a < b) (hb : b < gapLen w st)
     mdist (gapV w st a) (gapV w st b) +
       (if (fmask occ st.tlE (gapV w st b) &&& tw (gapV w st b) (gapV w st a) != 0) = true
        then 0 else pen) ≤ b - a :=
-  U2rs.WalkLeg.legHalf_le
+  U2rs.WalkLeg.legHalf_le (c := gapV w st)
     (fun _ _ h2 => box_gapV hS hN hG (by omega))
     (fun _ _ h2 => gapV_adj hS hN hG (by omega))
     hab
     (fun _ h1 h2 => gapV_freeC hS hN hG (by omega) (by omega))
-    pen hpen (fun hne => gapV_freeC hS hN hG (hp hne) (by omega))
+    pen hpen (fun hne => gapV_freeC hS hN hG (by have := hp hne; omega) (by omega))
 
 end GapWalk
 
@@ -327,19 +334,19 @@ theorem rust_free_of_freeC {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat}
     (hrel : Rel s occ st N) {p : Nat} (hfr : freeC occ st.tlE p = true) :
     p < 131072 ∧ p ≠ st.tlE ∧ ((s.cinf.val[p]!).val &&& 128) = 0 := by
   unfold freeC at hfr
-  simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, beq_eq_false_iff_ne,
-    beq_iff_eq, ne_eq, decide_eq_true_eq] at hfr
-  have hne : p ≠ st.tlE := by tauto
-  have hocc : occ.getD p false = false := by tauto
-  have halw : L42.allowedB p = true := by tauto
+  simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hfr
+  rcases hfr with ⟨⟨hne, hocc⟩, halw⟩
+  have hocc' : occ.getD p false = false := hocc
   have hlt : p < 131072 := by
     have := box_lt (allowed_box halw)
     omega
-  have halwR := allowedR_of_B p halw
+  have halwB : L42.allowedB p = true := by
+    rw [← Geometry.allowed_eq p hlt]; exact halw
+  have halwR := allowedR_of_B p halwB
   have hro : (s.occ.val[p]!).val = 0 := by
     by_contra ho
     have := (hrel.occR p hlt).mp ho
-    rw [hocc] at this
+    rw [hocc'] at this
     exact Bool.false_ne_true this
   have hra : (s.allowed.val[p]!).val ≠ 0 := (hrel.alw p hlt).mpr halwR
   have hcinf : ((s.cinf.val[p]!).val &&& 128) = 0 := by
@@ -550,7 +557,7 @@ theorem rustH2_none (hH : st.H < 2) : rustH2 s = 7 := by
 
 /-- Head-join U-turn rule in Rust: `gapK w st 0 ≠ rustH1 s ^ 1`. -/
 theorem gap_head_l1_ok :
-    (gapK w st 0 : Int) ≠ ((rustH1 s).toNat ^^^ 1 : Int) := by
+    (gapK w st 0 : Int) ≠ ((((rustH1 s).toNat ^^^ 1) : Nat) : Int) := by
   have hgap := hG.gap
   by_cases hH : 1 ≤ st.H
   · rw [rustH1_eq hS hN hG hrel hH]
@@ -560,16 +567,17 @@ theorem gap_head_l1_ok :
     unfold gapK
     rw [Nat.add_zero]
     intro heq
-    exact hno (by omega)
+    simp only [Int.toNat_natCast, Int.ofNat_inj] at heq
+    exact hno heq
   · rw [rustH1_none hS hN hG hrel (by omega)]
     have hk := gapK_lt hS hN hG 0
-    have h7 : ((7 : Int).toNat ^^^ 1 : Int) = 6 := by decide
+    have h7 : ((((7 : Int).toNat ^^^ 1) : Nat) : Int) = 6 := by decide
     rw [h7]
     omega
 
 /-- Head-join width-1 U rule at step 0 in Rust: `gapK w st 0 ≠ rustH2 s ^ 1`. -/
 theorem gap_head_l2_ok :
-    (gapK w st 0 : Int) ≠ ((rustH2 s).toNat ^^^ 1 : Int) := by
+    (gapK w st 0 : Int) ≠ ((((rustH2 s).toNat ^^^ 1) : Nat) : Int) := by
   have hgap := hG.gap
   by_cases hH : 2 ≤ st.H
   · rw [rustH2_eq hS hN hG hrel hH]
@@ -579,16 +587,17 @@ theorem gap_head_l2_ok :
     unfold gapK
     rw [Nat.add_zero]
     intro heq
-    exact hno (by omega)
+    simp only [Int.toNat_natCast, Int.ofNat_inj] at heq
+    exact hno heq
   · rw [rustH2_none hS hN hG hrel (by omega)]
     have hk := gapK_lt hS hN hG 0
-    have h7 : ((7 : Int).toNat ^^^ 1 : Int) = 6 := by decide
+    have h7 : ((((7 : Int).toNat ^^^ 1) : Nat) : Int) = 6 := by decide
     rw [h7]
     omega
 
 /-- Head-join width-1 U rule at step 1 in Rust (when `gapLen ≥ 2`): `gapK w st 1 ≠ rustH1 s ^ 1`. -/
 theorem gap_step1_l2_ok (hR2 : 2 ≤ gapLen w st) :
-    (gapK w st 1 : Int) ≠ ((rustH1 s).toNat ^^^ 1 : Int) := by
+    (gapK w st 1 : Int) ≠ ((((rustH1 s).toNat ^^^ 1) : Nat) : Int) := by
   have hgap := hG.gap
   unfold gapLen at hR2
   by_cases hH : 1 ≤ st.H
@@ -598,16 +607,17 @@ theorem gap_step1_l2_ok (hR2 : 2 ≤ gapLen w st) :
     rw [show st.H - 1 + 2 = st.H + 1 by omega, Nat.mod_eq_of_lt (by omega), rev_eq_xor hlt] at hno
     unfold gapK
     intro heq
-    exact hno (by omega)
+    simp only [Int.toNat_natCast, Int.ofNat_inj] at heq
+    exact hno heq
   · rw [rustH1_none hS hN hG hrel (by omega)]
     have hk := gapK_lt hS hN hG 1
-    have h7 : ((7 : Int).toNat ^^^ 1 : Int) = 6 := by decide
+    have h7 : ((((7 : Int).toNat ^^^ 1) : Nat) : Int) = 6 := by decide
     rw [h7]
     omega
 
 /-- Tail-join U-turn rule: if `t0 ≥ 0`, then `gapK w st (r1 - 1) ≠ t0 ^ 1`. -/
 theorem gap_tail_not_rev_t0 :
-    ¬ (0 ≤ rustT0 s ∧ (gapK w st (gapLen w st - 1) : Int) = ((rustT0 s).toNat ^^^ 1 : Int)) := by
+    ¬ (0 ≤ rustT0 s ∧ (gapK w st (gapLen w st - 1) : Int) = ((((rustT0 s).toNat ^^^ 1) : Nat) : Int)) := by
   have hgap := hG.gap
   by_cases hT : 1 ≤ st.T
   · rw [rustT0_eq hS hN hG hrel hT]
@@ -619,14 +629,15 @@ theorem gap_tail_not_rev_t0 :
     rw [rev_eq_xor hlt] at hsym
     unfold gapK gapLen at heq
     rw [show st.H + (w.length - st.H - st.T - 1) = w.length - st.T - 1 by omega] at heq
-    exact hsym (by omega)
+    simp only [Int.toNat_natCast, Int.ofNat_inj] at heq
+    exact hsym heq
   · rw [rustT0_neg hS hN hG hrel (by omega)]
     rintro ⟨h0, _⟩
     omega
 
 /-- Tail-join width-1 U rule: if `t1 ≥ 0`, then `gapK w st (r1 - 1) ≠ t1 ^ 1`. -/
 theorem gap_tail_not_rev_t1 :
-    ¬ (0 ≤ rustT1 s ∧ (gapK w st (gapLen w st - 1) : Int) = ((rustT1 s).toNat ^^^ 1 : Int)) := by
+    ¬ (0 ≤ rustT1 s ∧ (gapK w st (gapLen w st - 1) : Int) = ((((rustT1 s).toNat ^^^ 1) : Nat) : Int)) := by
   have hgap := hG.gap
   by_cases hT : 2 ≤ st.T
   · rw [rustT1_eq hS hN hG hrel hT]
@@ -638,7 +649,8 @@ theorem gap_tail_not_rev_t1 :
     rw [rev_eq_xor hlt] at hsym
     unfold gapK gapLen at heq
     rw [show st.H + (w.length - st.H - st.T - 1) = w.length - st.T - 1 by omega] at heq
-    exact hsym (by omega)
+    simp only [Int.toNat_natCast, Int.ofNat_inj] at heq
+    exact hsym heq
   · rw [rustT1_neg hS hN hG hrel (by omega)]
     rintro ⟨h0, _⟩
     omega
@@ -648,7 +660,7 @@ or `rustH1 s` when `r1 = 1`): if `t0 ≥ 0`, it is not `t0 ^ 1`. -/
 theorem gap_tail_prev_not_rev_t0 :
     let prev : Int :=
       if 2 ≤ gapLen w st then (gapK w st (gapLen w st - 2) : Int) else rustH1 s
-    ¬ (0 ≤ rustT0 s ∧ prev = ((rustT0 s).toNat ^^^ 1 : Int)) := by
+    ¬ (0 ≤ rustT0 s ∧ prev = ((((rustT0 s).toNat ^^^ 1) : Nat) : Int)) := by
   intro prev
   have hgap := hG.gap
   by_cases hT : 1 ≤ st.T
@@ -665,7 +677,8 @@ theorem gap_tail_prev_not_rev_t0 :
       rw [rev_eq_xor hlt] at hsym
       unfold gapK gapLen at heq
       rw [show st.H + (w.length - st.H - st.T - 2) = w.length - st.T - 2 by omega] at heq
-      exact hsym (by omega)
+      simp only [Int.toNat_natCast, Int.ofNat_inj] at heq
+      exact hsym heq
     · rw [if_neg hR2] at heq
       unfold gapLen at hR2
       by_cases hH : 1 ≤ st.H
@@ -674,10 +687,12 @@ theorem gap_tail_prev_not_rev_t0 :
         rw [show st.H - 1 + 2 = w.length - st.T by omega, Nat.mod_eq_of_lt (by omega)] at hno
         have hsym := ne_rev_symm hno
         rw [rev_eq_xor hlt] at hsym
-        exact hsym (by omega)
+        simp only [Int.toNat_natCast, Int.ofNat_inj] at heq
+        exact hsym heq
       · rw [rustH1_none hS hN hG hrel (by omega)] at heq
         have hxor : (dir w (w.length - st.T)) ^^^ 1 < 6 := by
           rw [← rev_eq_xor hlt]; exact rev_lt hlt
+        simp only [Int.toNat_natCast] at heq
         omega
   · rw [rustT0_neg hS hN hG hrel (by omega)]
     rintro ⟨h0, _⟩
@@ -686,8 +701,8 @@ theorem gap_tail_prev_not_rev_t0 :
 /-- Rust's `blocked` test at the closing step of `w3_dfsc` (stepping by `k` from a state whose
 previous letter is `l1` into `tl`, against tail letters `t0`, `t1`). -/
 def tailBlocked (k : Nat) (l1 t0 t1 : Int) : Prop :=
-  (0 ≤ t0 ∧ ((k : Int) = (t0.toNat ^^^ 1 : Int) ∨ l1 = (t0.toNat ^^^ 1 : Int))) ∨
-  (0 ≤ t1 ∧ (k : Int) = (t1.toNat ^^^ 1 : Int))
+  (0 ≤ t0 ∧ ((k : Int) = (((t0.toNat ^^^ 1) : Nat) : Int) ∨ l1 = (((t0.toNat ^^^ 1) : Nat) : Int))) ∨
+  (0 ≤ t1 ∧ (k : Int) = (((t1.toNat ^^^ 1) : Nat) : Int))
 
 /-- The closing step of the gap walk is never `blocked` in `w3_dfsc`. -/
 theorem gap_tail_not_blocked :
@@ -722,8 +737,9 @@ theorem gap_interior_noU1 {u : Nat} (hu : u + 1 < gapLen w st) :
     gapK w st (u + 1) ≠ gapK w st u ^^^ 1 := by
   have h := gap_L1_ok hS hN hG hu
   unfold L1 at h
-  rw [if_neg (by omega), show st.H + (u + 1) - 1 = st.H + u by omega,
-    rv_eq_xor (gapK_lt hS hN hG u)] at h
+  rw [if_neg (by omega), show st.H + (u + 1) - 1 = st.H + u by omega] at h
+  unfold gapK at h ⊢
+  rw [rv_eq_xor (dir_lt hS.1.2.1 _)] at h
   exact h
 
 /-- Interior steps two apart have no width-1 U (`k_{u+2} ≠ k_u ^ 1`). -/
@@ -731,8 +747,9 @@ theorem gap_interior_noU2 {u : Nat} (hu : u + 2 < gapLen w st) :
     gapK w st (u + 2) ≠ gapK w st u ^^^ 1 := by
   have h := gap_L2_ok hS hN hG hu
   unfold L2 L1 at h
-  rw [if_neg (by omega), if_neg (by omega), show st.H + (u + 2 - 1) - 1 = st.H + u by omega,
-    rv_eq_xor (gapK_lt hS hN hG u)] at h
+  rw [if_neg (by omega), if_neg (by omega), show st.H + (u + 2 - 1) - 1 = st.H + u by omega] at h
+  unfold gapK at h ⊢
+  rw [rv_eq_xor (dir_lt hS.1.2.1 _)] at h
   exact h
 
 end GapL1L2
@@ -775,7 +792,7 @@ theorem gap_entry1_ok :
     let kq := gapK w st (r1 - 1)
     let c := gapV w st (r1 - 1)
     kq < 6 ∧
-    ¬ (0 ≤ rustT1 s ∧ (kq : Int) = ((rustT1 s).toNat ^^^ 1 : Int)) ∧
+    ¬ (0 ≤ rustT1 s ∧ (kq : Int) = ((((rustT1 s).toNat ^^^ 1) : Nat) : Int)) ∧
     (c : Int) = (st.tlE : Int) - stepDelta kq ∧
     (c = st.hdE ∨ ((s.cinf.val[c]!).val &&& 128) = 0) := by
   have hR1 := gapLen_pos hS hN hG
@@ -801,13 +818,13 @@ theorem gap_entry2_ok (hR2 : 2 ≤ gapLen w st) :
     let k2 := gapK w st (r1 - 2)
     let c2 := gapV w st (r1 - 2)
     kq < 6 ∧
-    ¬ (0 ≤ rustT1 s ∧ (kq : Int) = ((rustT1 s).toNat ^^^ 1 : Int)) ∧
+    ¬ (0 ≤ rustT1 s ∧ (kq : Int) = ((((rustT1 s).toNat ^^^ 1) : Nat) : Int)) ∧
     (c : Int) = (st.tlE : Int) - stepDelta kq ∧
     c ≠ st.hdE ∧
     ((s.cinf.val[c]!).val &&& 128) = 0 ∧
     k2 < 6 ∧
     k2 ≠ kq ^^^ 1 ∧
-    ¬ (0 ≤ rustT0 s ∧ (k2 : Int) = ((rustT0 s).toNat ^^^ 1 : Int)) ∧
+    ¬ (0 ≤ rustT0 s ∧ (k2 : Int) = ((((rustT0 s).toNat ^^^ 1) : Nat) : Int)) ∧
     (c2 : Int) = (c : Int) - stepDelta k2 ∧
     c2 ≠ st.tlE ∧
     (c2 = st.hdE ∨ ((s.cinf.val[c2]!).val &&& 128) = 0) ∧
@@ -826,7 +843,7 @@ theorem gap_entry2_ok (hR2 : 2 ≤ gapLen w st) :
     rw [← rev_eq_xor hkq6]
     exact ne_rev_symm hno
   have hk2_nt0 : ¬ (0 ≤ rustT0 s ∧
-      (gapK w st (gapLen w st - 2) : Int) = ((rustT0 s).toNat ^^^ 1 : Int)) := by
+      (gapK w st (gapLen w st - 2) : Int) = ((((rustT0 s).toNat ^^^ 1) : Nat) : Int)) := by
     have hp := gap_tail_prev_not_rev_t0 hS hN hG hrel
     dsimp only at hp
     rwa [if_pos hR2] at hp
@@ -917,6 +934,7 @@ theorem gap_pend_site {li nn : Std.Usize} (hpr : PendRel s li nn st.pend)
       (by unfold gapLen; omega) (le_refl _)
     rw [gapV_zero hS hN hG] at h1
     rw [gapV_end hS hN hG] at h2
+    unfold gapLen at h2 ⊢
     omega
   · exact gapV_freeC hS hN hG (by omega) (by unfold gapLen; omega)
   · exact gapV_cinf_free hS hN hG hrel (by omega) (by unfold gapLen; omega)
@@ -1001,7 +1019,7 @@ theorem gapTotCnt_add_placed {w : List Nat} {st : L42.St} (hgap : st.H + st.T < 
     (A : Nat) :
     countAxis A (placed w st.H st.T) + gapTotCnt w st A = countAxis A w := by
   unfold gapTotCnt
-  exact countAxis_split w (Nat.le_of_lt hgap) A
+  exact (countAxis_split w (Nat.le_of_lt hgap) A).symm
 
 theorem gapPrefCnt_sum {w : List Nat} (h6 : ∀ d ∈ w, d < 6) {st : L42.St}
     (hgap : st.H + st.T < w.length) {j : Nat} (hj : j ≤ gapLen w st) :
@@ -1020,6 +1038,7 @@ variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
   {occ : Array Bool} {st : L42.St} (hG : Good w occ st)
 include hS hN hG
 
+omit hS hN hG in
 theorem isCoord_coordV3 {A : Nat} (hA : A < 3) : IsCoord' (coordV3 A) A := by
   rcases (show A = 0 ∨ A = 1 ∨ A = 2 by omega) with rfl | rfl | rfl
   · exact isCoord_x
@@ -1030,7 +1049,7 @@ theorem gapV_axCoord {A m : Nat} (hA : A < 3) (hm : m ≤ gapLen w st) :
     axCoord A (gapV w st m) = coordV3 A (vtx w (st.H + m)) := by
   have hgap := hG.gap
   unfold gapV gapLen at *
-  have hin := vtx_inB hS hN (i := st.H + m) (by omega)
+  have hin := vtx_inB hS hN (m := st.H + m) (by omega)
   unfold Pv
   rcases (show A = 0 ∨ A = 1 ∨ A = 2 by omega) with rfl | rfl | rfl
   · exact cx_pk hin
@@ -1066,14 +1085,14 @@ theorem gapRemCnt_ge_trav {A j : Nat} (hA : A < 3) (hj : j ≤ gapLen w st) {lo 
     (by omega) (by rw [hend]; omega) (by omega) (by rw [hend]; omega)
   rw [hend] at htr
   have htv := tv_count hS.1.2.1 (isCoord_coordV3 hA) (st.H + j) (gapLen w st - j)
-    (by unfold gapLen; omega)
+    (by unfold gapLen at hj ⊢; omega)
   have hmono : L42.trav (g (st.H + j)) (g (st.H + gapLen w st)) lo hi ≤
       L42.trav (g (st.H + j)) (g (st.H + gapLen w st)) (g (st.H + ml)) (g (st.H + mh)) := by
     unfold L42.trav
     omega
   rw [hg_j, hg_end]
   unfold gapRemCnt
-  omega
+  exact le_trans hmono (le_trans htr (by simpa [gapLen] using htv.le))
 
 /-- Clamped `wc_pass` form of `gapRemCnt_ge_trav`: handles both `rem = 0` (sentinels outside
 `[min q_j tl, max q_j tl]`) and `rem ≠ 0` uniformly. -/

@@ -57,11 +57,9 @@ theorem ax_lt_three {d : Nat} (hd : d < 6) : ax d < 3 := by
 theorem wp_spec_to_exists {α : Type} {e : Result α} {P : α → Prop} (h : WP.spec e P) :
     ∃ r, e = ok r ∧ P r := by
   cases e with
-  | ok v =>
-    simp only [WP.spec_ok] at h
-    exact ⟨v, rfl, h⟩
-  | fail _ => simp [WP.spec] at h
-  | div => simp [WP.spec] at h
+  | ret v => exact ⟨v, rfl, (WP.spec_ok v).mp h⟩
+  | vis err k => exact ((WP.spec_vis err k).mp h).elim
+  | div => exact (WP.spec_div.mp h).elim
 
 /-! ## 2. `LaOk` and `FaOk`: first/last index per axis -/
 
@@ -96,7 +94,8 @@ theorem laOk_iff_firstOnAxis (s : Srch) (st : L42.St) (hbL : st.backL.length = s
       cases hfoa : L42.firstOnAxis A st.backL 0 with
       | none => rfl
       | some pa =>
-        obtain ⟨q, -, hq, -, hqax, -⟩ := foa_some A st.backL 0 pa.1 pa.2 hfoa
+        obtain ⟨q, -, hq, hget, hqax, -⟩ := foa_some A st.backL 0 pa.1 pa.2 hfoa
+        rw [← hget] at hqax
         exact absurd hqax (hall q (by omega))
     · right
       exact ⟨p, st.backL[p]!, foa_eq A st.backL p (by omega) hax hfirst, hval⟩
@@ -105,8 +104,8 @@ theorem laOk_iff_firstOnAxis (s : Srch) (st : L42.St) (hbL : st.backL.length = s
     · exact Or.inl ⟨hval, fun q hq => foa_none A st.backL 0 hfoa q (by omega)⟩
     · obtain ⟨q, hqp, hqlt, hget, hax, hfirst⟩ := foa_some A st.backL 0 p a hfoa
       simp only [Nat.zero_add] at hqp
-      subst hqp
-      exact Or.inr ⟨q, by omega, hval, by rw [hget]; exact hax, hfirst⟩
+      subst q
+      exact Or.inr ⟨p, by omega, hval, by rw [hget]; exact hax, hfirst⟩
 
 /-- Equivalence of `FaOk` with L42's `firstOnAxis` on `st.fwdL`. -/
 theorem faOk_iff_firstOnAxis (s : Srch) (st : L42.St) (hfL : st.fwdL.length = st.H + st.T) :
@@ -121,7 +120,8 @@ theorem faOk_iff_firstOnAxis (s : Srch) (st : L42.St) (hfL : st.fwdL.length = st
       cases hfoa : L42.firstOnAxis A st.fwdL 0 with
       | none => rfl
       | some pa =>
-        obtain ⟨q, -, hq, -, hqax, -⟩ := foa_some A st.fwdL 0 pa.1 pa.2 hfoa
+        obtain ⟨q, -, hq, hget, hqax, -⟩ := foa_some A st.fwdL 0 pa.1 pa.2 hfoa
+        rw [← hget] at hqax
         exact absurd hqax (hall q (by omega))
     · right
       exact ⟨p, st.fwdL[p]!, foa_eq A st.fwdL p (by omega) hax hfirst, hval⟩
@@ -130,8 +130,8 @@ theorem faOk_iff_firstOnAxis (s : Srch) (st : L42.St) (hfL : st.fwdL.length = st
     · exact Or.inl ⟨hval, fun q hq => foa_none A st.fwdL 0 hfoa q (by omega)⟩
     · obtain ⟨q, hqp, hqlt, hget, hax, hfirst⟩ := foa_some A st.fwdL 0 p a hfoa
       simp only [Nat.zero_add] at hqp
-      subst hqp
-      exact Or.inr ⟨q, by omega, hval, by rw [hget]; exact hax, hfirst⟩
+      subst q
+      exact Or.inr ⟨p, by omega, hval, by rw [hget]; exact hax, hfirst⟩
 
 /-- Derive the `hla` hypothesis of `upd_curtain_head` from `LaOk`. -/
 theorem laOk_to_hla {s : Srch} {st : L42.St} {d : Nat} {ola : Std.I32}
@@ -200,15 +200,15 @@ theorem laOk_push_head {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.
       rw [hbL']
       cases p with
       | zero => simp; intro he; exact hAau (by omega)
-      | succ q => simp; exact hall q (by omega)
+      | succ q => simp only [List.getElem!_cons_succ]; exact hall q (by omega)
     · right
       refine ⟨p + 1, by omega, by omega, ?_, ?_⟩
-      · rw [hbL']; simp; exact hax
+      · rw [hbL']; simp only [List.getElem!_cons_succ]; exact hax
       · intro p' hp'
         rw [hbL']
         cases p' with
         | zero => simp; intro he; exact hAau (by omega)
-        | succ q' => simp; exact hfirst q' (by omega)
+        | succ q' => simp only [List.getElem!_cons_succ]; exact hfirst q' (by omega)
 
 /-- `FaOk` is preserved by `step_push` on the head side (side 0). -/
 theorem faOk_push_head {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.St}
@@ -229,7 +229,7 @@ theorem faOk_push_head {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.
       have hget : (s1.fa.val[A]!).val = s0.nh.val := by
         rw [h_fa, Std.Array.set_val_eq, gsetv _ _ _ _ (by omega), if_pos hAau]
       right
-      refine ⟨st.H + st.T, by omega, by omega, ?_, ?_⟩
+      refine ⟨st.H + st.T, by omega, by rw [hget]; omega, ?_, ?_⟩
       · rw [hfL', getElem!_append_single, hfL, if_neg (by omega), if_pos rfl]
         omega
       · intro p' hp'
@@ -284,7 +284,7 @@ theorem faOk_push_tail {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.
   by_cases hAau : A = au.val
   · rw [if_pos hAau]
     right
-    refine ⟨0, by omega, by omega, ?_, fun p' hp' => by omega⟩
+    refine ⟨0, by omega, by rw [hli]; omega, ?_, fun p' hp' => by omega⟩
     rw [hfL']; simp [hAau, hau]
   · rw [if_neg hAau]
     rcases hFa A hA with ⟨hval, hall⟩ | ⟨p, hp, hval, hax, hfirst⟩
@@ -293,15 +293,15 @@ theorem faOk_push_tail {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.
       rw [hfL']
       cases p with
       | zero => simp; intro he; exact hAau (by omega)
-      | succ q => simp; exact hall q (by omega)
+      | succ q => simp only [List.getElem!_cons_succ]; exact hall q (by omega)
     · right
       refine ⟨p + 1, by omega, by omega, ?_, ?_⟩
-      · rw [hfL']; simp; exact hax
+      · rw [hfL']; simp only [List.getElem!_cons_succ]; exact hax
       · intro p' hp'
         rw [hfL']
         cases p' with
         | zero => simp; intro he; exact hAau (by omega)
-        | succ q' => simp; exact hfirst q' (by omega)
+        | succ q' => simp only [List.getElem!_cons_succ]; exact hfirst q' (by omega)
 
 /-- `LaOk` is preserved by `step_push` on the tail side (side 1). -/
 theorem laOk_push_tail {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.St}
@@ -322,7 +322,7 @@ theorem laOk_push_tail {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.
       have hget : (s1.la.val[A]!).val = sv.li.val := by
         rw [h_la, Std.Array.set_val_eq, gsetv _ _ _ _ (by omega), if_pos hAau]
       right
-      refine ⟨st.H + st.T, by omega, by omega, ?_, ?_⟩
+      refine ⟨st.H + st.T, by omega, by rw [hget, hli]; omega, ?_, ?_⟩
       · rw [hbL', getElem!_append_single, hbL, if_neg (by omega), if_pos rfl]
         omega
       · intro p' hp'
@@ -595,12 +595,21 @@ theorem addCurtain_sub {occ : _root_.Array Bool} {nx d : Nat} {isTail : Bool} {L
     {pend0 P1 : List (List Nat)}
     (h : L42.addCurtain occ nx d isTail L V pend0 = some P1) : ∀ ob ∈ pend0, ob ∈ P1 := by
   unfold L42.addCurtain at h
-  dsimp only at h
-  repeat (split at h)
-  all_goals
-    first
-    | cases h
-    | (simp only [Option.some.injEq] at h; subst h; intro ob hob; simp [hob])
+  cases hfoa : L42.firstOnAxis (ax d) L 0 with
+  | none =>
+    simp only [hfoa, Option.some.injEq] at h
+    subst h
+    exact fun _ hob => hob
+  | some pa =>
+    simp only [hfoa] at h
+    split at h
+    · cases hco : L42.curtainOb occ nx (if isTail then d else pa.2) ((V.drop 1).take (pa.1 - 1)) with
+      | none => simp only [hco, Option.some.injEq] at h; subst h; exact fun _ hob => hob
+      | some ob =>
+        cases ob with
+        | nil => simp only [hco] at h; cases h
+        | cons a tl => simp only [hco, Option.some.injEq] at h; subst h; intro x hx; simp [hx]
+    · simp only [Option.some.injEq] at h; subst h; exact fun _ hob => hob
 
 theorem addCorner_sub {occ : _root_.Array Bool} {nx : Nat} {cs : Option Nat}
     {pend0 P1 : List (List Nat)}
@@ -610,15 +619,14 @@ theorem addCorner_sub {occ : _root_.Array Bool} {nx : Nat} {cs : Option Nat}
   | none =>
     simp only [Option.some.injEq] at h
     subst h
-    intro ob hob
-    exact hob
+    exact fun _ hob => hob
   | some x =>
     dsimp only at h
-    repeat (split at h)
-    all_goals
-      first
-      | cases h
-      | (simp only [Option.some.injEq] at h; subst h; intro ob hob; simp [hob])
+    split at h
+    · simp only [Option.some.injEq] at h; subst h; exact fun _ hob => hob
+    · split at h
+      · simp only [Option.some.injEq] at h; subst h; intro ob hob; simp [hob]
+      · cases h
 
 theorem AddPost.inv {s s' : Srch} {t nn nn' : Std.Usize} {P1 : List (List Nat)}
     (hI : Inv s) (hAdd : AddPost s s' t nn nn' P1) (hnobs : s.nobs.val + 1 ≤ 224) :
@@ -786,18 +794,6 @@ theorem pendRel_of_u2loop {s : Srch} {t no nn : Std.Usize} {nx : Std.I32}
     rw [hpe]
     exact hLt0 a ha
 
-/-- `search.Search.lt s i` reads `s.lb[60 + i]`. -/
-theorem lt_spec (s : Srch) (i : Std.I32) (hi : -60 ≤ i.val ∧ i.val ≤ 61) :
-    u2rs.search.Search.lt s i ⦃ r => r = s.lb.val[(60 + i.val).toNat]! ⦄ := by
-  first
-  | (step*; all_goals first | scalar_tac | omega | assumption |
-      exact IScalar.eq_of_val_eq (by assumption) |
-      exact Eq.trans (by assumption) (getElem_eq_bang s.lb.val _ (by omega)))
-  | (unfold u2rs.search.Search.lt
-     step*
-     all_goals first | scalar_tac | omega | skip
-     exact Eq.trans (by assumption) (getElem_eq_bang s.lb.val _ (by omega)))
-
 /-- With `-crank` off (`s.c.crank = false`), `upd_crank` is a no-op returning `((true, nn), s)`. -/
 theorem upd_crank_off (s : Srch) (side li : Std.I32) (t nn : Std.Usize) (e : Std.I32)
     (hcr : s.c.crank = false) :
@@ -812,13 +808,8 @@ theorem upd_tau_off (s : Srch) (t : Std.Usize) (r1 : Std.I32) (nn : Std.Usize)
     u2rs.search.Search.upd_tau s t r1 nn ⦃ p => p = ((true, nn), s) ⦄ := by
   have htau0 : s.c.tau = 0#i32 := IScalar.eq_of_val_eq htau
   unfold u2rs.search.Search.upd_tau
-  split
-  · first
-    | simp only [WP.spec_ok]
-    | (rename_i h; rw [htau0] at h; exfalso; first | simp at h | scalar_tac)
-  · first
-    | simp only [WP.spec_ok]
-    | (rename_i h; rw [htau0] at h; exfalso; first | simp at h | scalar_tac)
+  rw [htau0]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
 
 /-! ## 5. External surface hypotheses (`ObsFine`, Surface B `aot_ok`, Surface D `gwalk3`) -/
 
@@ -858,6 +849,7 @@ def WalkHyp (s : Srch) (t : Std.Usize) (r1 : Std.I32) (P2 : List (List Nat))
 
 /-! ## 6. Tail (`upd2Tail_spec`), middle (`upd2Mid`), and full `update2` specs -/
 
+set_option maxHeartbeats 800000 in
 /-- Specification of `upd2Tail` (everything after the tau stage: `npend[t] := nn4`,
 `obs_fine_from`, optional `aot_ok`, `nwit[t] := 0`, `-notour`, optional `gwalk3`). -/
 theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
@@ -906,7 +898,6 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
   have hFr_np : Update2Frame s_orig s_np t.val := hFr4.trans hFr_np4
   apply WP.spec_bind (hFine s_np nn4 hI_np hFr_np hPR4 hLt4 hnn4)
   intro b hb
-  dsimp only
   subst hb
   simp only [ite_true]
   have htour' : ¬ (self4.c.tour = true) := by rw [htour]; decide
@@ -914,10 +905,8 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
   · simp only [haot, ite_true]
     apply WP.spec_bind (hAot s_np nn4 haot hI_np hFr_np hPR4 hLt4 hnn4)
     rintro ⟨b1, self5⟩ ⟨hb1, ⟨l1, hself5⟩, hAotP5⟩
-    dsimp only
     subst hb1
     subst hself5
-    simp only [ite_true]
     have hI5 : Inv { s_np with aot_l := l1 } :=
       { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
         n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
@@ -930,38 +919,57 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
           cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
           obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
           pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
-    step
-    simp only [htour', ite_false]
-    by_cases hwalk : self4.c.walk = true
-    · simp only [hwalk, ite_true]
+    have hnwit_lt : t.val < ({ s_np with aot_l := l1 } : Srch).nwit.val.length := by
+      show t.val < s_np.nwit.val.length
+      simp; omega
+    apply WP.spec_bind (Array.index_mut_usize_spec ({ s_np with aot_l := l1 } : Srch).nwit t hnwit_lt)
+    rintro ⟨_, index_mut_back⟩ hidx
+    split
+    · rename_i hwalk
+      exact absurd hwalk htour'
+    · dsimp only
       split
-      · split
-        · dsimp only
-          have hlo : self4.c.walk_lo.val ≤ r1.val := by scalar_tac
-          have hhi : r1.val ≤ self4.c.walk_hi.val := by scalar_tac
-          have hI_w : Inv { { s_np with aot_l := l1 } with nwit := _ } :=
-            { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
-              n_rng := hI5.n_rng, nh_rng := hI5.nh_rng, nt_rng := hI5.nt_rng, nht_rng := hI5.nht_rng
-              cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
-              nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng, ep_rng := hI5.ep_rng }
-          have hFr_w : Update2Frame s_orig { { s_np with aot_l := l1 } with nwit := _ } t.val :=
-            hFr5.trans
-              { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
-                nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
-                cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
-                obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
-                pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
-          apply WP.spec_bind (hWalk _ nn4 hwalk hlo hhi hI_w hFr_w hPR4 hLt4 hnn4
-            (fun _ => hAotP_nwit _ _ hAotP5))
-          rintro ⟨b2, self6⟩ ⟨hb2, hWFr⟩
-          dsimp only
-          subst hb2
-          simp only [Bool.false_eq_true, ite_false, WP.spec_ok]
-          refine ⟨rfl, hWFr.inv hI_w, hFr_w.trans (hWFr.to_update2Frame t.val), ?_, ?_, ?_⟩
-          · rw [hWFr.npend]; exact ha1_t
-          · rw [hWFr.obs, hWFr.pend]; exact hPR4
-          · rw [hWFr.pend, hWFr.nobs]; exact hLt4
-        · simp only [WP.spec_ok]
+      · rename_i hwalk
+        split
+        · split
+          · have hlo : self4.c.walk_lo.val ≤ r1.val := by scalar_tac
+            have hhi : r1.val ≤ self4.c.walk_hi.val := by scalar_tac
+            let s_w : Srch := { s_np with aot_l := l1, nwit := index_mut_back 0#usize }
+            have hI_w : Inv s_w :=
+              { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
+                n_rng := hI5.n_rng, nh_rng := hI5.nh_rng, nt_rng := hI5.nt_rng, nht_rng := hI5.nht_rng
+                cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
+                nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng, ep_rng := hI5.ep_rng }
+            have hFr_w : Update2Frame s_orig s_w t.val :=
+              hFr5.trans
+                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+                  nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
+                  cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
+                  obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
+                  pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
+            apply WP.spec_bind (hWalk s_w nn4 hwalk hlo hhi hI_w hFr_w hPR4 hLt4 hnn4
+              (fun _ => hAotP_nwit _ _ hAotP5))
+            rintro ⟨b2, self6⟩ ⟨hb2, hWFr⟩
+            subst hb2
+            change ok (true, self6) ⦃ _ ⦄; rw [WP.spec_ok]
+            refine ⟨rfl, hWFr.inv hI_w, hFr_w.trans (hWFr.to_update2Frame t.val), ?_, ?_, ?_⟩
+            · rw [hWFr.npend]; exact ha1_t
+            · rw [hWFr.obs, hWFr.pend]; exact hPR4
+            · rw [hWFr.pend, hWFr.nobs]; exact hLt4
+          · change ok (true, _) ⦃ _ ⦄; rw [WP.spec_ok]
+            refine ⟨rfl, ?_, ?_, ha1_t, hPR4, hLt4⟩
+            · exact
+                { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
+                  n_rng := hI5.n_rng, nh_rng := hI5.nh_rng, nt_rng := hI5.nt_rng, nht_rng := hI5.nht_rng
+                  cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
+                  nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng, ep_rng := hI5.ep_rng }
+            · exact hFr5.trans
+                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+                  nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
+                  cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
+                  obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
+                  pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
+        · change ok (true, _) ⦃ _ ⦄; rw [WP.spec_ok]
           refine ⟨rfl, ?_, ?_, ha1_t, hPR4, hLt4⟩
           · exact
               { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
@@ -974,7 +982,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
                 cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
                 obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
                 pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
-      · simp only [WP.spec_ok]
+      · change ok (true, _) ⦃ _ ⦄; rw [WP.spec_ok]
         refine ⟨rfl, ?_, ?_, ha1_t, hPR4, hLt4⟩
         · exact
             { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
@@ -987,52 +995,55 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
               cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
               obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
               pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
-    · simp only [hwalk, ite_false, WP.spec_ok]
-      refine ⟨rfl, ?_, ?_, ha1_t, hPR4, hLt4⟩
-      · exact
-          { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
-            n_rng := hI5.n_rng, nh_rng := hI5.nh_rng, nt_rng := hI5.nt_rng, nht_rng := hI5.nht_rng
-            cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
-            nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng, ep_rng := hI5.ep_rng }
-      · exact hFr5.trans
-          { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
-            nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
-            cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
-            obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
-            pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
   · simp only [haot, ite_false]
-    step
-    simp only [htour', ite_false]
-    by_cases hwalk : self4.c.walk = true
-    · simp only [hwalk, ite_true]
-      split
-      · split
-        · dsimp only
-          have hlo : self4.c.walk_lo.val ≤ r1.val := by scalar_tac
-          have hhi : r1.val ≤ self4.c.walk_hi.val := by scalar_tac
-          have hI_w : Inv { self4 with npend := a1, nwit := _ } :=
-            { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
-              n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
-              cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
-              nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng, ep_rng := hI_np.ep_rng }
-          have hFr_w : Update2Frame s_orig { self4 with npend := a1, nwit := _ } t.val :=
-            hFr_np.trans
-              { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
-                nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
-                cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
-                obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
-                pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
-          apply WP.spec_bind (hWalk _ nn4 hwalk hlo hhi hI_w hFr_w hPR4 hLt4 hnn4
-            (fun h => absurd h haot))
-          rintro ⟨b1, self5⟩ ⟨hb1, hWFr⟩
-          dsimp only
-          subst hb1
-          simp only [Bool.false_eq_true, ite_false, WP.spec_ok]
-          refine ⟨rfl, hWFr.inv hI_w, hFr_w.trans (hWFr.to_update2Frame t.val), ?_, ?_, ?_⟩
-          · rw [hWFr.npend]; exact ha1_t
-          · rw [hWFr.obs, hWFr.pend]; exact hPR4
-          · rw [hWFr.pend, hWFr.nobs]; exact hLt4
-        · simp only [WP.spec_ok]
+    have hnwit_lt : t.val < s_np.nwit.val.length := by simp; omega
+    apply WP.spec_bind (Array.index_mut_usize_spec s_np.nwit t hnwit_lt)
+    rintro ⟨_, index_mut_back⟩ hidx
+    split
+    · rename_i hwalk
+      exact absurd hwalk htour'
+    · split
+      · rename_i hwalk
+        split
+        · split
+          · have hlo : self4.c.walk_lo.val ≤ r1.val := by scalar_tac
+            have hhi : r1.val ≤ self4.c.walk_hi.val := by scalar_tac
+            let s_w : Srch := { self4 with npend := a1, nwit := index_mut_back 0#usize }
+            have hI_w : Inv s_w :=
+              { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
+                n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
+                cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
+                nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng, ep_rng := hI_np.ep_rng }
+            have hFr_w : Update2Frame s_orig s_w t.val :=
+              hFr_np.trans
+                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+                  nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
+                  cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
+                  obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
+                  pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
+            apply WP.spec_bind (hWalk s_w nn4 hwalk hlo hhi hI_w hFr_w hPR4 hLt4 hnn4
+              (fun h => absurd h haot))
+            rintro ⟨b1, self5⟩ ⟨hb1, hWFr⟩
+            subst hb1
+            change ok (true, self5) ⦃ _ ⦄; rw [WP.spec_ok]
+            refine ⟨rfl, hWFr.inv hI_w, hFr_w.trans (hWFr.to_update2Frame t.val), ?_, ?_, ?_⟩
+            · rw [hWFr.npend]; exact ha1_t
+            · rw [hWFr.obs, hWFr.pend]; exact hPR4
+            · rw [hWFr.pend, hWFr.nobs]; exact hLt4
+          · change ok (true, _) ⦃ _ ⦄; rw [WP.spec_ok]
+            refine ⟨rfl, ?_, ?_, ha1_t, hPR4, hLt4⟩
+            · exact
+                { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
+                  n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
+                  cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
+                  nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng, ep_rng := hI_np.ep_rng }
+            · exact hFr_np.trans
+                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+                  nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
+                  cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
+                  obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
+                  pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
+        · change ok (true, _) ⦃ _ ⦄; rw [WP.spec_ok]
           refine ⟨rfl, ?_, ?_, ha1_t, hPR4, hLt4⟩
           · exact
               { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
@@ -1045,7 +1056,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
                 cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
                 obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
                 pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
-      · simp only [WP.spec_ok]
+      · change ok (true, _) ⦃ _ ⦄; rw [WP.spec_ok]
         refine ⟨rfl, ?_, ?_, ha1_t, hPR4, hLt4⟩
         · exact
             { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
@@ -1058,20 +1069,8 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
               cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
               obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
               pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
-    · simp only [hwalk, ite_false, WP.spec_ok]
-      refine ⟨rfl, ?_, ?_, ha1_t, hPR4, hLt4⟩
-      · exact
-          { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
-            n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
-            cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
-            nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng, ep_rng := hI_np.ep_rng }
-      · exact hFr_np.trans
-          { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
-            nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
-            cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
-            obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
-            pend_len := rfl, pend_old := fun _ _ => rfl, npend_old := fun _ _ => rfl }
 
+set_option maxHeartbeats 800000 in
 /-- Middle stage of `update2` on the head side (side 0): `lt` -> `upd_curtain_head` ->
 `upd_psi_head` -> `upd_crank_off` -> `upd_tau_off` -> `upd2Tail_spec`. -/
 theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
@@ -1089,7 +1088,7 @@ theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
     (hpos : ∀ p ≤ st.H + st.T, (s.pb.val[(60 + (st.H : Int) - p).toNat]!).val = (st.backV[p]! : Int))
     (hcor : 1 ≤ st.H → (s.lb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hd.headD 0 : Int) ∧
       st.hd.headD 0 < 6 ∧ (s.pb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hp.getD 1 0 : Int))
-    (hnxp : (s.pb.val[(60 + (st.H : Int)).toNat]!).val = (nx : Int))
+    (hnxp : (s.pb.val[(60 + (st.H : Int) + 1).toNat]!).val = (nx : Int))
     (hocc : ∀ p < 131072, ((s.occ.val[p]!).val ≠ 0 ↔ L42.occ' occ nx p = true))
     (halw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true))
     (hla : (ola.val = 1048576 ∧ ∀ p < st.H + st.T, ax st.backL[p]! ≠ ax d) ∨
@@ -1115,46 +1114,57 @@ theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
       PendRel p.2.obs p.2.pend t.val (p.2.npend.val[t.val]!).val P2 ∧
       PendLtNobs p.2.pend t.val (p.2.npend.val[t.val]!).val p.2.nobs.val ⦄ := by
   unfold upd2Mid
-  let s0 : Srch := { s with pend := v, gw := { s.gw with wi_ok := a } }
-  have hI0 : Inv s0 :=
+  have hI0 : Inv { s with pend := v, gw := { s.gw with wi_ok := a } } :=
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
       n_rng := hI.n_rng, nh_rng := hI.nh_rng, nt_rng := hI.nt_rng, nht_rng := hI.nht_rng
       cnt_rng := hI.cnt_rng, pos_ok := hI.pos_ok, pos_dist := hI.pos_dist
       nobs_rng := hI.nobs_rng, npend_rng := hI.npend_rng, ep_rng := hI.ep_rng }
-  have hFr0 : Update2Frame s s0 t.val :=
+  have hFr0 : Update2Frame s { s with pend := v, gw := { s.gw with wi_ok := a } } t.val :=
     { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
       cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
       obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
       pend_len := hv_len, pend_old := hv_old, npend_old := fun _ _ => rfl }
+  have hPR0' : PendRel ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).obs
+      ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend t.val nn.val P_filt := hPR0
+  have hLt0' : PendLtNobs ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend
+      t.val nn.val ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val := hLt0
+  have hobs0_lt : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val <
+      ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).obs.val.length := by show s.nobs.val < s.obs.val.length; omega
+  have hobs0_224 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val < 224 := by show s.nobs.val < 224; omega
+  have ht0_pend : t.val < ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend.val.length := by show t.val < v.val.length; omega
+  have hnh0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nh.val = st.H + 1 := hnh
+  have hnt0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nt.val = st.T := hnt
+  have hlet0 : ∀ p < st.H + st.T, (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).lb.val[(60 + (st.H : Int) - 1 - p).toNat]!).val = (st.backL[p]! : Int) := hlet
+  have hpos0 : ∀ p ≤ st.H + st.T, (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pb.val[(60 + (st.H : Int) - p).toNat]!).val = (st.backV[p]! : Int) := hpos
+  have hocc0 : ∀ p < 131072, ((({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).occ.val[p]!).val ≠ 0 ↔ L42.occ' occ nx p = true) := hocc
+  have halw0 : ∀ p, p < 131072 → ((({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).allowed.val[p]!).val ≠ 0 ↔ allowedR p = true) := halw
+  have hlb0 : (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).lb.val[(60 + (st.H : Int)).toNat]!).val = (d : Int) := hlb_new
+  have hnobs0_eq : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val = s.nobs.val := rfl
+  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at hI0 hFr0 hPR0' hLt0' hobs0_lt hobs0_224 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
   apply WP.spec_bind (lt_spec s0 li (by omega))
   intro e he_eq
-  dsimp only
   have he : e.val = d := by
-    rw [he_eq]
-    show (s.lb.val[(60 + li.val).toNat]!).val = d
-    rw [hli]
-    exact hlb_new
+    rw [he_eq, hli]
+    exact hlb0
   apply WP.spec_bind (upd_curtain_head hI0 st occ nx d P_filt P1 li ofa ola e t nn
-    hd6 he hli hnh hnt hHT hbL hbV hlet hsm hpos hocc halw hla
-    (by show s.nobs.val < s.obs.val.length; omega)
-    (by show s.nobs.val < 224; omega)
-    (by show t.val < v.val.length; omega)
-    (by omega) hcurt)
+    hd6 he hli hnh0 hnt0 hHT hbL hbV hlet0 hsm hpos0 hocc0 halw0 hla
+    hobs0_lt hobs0_224 ht0_pend (by omega) hcurt)
   rintro ⟨⟨ok1, nn1⟩, self1⟩ ⟨hok1, hAdd1⟩
-  dsimp only
   subst hok1
-  simp only [ite_true]
-  have hI1 : Inv self1 := hAdd1.inv hI0 (by show s.nobs.val + 1 ≤ 224; omega)
+  dsimp only at hAdd1
+  have hI1 : Inv self1 := hAdd1.inv hI0 (by omega)
   have hFr01 : Update2Frame s0 self1 t.val := hAdd1.frame
   have hFr1 : Update2Frame s self1 t.val := hFr0.trans hFr01
-  obtain ⟨hPR1, hLt1⟩ := hAdd1.pendRel hPR0 hLt0 (addCurtain_sub hcurt)
+  obtain ⟨hPR1, hLt1⟩ := hAdd1.pendRel hPR0' hLt0' (addCurtain_sub hcurt)
   have hnn1_le : nn1.val ≤ nn.val + 1 := by
-    rcases hAdd1.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩ <;> omega
+    rcases hAdd1.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
+    · rw [heq]; omega
+    · omega
   have hnobs1_le : self1.nobs.val ≤ s.nobs.val + 1 := by
     rcases hAdd1.2.2.2 with ⟨-, heq, -⟩ | ⟨-, hinc, -⟩
-    · rw [heq]; show s.nobs.val ≤ s.nobs.val + 1; omega
-    · show self1.nobs.val ≤ s.nobs.val + 1; omega
+    · rw [heq, hnobs0_eq]; omega
+    · omega
   apply WP.spec_bind (upd_psi_head hI1 st occ nx d P1 P2 li nxr e t nn1
     hd6 he hli hnx (by rw [hFr1.nh]; exact hnh) (by rw [hFr1.nt]; exact hnt) hHT
     (by rw [hFr1.lb, hFr1.pb]; exact hcor) (by rw [hFr1.pb]; exact hnxp)
@@ -1162,28 +1172,19 @@ theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
     (by rw [hFr1.obs_len]; omega) (by omega)
     (by rw [hFr1.pend_len]; exact ht_pend) (by omega) hpsi)
   rintro ⟨⟨ok2, nn2⟩, self2⟩ ⟨hok2, hAdd2⟩
-  dsimp only
   subst hok2
-  simp only [ite_true]
+  dsimp only at hAdd2
   have hI2 : Inv self2 := hAdd2.inv hI1 (by omega)
   have hFr2 : Update2Frame s self2 t.val := hFr1.trans hAdd2.frame
   obtain ⟨hPR2, hLt2⟩ := hAdd2.pendRel hPR1 hLt1 (addCorner_sub hpsi)
   have hnn2_le : nn2.val ≤ 224 := by
-    rcases hAdd2.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩ <;> omega
+    rcases hAdd2.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
+    · rw [heq]; omega
+    · omega
   apply WP.spec_bind (upd_crank_off self2 0#i32 li t nn2 e (by rw [hFr2.c]; exact hcrank))
-  rintro ⟨⟨ok3, nn3⟩, self3⟩ hcr_post
-  dsimp only
-  injection hcr_post with h31 hself3
-  injection h31 with hok3 hnn3
-  subst hok3 hnn3 hself3
-  simp only [ite_true]
+  rintro _ rfl
   apply WP.spec_bind (upd_tau_off self2 t r1 nn2 (by rw [hFr2.c]; exact htau))
-  rintro ⟨⟨ok4, nn4⟩, self4⟩ htau_post
-  dsimp only
-  injection htau_post with h41 hself4
-  injection h41 with hok4 hnn4
-  subst hok4 hnn4 hself4
-  simp only [ite_true]
+  rintro _ rfl
   refine WP.spec_mono (upd2Tail_spec s self2 t nn2 r1 P2 AotP (by omega) hnn2_le
     (by rw [hFr2.c]; exact htour) hI2 hFr2 hPR2 hLt2 hAotP_nwit hFine hAot hWalk) ?_
   rintro p ⟨hp1, hpI, hpFr, hpnp, hpPR, hpLt⟩
@@ -1192,6 +1193,7 @@ theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
   · rw [hpnp]; exact hpPR
   · rw [hpnp]; exact hpLt
 
+set_option maxHeartbeats 800000 in
 /-- Middle stage of `update2` on the tail side (side 1): `lt` -> `upd_curtain_tail` ->
 `upd_psi_tail` -> `upd_crank_off` -> `upd_tau_off` -> `upd2Tail_spec`. -/
 theorem upd2Mid_tail_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
@@ -1234,45 +1236,57 @@ theorem upd2Mid_tail_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
       PendRel p.2.obs p.2.pend t.val (p.2.npend.val[t.val]!).val P2 ∧
       PendLtNobs p.2.pend t.val (p.2.npend.val[t.val]!).val p.2.nobs.val ⦄ := by
   unfold upd2Mid
-  let s0 : Srch := { s with pend := v, gw := { s.gw with wi_ok := a } }
-  have hI0 : Inv s0 :=
+  have hI0 : Inv { s with pend := v, gw := { s.gw with wi_ok := a } } :=
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
       n_rng := hI.n_rng, nh_rng := hI.nh_rng, nt_rng := hI.nt_rng, nht_rng := hI.nht_rng
       cnt_rng := hI.cnt_rng, pos_ok := hI.pos_ok, pos_dist := hI.pos_dist
       nobs_rng := hI.nobs_rng, npend_rng := hI.npend_rng, ep_rng := hI.ep_rng }
-  have hFr0 : Update2Frame s s0 t.val :=
+  have hFr0 : Update2Frame s { s with pend := v, gw := { s.gw with wi_ok := a } } t.val :=
     { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
       cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
       obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
       pend_len := hv_len, pend_old := hv_old, npend_old := fun _ _ => rfl }
+  have hPR0' : PendRel ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).obs
+      ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend t.val nn.val P_filt := hPR0
+  have hLt0' : PendLtNobs ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend
+      t.val nn.val ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val := hLt0
+  have hobs0_lt : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val <
+      ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).obs.val.length := by show s.nobs.val < s.obs.val.length; omega
+  have hobs0_224 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val < 224 := by show s.nobs.val < 224; omega
+  have ht0_pend : t.val < ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend.val.length := by show t.val < v.val.length; omega
+  have hnh0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nh.val = st.H := hnh
+  have hnt0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nt.val = st.T + 1 := hnt
+  have hlet0 : ∀ p < st.H + st.T, (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).lb.val[(60 - (st.T : Int) + p).toNat]!).val = (st.fwdL[p]! : Int) := hlet
+  have hpos0 : ∀ p ≤ st.H + st.T, (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pb.val[(60 - (st.T : Int) + p).toNat]!).val = (st.fwdV[p]! : Int) := hpos
+  have hocc0 : ∀ p < 131072, ((({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).occ.val[p]!).val ≠ 0 ↔ L42.occ' occ nx p = true) := hocc
+  have halw0 : ∀ p, p < 131072 → ((({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).allowed.val[p]!).val ≠ 0 ↔ allowedR p = true) := halw
+  have hlb0 : (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).lb.val[(60 - ((st.T : Int) + 1)).toNat]!).val = (d : Int) := hlb_new
+  have hnobs0_eq : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val = s.nobs.val := rfl
+  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at hI0 hFr0 hPR0' hLt0' hobs0_lt hobs0_224 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
   apply WP.spec_bind (lt_spec s0 li (by omega))
   intro e he_eq
-  dsimp only
   have he : e.val = d := by
     rw [he_eq]
-    show (s.lb.val[(60 + li.val).toNat]!).val = d
     rw [show (60 + li.val).toNat = (60 - ((st.T : Int) + 1)).toNat by omega]
-    exact hlb_new
+    exact hlb0
   apply WP.spec_bind (upd_curtain_tail hI0 st occ nx d P_filt P1 li ofa ola e t nn
-    hd6 he hli hnh hnt hHT hfL hfV hlet hsm hpos hocc halw hla
-    (by show s.nobs.val < s.obs.val.length; omega)
-    (by show s.nobs.val < 224; omega)
-    (by show t.val < v.val.length; omega)
-    (by omega) hcurt)
+    hd6 he hli hnh0 hnt0 hHT hfL hfV hlet0 hsm hpos0 hocc0 halw0 hla
+    hobs0_lt hobs0_224 ht0_pend (by omega) hcurt)
   rintro ⟨⟨ok1, nn1⟩, self1⟩ ⟨hok1, hAdd1⟩
-  dsimp only
   subst hok1
-  simp only [ite_true]
-  have hI1 : Inv self1 := hAdd1.inv hI0 (by show s.nobs.val + 1 ≤ 224; omega)
+  dsimp only at hAdd1
+  have hI1 : Inv self1 := hAdd1.inv hI0 (by omega)
   have hFr1 : Update2Frame s self1 t.val := hFr0.trans hAdd1.frame
-  obtain ⟨hPR1, hLt1⟩ := hAdd1.pendRel hPR0 hLt0 (addCurtain_sub hcurt)
+  obtain ⟨hPR1, hLt1⟩ := hAdd1.pendRel hPR0' hLt0' (addCurtain_sub hcurt)
   have hnn1_le : nn1.val ≤ nn.val + 1 := by
-    rcases hAdd1.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩ <;> omega
+    rcases hAdd1.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
+    · rw [heq]; omega
+    · omega
   have hnobs1_le : self1.nobs.val ≤ s.nobs.val + 1 := by
     rcases hAdd1.2.2.2 with ⟨-, heq, -⟩ | ⟨-, hinc, -⟩
-    · rw [heq]; show s.nobs.val ≤ s.nobs.val + 1; omega
-    · show self1.nobs.val ≤ s.nobs.val + 1; omega
+    · rw [heq, hnobs0_eq]; omega
+    · omega
   apply WP.spec_bind (upd_psi_tail hI1 st occ nx d P1 P2 li nxr e t nn1
     hd6 he hli hnx (by rw [hFr1.nh]; exact hnh) (by rw [hFr1.nt]; exact hnt) hHT
     (by rw [hFr1.lb, hFr1.pb]; exact hcor) (by rw [hFr1.pb]; exact hnxp)
@@ -1280,28 +1294,19 @@ theorem upd2Mid_tail_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
     (by rw [hFr1.obs_len]; omega) (by omega)
     (by rw [hFr1.pend_len]; exact ht_pend) (by omega) hpsi)
   rintro ⟨⟨ok2, nn2⟩, self2⟩ ⟨hok2, hAdd2⟩
-  dsimp only
   subst hok2
-  simp only [ite_true]
+  dsimp only at hAdd2
   have hI2 : Inv self2 := hAdd2.inv hI1 (by omega)
   have hFr2 : Update2Frame s self2 t.val := hFr1.trans hAdd2.frame
   obtain ⟨hPR2, hLt2⟩ := hAdd2.pendRel hPR1 hLt1 (addCorner_sub hpsi)
   have hnn2_le : nn2.val ≤ 224 := by
-    rcases hAdd2.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩ <;> omega
+    rcases hAdd2.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
+    · rw [heq]; omega
+    · omega
   apply WP.spec_bind (upd_crank_off self2 1#i32 li t nn2 e (by rw [hFr2.c]; exact hcrank))
-  rintro ⟨⟨ok3, nn3⟩, self3⟩ hcr_post
-  dsimp only
-  injection hcr_post with h31 hself3
-  injection h31 with hok3 hnn3
-  subst hok3 hnn3 hself3
-  simp only [ite_true]
+  rintro _ rfl
   apply WP.spec_bind (upd_tau_off self2 t r1 nn2 (by rw [hFr2.c]; exact htau))
-  rintro ⟨⟨ok4, nn4⟩, self4⟩ htau_post
-  dsimp only
-  injection htau_post with h41 hself4
-  injection h41 with hok4 hnn4
-  subst hok4 hnn4 hself4
-  simp only [ite_true]
+  rintro _ rfl
   refine WP.spec_mono (upd2Tail_spec s self2 t nn2 r1 P2 AotP (by omega) hnn2_le
     (by rw [hFr2.c]; exact htour) hI2 hFr2 hPR2 hLt2 hAotP_nwit hFine hAot hWalk) ?_
   rintro p ⟨hp1, hpI, hpFr, hpnp, hpPR, hpLt⟩
@@ -1323,7 +1328,7 @@ theorem update2_head_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _ro
     (hpos : ∀ p ≤ st.H + st.T, (s.pb.val[(60 + (st.H : Int) - p).toNat]!).val = (st.backV[p]! : Int))
     (hcor : 1 ≤ st.H → (s.lb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hd.headD 0 : Int) ∧
       st.hd.headD 0 < 6 ∧ (s.pb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hp.getD 1 0 : Int))
-    (hnxp : (s.pb.val[(60 + (st.H : Int)).toNat]!).val = (nx : Int))
+    (hnxp : (s.pb.val[(60 + (st.H : Int) + 1).toNat]!).val = (nx : Int))
     (hocc : ∀ p < 131072, ((s.occ.val[p]!).val ≠ 0 ↔ L42.occ' occ nx p = true))
     (halw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true))
     (hLa_pre : LaOk s_pre st) (hola : ola = s_pre.la.val[ax d]!)
@@ -1371,14 +1376,41 @@ theorem update2_head_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _ro
   step as ⟨i7, hi7⟩
   step as ⟨nzb, hnzbv, hnzb⟩
   have hbx : nxb.bv.getLsbD (cbit (L42.cx nxr.val.toNat)) = true := by
-    rw [hnxb, one_shl_bit _ _ (by omega)]
-    unfold cbit; rw [hi3, hi2]; simp
+    have heq : cbit (L42.cx nxr.val.toNat) = i3.val.toNat := by unfold cbit; rw [hi3, hi2]
+    have hbv : nxb.bv = (1#64 : BitVec 64) <<< i3.val.toNat := by
+      apply BitVec.eq_of_toNat_eq
+      change nxb.val = ((1#64 : BitVec 64) <<< i3.val.toNat).toNat
+      rw [hnxbv, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat]
+      have hlt64 : i3.val.toNat < 64 := by omega
+      simp [U64.size, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hlt64, U64.numBits]
+    rw [heq, show nxb.bv.getLsbD i3.val.toNat = ((1#64 : BitVec 64) <<< i3.val.toNat).getLsbD i3.val.toNat from
+      congrArg (fun b => BitVec.getLsbD b i3.val.toNat) hbv]
+    rw [one_shl_bit i3.val.toNat i3.val.toNat (by omega)]
+    simp
   have hby : nyb.bv.getLsbD (cbit (L42.cy nxr.val.toNat)) = true := by
-    rw [hnyb, one_shl_bit _ _ (by omega)]
-    unfold cbit; rw [hi5, hi4]; simp
+    have heq : cbit (L42.cy nxr.val.toNat) = i5.val.toNat := by unfold cbit; rw [hi5, hi4]
+    have hbv : nyb.bv = (1#64 : BitVec 64) <<< i5.val.toNat := by
+      apply BitVec.eq_of_toNat_eq
+      change nyb.val = ((1#64 : BitVec 64) <<< i5.val.toNat).toNat
+      rw [hnybv, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat]
+      have hlt64 : i5.val.toNat < 64 := by omega
+      simp [U64.size, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hlt64, U64.numBits]
+    rw [heq, show nyb.bv.getLsbD i5.val.toNat = ((1#64 : BitVec 64) <<< i5.val.toNat).getLsbD i5.val.toNat from
+      congrArg (fun b => BitVec.getLsbD b i5.val.toNat) hbv]
+    rw [one_shl_bit i5.val.toNat i5.val.toNat (by omega)]
+    simp
   have hbz : nzb.bv.getLsbD (cbit (L42.cz nxr.val.toNat)) = true := by
-    rw [hnzb, one_shl_bit _ _ (by omega)]
-    unfold cbit; rw [hi7, hi6]; simp
+    have heq : cbit (L42.cz nxr.val.toNat) = i7.val.toNat := by unfold cbit; rw [hi7, hi6]
+    have hbv : nzb.bv = (1#64 : BitVec 64) <<< i7.val.toNat := by
+      apply BitVec.eq_of_toNat_eq
+      change nzb.val = ((1#64 : BitVec 64) <<< i7.val.toNat).toNat
+      rw [hnzbv, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat]
+      have hlt64 : i7.val.toNat < 64 := by omega
+      simp [U64.size, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hlt64, U64.numBits]
+    rw [heq, show nzb.bv.getLsbD i7.val.toNat = ((1#64 : BitVec 64) <<< i7.val.toNat).getLsbD i7.val.toNat from
+      congrArg (fun b => BitVec.getLsbD b i7.val.toNat) hbv]
+    rw [one_shl_bit i7.val.toNat i7.val.toNat (by omega)]
+    simp
   have hP0' : PendRel s.obs s.pend (t.val - 1) no.val P0 := by
     rw [show t.val - 1 = st.H + st.T by omega, hno_eq]; exact hP0
   have hLt0' : PendLtNobs s.pend (t.val - 1) no.val s.nobs.val := by
@@ -1392,11 +1424,12 @@ theorem update2_head_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _ro
   apply WP.spec_bind (u2loop_spec s a nxr t no nxb nyb nzb (by omega) (by omega) hno_le hnx0
     hbx hby hbz hpar)
   rintro ⟨v, nn⟩ ⟨hv_len, hv_old, hnn_le, hkeep⟩
-  dsimp only
   have hfilt' : ∀ ob ∈ P0, nxr.val.toNat ∉ ob → ob ∈ P_filt := by
     rw [show nxr.val.toNat = nx by omega]; exact hfilt
   obtain ⟨hPR_mid, hLt_mid⟩ := pendRel_of_u2loop hnx0 hP0' hLt0' hfilt' hkeep
-  have hnn_room : nn.val + 2 ≤ 224 := by rw [hno_eq] at hnn_le; omega
+  have hnn_room : nn.val + 2 ≤ 224 := by
+    have hno_r : no.val + 2 ≤ 224 := by rw [hno_eq]; exact hno_room
+    exact Nat.le_trans (Nat.add_le_add_right hnn_le 2) hno_r
   have hla := laOk_to_hla hLa_pre hd6 hola
   refine WP.spec_mono (upd2Mid_head_spec s hI st occ nx d P_filt P1 P2 li nxr ofa ola r1 t nn a v
     AotP hd6 hli hnx hnh hnt hHT htv hlb_new hbL hbV hlet hsm hpos hcor hnxp hocc halw hla
@@ -1467,14 +1500,41 @@ theorem update2_tail_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _ro
   step as ⟨i7, hi7⟩
   step as ⟨nzb, hnzbv, hnzb⟩
   have hbx : nxb.bv.getLsbD (cbit (L42.cx nxr.val.toNat)) = true := by
-    rw [hnxb, one_shl_bit _ _ (by omega)]
-    unfold cbit; rw [hi3, hi2]; simp
+    have heq : cbit (L42.cx nxr.val.toNat) = i3.val.toNat := by unfold cbit; rw [hi3, hi2]
+    have hbv : nxb.bv = (1#64 : BitVec 64) <<< i3.val.toNat := by
+      apply BitVec.eq_of_toNat_eq
+      change nxb.val = ((1#64 : BitVec 64) <<< i3.val.toNat).toNat
+      rw [hnxbv, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat]
+      have hlt64 : i3.val.toNat < 64 := by omega
+      simp [U64.size, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hlt64, U64.numBits]
+    rw [heq, show nxb.bv.getLsbD i3.val.toNat = ((1#64 : BitVec 64) <<< i3.val.toNat).getLsbD i3.val.toNat from
+      congrArg (fun b => BitVec.getLsbD b i3.val.toNat) hbv]
+    rw [one_shl_bit i3.val.toNat i3.val.toNat (by omega)]
+    simp
   have hby : nyb.bv.getLsbD (cbit (L42.cy nxr.val.toNat)) = true := by
-    rw [hnyb, one_shl_bit _ _ (by omega)]
-    unfold cbit; rw [hi5, hi4]; simp
+    have heq : cbit (L42.cy nxr.val.toNat) = i5.val.toNat := by unfold cbit; rw [hi5, hi4]
+    have hbv : nyb.bv = (1#64 : BitVec 64) <<< i5.val.toNat := by
+      apply BitVec.eq_of_toNat_eq
+      change nyb.val = ((1#64 : BitVec 64) <<< i5.val.toNat).toNat
+      rw [hnybv, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat]
+      have hlt64 : i5.val.toNat < 64 := by omega
+      simp [U64.size, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hlt64, U64.numBits]
+    rw [heq, show nyb.bv.getLsbD i5.val.toNat = ((1#64 : BitVec 64) <<< i5.val.toNat).getLsbD i5.val.toNat from
+      congrArg (fun b => BitVec.getLsbD b i5.val.toNat) hbv]
+    rw [one_shl_bit i5.val.toNat i5.val.toNat (by omega)]
+    simp
   have hbz : nzb.bv.getLsbD (cbit (L42.cz nxr.val.toNat)) = true := by
-    rw [hnzb, one_shl_bit _ _ (by omega)]
-    unfold cbit; rw [hi7, hi6]; simp
+    have heq : cbit (L42.cz nxr.val.toNat) = i7.val.toNat := by unfold cbit; rw [hi7, hi6]
+    have hbv : nzb.bv = (1#64 : BitVec 64) <<< i7.val.toNat := by
+      apply BitVec.eq_of_toNat_eq
+      change nzb.val = ((1#64 : BitVec 64) <<< i7.val.toNat).toNat
+      rw [hnzbv, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat]
+      have hlt64 : i7.val.toNat < 64 := by omega
+      simp [U64.size, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hlt64, U64.numBits]
+    rw [heq, show nzb.bv.getLsbD i7.val.toNat = ((1#64 : BitVec 64) <<< i7.val.toNat).getLsbD i7.val.toNat from
+      congrArg (fun b => BitVec.getLsbD b i7.val.toNat) hbv]
+    rw [one_shl_bit i7.val.toNat i7.val.toNat (by omega)]
+    simp
   have hP0' : PendRel s.obs s.pend (t.val - 1) no.val P0 := by
     rw [show t.val - 1 = st.H + st.T by omega, hno_eq]; exact hP0
   have hLt0' : PendLtNobs s.pend (t.val - 1) no.val s.nobs.val := by
@@ -1488,11 +1548,12 @@ theorem update2_tail_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _ro
   apply WP.spec_bind (u2loop_spec s a nxr t no nxb nyb nzb (by omega) (by omega) hno_le hnx0
     hbx hby hbz hpar)
   rintro ⟨v, nn⟩ ⟨hv_len, hv_old, hnn_le, hkeep⟩
-  dsimp only
   have hfilt' : ∀ ob ∈ P0, nxr.val.toNat ∉ ob → ob ∈ P_filt := by
     rw [show nxr.val.toNat = nx by omega]; exact hfilt
   obtain ⟨hPR_mid, hLt_mid⟩ := pendRel_of_u2loop hnx0 hP0' hLt0' hfilt' hkeep
-  have hnn_room : nn.val + 2 ≤ 224 := by rw [hno_eq] at hnn_le; omega
+  have hnn_room : nn.val + 2 ≤ 224 := by
+    have hno_r : no.val + 2 ≤ 224 := by rw [hno_eq]; exact hno_room
+    exact Nat.le_trans (Nat.add_le_add_right hnn_le 2) hno_r
   have hla := faOk_to_hla hFa_pre hd6 hofa
   refine WP.spec_mono (upd2Mid_tail_spec s hI st occ nx d P_filt P1 P2 li nxr ofa ola r1 t nn a v
     AotP hd6 hli hnx hnh hnt hHT htv hlb_new hfL hfV hlet hsm hpos hcor hnxp hocc halw hla
@@ -1516,7 +1577,7 @@ theorem update2_head (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.A
     (hpos : ∀ p ≤ st.H + st.T, (s.pb.val[(60 + (st.H : Int) - p).toNat]!).val = (st.backV[p]! : Int))
     (hcor : 1 ≤ st.H → (s.lb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hd.headD 0 : Int) ∧
       st.hd.headD 0 < 6 ∧ (s.pb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hp.getD 1 0 : Int))
-    (hnxp : (s.pb.val[(60 + (st.H : Int)).toNat]!).val = (nx : Int))
+    (hnxp : (s.pb.val[(60 + (st.H : Int) + 1).toNat]!).val = (nx : Int))
     (hocc : ∀ p < 131072, ((s.occ.val[p]!).val ≠ 0 ↔ L42.occ' occ nx p = true))
     (halw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true))
     (hLa_pre : LaOk s_pre st) (hola : ola = s_pre.la.val[ax d]!)

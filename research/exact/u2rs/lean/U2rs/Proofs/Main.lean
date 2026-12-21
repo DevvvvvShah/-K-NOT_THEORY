@@ -42,10 +42,17 @@ namespace U2rs.Main
 
 theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {r : β}
     (h : (x >>= f) = ok r) : ∃ a, x = ok a ∧ f a = ok r := by
+  have hm := congrArg Result.match h
   cases x with
-  | ok a => exact ⟨a, rfl, h⟩
-  | fail _ => cases h
-  | div => cases h
+  | ret a => exact ⟨a, rfl, by simpa using h⟩
+  | vis e k =>
+    have h1 : (vis e k >>= f).match = MatchResult.vis e (fun x => k x >>= f) := by
+      simp [bind_vis, Result.match.vis]
+    rw [h1, Result.match.ok] at hm; cases hm
+  | div =>
+    have h1 : (div >>= f).match = MatchResult.div := by
+      simp [bind_div, Result.match.div]
+    rw [h1, Result.match.ok] at hm; cases hm
 
 theorem ok_of_spec {α : Type} {e : Result α} {P : α → Prop} {r : α}
     (hs : e ⦃ x => P x ⦄) (he : e = ok r) : P r := by
