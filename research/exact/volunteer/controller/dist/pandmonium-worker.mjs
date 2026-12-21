@@ -632,13 +632,14 @@ async function refresh(fresh) {
     }
     const sz = s.sizing;
     if (sz) {
-      const capTxt = sz.max_parts ? ', max ' + sz.max_parts + ' parts/fork' : '';
+      const forksTxt = (sz.active_forks || 0) + ' active fork' + (sz.active_forks === 1 ? '' : 's') + ', ' + (sz.open_wus ?? '?') + ' open WUs';
+      const capTxt = sz.max_parts ? ', cap ' + sz.max_parts + ' parts/fork' : '';
       if (sz.mode === 'auto') {
-        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): median ' + sz.med_sec + 's/part (' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = forksTxt + ' · ' + sz.target_run_minutes + 'm target' + capTxt + ' (median ' + sz.med_sec + 's/part, ' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/fork)';
       } else if (sz.mode === 'cold-start') {
-        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): cold start (' + sz.sample_count + '/4 samples) → fair-share ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = forksTxt + ' · ' + sz.target_run_minutes + 'm target' + capTxt + ' (cold start ' + sz.sample_count + '/4) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/fork)';
       } else {
-        $('sizinginfo').textContent = 'Manual fixed: ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = forksTxt + ' · manual fixed → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/fork)';
       }
     } else {
       $('sizinginfo').textContent = '';
@@ -1011,7 +1012,7 @@ const ID_RE = /^[0-9a-f]{32}$/;
 const TABLES = ['forks', 'assignments', 'live_wus', 'accepted', 'collecting', 'progress', 'jobs', 'events', 'settings'];
 const KEYS_TTL_MS = 3600 * 1000;
 const KEYS_FORCE_GAP_MS = 60 * 1000;   // an unknown key id forces a refetch of the keys at most this often
-const ADMIN_STATE_CACHE_MS = 15 * 1000;
+const ADMIN_STATE_CACHE_MS = 30 * 1000;
 let accessKeys = { team: '', t: 0, tried: 0, keys: null };
 let stateMemo = null;                  // {t, db, data}: short-lived cache for /admin/api/state
 
@@ -1334,6 +1335,8 @@ async function state(env, H) {
       sizing = {
         target_run_minutes: targetMin,
         max_parts: est.maxParts ?? maxParts,
+        active_forks: activeForks,
+        open_wus: openCount,
         mode: est.mode,
         med_sec: est.medSec === null ? null : Math.round(est.medSec * 10) / 10,
         sample_count: est.sampleCount,
@@ -1847,10 +1850,10 @@ const COLLECT_RETRY_MS = 20 * 60 * 1000;   // a collect that has not answered af
 const MAX_COLLECT_DISPATCHES = 3;          // ... at most twice (three starts in all); then the assignment fails
 const STUCK_MS = 30 * 60 * 1000;           // a run that has not started, or a running one that is not heard of, after this long
 const LAST_WEBHOOK_GAP_MS = 60 * 1000;     // last_webhook is written at most once a minute
-const STATUS_CACHE_S = 30;                 // /status is kept this many seconds
+const STATUS_CACHE_S = 60;                 // /status is kept this many seconds
 const FINISHED_SHOWN = 20;                 // finished assignments in /status (all live ones are always shown)
-const PRUNE_AFTER_MS = 2 * 24 * 3600 * 1000;
-const PRUNE_EVERY_MS = 24 * 3600 * 1000;
+const PRUNE_AFTER_MS = 6 * 3600 * 1000;    // keep finished progress/jobs for 6h so D1 stays tiny
+const PRUNE_EVERY_MS = 6 * 3600 * 1000;
 const MAX_DEADLINE_HOURS = 24;             // the longest deadline the operator may set
 const DEFAULT_INTERVAL_MIN = 5;            // minutes between scheduler passes unless the operator sets another
 const DEFAULT_TARGET_RUN_MIN = 300;        // 5h target sprint per fork (matches vol-run.yml 300m soft timeout; 0 = manual fixed WUs)
@@ -1975,7 +1978,8 @@ async function ensureIndexes(env) {
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, finished)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_run_id ON assignments(run_id)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_live_wus_assignment ON live_wus(assignment)'),
-      q(env, 'CREATE INDEX IF NOT EXISTS idx_progress_state_updated ON progress(state, updated DESC)'),
+      q(env, 'DROP INDEX IF EXISTS idx_progress_state_updated'),
+      q(env, 'CREATE INDEX IF NOT EXISTS idx_progress_asg_state ON progress(assignment, state)'),
     ]);
   } catch { /* non-fatal: tables may not exist yet on a fresh DB */ }
 }
@@ -2753,15 +2757,20 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
   const maxWus = maxAssignmentWus({ wu_size: size }, effectiveMaxParts);
   const fb = Math.max(1, Math.min(maxWus, Math.floor(Number(fallbackWus) || 1)));
   const tMin = targetMin === undefined || targetMin === '' || targetMin === null ? DEFAULT_TARGET_RUN_MIN : Number(targetMin);
-  // Bounded indexed lookup: only read progress of the 5 most recent assignments of this campaign (never full-table scan).
+  // Strictly PK-bounded lookup: query each of the 3 most recent assignments by (assignment, state) with no ORDER BY
+  // so SQLite NEVER scans historical rows of other campaigns.
   const recentIds = (await rows(env, `SELECT id FROM assignments WHERE campaign = ? AND state IN ('done','running','collecting')
-    ORDER BY created DESC LIMIT 5`, campaign)).map(x => x.id);
-  let samples = [];
-  if (recentIds.length) {
-    const ph = recentIds.map(() => '?').join(',');
-    samples = (await rows(env, `SELECT seconds AS s FROM progress
-      WHERE assignment IN (${ph}) AND state = 'done' AND seconds > 0 ORDER BY updated DESC LIMIT 40`, ...recentIds))
-      .map(x => Number(x.s)).filter(x => Number.isFinite(x) && x > 0);
+    ORDER BY created DESC LIMIT 3`, campaign)).map(x => x.id);
+  const samples = [];
+  for (const id of recentIds) {
+    if (samples.length >= 40) break;
+    const need = 40 - samples.length;
+    const partRows = await rows(env, `SELECT seconds AS s FROM progress
+      WHERE assignment = ? AND state = 'done' AND seconds > 0 LIMIT ?`, id, need);
+    for (const r of partRows) {
+      const v = Number(r.s);
+      if (Number.isFinite(v) && v > 0) samples.push(v);
+    }
   }
   const sampleCount = samples.length;
   const medSec = sampleCount > 0 ? Math.max(0.5, medianOf(samples)) : null;
@@ -2861,7 +2870,7 @@ export async function prune(env) {
   await env.DB.batch([
     q(env, `DELETE FROM progress WHERE ${old}`, iso(t - PRUNE_AFTER_MS)),
     q(env, `DELETE FROM jobs WHERE ${old}`, iso(t - PRUNE_AFTER_MS)),
-    q(env, 'DELETE FROM events WHERE rowid <= (SELECT MAX(rowid) FROM events) - 1000'),
+    q(env, 'DELETE FROM events WHERE rowid <= (SELECT MAX(rowid) FROM events) - 200'),
   ]);
   await setSetting(env, 'last_prune', iso(t));
   return { skipped: false };

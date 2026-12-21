@@ -19,7 +19,7 @@ const ID_RE = /^[0-9a-f]{32}$/;
 const TABLES = ['forks', 'assignments', 'live_wus', 'accepted', 'collecting', 'progress', 'jobs', 'events', 'settings'];
 const KEYS_TTL_MS = 3600 * 1000;
 const KEYS_FORCE_GAP_MS = 60 * 1000;   // an unknown key id forces a refetch of the keys at most this often
-const ADMIN_STATE_CACHE_MS = 15 * 1000;
+const ADMIN_STATE_CACHE_MS = 30 * 1000;
 let accessKeys = { team: '', t: 0, tried: 0, keys: null };
 let stateMemo = null;                  // {t, db, data}: short-lived cache for /admin/api/state
 
@@ -342,6 +342,8 @@ async function state(env, H) {
       sizing = {
         target_run_minutes: targetMin,
         max_parts: est.maxParts ?? maxParts,
+        active_forks: activeForks,
+        open_wus: openCount,
         mode: est.mode,
         med_sec: est.medSec === null ? null : Math.round(est.medSec * 10) / 10,
         sample_count: est.sampleCount,

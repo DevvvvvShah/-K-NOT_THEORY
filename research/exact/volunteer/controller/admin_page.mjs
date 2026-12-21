@@ -630,13 +630,14 @@ async function refresh(fresh) {
     }
     const sz = s.sizing;
     if (sz) {
-      const capTxt = sz.max_parts ? ', max ' + sz.max_parts + ' parts/fork' : '';
+      const forksTxt = (sz.active_forks || 0) + ' active fork' + (sz.active_forks === 1 ? '' : 's') + ', ' + (sz.open_wus ?? '?') + ' open WUs';
+      const capTxt = sz.max_parts ? ', cap ' + sz.max_parts + ' parts/fork' : '';
       if (sz.mode === 'auto') {
-        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): median ' + sz.med_sec + 's/part (' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = forksTxt + ' · ' + sz.target_run_minutes + 'm target' + capTxt + ' (median ' + sz.med_sec + 's/part, ' + sz.sample_count + ' samples) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/fork)';
       } else if (sz.mode === 'cold-start') {
-        $('sizinginfo').textContent = 'Auto-sizing (' + sz.target_run_minutes + ' min target' + capTxt + '): cold start (' + sz.sample_count + '/4 samples) → fair-share ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = forksTxt + ' · ' + sz.target_run_minutes + 'm target' + capTxt + ' (cold start ' + sz.sample_count + '/4) → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/fork)';
       } else {
-        $('sizinginfo').textContent = 'Manual fixed: ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/run)';
+        $('sizinginfo').textContent = forksTxt + ' · manual fixed → ' + sz.computed_wus + ' WUs (' + sz.computed_parts.toLocaleString() + ' parts/fork)';
       }
     } else {
       $('sizinginfo').textContent = '';

@@ -107,4 +107,4 @@ CREATE INDEX IF NOT EXISTS idx_assignments_state_created ON assignments(state, c
 CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, finished);
 CREATE INDEX IF NOT EXISTS idx_assignments_run_id ON assignments(run_id);
 CREATE INDEX IF NOT EXISTS idx_live_wus_assignment ON live_wus(assignment);
-CREATE INDEX IF NOT EXISTS idx_progress_state_updated ON progress(state, updated DESC);
+CREATE INDEX IF NOT EXISTS idx_progress_asg_state ON progress(assignment, state);

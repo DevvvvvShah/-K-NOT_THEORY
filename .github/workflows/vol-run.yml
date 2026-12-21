@@ -97,22 +97,26 @@ jobs:
           parts = [R for w in sorted(wus) for R in range(w * wu_size, min(M, (w + 1) * wu_size))]
           assert 1 <= len(parts) <= 2048, "a run has at most 2048 parts"
           # Cap matrix VMs at max_jobs (at most 20) so every runner boots once and processes a balanced share.
-          # With the controller's order (costliest first, checked here to be exactly these parts), the
-          # parts are dealt in a snake: bins 0..b-1, then b-1..0, and so on. Without it they are dealt
-          # round-robin by R, so neighbouring parts, which tend to cost alike, go to different jobs.
+          # Deal whole WUs together into bins so that at the 5h soft timeout every completed group of wu_size
+          # parts forms a full bankable WU (instead of leaving partial WUs scattered across different VMs).
           k = int(r.get("parts_per_job", 4))
           assert 1 <= k <= 8, "parts_per_job must be in 1..8"
           max_jobs = min(int(r.get("max_jobs", 20)), 20)
-          n_bins = min(len(parts), max_jobs)
-          seq = parts
           if os.environ.get("ORDER"):
               order = [int(x) for x in os.environ["ORDER"].split(",")]
               assert sorted(order) == sorted(parts), "order must list exactly the parts of the work units"
-              seq = order
-          bins = [[] for _ in range(n_bins)]
-          for i, R in enumerate(seq):
-              lap, pos = divmod(i, n_bins)
-              bins[pos if lap % 2 == 0 or not os.environ.get("ORDER") else n_bins - 1 - pos].append(R)
+          wu_groups = [list(range(w * wu_size, min(M, (w + 1) * wu_size))) for w in sorted(wus)]
+          if len(wu_groups) >= max_jobs:
+              n_bins = max_jobs
+              bins = [[] for _ in range(n_bins)]
+              for i, grp in enumerate(wu_groups):
+                  lap, pos = divmod(i, n_bins)
+                  bins[pos if lap % 2 == 0 else n_bins - 1 - pos].extend(grp)
+          else:
+              n_bins = min(len(parts), max_jobs)
+              bins = [[] for _ in range(n_bins)]
+              for i, R in enumerate(parts):
+                  bins[i % n_bins].append(R)
           print("skip_started=" + ("1" if len(parts) > 80 else "0"))
           # The binary built once by vol-build.yml, if the campaign pins one.
           pin = r.get("check42")
@@ -356,25 +360,37 @@ jobs:
           cores=$(nproc)
           JOB_START=$(date +%s)
           SOFT_LIMIT=$((JOB_START + 300 * 60))
+          HARD_WAIT_LIMIT=$((JOB_START + 325 * 60))
           running=0
           for R in $PARTS; do
             if [ "$(date +%s)" -ge "$SOFT_LIMIT" ]; then
-              echo "soft timeout reached; waiting for in-flight parts and uploading completed results" >&2
+              echo "soft timeout reached; waiting up to 25m for in-flight parts and uploading completed results" >&2
               break
             fi
             if [ "$running" -ge "$cores" ]; then wait -n; running=$((running - 1)); fi
             run_part "$R" &
             running=$((running + 1))
           done
-          wait
+          while [ -n "$(jobs -pr)" ]; do
+            if [ "$(date +%s)" -ge "$HARD_WAIT_LIMIT" ]; then
+              echo "hard wait limit (325m) reached; stopping straggler parts to upload completed results before 340m timeout" >&2
+              for pid in $(jobs -pr); do pkill -TERM -P "$pid" 2>/dev/null || true; kill -TERM "$pid" 2>/dev/null || true; done
+              sleep 3
+              for pid in $(jobs -pr); do pkill -KILL -P "$pid" 2>/dev/null || true; kill -KILL "$pid" 2>/dev/null || true; done
+              break
+            fi
+            sleep 5
+          done
+          wait || true
           post_bin ok || true
-          ls out
+          ls out || true
 
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: parts-${{ strategy.job-index }}
           path: out/
-          if-no-files-found: error
+          if-no-files-found: warn
 
   result:
     needs: [build, part]

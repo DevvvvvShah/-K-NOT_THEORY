@@ -657,7 +657,7 @@ test('/status is public, cached, and holds no secrets or installation ids', asyn
   const r = await worker.fetch(new Request('https://c.example/status'), env);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
-  assert.match(r.headers.get('Cache-Control'), /max-age=30/);
+  assert.match(r.headers.get('Cache-Control'), /max-age=60/);
   const text = await r.text();
   const s = JSON.parse(text);
   assert.equal(s.campaign, 'C');
@@ -1144,7 +1144,7 @@ test('/status: all live assignments and the 20 latest finished ones, in few data
   assert.equal(st.assignments.find(a => a.id === pad(30)), undefined, 'older finished ones are not shown');
 });
 
-test('/status: kept for 30 seconds in the isolate and in caches.default', async () => {
+test('/status: kept for 60 seconds in the isolate and in caches.default', async () => {
   await addFork(7, 'alice/-K-NOT_THEORY');
   const store = new Map();
   globalThis.caches = { default: {
@@ -1173,31 +1173,31 @@ test('/status: kept for 30 seconds in the isolate and in caches.default', async 
   const n = reads;
   await get();
   assert.equal(reads, n);
-  env.CLOCK = () => T0 + 31e3;
+  env.CLOCK = () => T0 + 61e3;
   await get();
   assert.ok(reads > n);
 });
 
-test('prune: progress and jobs of assignments that ended more than 2 days ago are deleted, once a day', async () => {
+test('prune: progress and jobs of assignments that ended more than 6 hours ago are deleted, every 6 hours', async () => {
   const { prune } = mod;
-  const day = 24 * 3600e3;
+  const hr = 3600e3;
   const ins = (id, state, ago) => {
     env.DB.raw.exec(`INSERT INTO assignments (id, campaign, repo, wus, state, created, finished) VALUES ('${id}', 'C', 'r/${id}', '[1]', '${state}', 'x', '${new Date(T0 - ago).toISOString()}')`);
     env.DB.raw.exec(`INSERT INTO progress (assignment, R, state) VALUES ('${id}', 1, 'done')`);
     env.DB.raw.exec(`INSERT INTO jobs (assignment, job_id, status) VALUES ('${id}', 1, 'completed')`);
   };
-  ins('old', 'done', 3 * day);
-  ins('oldfail', 'failed', 30 * day);
-  ins('recent', 'done', 1 * day);
-  ins('live', 'running', 30 * day);          // live: never pruned
+  ins('old', 'done', 8 * hr);
+  ins('oldfail', 'failed', 30 * 24 * hr);
+  ins('recent', 'done', 2 * hr);
+  ins('live', 'running', 30 * 24 * hr);       // live: never pruned
   assert.deepEqual(await prune(env), { skipped: false });
   assert.deepEqual(all('SELECT DISTINCT assignment FROM progress ORDER BY 1').map(r => r.assignment), ['live', 'recent']);
   assert.deepEqual(all('SELECT DISTINCT assignment FROM jobs ORDER BY 1').map(r => r.assignment), ['live', 'recent']);
   assert.equal(all('SELECT * FROM assignments').length, 4, 'the assignments themselves stay');
-  ins('x', 'done', 4 * day);
+  ins('x', 'done', 10 * hr);
   assert.deepEqual(await prune(env), { skipped: true });
   assert.equal(all(`SELECT * FROM progress WHERE assignment = 'x'`).length, 1);
-  env.CLOCK = () => T0 + day + 1000;
+  env.CLOCK = () => T0 + 6 * hr + 1000;
   assert.deepEqual(await prune(env), { skipped: false });
   assert.equal(all(`SELECT * FROM progress WHERE assignment = 'x'`).length, 0);
   assert.deepEqual(all('SELECT DISTINCT assignment FROM progress ORDER BY 1').map(r => r.assignment), ['live']);
