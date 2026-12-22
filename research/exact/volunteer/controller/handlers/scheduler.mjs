@@ -260,19 +260,22 @@ export async function schedule(env, opts = {}) {
   const useStride = !isRange && !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
   const freeOpenCount = isRange ? freeRangePool.reduce((s, [a, b]) => s + (b - a), 0) : st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
-  const totalActiveRow = await one(env, `SELECT COUNT(*) AS n FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
-  const totalActiveForks = Math.max(forks.length, Number(totalActiveRow?.n) || 0);
+  const totalActiveRows = await rows(env, `SELECT repo, ewma_campaign, ewma_tasks_ch FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
+  const totalActiveForks = Math.max(forks.length, totalActiveRows.length);
   const sizing = opts.dry || isRange
     ? { wus: r.assignment_wus }
     : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts);
   r.assignment_wus = sizing.wus;
   let remForks = (useStride || isRange) ? forks.length : 1;
+  const stTotalNodes = st.total_nodes ?? st.totals?.nodes
+    ?? (st.nodes && typeof st.nodes === 'object' ? Object.values(st.nodes).reduce((s, v) => s + (Number(v) || 0), 0) : 0);
   const rangeBudgets = isRange
     ? budgetForkSlices(
         forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
         c.id,
         freeRangePool.reduce((s, [a, b]) => s + (b - a), 0),
-        { done: st.done ?? st.covered_tasks ?? 0, total_nodes: st.total_nodes ?? st.totals?.nodes ?? 0 },
+        { done: st.done ?? st.covered_tasks ?? st.accepted ?? 0, total_nodes: stTotalNodes },
+        { allForks: totalActiveRows.map(fk => ({ ...fk, max_jobs: r.max_jobs ?? 20 })) },
       )
     : null;
 

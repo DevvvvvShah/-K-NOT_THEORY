@@ -69,4 +69,23 @@ test('budgetForkSlices handles cold-start, heterogeneity, hw projection, and end
     'N48', 500000, { done: 1000, total_nodes: 3.6e12 },
   );
   assert.ok(hw.get('fast') > hw.get('slow'));
+
+  // P0-2: lone cold-start idle fork cannot hijack 300k pool; inherits fleetPrior from busy forks when available
+  const loneCold = budgetForkSlices(
+    [{ repo: 'newbie', max_jobs: 20 }],
+    'N48', 300000, { done: 0, total_nodes: 0 },
+    { allForks: [{ repo: 'newbie', max_jobs: 20 }, { repo: 'busy1', max_jobs: 20 }, { repo: 'busy2', max_jobs: 20 }] },
+  );
+  assert.ok(loneCold.get('newbie') <= 10000, `expected <= 10000, got ${loneCold.get('newbie')}`);
+
+  const loneWithFleetPrior = budgetForkSlices(
+    [{ repo: 'newbie', max_jobs: 20 }],
+    'N48', 300000, { done: 10000, total_nodes: 1e12 },
+    { allForks: [{ repo: 'newbie', max_jobs: 20 }, { repo: 'busy1', max_jobs: 20, ewma_campaign: 'N48', ewma_tasks_ch: 10 }] },
+  );
+  assert.ok(loneWithFleetPrior.get('newbie') < 10000 && loneWithFleetPrior.get('newbie') > 1000);
+
+  // P1-3: NaN / Infinity rejected cleanly
+  assert.equal(updateForkVelocity({}, 'N48', { tasks: Number.NaN, nodes: 1e9, core_s: 3600 }), null);
+  assert.equal(updateForkVelocity({}, 'N48', { tasks: 100, nodes: 1e9, core_s: Number.POSITIVE_INFINITY }), null);
 });

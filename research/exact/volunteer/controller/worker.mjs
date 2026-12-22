@@ -46,8 +46,8 @@ export default {
       if (b && request.method === 'GET') return await badge(env, b[1]);
       if (request.method !== 'POST') return json({ error: 'not found' }, 404);
       if (pathname === '/webhook') { await ensureIndexes(env); return await webhook(request, env, ctx); }
-      if (pathname === '/progress') return await progress(request, env);
-      if (pathname === '/collected') return await collected(request, env, ctx);
+      if (pathname === '/progress') { await ensureIndexes(env); return await progress(request, env); }
+      if (pathname === '/collected') { await ensureIndexes(env); return await collected(request, env, ctx); }
       return json({ error: 'not found' }, 404);
     } catch (e) {
       console.error('controller error:', e && e.message);

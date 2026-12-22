@@ -871,38 +871,39 @@ const ALPHA_RATE = 0.35;
 const ALPHA_VAR = 0.25;
 const ALPHA_EFF = 0.30;
 const SAFETY_Z = 1.0;
+const DEFAULT_BOOTSTRAP_CAP = 10000;
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 /** Pure EWMA state update called inside callbacks.mjs `collected()`. */
 function updateForkVelocity(fork, camp, tel) {
   const { tasks = 0, nodes = 0, core_s = 0, vm_cv = null, mean_eff = null } = tel || {};
-  if (core_s < 600 || tasks <= 0) return null; // skip <10 core-min aborted/empty runs
+  if (!Number.isFinite(core_s) || !Number.isFinite(tasks) || core_s < 600 || tasks <= 0) return null; // skip <10 core-min aborted/empty/non-finite runs
 
   const obsTasksCh = tasks / (core_s / 3600);
-  const obsMnodesCs = nodes > 0 ? (nodes / 1e6) / core_s : null;
+  const obsMnodesCs = Number.isFinite(nodes) && nodes > 0 ? (nodes / 1e6) / core_s : null;
   const obsCv = vm_cv != null && Number.isFinite(vm_cv) ? clamp(vm_cv, 0.03, 0.35) : null;
   const obsEff = mean_eff != null && Number.isFinite(mean_eff) ? clamp(mean_eff, 0.50, 0.98) : null;
 
   // Hardware speed (Mnodes/core-s) persists across campaigns
-  let ewmaMnodes = fork?.ewma_mnodes_cs ?? null;
+  let ewmaMnodes = Number.isFinite(fork?.ewma_mnodes_cs) && fork.ewma_mnodes_cs > 0 ? fork.ewma_mnodes_cs : null;
   if (obsMnodesCs != null) {
-    ewmaMnodes = ewmaMnodes == null
+    ewmaMnodes = !(ewmaMnodes > 0)
       ? obsMnodesCs
       : ALPHA_RATE * clamp(obsMnodesCs, 0.5 * ewmaMnodes, 2.0 * ewmaMnodes) + (1 - ALPHA_RATE) * ewmaMnodes;
   }
 
   // Task velocity resets on campaign change
-  const sameCamp = fork?.ewma_campaign === camp && (fork?.ewma_samples || 0) > 0 && fork?.ewma_tasks_ch > 0;
+  const sameCamp = fork?.ewma_campaign === camp && (fork?.ewma_samples || 0) > 0 && Number.isFinite(fork?.ewma_tasks_ch) && fork.ewma_tasks_ch > 0;
   const prevTasks = sameCamp ? fork.ewma_tasks_ch : null;
   const ewmaTasks = prevTasks == null
     ? obsTasksCh
     : ALPHA_RATE * clamp(obsTasksCh, 0.5 * prevTasks, 2.0 * prevTasks) + (1 - ALPHA_RATE) * prevTasks;
 
-  const prevCv = sameCamp && fork?.ewma_cv != null ? fork.ewma_cv : 0.10;
+  const prevCv = sameCamp && Number.isFinite(fork?.ewma_cv) ? fork.ewma_cv : 0.10;
   const ewmaCv = obsCv == null ? prevCv : ALPHA_VAR * obsCv + (1 - ALPHA_VAR) * prevCv;
 
-  const prevEff = fork?.ewma_eff != null ? fork.ewma_eff : 0.90;
+  const prevEff = Number.isFinite(fork?.ewma_eff) ? fork.ewma_eff : 0.90;
   const ewmaEff = obsEff == null ? prevEff : ALPHA_EFF * obsEff + (1 - ALPHA_EFF) * prevEff;
 
   return {
@@ -916,16 +917,19 @@ function updateForkVelocity(fork, camp, tel) {
 }
 
 /** Per-fork slice budget (tasks) replacing fleet-wide `estPerFork * 1.5` in scheduler.mjs. */
-function budgetForkSlices(idleForks, camp, remLen, statusTotals) {
+function budgetForkSlices(idleForks, camp, remLen, statusTotals, opts = {}) {
   if (!idleForks.length || remLen <= 0) return new Map();
+
+  const allForks = Array.isArray(opts.allForks) && opts.allForks.length ? opts.allForks : idleForks;
+  const bootstrapCap = Number.isFinite(opts.bootstrapCap) && opts.bootstrapCap > 0 ? opts.bootstrapCap : DEFAULT_BOOTSTRAP_CAP;
 
   // Campaign-wide nodes/task (if any work done on this campaign) for hardware-projected cold starts
   const campDoneTasks = statusTotals?.done || 0;
   const campNodes = statusTotals?.total_nodes || 0;
   const nodesPerTask = campDoneTasks > 0 && campNodes > 0 ? campNodes / campDoneTasks : null;
 
-  const knownRates = idleForks
-    .filter(f => f.ewma_campaign === camp && f.ewma_tasks_ch > 0)
+  const knownRates = allForks
+    .filter(f => f.ewma_campaign === camp && Number.isFinite(f.ewma_tasks_ch) && f.ewma_tasks_ch > 0)
     .map(f => f.ewma_tasks_ch)
     .sort((a, b) => a - b);
   const fleetPrior = knownRates.length ? knownRates[knownRates.length >> 1] : null;
@@ -935,10 +939,10 @@ function budgetForkSlices(idleForks, camp, remLen, statusTotals) {
     const maxJobs = clamp(f.max_jobs ?? 20, 1, 20);
     const eff = clamp(f.ewma_eff ?? 0.90, 0.50, 0.98);
     const cv = clamp(f.ewma_cv ?? 0.10, 0.03, 0.35);
-    const same = f.ewma_campaign === camp && (f.ewma_samples || 0) > 0 && f.ewma_tasks_ch > 0;
+    const same = f.ewma_campaign === camp && (f.ewma_samples || 0) > 0 && Number.isFinite(f.ewma_tasks_ch) && f.ewma_tasks_ch > 0;
 
     // Hardware projection for Sprint-1 of a new campaign
-    const hwProj = (f.ewma_mnodes_cs > 0 && nodesPerTask)
+    const hwProj = (Number.isFinite(f.ewma_mnodes_cs) && f.ewma_mnodes_cs > 0 && nodesPerTask)
       ? (3.6e9 * f.ewma_mnodes_cs) / nodesPerTask
       : null;
 
@@ -962,10 +966,20 @@ function budgetForkSlices(idleForks, camp, remLen, statusTotals) {
     return { repo: f.repo, maxJobs, cap5h, steady };
   });
 
-  // Fallback on very first sprint of brand-new campaign: proportional to max_jobs, capped cleanly
+  // Fallback on very first sprint of brand-new campaign: proportional to idle max_jobs, capped so a lone idle fork cannot hijack a huge pool
   if (caps.every(c => c.cap5h == null)) {
     const sumJobs = caps.reduce((s, c) => s + c.maxJobs, 0);
-    return new Map(caps.map(c => [c.repo, Math.max(c.maxJobs, Math.ceil((remLen * c.maxJobs) / sumJobs))]));
+    let left = remLen;
+    const out = new Map();
+    for (const c of caps) {
+      if (left <= 0) { out.set(c.repo, 0); continue; }
+      const share = Math.ceil((remLen * c.maxJobs) / Math.max(1, sumJobs));
+      const want = Math.min(bootstrapCap, Math.max(c.maxJobs, share));
+      const alloc = Math.min(left, Math.max(1, want));
+      out.set(c.repo, alloc);
+      left -= alloc;
+    }
+    return out;
   }
 
   const totalCap5h = caps.reduce((s, c) => s + (c.cap5h ?? 0), 0);
@@ -982,7 +996,7 @@ function budgetForkSlices(idleForks, camp, remLen, statusTotals) {
         ? left
         : Math.ceil(remLen * ((c.cap5h ?? 0) / Math.max(1, totalCap5h)));
     } else {
-      want = c.steady ?? Math.ceil(remLen / caps.length);
+      want = c.steady ?? Math.min(bootstrapCap, Math.ceil(remLen / Math.max(allForks.length, caps.length)));
     }
     const alloc = Math.min(left, Math.max(1, want));
     budgets.set(c.repo, alloc);
@@ -1286,19 +1300,22 @@ async function schedule(env, opts = {}) {
   const useStride = !isRange && !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
   const freeOpenCount = isRange ? freeRangePool.reduce((s, [a, b]) => s + (b - a), 0) : st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
-  const totalActiveRow = await one(env, `SELECT COUNT(*) AS n FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
-  const totalActiveForks = Math.max(forks.length, Number(totalActiveRow?.n) || 0);
+  const totalActiveRows = await rows(env, `SELECT repo, ewma_campaign, ewma_tasks_ch FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
+  const totalActiveForks = Math.max(forks.length, totalActiveRows.length);
   const sizing = opts.dry || isRange
     ? { wus: r.assignment_wus }
     : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts);
   r.assignment_wus = sizing.wus;
   let remForks = (useStride || isRange) ? forks.length : 1;
+  const stTotalNodes = st.total_nodes ?? st.totals?.nodes
+    ?? (st.nodes && typeof st.nodes === 'object' ? Object.values(st.nodes).reduce((s, v) => s + (Number(v) || 0), 0) : 0);
   const rangeBudgets = isRange
     ? budgetForkSlices(
         forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
         c.id,
         freeRangePool.reduce((s, [a, b]) => s + (b - a), 0),
-        { done: st.done ?? st.covered_tasks ?? 0, total_nodes: st.total_nodes ?? st.totals?.nodes ?? 0 },
+        { done: st.done ?? st.covered_tasks ?? st.accepted ?? 0, total_nodes: stTotalNodes },
+        { allForks: totalActiveRows.map(fk => ({ ...fk, max_jobs: r.max_jobs ?? 20 })) },
       )
     : null;
 
@@ -4093,8 +4110,8 @@ const __default = {
       if (b && request.method === 'GET') return await badge(env, b[1]);
       if (request.method !== 'POST') return json({ error: 'not found' }, 404);
       if (pathname === '/webhook') { await ensureIndexes(env); return await webhook(request, env, ctx); }
-      if (pathname === '/progress') return await progress(request, env);
-      if (pathname === '/collected') return await collected(request, env, ctx);
+      if (pathname === '/progress') { await ensureIndexes(env); return await progress(request, env); }
+      if (pathname === '/collected') { await ensureIndexes(env); return await collected(request, env, ctx); }
       return json({ error: 'not found' }, 404);
     } catch (e) {
       console.error('controller error:', e && e.message);
