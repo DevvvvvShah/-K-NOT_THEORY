@@ -36,8 +36,16 @@ Everything is built by `lake build L42.MathPath.NoPrime`.  Not part of this ledg
 rules and visits every word that passes them (the u2rs proofs).  `CompCert2` is about the Lean search of L42/Search.lean.
 
 Facts that stay inputs, not lemmas of the algorithm:
-- *Each target knot is prime* (`PlanePrime P`), used only by `-prime`, `-stair` at interior planes, `-aotp` with debt 4, `-plane4`'s widening.
-  This is knot-table data. The Lean notion is the textbook one (Lickorish, Ch. 2) restricted to planes.
+- *The knot K is prime* (`PlanePrime P`). The results are about prime knots only (campaign with P=1); composite targets get no bound
+  from a search with the plane rule. It is used by `-prime`, `-stair` at interior planes, `-aotp` with debt 4 and `-plane4`'s widening.
+  Two things are cited, NOT proved in Lean:
+  1. each target is prime in the textbook sense (knot tables);
+  2. textbook prime implies `PlanePrime P`. Textbook (Lickorish, Ch. 2): a sphere that meets K transversally in two points bounds a ball
+     on one side that meets K in an unknotted arc. `PlanePrime`: for a polygon of type K (up to a lattice symmetry) that meets a horizontal plane in just two points X, Y,
+     with an arc on each side, one of the arcs can be brought to the segment XY by triangle moves inside its closed half-space, X and Y fixed.
+     Sketch: the plane with the point at infinity is such a sphere, so one arc is unknotted in its half-space; an unknotted arc is
+     isotopic there, ends fixed, to the segment, and a piecewise linear isotopy is a sequence of triangle moves.
+  Without the plane rule neither is needed (MathPath/NoPrime.lean).
 - *The campaign's computation* (`CompCert2`) and the reference colour counts (`refCheck`), which are finite computations.
 
 ## Proof plans (all done; rules as in LEMMA_M_PLAN.md, "Working rules"; statements in L42/MathPath/Defs.lean)
