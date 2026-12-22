@@ -163,9 +163,15 @@ def diagram (D : V3) (w : List Nat) : Option (List Crossing) := Id.run do
       cs := cs ++ [c]
   return some cs
 
-/-- under-passages sorted along the walk -/
+/-- x put before the first element it is not after -/
+def insertPos (x : EPt) : List EPt → List EPt
+  | [] => [x]
+  | y :: ys => if EPt.lt y x then y :: insertPos x ys else x :: y :: ys
+
+/-- under-passages sorted along the walk (a stable insertion sort: structural recursion, so that the
+    kernel can evaluate it, which it cannot do for `List.mergeSort`) -/
 def underSorted (cs : List Crossing) : List EPt :=
-  (cs.map (·.under)).mergeSort (fun p q => !(EPt.lt q p))
+  (cs.map (·.under)).foldr insertPos []
 
 /-- index of an under-passage in the sorted list -/
 def idxOf (us : List EPt) (p : EPt) : Nat := us.findIdx (· == p)
