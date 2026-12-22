@@ -2077,35 +2077,33 @@ theorem aot_ok_loop_spec (s : Srch) (tq lo hi l : Array Std.I32 3#usize)
       have hq1 : q1.val < 3 := by scalar_tac
       have hqi : (UScalar.hcast IScalarTy.I32 q1).val = (q1.val : Int) :=
         usize_hcast_i32_val q1 hq1
-      apply WP.spec_bind (coord_spec (UScalar.hcast .I32 q1) s.hd (by omega) (by omega) hhd0 hhd1)
+      refine WP.spec_bind (coord_spec (UScalar.hcast .I32 q1) s.hd (by omega) (by omega) hhd0 hhd1) ?_
       intro _ _
-      apply WP.spec_bind (coord_spec (UScalar.hcast .I32 q1) s.tl (by omega) (by omega) htl0 htl1)
+      refine WP.spec_bind (coord_spec (UScalar.hcast .I32 q1) s.tl (by omega) (by omega) htl0 htl1) ?_
       intro _ _
       have ltq : tq.val.length = 3 := tq.property
       have lcnt : s.cnt.val.length = 3 := s.cnt.property
       have ll1 : l1.val.length = 3 := l1.property
       step as ⟨t, ht⟩
       have htv : t.val = (tq.val[q1.val]!).val := by rw [ht, U2rs.gb _ _ (by omega)]
-      apply WP.spec_bind (Array.index_usize_spec s.cnt q1 (by simp only [Std.Array.length]; rw [lcnt]; exact hq1))
+      simp only [Bool.false_eq_true, ite_false, bind_ok]
+      refine WP.spec_bind (Array.index_usize_spec s.cnt q1 (by simp only [Std.Array.length]; rw [lcnt]; exact hq1)) ?_
       intro i2 hi2
       have hi2v : i2.val = (s.cnt.val[q1.val]!).val := by rw [hi2, U2rs.gb _ _ (by rw [lcnt]; exact hq1)]
       have ht_rng : 0 ≤ t.val ∧ t.val ≤ 1000 := by rw [htv]; exact htq q1.val hq1
       have hi2_rng : 0 ≤ i2.val ∧ i2.val ≤ 1000 := by rw [hi2v]; exact hcnt q1.val hq1
-      apply WP.spec_bind (IScalar.add_spec (x := i2) (y := t) (by scalar_tac) (by scalar_tac))
+      refine WP.spec_bind (IScalar.add_spec (x := i2) (y := t) (by scalar_tac) (by scalar_tac)) ?_
       intro i3 hi3
-      apply WP.spec_bind (IScalar.add_spec (x := i3) (y := 1#i32) (by scalar_tac) (by scalar_tac))
+      refine WP.spec_bind (IScalar.add_spec (x := i3) (y := 1#i32) (by scalar_tac) (by scalar_tac)) ?_
       intro i4 hi4
-      apply WP.spec_bind (Array.update_spec l1 q1 (i4 &&& ~~~ 1#i32) (by simp only [Std.Array.length]; rw [ll1]; exact hq1))
+      refine WP.spec_bind (Array.update_spec l1 q1 (i4 &&& ~~~ 1#i32) (by simp only [Std.Array.length]; rw [ll1]; exact hq1)) ?_
       intro a ha
-      apply WP.spec_bind (Std.Usize.add_spec (x := q1) (y := 1#usize) (by scalar_tac))
+      refine WP.spec_bind (Std.Usize.add_spec (x := q1) (y := 1#usize) (by scalar_tac)) ?_
       intro q2 hq2
-      show (ok (ControlFlow.cont (a, q2)) : Result (ControlFlow (Std.Array Std.I32 3#usize × Std.Usize) (Srch × Std.Array Std.I32 3#usize))) ⦃ r =>
-        match r with
-        | ControlFlow.done y => y.1 = s ∧ ∀ j < 3, (y.2.val[j]!).val = L42.evenUp ((s.cnt.val[j]!).val + (tq.val[j]!).val)
-        | ControlFlow.cont x' =>
-          (x'.2.val ≤ 3 ∧ ∀ j < x'.2.val, (x'.1.val[j]!).val = L42.evenUp ((s.cnt.val[j]!).val + (tq.val[j]!).val)) ∧ 3 - x'.2.val < 3 - q1.val ⦄
       rw [WP.spec_ok]
-      refine ⟨⟨by omega, ?_⟩, by omega⟩
+      dsimp only
+      have h1u : (1#usize).val = 1 := by simp
+      refine ⟨by omega, ?_, by omega⟩
       intro j hj
       have ha_j : (a.val[j]!).val =
           if j = q1.val then (i4 &&& ~~~ 1#i32).val else (l1.val[j]!).val := by

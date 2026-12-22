@@ -10,6 +10,14 @@ open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkTables
 
+/-- `h : (.. let/match/if that computes to) ok a = ok b`: inject up to defeq, then substitute. -/
+local macro "okinj " h:ident : tactic => `(tactic| first
+  | (replace $h := Aeneas.Std.Result.ok_injective $h; subst $h)
+  | (simp only [Bool.false_eq_true, ite_true, ite_false, ok.injEq] at $h:ident; subst $h)
+  | (exfalso; simp at $h:ident; done))
+/-- discharge what `step` leaves open -/
+local macro "stepd" : tactic => `(tactic| (step <;> first | assumption | omega | scalar_tac | simp_all))
+
 /-! ## 3. Goal 1a: `BvTableOk`, `w_prep_bv_spec`, `w_brow_spec`, and `bv_hk_bound` -/
 
 /-- Complete invariant of the Held-Karp tables `w_nv`, `w_x/y/z`, `w_f`, `w_d`, `w_bv`, `w_br`,
@@ -116,11 +124,11 @@ theorem w_prep_bv_spec (s : Srch)
     (hH : ∀ nv mp full, WPrepBvHelpers s nv mp full)
     {s' : Srch} (hok : u2rs.gw3.Search.w_prep_bv s = ok s') :
     s' = { s with gw := { s.gw with w_nv := s'.gw.w_nv, w_x := s'.gw.w_x, w_y := s'.gw.w_y,
-             w_z := s'.gw.w_z, w_f := s'.gw.w_f, w_d := s'.gw.w_d, w_bv := s'.gw.w_bv,
-             w_brok := s'.gw.w_brok } } ∧
+                                    w_z := s'.gw.w_z, w_f := s'.gw.w_f, w_d := s'.gw.w_d, w_bv := s'.gw.w_bv,
+                                    w_brok := s'.gw.w_brok } } ∧
     BvTableOk s' := by
   unfold u2rs.gw3.Search.w_prep_bv at hok
-  simp only [lift, bind_ok] at hok
+  try simp only [lift, bind_ok] at hok
   obtain ⟨i, hi, hok⟩ := bind_eq_ok hok
   obtain ⟨nv0, hnv0, hok⟩ := bind_eq_ok hok
   obtain ⟨nv, hnv, hok⟩ := bind_eq_ok hok
@@ -132,15 +140,15 @@ theorem w_prep_bv_spec (s : Srch)
   obtain ⟨s5, hs5, hok⟩ := bind_eq_ok hok
   have hfull_v : (UScalar.cast UScalarTy.Usize s.gw.w_full).val = s.gw.w_full.val :=
     u32_cast_usize_val s.gw.w_full
-  have hiv : i.val = s.gw.w_m.val + 15 := ok_of_spec (by step : s.gw.w_m + 15#usize ⦃ r => r.val = s.gw.w_m.val + 15 ⦄) hi
+  have hiv : i.val = s.gw.w_m.val + 15 := (ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : s.gw.w_m + 15#usize ⦃ r => r.val = s.gw.w_m.val + 15 ⦄) hi :)
   have hnv0v : nv0.val = (s.gw.w_m.val + 15) / 16 := by
     have hs : i >>> 4#i32 ⦃ r => r.val = i.val / 16 ⦄ := by
-      step*; all_goals first | scalar_tac | (try rw [Nat.shiftRight_eq_div_pow]; omega)
+      step*; all_goals first | (cases System.Platform.numBits_eq <;> simp [*] <;> omega) | scalar_tac | (simp [*, Nat.shiftRight_eq_div_pow]) | omega
     rw [ok_of_spec hs hnv0, hiv]
   have hnv_bounds : nv.val ≤ 4 ∧ s.gw.w_m.val ≤ nv.val * 16 := by
     by_cases hgt : nv0 > 4#usize
-    · simp only [hgt, ite_true, ok.injEq] at hnv; subst hnv; exact ⟨by decide, by omega⟩
-    · simp only [hgt, ite_false, ok.injEq] at hnv; subst hnv
+    · simp only [hgt, ite_true, ok.injEq] at hnv; subst hnv; exact ⟨by decide, by show _ ≤ 4 * 16; omega⟩
+    · simp only [hgt, Bool.false_eq_true, ite_false, ok.injEq] at hnv; subst hnv
       have hle4 : nv0.val ≤ 4 := by scalar_tac
       exact ⟨hle4, by omega⟩
   have hhelp := hH nv mp (UScalar.cast .Usize s.gw.w_full)
@@ -151,8 +159,8 @@ theorem w_prep_bv_spec (s : Srch)
   obtain ⟨hs5e, hbv5_len, hbv0_eq, hbv_nn, hbv_rec⟩ := hhelp.loop0 hs5
   obtain ⟨hs'e, hbrok_f⟩ := hhelp.loop1 hok
   have hs'eq : s' = { s with gw := { s.gw with w_nv := nv, w_x := s1.gw.w_x, w_y := s1.gw.w_y,
-      w_z := s1.gw.w_z, w_f := s2.gw.w_f, w_d := s3.gw.w_d, w_bv := s5.gw.w_bv,
-      w_brok := s'.gw.w_brok } } := by
+                                               w_z := s1.gw.w_z, w_f := s2.gw.w_f, w_d := s3.gw.w_d, w_bv := s5.gw.w_bv,
+                                               w_brok := s'.gw.w_brok } } := by
     rw [hs'e, hs5e, hs4e, hs3e, hs2e, hs1e]
   refine ⟨by rw [hs'eq], ?_⟩
   refine
@@ -200,6 +208,7 @@ theorem w_prep_bv_spec (s : Srch)
         · have hf := hbrok_f rem (by omega) (by rw [hfull_v]; exact hrem)
           rw [hf] at htr; cases htr }
 
+set_option maxHeartbeats 2000000 in
 /-- Lazy row builder `w_brow` fills `w_br[rem]` for all sites `j < w_m` covering part of `rem`,
 sets `w_brok[rem] = true`, and preserves `BvTableOk`. -/
 theorem w_brow_spec (s : Srch) (rem : Std.Usize) (hBv : BvTableOk s) (hrem : rem.val ≤ s.gw.w_full.val)
@@ -217,7 +226,7 @@ theorem w_brow_spec (s : Srch) (rem : Std.Usize) (hBv : BvTableOk s) (hrem : rem
             ((s.gw.w_bv.val[U2rs.WalkHK.rest rem.val cj]!).val[j / 16]!).val[j % 16]! := by
     unfold u2rs.gw3.Search.w_brow_loop at hloop
     refine loop_ok_inv
-      (fun p => u2rs.gw3.Search.w_brow_loop.body s rem p.1 p.2)
+      _
       (fun p => p.2.val ≤ s.gw.w_m.val ∧
         ∀ j < p.2.val,
           let cj := (s.gw.w_cov.val[j]!).val
@@ -233,21 +242,22 @@ theorem w_brow_spec (s : Srch) (rem : Std.Usize) (hBv : BvTableOk s) (hrem : rem
       ?_ (Array.repeat 4#usize (Array.repeat 16#usize u2rs.gw3.WINF), 0#usize) res
       ⟨by simp, fun _ h => by simp at h⟩ hloop
     rintro ⟨row, j⟩ cf ⟨hjle, hinv⟩ hbody
+    try dsimp only at *
     unfold u2rs.gw3.Search.w_brow_loop.body at hbody
     by_cases hjlt : j < s.gw.w_m
     · simp only [hjlt, ite_true] at hbody
       have hjlt' : j.val < s.gw.w_m.val := by scalar_tac
       have hm64 := hBv.hm
       obtain ⟨cov_j, hcov_j, hbody⟩ := bind_eq_ok hbody
-      simp only [lift, bind_ok] at hbody
+      try simp only [lift, bind_ok] at hbody
       obtain ⟨row1, hbr, hbody⟩ := bind_eq_ok hbody
       obtain ⟨j1, hj1, hbody⟩ := bind_eq_ok hbody
-      simp only [ok.injEq] at hbody; subst hbody
+      first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
       have hcov_eq : cov_j = s.gw.w_cov.val[j.val]! := by
-        rw [ok_of_spec (by step : Array.index_usize s.gw.w_cov j ⦃ r => r = s.gw.w_cov.val[j.val]'(by simp; omega) ⦄) hcov_j, ← gb _ _ (by simp; omega)]
+        rw [ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : Array.index_usize s.gw.w_cov j ⦃ r => r = s.gw.w_cov.val[j.val]'(by simp; omega) ⦄) hcov_j, ← gb _ _ (by simp; omega)]
       have hcjv : (UScalar.cast UScalarTy.Usize cov_j).val = (s.gw.w_cov.val[j.val]!).val := by
         rw [u8_cast_usize_val, hcov_eq]
-      have hj1v : j1.val = j.val + 1 := ok_of_spec (by step : j + 1#usize ⦃ r => r.val = j.val + 1 ⦄) hj1
+      have hj1v : j1.val = j.val + 1 := (ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : j + 1#usize ⦃ r => r.val = j.val + 1 ⦄) hj1 :)
       have hand_val : (UScalar.cast UScalarTy.Usize cov_j &&& rem).val =
           (s.gw.w_cov.val[j.val]!).val &&& rem.val := by
         show (UScalar.cast UScalarTy.Usize cov_j &&& rem).bv.toNat = _
@@ -261,12 +271,12 @@ theorem w_brow_spec (s : Srch) (rem : Std.Usize) (hBv : BvTableOk s) (hrem : rem
           le_trans (U2rs.WalkHK.rest_le _ _) hrem
         obtain ⟨a_bv, ha_bv, hbr⟩ := bind_eq_ok hbr
         obtain ⟨i4, hi4, hbr⟩ := bind_eq_ok hbr
-        simp only [lift, bind_ok] at hbr
+        try simp only [lift, bind_ok] at hbr
         obtain ⟨a1, ha1, hbr⟩ := bind_eq_ok hbr
         obtain ⟨i6, hi6, hbr⟩ := bind_eq_ok hbr
         obtain ⟨⟨a2, fb⟩, hfb, hbr⟩ := bind_eq_ok hbr
         obtain ⟨a3, ha3, hbr⟩ := bind_eq_ok hbr
-        simp only [ok.injEq] at hbr; subst hbr
+        first | (okinj hbr) | (have h' := ok.injEq.mp hbr; subst h')
         have hi4v : i4.val = j.val / 16 := usize_shr_4_eq_ok j i4 (by omega) hi4
         have hmod : (j &&& 15#usize).val = j.val % 16 := usize_and_15_val j
         have ha_bve : a_bv = s.gw.w_bv.val[U2rs.WalkHK.rest rem.val (s.gw.w_cov.val[j.val]!).val]! := by
@@ -275,43 +285,48 @@ theorem w_brow_spec (s : Srch) (rem : Std.Usize) (hBv : BvTableOk s) (hrem : rem
           have hs : alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Array (Array Std.I16 16#usize) 4#usize))
               s.gw.w_bv (rem &&& ~~~ UScalar.cast UScalarTy.Usize cov_j)
               ⦃ r => r = s.gw.w_bv.val[(rem &&& ~~~ UScalar.cast UScalarTy.Usize cov_j).val]'hlt_bv ⦄ := by
-            step; all_goals simp only [alloc.vec.Vec.length]; omega
+            step; all_goals (try simp only [alloc.vec.Vec.length]); all_goals omega
           rw [ok_of_spec hs ha_bv, ← gb _ _ hlt_bv, hrest_v]
         have hi6e : i6 = ((s.gw.w_bv.val[U2rs.WalkHK.rest rem.val (s.gw.w_cov.val[j.val]!).val]!).val[j.val / 16]!).val[j.val % 16]! := by
           have ha1e : a1 = a_bv.val[j.val / 16]! := by
-            rw [ok_of_spec (by step; all_goals omega : Array.index_usize a_bv i4 ⦃ r => r = a_bv.val[i4.val]'(by simp; omega) ⦄) ha1,
+            rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec a_bv i4 (by simp; omega)) ha1,
               ← gb _ _ (by simp; omega), hi4v]
-          rw [ok_of_spec (by step; all_goals omega : Array.index_usize a1 (j &&& 15#usize) ⦃ r => r = a1.val[(j &&& 15#usize).val]'(by simp; omega) ⦄) hi6,
-            ← gb _ _ (by simp; omega), hmod, ha1e, ha_bve]
+          rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec a1 (j &&& 15#usize) (by rw [hmod]; simp; omega)) hi6,
+            ← gb _ _ (by rw [hmod]; simp; omega), hmod, ha1e, ha_bve]
         have hfbp : a2 = row.val[i4.val]! ∧ fb a3 = row.set i4 a3 := by
-          have hs : Array.index_mut_usize row i4 ⦃ p => p.1 = row.val[i4.val]'(by simp; omega) ∧ p.2 a3 = row.set i4 a3 ⦄ := by
-            step; all_goals simp; omega
-          obtain ⟨h1, h2⟩ := ok_of_spec hs hfb
-          exact ⟨by rw [h1, ← gb _ _ (by simp; omega)], h2⟩
+          have hlt4 : i4.val < row.val.length := by simp; omega
+          unfold Array.index_mut_usize at hfb
+          obtain ⟨x, hx, hfb⟩ := bind_eq_ok hfb
+          replace hfb := Aeneas.Std.Result.ok_injective hfb
+          have h1 := ok_of_spec (Aeneas.Std.Array.index_usize_spec row i4 (by simpa using hlt4)) hx
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj hfb
+          exact ⟨by rw [h1, ← gb _ _ hlt4], rfl⟩
         have ha3e : a3 = a2.set (j &&& 15#usize) i6 :=
-          ok_of_spec (by step; all_goals omega : Array.update a2 (j &&& 15#usize) i6 ⦃ r => r = a2.set _ _ ⦄) ha3
+          (ok_of_spec (Aeneas.Std.Array.update_spec a2 (j &&& 15#usize) i6 (by rw [hmod]; simp; omega)) ha3 :)
+        try dsimp only
         refine ⟨by omega, fun idx hidx hc => ?_⟩
         rw [hfbp.2, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega), hi4v]
         by_cases hidx_eq : idx = j.val
         · subst hidx_eq
-          rw [if_pos rfl, ha3e, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega), hmod, if_pos rfl, hi6e]
+          rw [if_pos rfl, ha3e, Std.Array.set_val_eq, gsetv _ _ _ _ (by rw [hmod]; simp; omega), hmod, if_pos rfl, hi6e]
         · by_cases hdiv : idx / 16 = j.val / 16
           · have hneq : idx % 16 ≠ j.val % 16 := by omega
-            rw [if_pos hdiv, ha3e, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega), hmod,
+            rw [if_pos hdiv, ha3e, Std.Array.set_val_eq, gsetv _ _ _ _ (by rw [hmod]; simp; omega), hmod,
               if_neg hneq, hfbp.1, hi4v, ← hdiv]
             exact hinv idx (by omega) hc
           · rw [if_neg hdiv]
             exact hinv idx (by omega) hc
-      · simp only [hhit, ite_false, ok.injEq] at hbr; subst hbr
+      · simp only [hhit, Bool.false_eq_true, ite_false, ok.injEq] at hbr; subst hbr
         have hzero : (s.gw.w_cov.val[j.val]!).val &&& rem.val = 0 := by
           have h0 : (UScalar.cast UScalarTy.Usize cov_j &&& rem) = 0#usize := by
             by_contra hc; exact hhit (bne_iff_ne.mpr hc)
           rw [← hand_val, h0]; rfl
+        try dsimp only
         refine ⟨by omega, fun idx hidx hc => ?_⟩
         by_cases hidx_eq : idx = j.val
         · subst hidx_eq; rw [Nat.and_comm] at hc; exact absurd hzero hc
         · exact hinv idx (by omega) hc
-    · simp only [hjlt, ite_false, ok.injEq] at hbody; subst hbody
+    · simp only [hjlt, Bool.false_eq_true, ite_false, ok.injEq] at hbody; subst hbody
       have hjeq : j.val = s.gw.w_m.val := by scalar_tac
       rw [← hjeq]; exact ⟨row, rfl, hinv⟩
   obtain ⟨row1, hpack, hrow1⟩ := hrow
@@ -319,17 +334,18 @@ theorem w_brow_spec (s : Srch) (rem : Std.Usize) (hBv : BvTableOk s) (hrem : rem
   dsimp only [packBrow] at hok
   obtain ⟨⟨_, fb⟩, hfb, hok⟩ := bind_eq_ok hok
   obtain ⟨a50, ha50, hok⟩ := bind_eq_ok hok
-  simp only [ok.injEq] at hok; subst hok
+  first | (okinj hok) | (have h' := ok.injEq.mp hok; subst h')
   have hbr_lt : rem.val < s.gw.w_br.val.length := lt_of_le_of_lt hrem hBv.hbr_len
   have hfb_eq : fb row1 = s.gw.w_br.set rem row1 := by
-    have hs : alloc.vec.Vec.index_mut
-        (core.slice.index.SliceIndexUsizeSlice (Array (Array Std.I16 16#usize) 4#usize)) s.gw.w_br rem
-        ⦃ p => p.2 row1 = s.gw.w_br.set rem row1 ⦄ := by
-      step; all_goals simp only [alloc.vec.Vec.length]; omega
-    exact ok_of_spec hs hfb
+    rw [alloc.vec.Vec.index_mut_slice_index] at hfb
+    unfold alloc.vec.Vec.index_mut_usize at hfb
+    obtain ⟨x, _, hfb⟩ := bind_eq_ok hfb
+    replace hfb := Aeneas.Std.Result.ok_injective hfb
+    obtain ⟨_, rfl⟩ := Prod.mk.inj hfb
+    rfl
   have ha50_eq : a50 = s.gw.w_brok.set rem true := by
     have h64 := hBv.hfull
-    exact ok_of_spec (by step; all_goals omega : Array.update s.gw.w_brok rem true ⦃ r => r = s.gw.w_brok.set rem true ⦄) ha50
+    exact (ok_of_spec (Aeneas.Std.Array.update_spec s.gw.w_brok rem true (by have := hBv.hfull; simp; omega)) ha50 :)
   have ha50_get : ∀ r, a50.val[r]! = if r = rem.val then true else s.gw.w_brok.val[r]! := by
     intro r; have h64 := hBv.hfull
     rw [ha50_eq, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega)]
@@ -381,11 +397,12 @@ theorem bv_hk_bound (s : Srch) (hBv : BvTableOk s) (R : Nat) (q : Nat → Nat)
       · rename_i h; have := hBv.hb0_le i h.2; omega
       · exact Nat.zero_le _)
     (fun m_idx i j hne hj hcj => by
-      dsimp only [B, D]
+      dsimp only [B, D, cell, cov] at hcj ⊢
       by_cases hcond : m_idx ≤ s.gw.w_full.val ∧ i < s.gw.w_m.val
       · rw [if_pos hcond]
         have hrest_le : U2rs.WalkHK.rest m_idx (cov j) ≤ s.gw.w_full.val :=
           le_trans (U2rs.WalkHK.rest_le _ _) hcond.1
+        dsimp only [cov] at hrest_le
         rw [if_pos ⟨hrest_le, hj⟩]
         have hrec := hBv.hbv_rec m_idx hcond.1 hne i hcond.2 j hj hcj
         have hd := (hBv.hd_le j hj i hcond.2).2

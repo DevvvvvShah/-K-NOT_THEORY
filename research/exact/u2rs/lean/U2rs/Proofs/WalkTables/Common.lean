@@ -36,13 +36,8 @@ theorem ok_of_spec {α : Type} {e : Result α} {P : α → Prop} {r : α}
 theorem admissible_result_ok {β : Type} (Q : β → Prop) :
     Lean.Order.admissible (fun r : Result β => ∀ y, r = ok y → Q y) := by
   intro c hc hP y hy
-  have hcsup : Lean.Order.CCPO.csup c hc =
-      if h : ∃ x, c x ∧ x ≠ Result.div then Classical.choose h else Result.div := rfl
-  rw [hcsup] at hy
-  split at hy
-  · rename_i hex
-    exact hP (Classical.choose hex) (Classical.choose_spec hex).1 y hy
-  · cases hy
+  unfold Result at *
+  exact hP _ (Aeneas.Data.Coinductive.ITree.csup_ret_mem hc hy) y rfl
 
 /-- Partial-correctness loop invariant rule for `Aeneas.Std.loop` (works for both bounded loops
 and wrapping hash-table probe loops such as `w_hc_loop`). -/
@@ -82,6 +77,7 @@ theorem mdist_eq_abs_coords {p q : Nat} (hp : p < 131072) (hq : q < 131072) :
   rw [L42.SP.mdist_eq]
   unfold L42.absd
   try unfold L42.cx L42.cy L42.cz
+  simp only [Int.abs_eq_natAbs]
   split <;> split <;> split <;> omega
 
 theorem ordI16_min_val (a b : Std.I16) :
@@ -99,20 +95,20 @@ theorem ordI16_min_val (a b : Std.I16) :
 theorem i16_abs_eq_ok {x y : Std.I16} (h : core.num.I16.abs x = ok y) : y.val = |x.val| := by
   by_cases hb : IScalar.inBounds .I16 (x.val.natAbs : Int)
   · obtain ⟨y', hy', hval⟩ := (StdSpecs.i16_abs_spec x).1 hb
-    rw [hy'] at h
-    cases h
+    rw [hy', ok.injEq] at h
+    subst h
     exact hval
   · rw [(StdSpecs.i16_abs_spec x).2 hb] at h
-    cases h
+    simp at h
 
 theorem i32_abs_eq_ok {x y : Std.I32} (h : core.num.I32.abs x = ok y) : y.val = |x.val| := by
   by_cases hb : IScalar.inBounds .I32 (x.val.natAbs : Int)
   · obtain ⟨y', hy', hval⟩ := (StdSpecs.i32_abs_spec x).1 hb
-    rw [hy'] at h
-    cases h
+    rw [hy', ok.injEq] at h
+    subst h
     exact hval
   · rw [(StdSpecs.i32_abs_spec x).2 hb] at h
-    cases h
+    simp at h
 
 theorem i16_cast_i32_val (x : Std.I16) : (IScalar.cast IScalarTy.I32 x).val = x.val := by
   have hb := IScalar.hBounds x
@@ -122,7 +118,8 @@ theorem i16_cast_i32_val (x : Std.I16) : (IScalar.cast IScalarTy.I32 x).val = x.
     | (step*; all_goals first | scalar_tac | omega)
     | (simp only [lift, WP.spec_ok]; rw [IScalar.cast_val_eq];
        simp only [IScalarTy.numBits, Int.bmod]; norm_num; split_ifs <;> omega)
-  exact ok_of_spec hs rfl
+  rw [lift] at hs
+  simpa [WP.spec_ok] using hs
 
 theorem i32_cast_i16_val (x : Std.I32) (h1 : -32768 ≤ x.val) (h2 : x.val ≤ 32767) :
     (IScalar.cast IScalarTy.I16 x).val = x.val := by
@@ -131,22 +128,26 @@ theorem i32_cast_i16_val (x : Std.I32) (h1 : -32768 ≤ x.val) (h2 : x.val ≤ 3
     | (step*; all_goals first | scalar_tac | omega)
     | (simp only [lift, WP.spec_ok]; rw [IScalar.cast_val_eq];
        simp only [IScalarTy.numBits, Int.bmod]; norm_num; split_ifs <;> omega)
-  exact ok_of_spec hs rfl
+  rw [lift] at hs
+  simpa [WP.spec_ok] using hs
 
 theorem u8_cast_usize_val (x : Std.U8) : (UScalar.cast UScalarTy.Usize x).val = x.val := by
   have hs : lift (UScalar.cast UScalarTy.Usize x) ⦃ r => r.val = x.val ⦄ := by
     step*; all_goals omega
-  exact ok_of_spec hs rfl
+  rw [lift] at hs
+  simpa [WP.spec_ok] using hs
 
 theorem u32_cast_usize_val (x : Std.U32) : (UScalar.cast UScalarTy.Usize x).val = x.val := by
   have hs : lift (UScalar.cast UScalarTy.Usize x) ⦃ r => r.val = x.val ⦄ := by
     step*; all_goals omega
-  exact ok_of_spec hs rfl
+  rw [lift] at hs
+  simpa [WP.spec_ok] using hs
 
 theorem u32_cast_u64_val (x : Std.U32) : (UScalar.cast UScalarTy.U64 x).val = x.val := by
   have hs : lift (UScalar.cast UScalarTy.U64 x) ⦃ r => r.val = x.val ⦄ := by
     step*; all_goals omega
-  exact ok_of_spec hs rfl
+  rw [lift] at hs
+  simpa [WP.spec_ok] using hs
 
 theorem u64_hcast_i32_val (x : Std.U64) (hx : x.val < 2 ^ 31) :
     (UScalar.hcast IScalarTy.I32 x).val = (x.val : Int) := by
@@ -198,20 +199,30 @@ theorem u32_and_31_val (x : Std.U32) : (x &&& 31#u32).val = x.val % 32 := by
 theorem usize_shr_4_eq_ok (z r : Std.Usize) (hz : z.val < 64) (h : z >>> 4#i32 = ok r) :
     r.val = z.val / 16 := by
   have hs : z >>> 4#i32 ⦃ y => y.val = z.val / 16 ⦄ := by
-    step*; all_goals first | scalar_tac | (try rw [Nat.shiftRight_eq_div_pow]; omega)
-  exact ok_of_spec hs h
+    have hbits : (4#i32).val.toNat < UScalarTy.Usize.numBits := by
+      cases System.Platform.numBits_eq with
+      | inl h => simp [UScalarTy.numBits, h]
+      | inr h => simp [UScalarTy.numBits, h]
+    step*
+    all_goals first
+      | scalar_tac
+      | (try rw [Nat.shiftRight_eq_div_pow]; omega)
+      | (cases System.Platform.numBits_eq with
+         | inl h => rw [h]; scalar_tac
+         | inr h => rw [h]; scalar_tac)
+  exact ok_of_spec (P := fun y : Std.Usize => y.val = z.val / 16) hs h
 
 theorem u32_shr_eq_ok (x r : Std.U32) (k : Std.I32) (hk : 0 ≤ k.val ∧ k.val < 32)
     (h : x >>> k = ok r) : r.val = x.val / 2 ^ k.val.toNat := by
   have hs : x >>> k ⦃ y => y.val = x.val / 2 ^ k.val.toNat ⦄ := by
     step*; all_goals first | scalar_tac | (try rw [Nat.shiftRight_eq_div_pow]; omega)
-  exact ok_of_spec hs h
+  exact ok_of_spec (P := fun y : Std.U32 => y.val = x.val / 2 ^ k.val.toNat) hs h
 
 theorem u64_shr_eq_ok (x r : Std.U64) (k : Std.I32) (hk : 0 ≤ k.val ∧ k.val < 64)
     (h : x >>> k = ok r) : r.val = x.val / 2 ^ k.val.toNat := by
   have hs : x >>> k ⦃ y => y.val = x.val / 2 ^ k.val.toNat ⦄ := by
     step*; all_goals first | scalar_tac | (try rw [Nat.shiftRight_eq_div_pow]; omega)
-  exact ok_of_spec hs h
+  exact ok_of_spec (P := fun y : Std.U64 => y.val = x.val / 2 ^ k.val.toNat) hs h
 
 theorem usize_and_not_eq_rest (a b : Std.Usize) (ha : a.val < 64) :
     (a &&& ~~~ b).val = U2rs.WalkHK.rest a.val b.val := by
@@ -221,14 +232,15 @@ theorem usize_and_not_eq_rest (a b : Std.Usize) (ha : a.val < 64) :
   have hlt_bits : 64 ≤ UScalarTy.Usize.numBits ∨ UScalarTy.Usize.numBits = 32 := by
     cases System.Platform.numBits_eq with
     | inl h => right; simpa [UScalarTy.numBits] using h
-    | inr h => left; simpa [UScalarTy.numBits] using h
+    | inr h => left; simp only [UScalarTy.numBits]; omega
   have hnb : 6 ≤ UScalarTy.Usize.numBits := by omega
   by_cases hk : k < UScalarTy.Usize.numBits
   · show (a &&& ~~~ b).bv.getLsbD k = (a.val.testBit k && !b.val.testBit k)
     rw [UScalar.bv_and, BitVec.getLsbD_and]
     have hnot : (~~~ b).bv.getLsbD k = !b.bv.getLsbD k := by
       have : (~~~ b).bv = ~~~ b.bv := rfl
-      rw [this, BitVec.getLsbD_not, decide_eq_true hk, Bool.true_and]
+      have hk' : k < System.Platform.numBits := by simpa [UScalarTy.numBits] using hk
+      simp [this, BitVec.getLsbD_not, hk']
     rw [hnot]
     rfl
   · have ha_f : a.val.testBit k = false :=
@@ -254,6 +266,7 @@ theorem u32_and_not_eq_rest (a b : Std.U32) (ha : a.val < 64) :
   · have ha_f : a.val.testBit k = false :=
       Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (by omega : a.val < 2 ^ 6)
         (Nat.pow_le_pow_right (by omega) (by omega)))
+    have hnb : UScalarTy.U32.numBits = 32 := rfl
     have hl_f : (a &&& ~~~ b).val.testBit k = false :=
       Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (a &&& ~~~ b).bv.isLt
         (Nat.pow_le_pow_right (by omega) (by omega)))
@@ -280,7 +293,7 @@ theorem u64_clear_lsb (b b1 : Std.U64) (n : Std.U32)
       intro j
       rw [Nat.testBit_mod_two_pow, Nat.zero_testBit]
       by_cases hj : j < n.val
-      · simp [hj, hn_low j hj]
+      · simp [hj]; exact hn_low j hj
       · simp [hj]
     have hdiv_odd : (b.val / 2 ^ n.val) % 2 = 1 := by
       have ht : b.val.testBit n.val = true := hn_bit
@@ -292,7 +305,10 @@ theorem u64_clear_lsb (b b1 : Std.U64) (n : Std.U32)
       have h2 := Nat.div_add_mod (b.val / 2 ^ n.val) 2
       have h3 : 2 ^ (n.val + 1) = 2 ^ n.val * 2 := by rw [Nat.pow_succ]
       rw [h3]
-      have hq : b.val = (2 ^ n.val * 2) * (b.val / 2 ^ n.val / 2) + 2 ^ n.val := by omega
+      have hq : b.val = (2 ^ n.val * 2) * (b.val / 2 ^ n.val / 2) + 2 ^ n.val := by
+        have e : b.val / 2 ^ n.val = 2 * (b.val / 2 ^ n.val / 2) + 1 := by omega
+        rw [e, Nat.mul_add, Nat.mul_one, hmod, Nat.add_zero, ← Nat.mul_assoc] at h1
+        exact h1.symm
       have hlt : 2 ^ n.val < 2 ^ n.val * 2 := by omega
       rw [hq, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
     have hdiv_eq : b1.val / 2 ^ (n.val + 1) = b.val / 2 ^ (n.val + 1) := by
@@ -358,7 +374,8 @@ theorem wfMask_testBit {wf : Array (Array (Array Std.I16 16#usize) 4#usize) 6#us
     (wfMask wf c l).testBit k = decide (((wf.val[k]!).val[c]!).val[l]! = 1#i16) := by
   unfold wfMask
   simp only [Nat.testBit_or, L42.SP.testBit_ite]
-  rcases L42.SP.six_cases hk with rfl | rfl | rfl | rfl | rfl | rfl <;> simp +decide
+  rcases L42.SP.six_cases hk with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [Nat.testBit_eq_decide_div_mod_eq]
 
 theorem wfMask_testBit_ge6 {wf : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize}
     {c l k : Nat} (hk : 6 ≤ k) : (wfMask wf c l).testBit k = false := by
@@ -386,7 +403,7 @@ theorem tw_testBit_lt6 {v u k : Nat} (hv : v < 131072) (hu : u < 131072) (hk : k
   simp only [Nat.testBit_or, L42.SP.testBit_ite]
   try unfold L42.cx L42.cy L42.cz
   rcases L42.SP.six_cases hk with rfl | rfl | rfl | rfl | rfl | rfl <;>
-    (simp +decide only [Bool.and_true, Bool.and_false, Bool.or_false, Bool.false_or, decide_eq_decide]; omega)
+    simp [Nat.testBit_eq_decide_div_mod_eq] <;> omega
 
 /-- Bitwise OR of six `{0#i16, 1#i16}` flags in `w_hv_loop0_loop0`: equals `1#i16` whenever
 `wfMask &&& L42.tw v u != 0`, and always lies in `{0#i16, 1#i16}`. -/
@@ -451,22 +468,22 @@ theorem hv_ok_flag_spec
   rw [tw_testBit_lt6 hv hu hk6] at htw_k
   rcases L42.SP.six_cases hk6 with rfl | rfl | rfl | rfl | rfl | rfl
   · have hlt : L42.cx v < L42.cx u := of_decide_eq_true htw_k
-    have hb : (dx < 0#i16) = true := decide_eq_true (by scalar_tac)
+    have hb : decide (dx < 0#i16) = true := decide_eq_true (show dx.val < (0#i16).val by simp; omega)
     exact h4.2 (Or.inl (h3.2 (Or.inl (h2.2 (Or.inl (h1.2 (Or.inl (h0.2 (Or.inl (by rw [ht0, if_pos ⟨hb, hwf_k⟩]))))))))))
   · have hgt : L42.cx u < L42.cx v := of_decide_eq_true htw_k
-    have hb : (dx > 0#i16) = true := decide_eq_true (by scalar_tac)
+    have hb : decide (dx > 0#i16) = true := decide_eq_true (show (0#i16).val < dx.val by simp; omega)
     exact h4.2 (Or.inl (h3.2 (Or.inl (h2.2 (Or.inl (h1.2 (Or.inl (h0.2 (Or.inr (by rw [ht1, if_pos ⟨hb, hwf_k⟩]))))))))))
   · have hlt : L42.cy v < L42.cy u := of_decide_eq_true htw_k
-    have hb : (dy < 0#i16) = true := decide_eq_true (by scalar_tac)
+    have hb : decide (dy < 0#i16) = true := decide_eq_true (show dy.val < (0#i16).val by simp; omega)
     exact h4.2 (Or.inl (h3.2 (Or.inl (h2.2 (Or.inl (h1.2 (Or.inr (by rw [ht2, if_pos ⟨hb, hwf_k⟩]))))))))
   · have hgt : L42.cy u < L42.cy v := of_decide_eq_true htw_k
-    have hb : (dy > 0#i16) = true := decide_eq_true (by scalar_tac)
+    have hb : decide (dy > 0#i16) = true := decide_eq_true (show (0#i16).val < dy.val by simp; omega)
     exact h4.2 (Or.inl (h3.2 (Or.inl (h2.2 (Or.inr (by rw [ht3, if_pos ⟨hb, hwf_k⟩]))))))
   · have hlt : L42.cz v < L42.cz u := of_decide_eq_true htw_k
-    have hb : (dz < 0#i16) = true := decide_eq_true (by scalar_tac)
+    have hb : decide (dz < 0#i16) = true := decide_eq_true (show dz.val < (0#i16).val by simp; omega)
     exact h4.2 (Or.inl (h3.2 (Or.inr (by rw [ht4, if_pos ⟨hb, hwf_k⟩]))))
   · have hgt : L42.cz u < L42.cz v := of_decide_eq_true htw_k
-    have hb : (dz > 0#i16) = true := decide_eq_true (by scalar_tac)
+    have hb : decide (dz > 0#i16) = true := decide_eq_true (show (0#i16).val < dz.val by simp; omega)
     exact h4.2 (Or.inr (by rw [ht5, if_pos ⟨hb, hwf_k⟩]))
 
 end U2rs.WalkTables

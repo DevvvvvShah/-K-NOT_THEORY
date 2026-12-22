@@ -62,13 +62,23 @@ theorem ok_of_spec {α : Type} {e : Result α} {P : α → Prop} {r : α}
 theorem admissible_result_ok {β : Type} (Q : β → Prop) :
     Lean.Order.admissible (fun r : Result β => ∀ y, r = ok y → Q y) := by
   intro c hc hP y hy
-  have hcsup : Lean.Order.CCPO.csup c hc =
-      if h : ∃ x, c x ∧ x ≠ Result.div then Classical.choose h else Result.div := rfl
-  rw [hcsup] at hy
-  split at hy
-  · rename_i hex
-    exact hP (Classical.choose hex) (Classical.choose_spec hex).1 y hy
-  · cases hy
+  unfold Result at *
+  exact hP _ (Aeneas.Data.Coinductive.ITree.csup_ret_mem hc hy) y rfl
+
+theorem gsetv {α} [Inhabited α] (l : List α) (i j : Nat) (v : α) (hi : i < l.length) :
+    (l.set i v)[j]! = if j = i then v else l[j]! := by
+  by_cases h : j = i
+  · subst h; rw [if_pos rfl, List.getElem!_eq_getElem?_getD, List.getElem?_set_self hi]; rfl
+  · rw [if_neg h, List.getElem!_eq_getElem?_getD, List.getElem!_eq_getElem?_getD,
+      List.getElem?_set_ne (fun e => h e.symm)]
+
+theorem push_ok_val {α : Type} {v : alloc.vec.Vec α} {x : α} {v1 : alloc.vec.Vec α}
+    (h : alloc.vec.Vec.push v x = ok v1) : v1.val = v.val ++ [x] := by
+  unfold alloc.vec.Vec.push at h
+  dsimp only at h
+  split at h
+  · rw [ok.injEq] at h; subst h; simp
+  · simp at h
 
 theorem loop_ok_inv {α β : Type} (body : α → Result (ControlFlow α β))
     (Inv : α → Prop) (Post : β → Prop)
@@ -249,10 +259,11 @@ theorem leaf_dirs_eq {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {N cn : 
   intro i hi
   have hrev_len : st.hd.reverse.length = st.H := by rw [List.length_reverse, hR.hd_len]
   by_cases hlt : i < st.H
-  · rw [h0 i hlt, hR.hd i hlt, L42.TreeL42.getD_app_left' _ _ _ _ (by omega)]
+  · rw [h0 i hlt, hR.hd i hlt, U2rsLeaf.getD_app_left' _ _ _ _ (by omega)]
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some,
-      List.getElem_reverse, ← gb st.hd (st.H - 1 - i) (by rw [hR.hd_len]; omega)]
-    congr 2; rw [hR.hd_len]
+      List.getElem_reverse, gb st.hd (st.H - 1 - i) (by rw [hR.hd_len]; omega)]
+    have e : st.hd.length - 1 - i = st.H - 1 - i := by rw [hR.hd_len]
+    simp only [e]
   · by_cases heq : i = st.H
     · subst heq
       rw [hc, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hrev_len, Nat.sub_self]
@@ -290,18 +301,19 @@ theorem leaf_pos_eq {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {N : Nat}
   rw [harr_get i hi]
   by_cases hi0 : i = 0
   · subst hi0
-    rw [h0, L42.TreeL42.getD_app_left' _ _ _ _ (by omega), U2rsLeaf.reverse_getD_ORG st.hp hT.2.2.2.2.1]
+    rw [h0, U2rsLeaf.getD_app_left' _ _ _ _ (by omega), U2rsLeaf.reverse_getD_ORG st.hp hT.2.2.2.2.1]
   · by_cases hle : i ≤ st.H
-    · rw [h1 i (by omega) hle, hR.hp i hle, L42.TreeL42.getD_app_left' _ _ _ _ (by omega)]
+    · rw [h1 i (by omega) hle, hR.hp i hle, U2rsLeaf.getD_app_left' _ _ _ _ (by omega)]
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some,
-        List.getElem_reverse, ← gb st.hp (st.H - i) (by rw [hR.hp_len]; omega)]
-      congr 2; rw [hR.hp_len]; omega
+        List.getElem_reverse, gb st.hp (st.H - i) (by rw [hR.hp_len]; omega)]
+      have e : st.hp.length - 1 - i = st.H - i := by rw [hR.hp_len]; omega
+      simp only [e]
     · set k := i - (st.H + 1)
       have hk : k < st.T := by omega
       have hik : i = st.H + 1 + k := by omega
       rw [hik, h2 k hk]
       have hidx : 60 - st.T + k = 60 - (st.T - k) := by have := hR.hHT; omega
-      rw [hidx, hR.tp (st.T - k) (by omega) (by omega), show st.T - (st.T - k) = k by omega]
+      rw [hidx, hR.tp (st.T - k) (by omega), show st.T - (st.T - k) = k by omega]
       rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hrev_len,
         show st.H + 1 + k - (st.H + 1) = k by omega,
         List.getElem?_eq_getElem (by rw [List.length_dropLast, hR.tp_len]; omega), Option.getD_some]
@@ -395,17 +407,16 @@ theorem leaf_restore (s : Srch) (c : Std.I32)
     simp only [ite_true, hcyc, hred, htau0, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
     obtain ⟨_, _, hok⟩ := bind_eq_ok hok
     obtain ⟨_, _, hok⟩ := bind_eq_ok hok
-    simp only [lift, bind_ok] at hok
+    try simp only [lift, bind_ok] at hok
     obtain ⟨w1, _, hok⟩ := bind_eq_ok hok
     obtain ⟨v, hv, hok⟩ := bind_eq_ok hok
     simp only [ok.injEq] at hok; subst hok
-    have hv_push : v.val = s.out.val ++ [w1] := by
-      have hs : alloc.vec.Vec.push s.out w1 ⦃ r => r.val = s.out.val ++ [w1] ⦄ := by step
-      exact ok_of_spec hs hv
+    have hv_push : v.val = s.out.val ++ [w1] := push_ok_val hv
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
       fun _ _ _ => rfl, fun x hx => by dsimp only; rw [hv_push]; exact List.mem_append_left _ hx⟩
 
+set_option maxHeartbeats 2000000 in
 /-- Goal 2 (`leaf_sound`): under the in-scope options (`-cycleaf` off, `-tau 0`, `-noreduce`),
 whenever `leafOk` accepts `w = st.hd.reverse ++ cn :: st.td`, `search.Search.leaf s c` preserves
 `DfsRestore` and emits `encodeWord w` into `s'.out`. -/
@@ -468,37 +479,59 @@ theorem leaf_sound (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N cn : Na
     rw [ok_of_spec hs rfl, hR.hH]; omega
   have ha1e : a1 = a.set (IScalar.hcast .Usize s.nh) c := by
     have := hR.hHT
-    exact ok_of_spec (by step; all_goals omega : Array.update a (IScalar.hcast .Usize s.nh) c ⦃ r => r = a.set _ c ⦄) ha1
+    have hb : (IScalar.hcast UScalarTy.Usize s.nh).val < a.length := by
+      have := hR.hHT
+      have hl : a.length = 57 := by simp
+      rw [hnh_u, hl]; omega
+    have hs : Array.update a (IScalar.hcast .Usize s.nh) c
+        ⦃ r => r = a.set (IScalar.hcast .Usize s.nh) c ⦄ := by
+      step; all_goals (first | assumption | exact hb)
+    have h' := ok_of_spec hs ha1
+    exact h'
   have hdirs : ∀ j < N, (a2.val[j]!).val = (w.getD j 0 : Int) := by
     obtain ⟨h1_pre, h1_tail⟩ := hH.loop1 i a1 a2 ha2
     have h0 := hH.loop0 i a ha
     refine leaf_dirs_eq hR hlen (fun j hj => ?_) ?_ h1_tail
-    · rw [h1_pre j (by omega), ha1e, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; have := hR.hHT; omega),
+    · rw [h1_pre j (by omega), ha1e, Std.Array.set_val_eq, gsetv _ _ _ _ (by rw [hnh_u]; have := hR.hHT; simp; omega),
         hnh_u, if_neg (by omega), h0 j hj]
-    · rw [h1_pre st.H (le_refl _), ha1e, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; have := hR.hHT; omega),
+    · rw [h1_pre st.H (le_refl _), ha1e, Std.Array.set_val_eq, gsetv _ _ _ _ (by rw [hnh_u]; have := hR.hHT; simp; omega),
         hnh_u, if_pos rfl, hc]
   have horg : i2.val = (L42.ORG : Int) := by
     have hs : u2rs.cfg.ORG ⦃ r => r.val = (L42.ORG : Int) ⦄ := by
-      first | (step*; all_goals decide) | (unfold u2rs.cfg.ORG L42.ORG; simp [WP.spec_ok]; decide)
-    exact ok_of_spec hs hi2
-  have ha3e : a3 = s.pos.set 0#usize i2 :=
-    ok_of_spec (by step : Array.update s.pos 0#usize i2 ⦃ r => r = s.pos.set 0#usize i2 ⦄) ha3
+      unfold u2rs.cfg.ORG
+      step*
+      all_goals (simp [L42.ORG]; omega)
+    have h' := ok_of_spec hs hi2
+    exact h'
+  have ha3e : a3 = s.pos.set 0#usize i2 := by
+    have hs : Array.update s.pos 0#usize i2 ⦃ r => r = s.pos.set 0#usize i2 ⦄ := by
+      step; all_goals (first | assumption | (simp; omega) | omega)
+    have h' := ok_of_spec hs ha3
+    exact h'
   have hn_u : (IScalar.hcast UScalarTy.Usize s.c.n).val = N := by
     have hs : lift (IScalar.hcast UScalarTy.Usize s.c.n) ⦃ r => r.val = s.c.n.val.toNat ⦄ := by
       step*; all_goals (have := hR.hN; omega)
     rw [ok_of_spec hs rfl, hR.hN]; omega
   have ha6e : a6 = a5.set (IScalar.hcast .Usize s.c.n) i2 := by
     have := hR.hHT
-    exact ok_of_spec (by step; all_goals omega : Array.update a5 (IScalar.hcast .Usize s.c.n) i2 ⦃ r => r = a5.set _ i2 ⦄) ha6
+    have hb : (IScalar.hcast UScalarTy.Usize s.c.n).val < a5.length := by
+      have := hR.hHT
+      have hl : a5.length = 58 := by simp
+      rw [hn_u, hl]; omega
+    have hs : Array.update a5 (IScalar.hcast .Usize s.c.n) i2
+        ⦃ r => r = a5.set (IScalar.hcast .Usize s.c.n) i2 ⦄ := by
+      step; all_goals (first | assumption | exact hb)
+    have h' := ok_of_spec hs ha6
+    exact h'
   have hpos : ∀ j < N, (a6.val[j]!).val = (pos.getD j 0 : Int) := by
     obtain ⟨h2_0, h2_hd⟩ := hH.loop2 i a2 a3 a4 ha4
     obtain ⟨h3_pre, h3_tl⟩ := hH.loop3 i a2 a4 a5 ha5
     have hlt58 : N < 58 := by have := hR.hHT; omega
     have ha6_get : ∀ j < N, a6.val[j]! = a5.val[j]! := fun j hj => by
-      rw [ha6e, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega), hn_u, if_neg (by omega)]
+      rw [ha6e, Std.Array.set_val_eq, gsetv _ _ _ _ (by rw [hn_u]; simp; omega), hn_u, if_neg (by omega)]
     refine leaf_pos_eq hR hT hlen ?_ (fun j h1 h2 => ?_) (fun k hk => ?_)
     · rw [ha6_get 0 (by omega), h3_pre 0 (by omega), h2_0, ha3e, Std.Array.set_val_eq,
-        gsetv _ _ _ _ (by simp), if_pos rfl, horg]
+        gsetv _ _ _ _ (by simp), if_pos (by simp), horg]
     · rw [ha6_get j (by omega), h3_pre j h2, h2_hd j h1 h2]
     · rw [ha6_get (st.H + 1 + k) (by omega), h3_tl k hk]
   have hb_true : b = true :=
@@ -508,12 +541,11 @@ theorem leaf_sound (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N cn : Na
   simp only [ite_true, hcyc, hred, htau0, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
   obtain ⟨_, _, hok⟩ := bind_eq_ok hok
   obtain ⟨_, _, hok⟩ := bind_eq_ok hok
-  simp only [lift, bind_ok] at hok
+  try simp only [lift, bind_ok] at hok
   obtain ⟨w1, hw1, hok⟩ := bind_eq_ok hok
   obtain ⟨v, hv, hok⟩ := bind_eq_ok hok
   simp only [ok.injEq] at hok; subst hok
-  have hv_push : v.val = s.out.val ++ [w1] :=
-    ok_of_spec (by step : alloc.vec.Vec.push s.out w1 ⦃ r => r.val = s.out.val ++ [w1] ⦄) hv
+  have hv_push : v.val = s.out.val ++ [w1] := push_ok_val hv
   have hw1_enc : w1.val = encodeWord w := hH.loop21 a2 _ w1 w hw_len hdirs hw1
   exact ⟨w1, by dsimp only; rw [hv_push]; simp, hw1_enc⟩
 
@@ -567,44 +599,55 @@ theorem dfs_restore_sound (hH : SearchStepHyps) :
     ∀ s s', f2 s = ok s' → DfsRestore s s'
   let M3 (f3 : Srch → Std.I32 → Std.I32 → Std.I32 → Std.I32 → Result Srch) : Prop :=
     ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → f3 s side t r d = ok s' → DfsRestore s s'
-  have hadm1 : Lean.Order.admissible M1 :=
-    Lean.Order.admissible_pi_apply _ fun s => Lean.Order.admissible_pi_apply _ fun side =>
-    Lean.Order.admissible_pi_apply _ fun d => Lean.Order.admissible_pi_apply _ fun t =>
-    Lean.Order.admissible_pi_apply _ fun r =>
-      admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → DfsRestore s s')
+  have hadm1 : Lean.Order.admissible M1 := by
+    have h : Lean.Order.admissible (fun f1 : Srch → Std.I32 → Std.I32 → Std.I32 → Std.I32 → Result Srch =>
+        ∀ s side d t r y, f1 s side d t r = ok y → (side = 0#i32 ∨ side = 1#i32) → DfsRestore s y) :=
+      Lean.Order.admissible_pi_apply _ fun s => Lean.Order.admissible_pi_apply _ fun side =>
+      Lean.Order.admissible_pi_apply _ fun d => Lean.Order.admissible_pi_apply _ fun t =>
+      Lean.Order.admissible_pi_apply _ fun r =>
+        admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → DfsRestore s s')
+    intro c hc hP s side d t r y hside hok
+    exact h c hc (fun f hf s side d t r y hok hside => hP f hf s side d t r y hside hok) s side d t r y hok hside
   have hadm2 : Lean.Order.admissible M2 :=
     Lean.Order.admissible_pi_apply _ fun s => admissible_result_ok (fun s' => DfsRestore s s')
-  have hadm3 : Lean.Order.admissible M3 :=
-    Lean.Order.admissible_pi_apply _ fun s => Lean.Order.admissible_pi_apply _ fun side =>
-    Lean.Order.admissible_pi_apply _ fun t => Lean.Order.admissible_pi_apply _ fun r =>
-    Lean.Order.admissible_pi_apply _ fun d =>
-      admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → DfsRestore s s')
-  refine u2rs.search.Search.step_body.fixpoint_induct M1 M2 M3 hadm1 hadm2 hadm3 ?_ ?_ ?_
+  have hadm3 : Lean.Order.admissible M3 := by
+    have h : Lean.Order.admissible (fun f3 : Srch → Std.I32 → Std.I32 → Std.I32 → Std.I32 → Result Srch =>
+        ∀ s side t r d y, f3 s side t r d = ok y → (side = 0#i32 ∨ side = 1#i32) → DfsRestore s y) :=
+      Lean.Order.admissible_pi_apply _ fun s => Lean.Order.admissible_pi_apply _ fun side =>
+      Lean.Order.admissible_pi_apply _ fun t => Lean.Order.admissible_pi_apply _ fun r =>
+      Lean.Order.admissible_pi_apply _ fun d =>
+        admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → DfsRestore s s')
+    intro c hc hP s side t r d y hside hok
+    exact h c hc (fun f hf s side t r d y hok hside => hP f hf s side t r d y hside hok) s side t r d y hok hside
+  refine u2rs.search.Search.step_body.mutual_fixpoint_induct M1 M2 M3 hadm1 hadm2 hadm3 ?_ ?_ ?_
   · -- Step 1: `step_body`
-    intro f1 f2 f3 _ ihDfs _ s side d t r s' hside hok
+    intro f2 ihDfs s side d t r s' hside hok
     obtain ⟨b, _, hok⟩ := bind_eq_ok hok
     cases b with
     | false =>
       simp only [Bool.false_eq_true, ite_false, ok.injEq] at hok; subst hok
       exact DfsRestore.refl s
     | true =>
-      simp only [ite_true] at hok
+      try simp only [ite_true] at hok
       obtain ⟨from_p, _, hok⟩ := bind_eq_ok hok
-      simp only [lift, bind_ok] at hok
+      try simp only [lift, bind_ok] at hok
       obtain ⟨_, _, hok⟩ := bind_eq_ok hok
       obtain ⟨nx, _, hok⟩ := bind_eq_ok hok
       obtain ⟨i2, _, hok⟩ := bind_eq_ok hok
       obtain ⟨⟨pv, s1⟩, hpin, hok⟩ := bind_eq_ok hok
+      change (if pv.ok = true then _ else ok s1) = ok s' at hok
       obtain ⟨hFp_in, hFp_out⟩ := hH.prime_in_out s side d (IScalar.hcast .Usize i2) from_p r pv s1 hpin
       cases hpv : pv.ok with
       | false =>
         simp only [hpv, Bool.false_eq_true, ite_false, ok.injEq] at hok; subst hok
         exact hFp_in
       | true =>
-        simp only [hpv, ite_true] at hok
+        try simp only [hpv, ite_true] at hok
         obtain ⟨st_n, _, hok⟩ := bind_eq_ok hok
         obtain ⟨⟨sv, s2⟩, hpush, hok⟩ := bind_eq_ok hok
+        try dsimp only at hok
         obtain ⟨⟨⟨ok1, fchg⟩, s3⟩, htests, hok⟩ := bind_eq_ok hok
+        try dsimp only at hok
         obtain ⟨s4, hrec, hok⟩ := bind_eq_ok hok
         obtain ⟨s5, hpop, hok⟩ := bind_eq_ok hok
         have hF34 : DfsRestore s3 s4 := by
@@ -613,7 +656,7 @@ theorem dfs_restore_sound (hH : SearchStepHyps) :
             simp only [Bool.false_eq_true, ite_false, ok.injEq] at hrec; subst hrec
             exact DfsRestore.refl s3
           | true =>
-            simp only [ite_true] at hrec
+            try simp only [ite_true] at hrec
             obtain ⟨i3, _, hrec⟩ := bind_eq_ok hrec
             split at hrec
             · split at hrec
@@ -628,7 +671,7 @@ theorem dfs_restore_sound (hH : SearchStepHyps) :
           (IScalar.hcast .Usize i2) sv s2 ok1 fchg s3 s4 s5 hside hpush htests hF34 hpop
         exact hFp_out s5 s' (hF_st.trans hF_pop) hok
   · -- Step 2: `dfs`
-    intro f1 f2 f3 _ _ ihFrom s s' hok
+    intro f3 ihFrom s s' hok
     obtain ⟨t, _, hok⟩ := bind_eq_ok hok
     obtain ⟨r, _, hok⟩ := bind_eq_ok hok
     by_cases hr1 : r = 1#i32
@@ -663,7 +706,7 @@ theorem dfs_restore_sound (hH : SearchStepHyps) :
         · simp only [halt, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 hok
       · simp only [had, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 hok
   · -- Step 3: `dfs_from`
-    intro f1 f2 f3 ihBody _ ihFrom s side t r d s' hside hok
+    intro f1 f3 ihBody ihFrom s side t r d s' hside hok
     by_cases hd6 : d < 6#i32
     · simp only [hd6, ite_true] at hok
       obtain ⟨s1, hs1, hok⟩ := bind_eq_ok hok
@@ -693,7 +736,7 @@ structure RefinementHyps (cfg : L42.Cfg) (w : List Nat) (NodeInv : Srch → _roo
   closing_sound : ∀ s occ st s', NodeInv s occ st → st.H + st.T + 1 = cfg.N →
     w ∈ (L42.closeLeaf occ st L42.TreeL42.emptyAcc).out →
     u2rs.search.Search.closing s = ok s' → wordInOut w s'
-  step_enter : ∀ s occ st side (d_l42 : Nat) f st' (d_r t r : Std.I32),
+  step_enter : ∀ s occ st (side d_l42 f : Nat) st' (d_r t r : Std.I32),
     NodeInv s occ st → (side = 0 ∨ side = 1) → d_l42 < 6 →
     d_r.val = (if side = 0 then (d_l42 : Int) else (L42.rv d_l42 : Int)) →
     t.val = (st.H + st.T : Int) → r.val = (f + 1 : Int) → st.H + st.T + (f + 1) = cfg.N →
@@ -754,15 +797,17 @@ theorem dfs_head_preserved (cfg : L42.Cfg) :
       w ∈ acc.out ∨ w.headD 0 = st.hd.getLast?.getD 0
   | 0, _, _, _, _, _, _, h => Or.inl h
   | f + 1, occ, st, acc, w, hT, hne, h => by
+    have h0 := h
     rw [L42.TreeL42.dfs_succ] at h
     by_cases hf : f = 0
     · subst hf
       simp only [beq_self_eq_true, ite_true] at h
       unfold L42.closeLeaf at h
+      dsimp only at h
       split at h
       · exact Or.inl h
       · rename_i c hc
-        dsimp only at h
+        try dsimp only at h
         split at h
         · rcases List.mem_cons.mp h with rfl | h'
           · right
@@ -781,8 +826,8 @@ theorem dfs_head_preserved (cfg : L42.Cfg) :
       simp only [hf_b, Bool.false_eq_true, ite_false] at h
       by_cases hs2 : L42.chooseSide occ cfg.N st (f + 1) = 2
       · simp only [hs2, beq_self_eq_true, ite_true] at h; exact Or.inl h
-      · rw [L42.TreeL42.dfs_children cfg f occ st acc w hf hs2] at h
-        rcases h with h | ⟨d, hd, hstep⟩
+      · rw [L42.TreeL42.dfs_children cfg f occ st acc w hf hs2] at h0
+        rcases h0 with h | ⟨d, hd, hstep⟩
         · exact Or.inl h
         · right
           have hd6 : d < 6 := by simp at hd; omega
@@ -803,16 +848,13 @@ theorem dfs_head_preserved (cfg : L42.Cfg) :
                 · obtain ⟨_, _, _, _, hhd_eq, _, _, _⟩ := L42.TreeL42.tailStep_spec hso
                   rw [hhd_eq]; exact ⟨hne, rfl⟩
               unfold L42.TreeL42.childRes at hstep
-              split at hstep
-              · dsimp only at hstep
-                split at hstep
-                · simp [L42.TreeL42.emptyAcc] at hstep
-                · rcases dfs_head_preserved cfg f _ st' _ w hT' hhd'.1 hstep with h' | h'
-                  · simp [L42.TreeL42.emptyAcc] at h'
-                  · rw [h', hhd'.2]
-              · rcases dfs_head_preserved cfg f _ st' _ w hT' hhd'.1 hstep with h' | h'
-                · simp [L42.TreeL42.emptyAcc] at h'
-                · rw [h', hhd'.2]
+              try dsimp only at hstep
+              repeat' split at hstep
+              all_goals first
+                | (simp [L42.TreeL42.emptyAcc] at hstep; done)
+                | (rcases dfs_head_preserved cfg f _ st' _ w hT' hhd'.1 hstep with h' | h'
+                   · simp [L42.TreeL42.emptyAcc] at h'
+                   · rw [h', hhd'.2])
 
 /-- `dfs_from` visits every Rust direction `d ∈ [d0..5]` (when `t ≥ replay_len`) and preserves
 all previously emitted words via `dfs_restore_sound`. -/
@@ -822,7 +864,7 @@ theorem dfs_from_visits_dir (hH : SearchStepHyps) (side : Std.I32) (hside : side
       6 - d0.val.toNat ≤ n → 0 ≤ d0.val → d0.val.toNat ≤ d_target →
       s.replay_len.val ≤ t.val →
       u2rs.search.Search.dfs_from s side t r d0 = ok s_out →
-      ∃ s_pre s_post (d_i32 : Std.I32),
+      ∃ (s_pre s_post : Srch) (d_i32 : Std.I32),
         d_i32.val = (d_target : Int) ∧
         DfsRestore s s_pre ∧
         u2rs.search.Search.step_body s_pre side d_i32 t r = ok s_post ∧
@@ -841,9 +883,13 @@ theorem dfs_from_visits_dir (hH : SearchStepHyps) (side : Std.I32) (hside : side
     obtain ⟨d1, hd1, hok⟩ := bind_eq_ok hok
     have hnot_rep : ¬ (t < s.replay_len) := by scalar_tac
     simp only [hnot_rep, ite_false] at hs1
-    have hd1v : d1.val = d0.val + 1 := ok_of_spec (by step; all_goals omega : d0 + 1#i32 ⦃ y => y.val = d0.val + 1 ⦄) hd1
+    have hd1v : d1.val = d0.val + 1 := by
+      have hs : d0 + 1#i32 ⦃ y => y.val = d0.val + 1 ⦄ := by
+        step; all_goals omega
+      have h' := ok_of_spec hs hd1
+      exact h'
     have hF1 : DfsRestore s s1 := (dfs_restore_sound hH).1 s side d0 t r s1 hside hs1
-    have hF2 : DfsRestore s1 s_out := (dfs_restore_sound hH).3 s1 side t r d1 s_out hside hok
+    have hF2 : DfsRestore s1 s_out := (dfs_restore_sound hH).2.2 s1 side t r d1 s_out hside hok
     by_cases heq : d0.val.toNat = d_target
     · exact ⟨s, s1, d0, by omega, DfsRestore.refl s, hs1, hF2⟩
     · obtain ⟨s_pre, s_post, d_i32, hd_v, hF_pre, hstep, hF_post⟩ :=
@@ -878,31 +924,34 @@ theorem dfs_contains_L42 (cfg : L42.Cfg) (w : List Nat) (hw_no4 : w.headD 0 ≠ 
     obtain ⟨r, hr, hok⟩ := bind_eq_ok hok
     have htv : t.val = (st.H + st.T : Int) := by
       have hs : s.nh + s.nt ⦃ y => y.val = s.nh.val + s.nt.val ⦄ := by
-        step; all_goals (have := hRel.hH; have := hRel.hT; have := hRel.hHT; omega)
-      rw [ok_of_spec hs ht, hRel.hH, hRel.hT]; omega
+        step; all_goals (have := hRel.hH; have := hRel.hT; have := hRel.hHT; first | omega | scalar_tac | (simp_all; done) | (simp_all; omega))
+      rw [ok_of_spec hs ht, hRel.hH, hRel.hT]
     have hrv : r.val = (f + 1 : Int) := by
       have hs : s.c.n - t ⦃ y => y.val = s.c.n.val - t.val ⦄ := by
-        step; all_goals (have := hRel.hH; have := hRel.hT; omega)
+        step; all_goals (have := hRel.hH; have := hRel.hT; have := hRel.hHT; have := htv; have := hN_eq; scalar_tac)
       rw [ok_of_spec hs hr, hN_eq, htv]; omega
+    have hw0 := hw
     rw [L42.TreeL42.dfs_succ] at hw
     by_cases hf0 : f = 0
     · subst hf0
       simp only [beq_self_eq_true, ite_true] at hw
-      have hr1 : r = 1#i32 := IScalar.eq_of_val_eq (by omega)
+      have hr1 : r = 1#i32 := IScalar.eq_of_val_eq (by simp; omega)
       simp only [hr1, ite_true] at hok
       exact hRef.closing_sound s occ st s_out hInv (by omega) hw hok
     · have hf_b : (f == 0) = false := beq_false_of_ne hf0
       simp only [hf_b, Bool.false_eq_true, ite_false] at hw
       have hr_ne1 : ¬ (r = 1#i32) := fun h => by
-        have := congrArg IScalar.val h; omega
+        have := congrArg IScalar.val h
+        have h1 : (1#i32).val = 1 := by simp
+        omega
       simp only [hr_ne1, ite_false] at hok
       obtain ⟨side0, hside0, hok⟩ := bind_eq_ok hok
       -- Show Rust enters `dfs_from s side_r t r 0#i32` with `side_r` matching `L42.chooseSide`
       by_cases hs2 : L42.chooseSide occ cfg.N st (f + 1) = 2
       · simp only [hs2, beq_self_eq_true, ite_true, L42.TreeL42.emptyAcc] at hw
         cases hw
-      · rw [L42.TreeL42.dfs_children cfg f occ st L42.TreeL42.emptyAcc w hf0 hs2] at hw
-        rcases hw with hw_empty | ⟨d_l42, hd_mem, hw_step⟩
+      · rw [L42.TreeL42.dfs_children cfg f occ st L42.TreeL42.emptyAcc w hf0 hs2] at hw0
+        rcases hw0 with hw_empty | ⟨d_l42, hd_mem, hw_step⟩
         · cases hw_empty
         · have hd6 : d_l42 < 6 := by simp at hd_mem; omega
           set side_L := L42.chooseSide occ cfg.N st (f + 1) with hside_L_def
@@ -937,19 +986,19 @@ theorem dfs_contains_L42 (cfg : L42.Cfg) (w : List Nat) (hw_no4 : w.headD 0 ≠ 
                 rcases ht_lit with h0 | h1 | h2 | h3
                 · rw [h0] at hside0 htv; simp only [show (0#i32 &&& 1#i32 != 0#i32) = false by decide,
                     Bool.false_eq_true, ite_false, ok.injEq] at hside0
-                  have : side_L = 0 := by omega
+                  have : side_L = 0 := by simp at htv; omega
                   rw [← hside0, if_pos this]
                 · rw [h1] at hside0 htv; simp only [show (1#i32 &&& 1#i32 != 0#i32) = true by decide,
                     ite_true, ok.injEq] at hside0
-                  have : side_L = 1 := by omega
+                  have : side_L = 1 := by simp at htv; omega
                   rw [← hside0, if_neg (by omega)]
                 · rw [h2] at hside0 htv; simp only [show (2#i32 &&& 1#i32 != 0#i32) = false by decide,
                     Bool.false_eq_true, ite_false, ok.injEq] at hside0
-                  have : side_L = 0 := by omega
+                  have : side_L = 0 := by simp at htv; omega
                   rw [← hside0, if_pos this]
                 · rw [h3] at hside0 htv; simp only [show (3#i32 &&& 1#i32 != 0#i32) = true by decide,
                     ite_true, ok.injEq] at hside0
-                  have : side_L = 1 := by omega
+                  have : side_L = 1 := by simp at htv; omega
                   rw [← hside0, if_neg (by omega)]
               rw [← hside0_eq]; exact hok
             · have hge4 : 4 ≤ st.H + st.T := by omega
@@ -958,7 +1007,7 @@ theorem dfs_contains_L42 (cfg : L42.Cfg) (w : List Nat) (hw_no4 : w.headD 0 ≠ 
               simp only [hge_alt, hge2, ite_true] at hok
               obtain ⟨c0, hc0, hok⟩ := bind_eq_ok hok
               obtain ⟨c1, hc1, hok⟩ := bind_eq_ok hok
-              obtain ⟨hH1, hT1⟩ := hHT_ge4 (by omega)
+              obtain ⟨hH1, hT1⟩ := hHT_ge4 (by rw [hRel.hH, hRel.hT]; omega)
               have hc0v : c0.val = (([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ cfg.N st d (f + 1) : Nat) : Int) := by
                 have hs := count_children_L42 hRel hI 0#i32 r (Or.inl rfl) (by omega) (by omega) hN48 hH1 hT1
                 have h := ok_of_spec hs hc0
@@ -971,28 +1020,30 @@ theorem dfs_contains_L42 (cfg : L42.Cfg) (w : List Nat) (hw_no4 : w.headD 0 ≠ 
                   [0, 1, 2, 3, 4, 5].countP (fun d => L42.tailCheap occ cfg.N st d (f + 1)) = 0) := by
                 intro hd
                 exact hs2 ((L42.TreeL42.chooseSide_eq_two_iff occ cfg.N st (f + 1)).mpr ⟨hge4, hd⟩)
-              have hc0_nz : ¬ (c0 = 0#i32) := fun h0 => hndead (Or.inl (by have := congrArg IScalar.val h0; omega))
-              have hc1_nz : ¬ (c1 = 0#i32) := fun h0 => hndead (Or.inr (by have := congrArg IScalar.val h0; omega))
+              have hc0_nz : ¬ (c0 = 0#i32) := fun h0 => hndead (Or.inl (by have := congrArg IScalar.val h0; simp at this; omega))
+              have hc1_nz : ¬ (c1 = 0#i32) := fun h0 => hndead (Or.inr (by have := congrArg IScalar.val h0; simp at this; omega))
               simp only [hc0_nz, hc1_nz, ite_false] at hok
               obtain ⟨side1, hside1, hok⟩ := bind_eq_ok hok
               have hside1_eq : side1 = if side_L = 0 then 0#i32 else 1#i32 := by
                 rw [hside_L_eq]; unfold L42.TreeL42.sideRule
-                rw [if_neg (by omega)]
+                rw [if_neg (show ¬ st.H + st.T < 4 by omega)]
                 have hzero_b : (([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ cfg.N st d (f + 1)) == 0 ||
                     ([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ cfg.N st d (f + 1)) == 0) = false := by
-                  simp [hndead]
-                rw [if_neg (by simp [hzero_b])]
+                  simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne]; exact not_or.mp hndead
+                rw [if_neg (ne_true_of_eq_false hzero_b)]
                 by_cases hlt_c : c1 < c0
                 · simp only [hlt_c, ite_true, ok.injEq] at hside1; subst hside1
                   have : ([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ cfg.N st d (f + 1)) <
                       ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ cfg.N st d (f + 1)) := by
-                    have : c1.val < c0.val := by scalar_tac; omega
-                  rw [if_pos this]; rfl
+                    have : c1.val < c0.val := by scalar_tac
+                    omega
+                  simp [this]
                 · simp only [hlt_c, ite_false, ok.injEq] at hside1; subst hside1
                   have : ¬ (([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ cfg.N st d (f + 1)) <
                       ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ cfg.N st d (f + 1))) := by
-                    have : c0.val ≤ c1.val := by scalar_tac; omega
-                  rw [if_neg this]; rfl
+                    have : c0.val ≤ c1.val := by scalar_tac
+                    omega
+                  simp [this]
               rw [← hside1_eq]; exact hok
           -- Unpack `hw_step` to get `stepOpt ... d_l42 = some st'` and `w ∈ childRes ...`
           unfold L42.TreeL42.dfsStep at hw_step
@@ -1002,7 +1053,29 @@ theorem dfs_contains_L42 (cfg : L42.Cfg) (w : List Nat) (hw_no4 : w.headD 0 ≠ 
             simp only [hso] at hw_step
             split at hw_step
             · simp [L42.TreeL42.emptyAcc] at hw_step
-            · have hno4_d : ¬ (st.H + st.T = 0 ∧ d_l42 = 4) := by
+            · have hcr : w ∈ (L42.TreeL42.childRes cfg f
+                  (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out := by
+                have e := L42.TreeL42.childRes_out cfg f (L42.TreeL42.dfs_out_append cfg f)
+                  (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st'
+                  { L42.TreeL42.emptyAcc with nodes := 1 }
+                have h2 : w ∈ (L42.TreeL42.childRes cfg f
+                    (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st'
+                    { L42.TreeL42.emptyAcc with nodes := 1 }).2.out := hw_step
+                rw [e] at h2
+                simpa [L42.TreeL42.emptyAcc] using h2
+              have hdfs_w : w ∈ (L42.dfs cfg f
+                  (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out := by
+                have h3 := hcr
+                unfold L42.TreeL42.childRes at h3
+                dsimp only at h3
+                generalize (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) = o1 at h3 ⊢
+                repeat' split at h3
+                all_goals first
+                  | exact h3
+                  | (simp [L42.TreeL42.emptyAcc] at h3; done)
+                  | (rw [L42.TreeL42.dfs_out_append] at h3
+                     simpa [L42.TreeL42.emptyAcc] using h3)
+              have hno4_d : ¬ (st.H + st.T = 0 ∧ d_l42 = 4) := by
                 rintro ⟨ht0, rfl⟩
                 have hs0 : side_L = 0 := by rw [hside_L_eq]; unfold L42.TreeL42.sideRule; simp [ht0]
                 rw [hs0] at hso
@@ -1013,14 +1086,7 @@ theorem dfs_contains_L42 (cfg : L42.Cfg) (w : List Nat) (hw_no4 : w.headD 0 ≠ 
                 have hhd_nil : st.hd = [] := List.eq_nil_of_length_eq_zero (by rw [hRel.hd_len]; omega)
                 rw [hhd_nil] at hhd'
                 have hhw : w ∈ (L42.dfs cfg f (occ.set! st'.hdE true) st' L42.TreeL42.emptyAcc).2.out := by
-                  rw [hs0] at hw_step
-                  unfold L42.TreeL42.childRes at hw_step
-                  split at hw_step
-                  · dsimp only at hw_step
-                    split at hw_step
-                    · simp [L42.TreeL42.emptyAcc] at hw_step
-                    · exact hw_step
-                  · exact hw_step
+                  simpa [hs0] using hdfs_w
                 rcases dfs_head_preserved cfg f _ st' L42.TreeL42.emptyAcc w hT' (by rw [hhd']; simp) hhw with he | he
                 · cases he
                 · rw [hhd'] at he; exact hw_no4 he
@@ -1038,24 +1104,8 @@ theorem dfs_contains_L42 (cfg : L42.Cfg) (w : List Nat) (hw_no4 : w.headD 0 ≠ 
               have hInv_pre := hRef.node_restore s s_pre occ st hInv hF_pre
               have hlen' : st'.H + st'.T + f = cfg.N := by
                 have := U2rsLeaf.stepOpt_len cfg side_L f occ st st' d_l42 hso; omega
-              have hw_dfs' : w ∈ (L42.dfs cfg f (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out := by
-                have hcw : w ∈ (L42.TreeL42.childRes cfg f (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out := by
-                  have := L42.TreeL42.childRes_out cfg f (L42.TreeL42.dfs_out_append cfg f)
-                    (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' { L42.TreeL42.emptyAcc with nodes := 1 }
-                  rw [this] at hw_step
-                  simpa [L42.TreeL42.emptyAcc] using hw_step
-                unfold L42.TreeL42.childRes at hcw
-                split at hcw
-                · dsimp only at hcw
-                  split at hcw
-                  · simp [L42.TreeL42.emptyAcc] at hcw
-                  · have := L42.TreeL42.dfs_out_append cfg f (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' _
-                    rw [this] at hcw; simpa [L42.TreeL42.emptyAcc] using hcw
-                · exact hcw
-              have hw_cr : w ∈ (L42.TreeL42.childRes cfg f (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' L42.TreeL42.emptyAcc).2.out := by
-                have := L42.TreeL42.childRes_out cfg f (L42.TreeL42.dfs_out_append cfg f)
-                  (occ.set! (if side_L == 0 then st'.hdE else st'.tlE) true) st' { L42.TreeL42.emptyAcc with nodes := 1 }
-                rw [this] at hw_step; simpa [L42.TreeL42.emptyAcc] using hw_step
+              have hw_dfs' := hdfs_w
+              have hw_cr := hcr
               have hd_v' : d_i32.val = (if side_L = 0 then (d_l42 : Int) else (L42.rv d_l42 : Int)) := by
                 rw [hd_v]; dsimp only [d_rust]; split <;> rfl
               obtain ⟨_, hw_post⟩ := step_body_contains hRef hInv_pre hside_01 hd6 hd_v' htv hrv hlen
@@ -1089,15 +1139,23 @@ theorem run_prefix_loop_spec (pre : Slice Std.I32) (v0 : alloc.vec.Vec Std.I32) 
     obtain ⟨v', hv', hbody⟩ := bind_eq_ok hbody
     obtain ⟨i3, hi3, hbody⟩ := bind_eq_ok hbody
     simp only [ok.injEq] at hbody; subst hbody
-    have hi2e : i2 = pre.val[i.val]'hilt' :=
-      ok_of_spec (by step; all_goals simp; omega : Slice.index_usize pre i ⦃ y => y = pre.val[i.val]'hilt' ⦄) hi2
-    have hv'e : v'.val = v.val ++ [i2] :=
-      ok_of_spec (by step : alloc.vec.Vec.push v i2 ⦃ y => y.val = v.val ++ [i2] ⦄) hv'
-    have hi3v : i3.val = i.val + 1 := ok_of_spec (by step; all_goals omega : i + 1#usize ⦃ y => y.val = i.val + 1 ⦄) hi3
+    have hi2e : i2 = pre.val[i.val]'hilt' := by
+      have hs : Slice.index_usize pre i ⦃ y => y = pre.val[i.val]'hilt' ⦄ := by
+        step; all_goals (first | assumption | (simp; omega) | omega)
+      have h' := ok_of_spec hs hi2
+      exact h'
+    have hv'e : v'.val = v.val ++ [i2] := push_ok_val hv'
+    have hi3v : i3.val = i.val + 1 := by
+      have hs : i + 1#usize ⦃ y => y.val = i.val + 1 ⦄ := by
+        step; all_goals (first | assumption | (simp; omega) | omega)
+      have h' := ok_of_spec hs hi3
+      exact h'
+    dsimp only at hle htake ⊢
     refine ⟨by omega, ?_⟩
     rw [hv'e, htake, hi2e, hi3v, List.take_succ, List.getElem?_eq_getElem hilt']
     simp
   · simp only [hilt, ite_false, ok.injEq] at hbody; subst hbody
+    dsimp only at hle htake ⊢
     have hieq : i.val = pre.val.length := by scalar_tac
     rw [htake, hieq, List.take_length]
 
@@ -1133,7 +1191,7 @@ def rustOut (s_init : Srch) (split : Std.I32) (M : Nat) (wb : List Std.U8) : Pro
     u2rs.search.Search.collect_prefixes s_init split = ok s_col ∧
     tasks = s_col.collected.val ∧
     ∃ r < M, ∃ t < tasks.length, t % M = r ∧
-      ∃ s_run, u2rs.search.Search.run_prefix s_init (Slice.ofList (tasks[t]!).val) = ok s_run ∧
+      ∃ s_run, u2rs.search.Search.run_prefix s_init (alloc.vec.Vec.deref (tasks[t]!)) = ok s_run ∧
         ∃ v ∈ s_run.out.val, v.val = wb
 
 /-- Replay/partition bridge hypothesis (matching `driver.rs` `collect_prefixes` + `run_prefix`):
@@ -1146,7 +1204,7 @@ structure PartitionBridge (cfg : L42.Cfg) (s_init : Srch) (split : Std.I32) (w :
     u2rs.search.Search.collect_prefixes s_init split = ok s_col ∧
     ∃ t < s_col.collected.val.length,
       ∃ s_run s_pre s_sub occ_pre st_pre f_rem,
-        u2rs.search.Search.run_prefix s_init (Slice.ofList (s_col.collected.val[t]!).val) = ok s_run ∧
+        u2rs.search.Search.run_prefix s_init (alloc.vec.Vec.deref (s_col.collected.val[t]!)) = ok s_run ∧
         NodeInv s_pre occ_pre st_pre ∧
         st_pre.H + st_pre.T + f_rem = cfg.N ∧
         s_pre.collect_on = false ∧

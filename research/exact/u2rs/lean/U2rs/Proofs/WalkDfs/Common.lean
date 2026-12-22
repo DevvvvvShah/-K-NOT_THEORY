@@ -35,13 +35,8 @@ theorem ok_of_spec {α : Type} {e : Result α} {P : α → Prop} {r : α}
 theorem admissible_result_ok {β : Type} (Q : β → Prop) :
     Lean.Order.admissible (fun r : Result β => ∀ y, r = ok y → Q y) := by
   intro c hc hP y hy
-  have hcsup : Lean.Order.CCPO.csup c hc =
-      if h : ∃ x, c x ∧ x ≠ Result.div then Classical.choose h else Result.div := rfl
-  rw [hcsup] at hy
-  split at hy
-  · rename_i hex
-    exact hP (Classical.choose hex) (Classical.choose_spec hex).1 y hy
-  · cases hy
+  unfold Result at *
+  exact hP _ (Aeneas.Data.Coinductive.ITree.csup_ret_mem hc hy) y rfl
 
 theorem loop_ok_inv {α β : Type} (body : α → Result (ControlFlow α β))
     (Inv : α → Prop) (Post : β → Prop)
@@ -78,13 +73,14 @@ def stepDelta : Nat → Int
 theorem cfg_DELTA_val (k : Nat) (hk : k < 6) :
     (u2rs.cfg.DELTA.val[k]!).val = stepDelta k := by
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with
-    rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    rfl | rfl | rfl | rfl | rfl | rfl <;> simp [u2rs.cfg.DELTA, stepDelta, Std.Array.make]
 
 theorem i32_hcast_usize_val (k : Std.I32) (h0 : 0 ≤ k.val) :
     (IScalar.hcast UScalarTy.Usize k).val = k.val.toNat := by
   have hs : lift (IScalar.hcast UScalarTy.Usize k) ⦃ r => r.val = k.val.toNat ⦄ := by
     step*; omega
-  exact ok_of_spec hs rfl
+  rw [lift] at hs
+  simpa [WP.spec_ok] using hs
 
 theorem i32_hcast_u32_val (x : Std.I32) (h0 : 0 ≤ x.val) :
     (IScalar.hcast UScalarTy.U32 x).val = x.val.toNat := by
@@ -102,7 +98,8 @@ theorem usize_hcast_i32_val (m : Std.Usize) (hm : m.val < 2 ^ 31) :
 theorem u8_cast_u32_val (x : Std.U8) : (UScalar.cast UScalarTy.U32 x).val = x.val := by
   have hs : lift (UScalar.cast UScalarTy.U32 x) ⦃ r => r.val = x.val ⦄ := by
     step*; all_goals omega
-  exact ok_of_spec hs rfl
+  rw [lift] at hs
+  simpa [WP.spec_ok] using hs
 
 theorem i32_xor_one_val (x : Std.I32) (h0 : 0 ≤ x.val) (h8 : x.val < 8) :
     (x ^^^ 1#i32).val = ((x.val.toNat ^^^ 1 : Nat) : Int) := by
@@ -156,7 +153,9 @@ theorem u8_clear_low7_eq {b0 b : Std.U8}
       rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
         rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
     rw [h128j, Bool.and_false, h0_low j hj7]
-  · have heq7 : j = 7 := by omega
+  · have heq7 : j = 7 := by
+      have hnb : UScalarTy.U8.numBits = 8 := rfl
+      omega
     subst heq7
     have h128_7 : (128#u8).bv.getLsbD 7 = true := by decide
     rw [h128_7, Bool.and_true, hbit7_eq]
@@ -370,9 +369,9 @@ def dfsSys (env : DfsEnv) : WalkAbs.Sys DfsState where
     have hAd_le : A.depth ≤ Z.depth := by unfold DfsState.depth; omega
     refine ⟨A', ⟨k, hk6, by rw [hl1]; exact hk1, l2Dom_forbid hl2 hk6 hk2,
       by rw [hq]; exact hr0, by rw [hq]; exact hr1, by rw [hq]; exact hYq, hne, hfr,
-      by rw [hm]; exact hYm, rfl, rfl, rfl, rfl, rfl, by omega,
-      env.hwc_mono Z'.q Z'.mask A'.ax A'.ay A'.az Z'.ax Z'.ay Z'.az (by omega) (by omega) (by omega) hwc⟩,
-      ⟨rfl, rfl, hYl1.symm, Or.inl (by rw [hl1, hYl2]), by omega, by omega, by omega⟩⟩
+      by rw [hm]; exact hYm, rfl, rfl, rfl, rfl, rfl, by dsimp only [A', DfsState.depth] at *; omega,
+      env.hwc_mono Z'.q Z'.mask A'.ax A'.ay A'.az Z'.ax Z'.ay Z'.az (by dsimp only [A']; omega) (by dsimp only [A']; omega) (by dsimp only [A']; omega) hwc⟩,
+      ⟨rfl, rfl, hYl1.symm, Or.inl (show A.l1 = Z'.l2 by rw [hl1, hYl2]), by dsimp only [A']; omega, by dsimp only [A']; omega, by dsimp only [A']; omega⟩⟩
 
 theorem pop_one_ge0 {S : Type} (sys : WalkAbs.Sys S) {P : S} {B : List S}
     (hP : ∀ L, WalkAbs.Walk sys (P :: L) → WalkAbs.Hit sys B (P :: L)) {E : S}

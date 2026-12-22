@@ -8,6 +8,14 @@ open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkTablesPrep
 
+/-- `h : (.. let/match/if that computes to) ok a = ok b`: inject up to defeq, then substitute. -/
+local macro "okinj " h:ident : tactic => `(tactic| first
+  | (replace $h := Aeneas.Std.Result.ok_injective $h; subst $h)
+  | (simp only [Bool.false_eq_true, ite_true, ite_false, ok.injEq] at $h:ident; subst $h)
+  | (exfalso; simp at $h:ident; done))
+/-- discharge what `step` leaves open -/
+local macro "stepd" : tactic => `(tactic| (step <;> first | assumption | omega | scalar_tac | simp_all))
+
 /-! ## 5. Goal 4: `used` mask loop, `CinfTracked` restoration, and `gw_sites` -/
 
 /-- The `used` bitmask built by `gwalk3_body_loop0` is the bitwise OR of `keep[0..kk)`. -/
@@ -17,25 +25,27 @@ theorem gwalk3_body_loop0_spec (keep : Array Std.U64 224#usize) (kk : Std.Usize)
     ∀ i, used.bv.getLsbD i = true ↔ ∃ j < kk.val, (keep.val[j]!).bv.getLsbD i = true := by
   unfold u2rs.gw3.Search.gwalk3_body_loop0 at hok
   refine loop_ok_decr_nat
-    (fun p => u2rs.gw3.Search.gwalk3_body_loop0.body keep kk p.1 p.2)
+    _
     (fun p => kk.val - p.2.val)
     (fun p => p.2.val ≤ kk.val ∧
       ∀ i, p.1.bv.getLsbD i = true ↔ ∃ j < p.2.val, (keep.val[j]!).bv.getLsbD i = true)
     (fun r => ∀ i, r.bv.getLsbD i = true ↔ ∃ j < kk.val, (keep.val[j]!).bv.getLsbD i = true)
     ?_ (0#u64, 0#usize) used ⟨by simp, fun i => by simp⟩ hok
   rintro ⟨u, j⟩ cf ⟨hjle, hinv⟩ hbody
+  try dsimp only at *
   unfold u2rs.gw3.Search.gwalk3_body_loop0.body at hbody
   by_cases hjlt : j < kk
   · simp only [hjlt, ite_true] at hbody
     have hjlt' : j.val < kk.val := by scalar_tac
     obtain ⟨m, hm, hbody⟩ := bind_eq_ok hbody
-    simp only [lift, bind_ok] at hbody
+    try simp only [lift, bind_ok] at hbody
     obtain ⟨j1, hj1, hbody⟩ := bind_eq_ok hbody
-    simp only [ok.injEq] at hbody; subst hbody
+    first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
     have hm_eq : m = keep.val[j.val]! := by
-      have hs : Array.index_usize keep j ⦃ r => r = keep.val[j.val]'(by simp; omega) ⦄ := by step
+      have hs : Array.index_usize keep j ⦃ r => r = keep.val[j.val]'(by simp; omega) ⦄ := by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all)
       rw [ok_of_spec hs hm, ← gb _ _ (by simp; omega)]
-    have hj1v : j1.val = j.val + 1 := ok_of_spec (by step : j + 1#usize ⦃ r => r.val = j.val + 1 ⦄) hj1
+    have hj1v : j1.val = j.val + 1 := (ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : j + 1#usize ⦃ r => r.val = j.val + 1 ⦄) hj1 :)
+    try dsimp only
     refine ⟨⟨by omega, fun i => ?_⟩, by omega⟩
     rw [or_bit, Bool.or_eq_true, hinv i, hm_eq]
     constructor
@@ -46,7 +56,7 @@ theorem gwalk3_body_loop0_spec (keep : Array Std.U64 224#usize) (kk : Std.Usize)
       by_cases htj : t = j.val
       · subst htj; exact Or.inr htb
       · exact Or.inl ⟨t, by omega, htb⟩
-  · simp only [hjlt, ite_false, ok.injEq] at hbody; subst hbody
+  · simp only [hjlt, Bool.false_eq_true, ite_false, ok.injEq] at hbody; subst hbody
     have hjeq : j.val = kk.val := by scalar_tac
     rw [← hjeq]; exact hinv
 
