@@ -287,7 +287,7 @@ theorem enter_child {f : Nat} {s s_post : Srch} {occ : _root_.Array Bool} {st st
     pushed_child hH (sideOf_01 cfg f occ st) hN hprune hPu
   have hFr := (pop_inv s4 _ au nx sv fchg (by rw [h34.occ]; exact hN3.occ_len)
     (by rw [h34.cinf]; exact hN3.cinf_len) hpop).2
-  obtain ⟨st_n, hpush⟩ := hPu.push
+  obtain ⟨st_n, -, hpush⟩ := hPu.push
   obtain ⟨hpc, hpl⟩ := push_code _ _ _ _ _ _ hpush
   dsimp only at hpc hpl
   rw [hcast_usize_nonneg t ht0] at hpc hpl

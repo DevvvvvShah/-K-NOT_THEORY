@@ -213,7 +213,10 @@ structure Pushed (s : Srch) (side d t r nx : Std.I32) (au : Std.Usize) (sv : u2r
   geom : ∃ from_p i i1,
     u2rs.search.Search.step_from s side = ok from_p ∧ lift (IScalar.hcast .Usize d) = ok i ∧
     Std.Array.index_usize u2rs.cfg.DELTA i = ok i1 ∧ from_p + i1 = ok nx
-  push : ∃ st_n, u2rs.search.Search.step_push { s with st := st_n } side d t nx au = ok (sv, s2)
+  /-- `st_n` is exactly the statistics `step_body` pushes with: one more node unless replaying -/
+  push : ∃ st_n,
+    (if t >= s.replay_len then (do let i3 ← s.st.nodes + 1#u64; ok { s.st with nodes := i3 }) else ok s.st) = ok st_n ∧
+    u2rs.search.Search.step_push { s with st := st_n } side d t nx au = ok (sv, s2)
   tests : u2rs.search.Search.step_tests s2 side d t r nx sv = ok ((x, fchg), s3)
 
 /-- The recursion of `step_body`: collect at the split depth, else search the child. -/
@@ -233,7 +236,7 @@ theorem pushed_child (hH : SearchStepHyps) {s : Srch} {side d t r nx : Std.I32} 
       s2.collect_on = s.collect_on ∧ s2.split_depth = s.split_depth ∧ s2.collected = s.collected ∧
       s2.out = s.out := by
   obtain ⟨from_p, i, i1, hfrom, hi, hi1, hnx⟩ := hP.geom
-  obtain ⟨st_n, hpush⟩ := hP.push
+  obtain ⟨st_n, -, hpush⟩ := hP.push
   obtain ⟨hnxlt, hfree, hallow⟩ := prune_free s side d t r from_p i1 nx i hprune hfrom hi hi1 hnx hN.occ_len
   have hN1 : NodeOk { s with st := st_n } := hN.congr rfl rfl rfl rfl rfl rfl
   have hT := hH.tests_frame { s with st := st_n } side d t r nx au sv s2 x fchg s3 hside hN1 hpush hP.tests
@@ -333,7 +336,7 @@ theorem step_body_cases (hH : SearchStepHyps) {dfsF} (hG : GoodRec dfsF) {s s' :
     subst s1
     change (if pv.ok = true then _ else ok s) = ok s' at hok
     simp only [hpv, ite_true] at hok
-    obtain ⟨st_n, _, hok⟩ := bind_eq_ok hok
+    obtain ⟨st_n, hstn, hok⟩ := bind_eq_ok hok
     obtain ⟨⟨sv, s2⟩, hpush, hok⟩ := bind_eq_ok hok
     try dsimp only at hok
     obtain ⟨⟨⟨x, fchg⟩, s3⟩, htests, hok⟩ := bind_eq_ok hok
@@ -341,7 +344,7 @@ theorem step_body_cases (hH : SearchStepHyps) {dfsF} (hG : GoodRec dfsF) {s s' :
     obtain ⟨s4, hrec, hok⟩ := bind_eq_ok hok
     obtain ⟨s5, hpop, hok⟩ := bind_eq_ok hok
     have hPu : Pushed s side d t r nx (IScalar.hcast .Usize i2) sv s2 x fchg s3 :=
-      ⟨⟨from_p, i0, i1, hfrom, hi0, hi1, hnx⟩, ⟨st_n, hpush⟩, htests⟩
+      ⟨⟨from_p, i0, i1, hfrom, hi0, hi1, hnx⟩, ⟨st_n, hstn, hpush⟩, htests⟩
     have hrec' : (if x then recurse dfsF s3 t else ok s3) = ok s4 := by
       cases x <;> exact hrec
     obtain ⟨hN3, hT, -, hcc, -⟩ := pushed_child hH hside hN hprune hPu
@@ -380,7 +383,7 @@ theorem keep_step (hH : SearchStepHyps) (hF : FrameHyps) {s s4 s' : Srch} {side 
     (k : Nat) (hk : (k : Int) ≤ t.val) (h34 : Keep k s3 s4) : Keep k s s' := by
   have ht : 0 ≤ t.val := by omega
   obtain ⟨hN3, -, -, hcc, -, -, -, -, hcol, -⟩ := pushed_child hH hside hN hprune hPu
-  obtain ⟨st_n, hpush⟩ := hPu.push
+  obtain ⟨st_n, -, hpush⟩ := hPu.push
   have hpc := (push_code _ side d t nx au hpush).1
   dsimp only at hpc
   have hp2 : s2.c.prime = false := by rw [hcc]; exact hp
