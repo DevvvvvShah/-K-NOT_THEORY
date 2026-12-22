@@ -1049,7 +1049,7 @@ theorem edges_S2 (k : ℕ) (Xq : List Pt) :
       (O, Cp 0) :: (Cp 0, Vp k) :: (Vp k, Qp k) :: chain (Qp k :: (Xq ++ [O])) := by
   rw [edges_cons3, List.cons_append, chain_cons_cons]
 
-theorem pair_OC_CV : PairOK (O, Cp 0) (Cp 0, Vp k) := by
+theorem pair_OC_CV (k : ℕ) : PairOK (O, Cp 0) (Cp 0, Vp k) := by
   intro x h1 h2
   obtain ⟨s, hs0, hs1, hs⟩ := seg_coord h1
   obtain ⟨t, ht0, ht1, ht⟩ := seg_coord h2
@@ -1182,10 +1182,10 @@ theorem simple_S2 (k : ℕ) (hk : 1 ≤ k) (Xq : List Pt) (hR : RestOK k Xq)
   simp only [List.mem_cons] at he he'
   rcases he with rfl | rfl | rfl | he <;> rcases he' with rfl | rfl | rfl | he'
   · exact absurd rfl hne
-  · exact pair_OC_CV
+  · exact pair_OC_CV _
   · exact pair_OC_VQ k hk
   · exact pair_OC_f k hk Xq hR hS0 he'
-  · exact PairOK.symm' (pair_OC_CV)
+  · exact PairOK.symm' (pair_OC_CV _)
   · exact absurd rfl hne
   · exact pair_CV_VQ k hk
   · exact pair_CV_f k hk Xq hR he'

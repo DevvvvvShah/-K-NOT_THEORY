@@ -5,7 +5,7 @@ export PATH=$HOME/.elan/bin:$PATH
 f=$1; shift; t=$(mktemp -d); cp "$f" $t/F.lean
 for n in "$@"; do echo "#print axioms $n" >> $t/F.lean; done
 while :; do for i in 1 2 3; do exec 9>/tmp/lemmam.slot$i; flock -n 9 && break 2; done; sleep 1; done
-s=$(date +%s); timeout ${LIMIT:-400} lake env lean $t/F.lean > $t/out 2>&1; x=$?
+s=$(date +%s); timeout ${LIMIT:-400} lake env lean -DautoImplicit=false $t/F.lean > $t/out 2>&1; x=$?
 grep -v 'linter' $t/out | cut -c1-${W:-220} | head -${N:-80}
 bad=$(grep -nE '\b(sorry|axiom|native_decide|admit|unsafe|implemented_by|extern)\b' "$f" | head -5)
 e=$(grep -c 'error' $t/out); q=$(grep -c "declaration uses 'sorry'\|declaration uses .sorry" $t/out)
