@@ -15,6 +15,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from datetime import datetime, timezone
 
+from .campaign import range_quorum_of
 from volunteer.campaign import Campaign, n_wus, wu_parts
 from volunteer.formats import sha256_hex
 from volunteer.secrets_ import audit_parts, audit_pick, hmac_canon, hmac_id, is_ringer
@@ -320,7 +321,7 @@ def decide_ledger(c: Campaign, ledger, secret: str | None, now: datetime) -> tup
     """
     if c.mode == "range":
         auds = ledger.audits() if hasattr(ledger, "audits") else []
-        if ((c.range_quorum or 1) >= 2 or (ledger.dir / "epochs" / "manifest.ndjson").exists()
+        if (range_quorum_of(vars(c)) >= 2 or (ledger.dir / "epochs" / "manifest.ndjson").exists()
                 or (ledger.dir / "active.ndjson").exists()):
             from volunteer.epochs import decide_compacted
             perm = (c.runner or {}).get("perm") or "identity"

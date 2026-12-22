@@ -123,7 +123,7 @@ def cmd_transition(a: argparse.Namespace) -> int:
     if a.compact_if_needed and c.mode == "range":
         from volunteer import epochs
         sealed = epochs.seal_epoch_if_needed(
-            ledger.dir, epoch_size=a.epoch_size, range_quorum=c.range_quorum or 1,
+            ledger.dir, epoch_size=a.epoch_size, range_quorum=camp.range_quorum_of(vars(c)),
             words_dir=Path(a.words_dir) if a.words_dir else None,
             archive_dir=Path(a.archive_dir) if a.archive_dir else None)
         if sealed:
@@ -148,7 +148,7 @@ def cmd_sealable(a: argparse.Namespace) -> int:
     from volunteer import epochs
     c = camp.load(a.campaign)
     ledger = Ledger(Path(a.ledger), c.id)
-    print(epochs.sealable(ledger.dir, c.range_quorum or 1))
+    print(epochs.sealable(ledger.dir, camp.range_quorum_of(vars(c))))
     return 0
 
 

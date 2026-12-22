@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Sequence, Tuple
 
+from .campaign import range_quorum_of
 from volunteer import quorum, words_archive
 
 EPOCH_SIZE = 2000
@@ -421,7 +422,7 @@ def decide_compacted(
             else:
                 totals[k] += int(agg.get(k, 0))
 
-    two = int(campaign.get("range_quorum") or 1) >= 2
+    two = range_quorum_of(campaign) >= 2
     gains = None
     if two:
         gains = quorum.credit(tail, _quorum_covered(manifest))

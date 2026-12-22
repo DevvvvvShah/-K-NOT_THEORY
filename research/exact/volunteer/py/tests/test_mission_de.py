@@ -64,6 +64,7 @@ def _make_range_campaign(total_tasks: int = 1000, perm: str = "affine-phi-v1") -
         wu_size=4,
         targets=[{"name": "8_1", "L": 50}, {"name": "8_2", "L": 50}],
         quorum=2,
+        range_quorum=1,  # these tests cover single-pass sealing
         audit_rate=0.05,
         audit_parts=2,
         ringer_rate=0.01,

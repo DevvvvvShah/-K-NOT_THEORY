@@ -179,6 +179,7 @@ class AttestAndCampaign(TempDirCase):
 
     def test_campaign_field(self):
         c = _make_range_campaign()
+        c.range_quorum = None
         p = self.tmp / "campaign.json"
         camp.save(c, p)
         self.assertNotIn("range_quorum", p.read_text())
@@ -225,6 +226,16 @@ class WordsFiles(TempDirCase):
         self.assertEqual(words_archive.collect_words(rng, None, self.tmp / "k4"), (0, 2))
         self.assertEqual(words_archive.pack_dir(self.tmp / "kept", self.tmp / "p.zip"), 1)
         self.assertEqual(words_archive.unpack_zip(self.tmp / "p.zip", self.tmp / "u"), 1)
+
+
+
+class QuorumDefault(unittest.TestCase):
+    def test_range_campaign_with_quorum_2_is_not_single_pass_by_omission(self):
+        from volunteer.campaign import range_quorum_of
+        self.assertEqual(range_quorum_of({"mode": "range", "quorum": 2}), 2)
+        self.assertEqual(range_quorum_of({"mode": "range", "quorum": 2, "range_quorum": 1}), 1)
+        self.assertEqual(range_quorum_of({"mode": "range", "quorum": 1}), 1)
+        self.assertEqual(range_quorum_of({"quorum": 2}), 1)
 
 
 if __name__ == "__main__":

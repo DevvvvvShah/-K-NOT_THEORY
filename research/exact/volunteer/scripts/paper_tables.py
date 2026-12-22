@@ -79,6 +79,8 @@ def main() -> None:
     p.add_argument("--out", required=True, type=Path)
     a = p.parse_args()
     status = json.loads((a.ledger_dir / "status.json").read_text("utf-8"))
+    if "total_tasks" not in status:
+        p.error("this is a work-unit campaign; only range-mode campaigns are supported")
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "summary.tex").write_text(summary(status, _ndjson(a.ledger_dir / "audits.ndjson")), "utf-8")
     (a.out / "scaling.tex").write_text(scaling(_ndjson(a.ledger_dir / "metrics.ndjson")), "utf-8")

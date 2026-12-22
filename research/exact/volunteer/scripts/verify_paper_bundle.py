@@ -226,6 +226,8 @@ def verify_bundle(
         raise ValueError("--check42 needs --words-archive-dir")
     camp = json.loads(campaign_json.read_text(encoding="utf-8"))
     camp_id = str(camp["id"])
+    if "total_tasks" not in camp:
+        raise ValueError("this is a work-unit campaign; only range-mode campaigns are supported")
     total_tasks = int(camp["total_tasks"])
     runner = camp.get("runner") or {}
     pin_u2rs = (runner.get("u2rs") or {}).get("sha256")
