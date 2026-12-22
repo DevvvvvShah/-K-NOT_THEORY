@@ -426,4 +426,165 @@ theorem prep_flags_spec (s1 s2 : Srch) (m : Std.Usize) (hcl : s1.cinf.val.length
     · exact (row 4#usize r4 (by decide) h4).2 j hj 4 rfl (hcell j hj) hocc hntl
     · exact (row 5#usize r5 (by decide) h5).2 j hj 5 rfl (hcell j hj) hocc hntl
 
+/-- **`w_prep_bv_loop1`** (the `loop1` field of `WPrepBvHelpers`): clears `w_brok[1..full]` -/
+theorem prep_bv_loop1_spec (s5 s6 : Srch) (full : Std.Usize)
+    (h : u2rs.gw3.Search.w_prep_bv_loop1 s5 full 1#usize = ok s6) :
+    s6 = { s5 with gw := { s5.gw with w_brok := s6.gw.w_brok } } ∧
+    (∀ rem, 1 ≤ rem → rem ≤ full.val → s6.gw.w_brok.val[rem]! = false) := by
+  unfold u2rs.gw3.Search.w_prep_bv_loop1 at h
+  refine U2rs.WalkTablesPrep.loop_ok_decr_nat
+    (fun p => u2rs.gw3.Search.w_prep_bv_loop1.body full p.1 p.2) (fun p => full.val + 1 - p.2.val)
+    (fun p => 1 ≤ p.2.val ∧ p.2.val ≤ full.val + 1 ∧
+      p.1 = { s5 with gw := { s5.gw with w_brok := p.1.gw.w_brok } } ∧
+      ∀ rem, 1 ≤ rem → rem < p.2.val → p.1.gw.w_brok.val[rem]! = false)
+    (fun r => r = { s5 with gw := { s5.gw with w_brok := r.gw.w_brok } } ∧
+      ∀ rem, 1 ≤ rem → rem ≤ full.val → r.gw.w_brok.val[rem]! = false)
+    ?_ (s5, 1#usize) s6 ⟨le_refl _, by show 1 ≤ full.val + 1; omega, rfl,
+      fun rem h1 h2 => absurd h2 (by show ¬ rem < 1; omega)⟩ h
+  rintro ⟨sc, rem⟩ cf ⟨hge, hle, hsc, hbrok⟩ hbody
+  dsimp only at hge hle hsc hbrok hbody
+  generalize sc.gw.w_brok = vb at hsc hbrok
+  subst hsc
+  unfold u2rs.gw3.Search.w_prep_bv_loop1.body at hbody
+  by_cases hrle : rem <= full
+  · simp only [hrle, ite_true] at hbody
+    obtain ⟨a, ha, hbody⟩ := bind_eq_ok hbody
+    obtain ⟨rem1, hrem1, hbody⟩ := bind_eq_ok hbody
+    replace hbody := Aeneas.Std.Result.ok_injective hbody
+    subst hbody
+    have hrle' : rem.val ≤ full.val := hrle
+    have hrem1v : rem1.val = rem.val + 1 := by
+      have := UScalar.add_equiv rem 1#usize; rw [hrem1] at this; exact this.2.1
+    obtain ⟨hb, hae⟩ := upd_ok vb rem false ha
+    have hn : vb.val.length = 64 := vb.property
+    have hb' : rem.val < 64 := hb
+    refine ⟨⟨by show 1 ≤ rem1.val; omega, by show rem1.val ≤ full.val + 1; omega, rfl, fun r hr1 hr2 => ?_⟩,
+      by show full.val + 1 - rem1.val < full.val + 1 - rem.val; omega⟩
+    have hr2' : r < rem1.val := hr2
+    show a.val[r]! = false
+    rw [hae]
+    simp only [Std.Array.set_val_eq]
+    by_cases hre : r = rem.val
+    · rw [hre]; exact U2rs.gs_self _ _ _ (by omega)
+    · rw [U2rs.gs_ne _ _ _ _ hre]; exact hbrok r hr1 (by omega)
+  · simp only [hrle, Bool.false_eq_true, ite_false] at hbody
+    replace hbody := Aeneas.Std.Result.ok_injective hbody
+    subst hbody
+    have hrle' : ¬ rem.val ≤ full.val := hrle
+    exact ⟨rfl, fun r h1 h2 => hbrok r h1 (by omega)⟩
+
+/-- a successful `Vec.index_mut` was in range; the write-back is `Vec.set` -/
+theorem vec_idxmut {α : Type} [Inhabited α] (v : alloc.vec.Vec α) (i : Std.Usize) {x : α}
+    {fb : α → alloc.vec.Vec α}
+    (h : alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice α) v i = ok (x, fb)) :
+    i.val < v.val.length ∧ ∀ y, fb y = v.set i y := by
+  rw [alloc.vec.Vec.index_mut_slice_index] at h
+  unfold alloc.vec.Vec.index_mut_usize at h
+  obtain ⟨x', hx, h⟩ := bind_eq_ok h
+  replace h := Aeneas.Std.Result.ok_injective h
+  obtain ⟨_, h2⟩ := Prod.mk.inj h
+  refine ⟨?_, fun y => by rw [← h2]⟩
+  have hx' : alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice α) v i = ok x' := by
+    rw [alloc.vec.Vec.index_slice_index]; exact hx
+  exact (vec_idx v i hx').1
+
+/-- **`prep_b0`** (the `prepB0` field of `WPrepBvHelpers`) -/
+theorem prep_b0_spec (s3 s4 : Srch) (m : Std.Usize) (hst : ∀ l < m.val, 0 ≤ (s3.gw.w_st.val[l]!).val)
+    (h : u2rs.gw3.Search.prep_b0 s3 m = ok s4) :
+    s4 = { s3 with gw := { s3.gw with w_bv := s4.gw.w_bv } } ∧
+    s4.gw.w_bv.val.length = s3.gw.w_bv.val.length ∧
+    (∀ l < m.val,
+      0 ≤ (((s4.gw.w_bv.val[0]!).val[l / 16]!).val[l % 16]!).val ∧
+      (((s4.gw.w_bv.val[0]!).val[l / 16]!).val[l % 16]!).val ≤ (s3.gw.w_st.val[l]!).val) := by
+  unfold u2rs.gw3.Search.prep_b0 at h
+  obtain ⟨⟨self1, b01⟩, hl, h⟩ := bind_eq_ok h
+  obtain ⟨⟨u, bk⟩, hb, h⟩ := bind_eq_ok h
+  have hs4 := Aeneas.Std.Result.ok_injective h
+  have hloop : self1 = s3 ∧ ∀ j < m.val, j < 64 ∧
+      ((b01.val[j / 16]!).val[j % 16]!).val = min (s3.gw.w_st.val[j]!).val 4000 := by
+    unfold u2rs.gw3.Search.prep_b0_loop at hl
+    refine U2rs.WalkTablesPrep.loop_ok_decr_nat
+      (fun p => u2rs.gw3.Search.prep_b0_loop.body s3 m p.1 p.2) (fun p => m.val - p.2.val)
+      (fun p => p.2.val ≤ m.val ∧ ∀ j < p.2.val, j < 64 ∧
+        ((p.1.val[j / 16]!).val[j % 16]!).val = min (s3.gw.w_st.val[j]!).val 4000)
+      (fun r => r.1 = s3 ∧ ∀ j < m.val, j < 64 ∧
+        ((r.2.val[j / 16]!).val[j % 16]!).val = min (s3.gw.w_st.val[j]!).val 4000)
+      ?_ (_, 0#usize) (self1, b01) ⟨Nat.zero_le _, fun j hj => absurd hj (Nat.not_lt_zero _)⟩ hl
+    rintro ⟨bb, i⟩ cf ⟨hle, hent⟩ hbody
+    dsimp only at hle hent hbody
+    unfold u2rs.gw3.Search.prep_b0_loop.body at hbody
+    by_cases hlt : i < m
+    · simp only [hlt, ite_true] at hbody
+      simp only [lift, bind_ok] at hbody
+      obtain ⟨sv, hsv, hbody⟩ := bind_eq_ok hbody
+      obtain ⟨s1, hs1, hbody⟩ := bind_eq_ok hbody
+      obtain ⟨i1, hi1, hbody⟩ := bind_eq_ok hbody
+      obtain ⟨⟨a, bk0⟩, ha, hbody⟩ := bind_eq_ok hbody
+      obtain ⟨a1, ha1, hbody⟩ := bind_eq_ok hbody
+      obtain ⟨i4, hi4, hbody⟩ := bind_eq_ok hbody
+      replace hbody := Aeneas.Std.Result.ok_injective hbody
+      subst hbody
+      have hlt' : i.val < m.val := hlt
+      have hi1v : i1.val = i.val / 16 := shr4_val i i1 hi1
+      have hi4v : i4.val = i.val + 1 := by
+        have := UScalar.add_equiv i 1#usize; rw [hi4] at this; exact this.2.1
+      have hand : (i &&& 15#usize).val = i.val % 16 := usize_and_15_val i
+      obtain ⟨hib, hsve⟩ := idx_ok s3.gw.w_st i hsv
+      have hnn : 0 ≤ sv.val := by rw [hsve]; exact hst i hlt'
+      have hs1v : s1.val = min sv.val 4000 := by
+        by_cases hc : sv < 4000#i32
+        · simp only [hc, ite_true] at hs1
+          replace hs1 := Aeneas.Std.Result.ok_injective hs1
+          subst hs1
+          have : sv.val < 4000 := hc
+          omega
+        · simp only [hc, ite_false] at hs1
+          replace hs1 := Aeneas.Std.Result.ok_injective hs1
+          subst hs1
+          have : ¬ sv.val < 4000 := hc
+          show (4000#i32).val = _
+          have : (4000#i32).val = 4000 := rfl
+          omega
+      have hcast := i32_cast_i16_val s1 (by omega) (by omega)
+      obtain ⟨hmb, hxe, hbk⟩ := idxmut_ok bb i1 ha
+      obtain ⟨hub, ha1e⟩ := upd_ok a (i &&& 15#usize) (IScalar.cast .I16 s1) ha1
+      have hib' : i.val < 64 := hib
+      refine ⟨⟨by show i4.val ≤ m.val; omega, fun j hj => ?_⟩, by show m.val - i4.val < m.val - i.val; omega⟩
+      have hj' : j < i4.val := hj
+      by_cases hji : j = i.val
+      · refine ⟨by omega, ?_⟩
+        have key := set2_get_eq bb i1 (i &&& 15#usize) (IScalar.cast .I16 s1) hmb
+          (by rw [hand]; show i.val % 16 < 16; omega)
+        have e1 : j / 16 = i1.val := by rw [hi1v, hji]
+        have e2 : j % 16 = (i &&& 15#usize).val := by rw [hand, hji]
+        rw [hbk, ha1e, hxe, e1, e2, key, hcast, hs1v, hsve, hji]
+      · have hne : ¬ (j / 16 = i1.val ∧ j % 16 = (i &&& 15#usize).val) := by
+          rintro ⟨e1, e2⟩
+          rw [hi1v] at e1
+          rw [hand] at e2
+          omega
+        obtain ⟨hj64, hval⟩ := hent j (by omega)
+        refine ⟨hj64, ?_⟩
+        rw [hbk, ha1e, hxe, set2_get_ne bb i1 (i &&& 15#usize) _ hmb j hne]
+        exact hval
+    · simp only [hlt, Bool.false_eq_true, ite_false] at hbody
+      replace hbody := Aeneas.Std.Result.ok_injective hbody
+      subst hbody
+      have hlt' : ¬ i.val < m.val := hlt
+      exact ⟨rfl, fun j hj => hent j (by omega)⟩
+  obtain ⟨hself, hent⟩ := hloop
+  subst hself
+  obtain ⟨hb0, hbk⟩ := vec_idxmut self1.gw.w_bv 0#usize hb
+  subst hs4
+  have hbk' : ∀ y, (bk y).val = self1.gw.w_bv.val.set 0 y := fun y => by rw [hbk, alloc.vec.Vec.set_val_eq]; rfl
+  refine ⟨rfl, ?_, fun l hl => ?_⟩
+  · show (bk b01).val.length = _
+    rw [hbk', List.length_set]
+  · show 0 ≤ (((bk b01).val[0]!).val[l / 16]!).val[l % 16]!.val ∧ _
+    rw [hbk', U2rs.gs_self _ _ _ (by simpa using hb0)]
+    have hv := (hent l hl).2
+    have hs := hst l hl
+    rw [hv]
+    exact ⟨le_min hs (by norm_num), min_le_left _ _⟩
+
 end U2rs.WalkTables

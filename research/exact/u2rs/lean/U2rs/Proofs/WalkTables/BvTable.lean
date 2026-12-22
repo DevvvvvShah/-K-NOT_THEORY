@@ -89,7 +89,8 @@ structure WPrepBvHelpers (s : Srch) (nv mp full : Std.Usize) : Prop where
       (((s3.gw.w_d.val[j]!).val[l / 16]!).val[l % 16]!).val ≤
         (L42.legD (s2.gw.w_cell.val[j]!).val.toNat (wfMask s2.gw.w_f (j / 16) (j % 16))
                   (s2.gw.w_cell.val[l]!).val.toNat (wfMask s2.gw.w_f (l / 16) (l % 16)) : Int))
-  prepB0 : ∀ {s3 s4}, u2rs.gw3.Search.prep_b0 s3 s.gw.w_m = ok s4 →
+  prepB0 : ∀ {s3 s4}, (∀ l < s.gw.w_m.val, 0 ≤ (s3.gw.w_st.val[l]!).val) →
+    u2rs.gw3.Search.prep_b0 s3 s.gw.w_m = ok s4 →
     s4 = { s3 with gw := { s3.gw with w_bv := s4.gw.w_bv } } ∧
     s4.gw.w_bv.val.length = s3.gw.w_bv.val.length ∧
     (∀ l < s.gw.w_m.val,
@@ -120,6 +121,7 @@ theorem w_prep_bv_spec (s : Srch)
     (hbr_len : s.gw.w_full.val < s.gw.w_br.val.length)
     (hcell_rng : ∀ j < s.gw.w_m.val, 0 ≤ (s.gw.w_cell.val[j]!).val ∧ (s.gw.w_cell.val[j]!).val < 131072)
     (hcinf_len : s.cinf.val.length = 131072)
+    (hst_nn : ∀ l < s.gw.w_m.val, 0 ≤ (s.gw.w_st.val[l]!).val)
     (hcoords : ∀ j < s.gw.w_m.val,
       ((s.gw.w_x.val[j / 16]!).val[j % 16]!).val = L42.cx (s.gw.w_cell.val[j]!).val.toNat ∧
       ((s.gw.w_y.val[j / 16]!).val[j % 16]!).val = L42.cy (s.gw.w_cell.val[j]!).val.toNat ∧
@@ -159,7 +161,7 @@ theorem w_prep_bv_spec (s : Srch)
   obtain ⟨hs2e, hwf_b, hwf_f⟩ := hhelp.flags (by rw [hs1e]; exact hcinf_len)
     (fun j hj => by rw [hs1e]; exact (hcell_rng j hj).1) hs2
   obtain ⟨hs3e, hd_le⟩ := hhelp.prepD hs3
-  obtain ⟨hs4e, hbv4_len, hb0⟩ := hhelp.prepB0 hs4
+  obtain ⟨hs4e, hbv4_len, hb0⟩ := hhelp.prepB0 (fun l hl => by rw [hs3e, hs2e, hs1e]; exact hst_nn l hl) hs4
   obtain ⟨hs5e, hbv5_len, hbv0_eq, hbv_nn, hbv_rec⟩ := hhelp.loop0 hs5
   obtain ⟨hs'e, hbrok_f⟩ := hhelp.loop1 hok
   have hs'eq : s' = { s with gw := { s.gw with w_nv := nv, w_x := s1.gw.w_x, w_y := s1.gw.w_y,
