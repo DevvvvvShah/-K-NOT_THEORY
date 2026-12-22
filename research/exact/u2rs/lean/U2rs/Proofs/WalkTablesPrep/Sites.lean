@@ -168,5 +168,42 @@ theorem gw_sites_spec (s : Srch) (cinf0 : alloc.vec.Vec Std.U8) (m kk : Std.Usiz
     s'.gw.w_ne = s.gw.w_ne ∧ s'.gw.w_ex = s.gw.w_ex ∧ s'.gw.w_ey = s.gw.w_ey ∧
     s'.gw.w_ez = s.gw.w_ez ∧ s'.gw.w_ne2 = s.gw.w_ne2 ∧ s'.gw.w_fx = s.gw.w_fx ∧
     s'.gw.w_fy = s.gw.w_fy ∧ s'.gw.w_fz = s.gw.w_fz ∧ s'.gw.w_f2 = s.gw.w_f2 ∧
+    CinfTracked cinf0 s' ∧
+    s'.gw.w_m.val ≤ m.val ∧
+    (∀ wm < s'.gw.w_m.val, ∃ idx < m.val, used.bv.getLsbD idx = true ∧
+      s'.gw.w_cell.val[wm]! = s.gw.cell_c.val[idx]! ∧
+      ((s'.gw.w_x.val[wm / 16]!).val[wm % 16]!).val = L42.cx (s'.gw.w_cell.val[wm]!).val.toNat ∧
+      ((s'.gw.w_y.val[wm / 16]!).val[wm % 16]!).val = L42.cy (s'.gw.w_cell.val[wm]!).val.toNat ∧
+      ((s'.gw.w_z.val[wm / 16]!).val[wm % 16]!).val = L42.cz (s'.gw.w_cell.val[wm]!).val.toNat ∧
+      (∀ j < kk.val, (s'.gw.w_cov.val[wm]!).bv.getLsbD j = (s.gw.keep.val[j]!).bv.getLsbD idx) ∧
+      ((s'.cinf.val[(s'.gw.w_cell.val[wm]!).val.toNat]!).val &&& 127) = (s'.gw.w_cov.val[wm]!).val) ∧
+    (∀ j < kk.val, ∀ idx < m.val, (s.gw.keep.val[j]!).bv.getLsbD idx = true →
+      used.bv.getLsbD idx = true →
+      ∃ wm < s'.gw.w_m.val, s'.gw.w_cell.val[wm]! = s.gw.cell_c.val[idx]! ∧
+        (s'.gw.w_ob.val[j]!).bv.getLsbD wm = true) := by
+  unfold u2rs.gw3.Search.gw_sites at hok
+  obtain ⟨⟨v, i, a, a1, a2, a3, a4, a5, a6, i1, map1⟩, hl0, hok⟩ := bind_eq_ok hok
+  obtain ⟨a7, hl1, hok⟩ := bind_eq_ok hok
+  simp only [ok.injEq] at hok
+  subst hok
+  obtain ⟨hi_le, hi1_eq, hi1_64, hv_len, hv_b7, ha6_old, hv_rec, hmap_fwd, hmap_bwd⟩ := hloop0 hl0
+  have h1 := hloop1 map1 i hl1
+  obtain ⟨hc0_len, _, hc0_b7, hc0_rec⟩ := htrack0
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hi_le, ?_, ?_⟩
+  · refine ⟨hv_len.trans hc0_len, hi1_64, fun p hp => (hv_b7 p (by omega)).trans (hc0_b7 p hp), ?_⟩
+    intro p hp hne
+    by_cases hchg : v.val[p]! = s.cinf.val[p]!
+    · rw [hchg] at hne
+      obtain ⟨t, ht, htp⟩ := hc0_rec p hp hne
+      exact ⟨t, by dsimp only; omega, by dsimp only; rw [ha6_old t ht]; exact htp⟩
+    · obtain ⟨t, _, ht2, htp⟩ := hv_rec p (by omega) hchg
+      exact ⟨t, ht2, htp⟩
+  · intro wm hwm
+    obtain ⟨idx, hidx, hused, _, hcell, hx, hy, hz, hcov, hci⟩ := hmap_bwd wm hwm
+    exact ⟨idx, hidx, hused, hcell, hx, hy, hz, hcov, hci⟩
+  · intro j hj idx hidx hkeep hused
+    obtain ⟨hm_lt, hcell, _⟩ := hmap_fwd idx hidx hused
+    exact ⟨(map1.val[idx]!).val, hm_lt, hcell, h1 j hj idx hidx hkeep hused⟩
 
 end U2rs.WalkTablesPrep

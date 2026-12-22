@@ -21,6 +21,68 @@ def CleSpec : Prop :=
       (a.val / 32) % 32 ≤ (b.val / 32) % 32 ∧
       (a.val / 1024) % 32 ≤ (b.val / 1024) % 32)
 
+private theorem u32_and_31_val (x : Std.U32) : (x &&& 31#u32).val = x.val % 32 := by
+  have h : (x &&& 31#u32).val = x.val &&& 31 := rfl
+  rw [h]; exact Nat.and_two_pow_sub_one_eq_mod (n := 5) x.val
+
+private theorem u32_shr_eq_ok (x : Std.U32) (k : Std.I32) (hk0 : 0 ≤ k.val) (hk32 : k.val < 32)
+    {r : Std.U32} (h : x >>> k = ok r) : r.val = x.val / 2 ^ k.val.toNat := by
+  have hs : x >>> k ⦃ y => y.val = x.val / 2 ^ k.val.toNat ⦄ := by
+    step as ⟨y, hy⟩
+    rw [hy, Nat.shiftRight_eq_div_pow]
+  rw [h] at hs
+  exact (WP.spec_ok r).mp hs
+
+/-- `cle_spec`: `u2rs.gw3.cle` implements componentwise `≤` on the three 5-bit fields. -/
+theorem cle_spec : CleSpec := by
+  intro a b r h
+  unfold u2rs.gw3.cle at h
+  simp only [lift, bind_ok] at h
+  have h0a := u32_and_31_val a
+  have h0b := u32_and_31_val b
+  by_cases c0 : (a &&& 31#u32) <= (b &&& 31#u32)
+  · simp only [c0, ite_true] at h
+    have hc0 : a.val % 32 ≤ b.val % 32 := by
+      have : (a &&& 31#u32).val ≤ (b &&& 31#u32).val := c0; omega
+    obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
+    obtain ⟨i4, hi4, h⟩ := bind_eq_ok h
+    have hi2v : i2.val = a.val / 32 := u32_shr_eq_ok a 5#i32 (by decide) (by decide) hi2
+    have hi4v : i4.val = b.val / 32 := u32_shr_eq_ok b 5#i32 (by decide) (by decide) hi4
+    have h1a : (i2 &&& 31#u32).val = (a.val / 32) % 32 := by rw [u32_and_31_val, hi2v]
+    have h1b : (i4 &&& 31#u32).val = (b.val / 32) % 32 := by rw [u32_and_31_val, hi4v]
+    by_cases c1 : (i2 &&& 31#u32) <= (i4 &&& 31#u32)
+    · simp only [c1, ite_true] at h
+      have hc1 : (a.val / 32) % 32 ≤ (b.val / 32) % 32 := by
+        have : (i2 &&& 31#u32).val ≤ (i4 &&& 31#u32).val := c1; omega
+      obtain ⟨i6, hi6, h⟩ := bind_eq_ok h
+      obtain ⟨i8, hi8, h⟩ := bind_eq_ok h
+      replace h := Aeneas.Std.Result.ok_injective h
+      subst h
+      have hi6v : i6.val = a.val / 1024 := u32_shr_eq_ok a 10#i32 (by decide) (by decide) hi6
+      have hi8v : i8.val = b.val / 1024 := u32_shr_eq_ok b 10#i32 (by decide) (by decide) hi8
+      have h2a : (i6 &&& 31#u32).val = (a.val / 1024) % 32 := by rw [u32_and_31_val, hi6v]
+      have h2b : (i8 &&& 31#u32).val = (b.val / 1024) % 32 := by rw [u32_and_31_val, hi8v]
+      constructor
+      · intro hdec
+        have hle : (i6 &&& 31#u32).val ≤ (i8 &&& 31#u32).val := of_decide_eq_true hdec
+        exact ⟨hc0, hc1, by omega⟩
+      · rintro ⟨_, _, hc2⟩
+        exact decide_eq_true (show (i6 &&& 31#u32).val ≤ (i8 &&& 31#u32).val by omega)
+    · simp only [c1, ite_false] at h
+      replace h := Aeneas.Std.Result.ok_injective h
+      subst h
+      constructor
+      · intro hf; cases hf
+      · rintro ⟨_, hc1, _⟩
+        exact absurd (show (i2 &&& 31#u32).val ≤ (i4 &&& 31#u32).val by omega) c1
+  · simp only [c0, ite_false] at h
+    replace h := Aeneas.Std.Result.ok_injective h
+    subst h
+    constructor
+    · intro hf; cases hf
+    · rintro ⟨hc0, _, _⟩
+      exact absurd (show (a &&& 31#u32).val ≤ (b &&& 31#u32).val by omega) c0
+
 /-- Pre-order memo invariant (I): every slot in `s.gw.gct` of the current epoch `s.gw.gh_ep`
 corresponds to a valid child state `E` whose relaxed walks all hit the current stack `B`. -/
 def MemoInv (env : DfsEnv) (B : List DfsState) (s : Srch) : Prop :=
