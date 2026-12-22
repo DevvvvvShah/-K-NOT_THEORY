@@ -104,11 +104,18 @@ def check_d1_migrations() -> bool:
         ("assignments", "nodes_done"),
         ("assignments", "cpu_secs"),
     ]
+    # db.mjs also adds columns in a loop: for (const col of ['name TYPE', ..]) { ALTER TABLE t ADD COLUMN ${col} }
+    looped = {
+        (table.lower(), item.split()[0].lower())
+        for items, table in re.findall(
+            r"for \(const col of \[([^\]]*)\]\)\s*\{\s*try\s*\{[^}]*?ALTER TABLE (\w+) ADD COLUMN \$\{col\}", db_text)
+        for item in re.findall(r"'([^']+)'", items)
+    }
     ok = True
     for table, col in expected_alters:
         if col in schema_text:
             pat = rf"ALTER\s+TABLE\s+{table}\s+ADD\s+COLUMN\s+{col}\b"
-            if not re.search(pat, db_text, re.IGNORECASE):
+            if (table, col) not in looped and not re.search(pat, db_text, re.IGNORECASE):
                 print(f"[FAIL] Column `{table}.{col}` is in schema.sql but missing ALTER TABLE in infra/db.mjs")
                 ok = False
     if ok:
