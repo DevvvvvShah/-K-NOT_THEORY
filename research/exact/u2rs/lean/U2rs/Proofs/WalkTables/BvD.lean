@@ -1,0 +1,267 @@
+import U2rs.Proofs.WalkTables.BvHelpers
+
+/-! # `prep_d`: one lane of `d_chunk`, the lane loop, `d_row`, and the table -/
+
+open Aeneas Aeneas.Std Result ControlFlow
+
+set_option maxHeartbeats 8000000
+
+namespace U2rs.WalkTables
+
+def gI (h : Bool) : Std.I16 := if h then 1#i16 else 0#i16
+
+def cb (b : Bool) : Std.I16 := IScalar.cast_fromBool .I16 b
+
+def chain6 (a0 a1 a2 a3 a4 a5 g0 g1 g2 g3 g4 g5 : Std.I16) : Std.I16 :=
+  ((((((a0 &&& g0) ||| (a1 &&& g1)) ||| (a2 &&& g2)) ||| (a3 &&& g3)) ||| (a4 &&& g4)) ||| (a5 &&& g5))
+
+theorem chain6_eq : ∀ p0 p1 p2 p3 p4 p5 h0 h1 h2 h3 h4 h5 : Bool,
+    chain6 (cb p0) (cb p1) (cb p2) (cb p3) (cb p4) (cb p5) (gI h0) (gI h1) (gI h2) (gI h3) (gI h4) (gI h5) =
+      gI ((p0 && h0) || (p1 && h1) || (p2 && h2) || (p3 && h3) || (p4 && h4) || (p5 && h5)) := by
+  decide +kernel
+
+theorem and_xor_gI : ∀ e x : Bool, ((gI e &&& gI x) ^^^ 1#i16) = gI (!(e && x)) := by decide +kernel
+
+theorem gI_of01 {x : Std.I16} (h : x = 0#i16 ∨ x = 1#i16) : gI (decide (x = 1#i16)) = x := by
+  rcases h with rfl | rfl <;> decide
+
+theorem cb_val (b : Bool) : (cb b).val = b.toInt := IScalar.cast_fromBool_val_eq .I16 b
+
+theorem gI_val (b : Bool) : (gI b).val = b.toInt := by cases b <;> rfl
+
+theorem i16_abs_step (x : Std.I16) (h : x.val ≠ -32768) :
+    core.num.I16.abs x ⦃ y => y.val = |x.val| ⦄ := by
+  obtain ⟨y, hy, hv⟩ := (StdSpecs.i16_abs_spec x).1 (StdSpecs.i16_abs_inBounds x h)
+  rw [hy]; exact (WP.spec_ok y).mpr hv
+
+def fget (fj : Array Std.I16 6#usize) (k : Nat) (hk : k < 6) : Std.I16 :=
+  fj.val[k]'(by rw [Std.Array.length_eq]; exact hk)
+
+def aget3 (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (d c l : Nat)
+    (hd : d < 6) (hc : c < 4) (hl : l < 16) : Std.I16 :=
+  ((a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val[c]'(by rw [Std.Array.length_eq]; exact hc)).val[l]'
+    (by rw [Std.Array.length_eq]; exact hl)
+
+theorem fget_eq (fj : Array Std.I16 6#usize) (k : Nat) (hk : k < 6) : fget fj k hk = fj.val[k]! :=
+  (U2rs.gb _ _ _).symm
+
+theorem aget3_eq (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (d c l : Nat)
+    (hd : d < 6) (hc : c < 4) (hl : l < 16) : aget3 a3 d c l hd hc hl = ((a3.val[d]!).val[c]!).val[l]! := by
+  unfold aget3
+  rw [U2rs.gb a3.val d (by rw [Std.Array.length_eq]; exact hd),
+    U2rs.gb (a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val c (by rw [Std.Array.length_eq]; exact hc),
+    U2rs.gb ((a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val[c]'(by rw [Std.Array.length_eq]; exact hc)).val l
+      (by rw [Std.Array.length_eq]; exact hl)]
+
+theorem fj_ck (fj : Array Std.I16 6#usize) (hf : ∀ d < 6, (fj.val[d]!) = 0#i16 ∨ (fj.val[d]!) = 1#i16)
+    (d : Nat) (hd : d < 6) :
+    (fj.val[d]'(by rw [Std.Array.length_eq]; exact hd)) = 0#i16 ∨
+      (fj.val[d]'(by rw [Std.Array.length_eq]; exact hd)) = 1#i16 := by
+  have h := hf d hd
+  rwa [U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hd)] at h
+
+theorem flag_ck (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
+    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+      (((a3.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((a3.val[d]!).val[c']!).val[l']!) = 1#i16)
+    (d c l : Nat) (hd : d < 6) (hc : c < 4) (hl : l < 16) :
+    (((a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val[c]'(by rw [Std.Array.length_eq]; exact hc)).val[l]'
+        (by rw [Std.Array.length_eq]; exact hl)) = 0#i16 ∨
+    (((a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val[c]'(by rw [Std.Array.length_eq]; exact hc)).val[l]'
+        (by rw [Std.Array.length_eq]; exact hl)) = 1#i16 := by
+  have h := hf3 d hd c hc l hl
+  rwa [U2rs.gb a3.val d (by rw [Std.Array.length_eq]; exact hd),
+    U2rs.gb (a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val c (by rw [Std.Array.length_eq]; exact hc),
+    U2rs.gb ((a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val[c]'(by rw [Std.Array.length_eq]; exact hc)).val l
+      (by rw [Std.Array.length_eq]; exact hl)] at h
+
+theorem gt0_iff (x : Std.I16) : decide (x > 0#i16) = decide (0 < x.val) := by
+  by_cases h : 0 < x.val
+  · have : x > 0#i16 := by scalar_tac
+    simp [h, this]
+  · have : ¬ x > 0#i16 := by scalar_tac
+    simp [h, this]
+
+theorem lt0_iff (x : Std.I16) : decide (x < 0#i16) = decide (x.val < 0) := by
+  by_cases h : x.val < 0
+  · have : x < 0#i16 := by scalar_tac
+    simp [h, this]
+  · have : ¬ x < 0#i16 := by scalar_tac
+    simp [h, this]
+
+theorem gt0_prop (x : Std.I16) : x > 0#i16 ↔ 0 < x.val := by
+  constructor <;> intro h <;> scalar_tac
+
+theorem lt0_prop (x : Std.I16) : x < 0#i16 ↔ x.val < 0 := by
+  constructor <;> intro h <;> scalar_tac
+
+theorem and_gI : ∀ e x : Bool, (gI e &&& gI x) = gI (e && x) := by decide +kernel
+
+section
+attribute [local step] i16_abs_step
+
+/-- the arithmetic tail of one lane of `d_chunk` -/
+theorem lane_tail (out : Array Std.I16 16#usize) (l : Std.Usize) (hl : l.val < 16)
+    (dx dy dz ok_e ok_x : Std.I16) (E X : Bool)
+    (hdx : -2000 ≤ dx.val ∧ dx.val ≤ 2000) (hdy : -2000 ≤ dy.val ∧ dy.val ≤ 2000)
+    (hdz : -2000 ≤ dz.val ∧ dz.val ≤ 2000)
+    (hoke : ok_e = gI E) (hokx : ok_x = gI X) :
+    (do
+      let i47 ← core.num.I16.abs dx
+      let i48 ← core.num.I16.abs dy
+      let i49 ← i47 + i48
+      let i50 ← core.num.I16.abs dz
+      let i51 ← i49 + i50
+      let i52 ← lift (ok_e &&& ok_x)
+      let i53 ← lift (i52 ^^^ 1#i16)
+      let i54 ← 2#i16 * i53
+      let i55 ← i51 + i54
+      let a19 ← out.update l i55
+      let l1 ← l + 1#usize
+      ok (cont (a19, l1)) : Result (ControlFlow ((Array Std.I16 16#usize) × Std.Usize) (Array Std.I16 16#usize))) ⦃
+      cf => ∃ v l1, l1.val = l.val + 1 ∧ cf = ControlFlow.cont (out.set l v, l1) ∧
+        v.val = |dx.val| + |dy.val| + |dz.val| + (if (E && X) = true then 0 else 2) ⦄ := by
+  have h52 : (ok_e &&& ok_x) = gI (E && X) := by rw [hoke, hokx]; exact and_gI E X
+  have h53 : ((ok_e &&& ok_x) ^^^ 1#i16) = gI (!(E && X)) := by rw [hoke, hokx]; exact and_xor_gI E X
+  have hax : |dx.val| ≤ 2000 := abs_le.2 ⟨by omega, by omega⟩
+  have hay : |dy.val| ≤ 2000 := abs_le.2 ⟨by omega, by omega⟩
+  have haz : |dz.val| ≤ 2000 := abs_le.2 ⟨by omega, by omega⟩
+  have hb : (!(E && X)).toInt = 0 ∨ (!(E && X)).toInt = 1 := by cases (E && X) <;> simp [Bool.toInt]
+  step*
+  all_goals first
+    | (have e52 : i52 = (ok_e &&& ok_x) := IScalar.eq_of_val_eq i52_post
+       have e53 : i53 = (i52 ^^^ 1#i16) := IScalar.eq_of_val_eq i53_post
+       have hv53 : i53.val = (!(E && X)).toInt := by rw [e53, e52, h53, gI_val]
+       first | scalar_tac | skip)
+    | scalar_tac
+    | skip
+  have e52 : i52 = (ok_e &&& ok_x) := IScalar.eq_of_val_eq i52_post
+  have e53 : i53 = (i52 ^^^ 1#i16) := IScalar.eq_of_val_eq i53_post
+  have hv53 : i53.val = (!(E && X)).toInt := by rw [e53, e52, h53, gI_val]
+  refine ⟨i55, l1, l1_post, by rw [a19_post], ?_⟩
+  rw [i55_post, i51_post, i49_post, i54_post, hv53, i47_post, i48_post, i50_post]
+  cases hEX : (E && X) <;> simp [hEX, Bool.toInt]
+end
+
+theorem d_lane_front (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
+    (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (c : Std.Usize)
+    (xj yj zj : Std.I16) (fj : Array Std.I16 6#usize) (out : Array Std.I16 16#usize) (l : Std.Usize)
+    (hc : c.val < 4) (hl : l.val < 16)
+    (hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a.val[c']!).val[l']!).val ∧ ((a.val[c']!).val[l']!).val ≤ 1000)
+    (hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a1.val[c']!).val[l']!).val ∧ ((a1.val[c']!).val[l']!).val ≤ 1000)
+    (hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a2.val[c']!).val[l']!).val ∧ ((a2.val[c']!).val[l']!).val ≤ 1000)
+    (hxj : -1000 ≤ xj.val ∧ xj.val ≤ 1000) (hyj : -1000 ≤ yj.val ∧ yj.val ≤ 1000)
+    (hzj : -1000 ≤ zj.val ∧ zj.val ≤ 1000)
+    (hf : ∀ d < 6, (fj.val[d]!) = 0#i16 ∨ (fj.val[d]!) = 1#i16)
+    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+      (((a3.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((a3.val[d]!).val[c']!).val[l']!) = 1#i16) :
+    u2rs.gw3.Search.d_chunk_loop.body a a1 a2 a3 c xj yj zj fj out l ⦃ cf =>
+      ∃ v l1, l1.val = l.val + 1 ∧ cf = ControlFlow.cont (out.set l v, l1) ∧
+        v.val = |((a.val[c.val]!).val[l.val]!).val - xj.val| + |((a1.val[c.val]!).val[l.val]!).val - yj.val| +
+          |((a2.val[c.val]!).val[l.val]!).val - zj.val| +
+          (if ((0 < ((a.val[c.val]!).val[l.val]!).val - xj.val ∧ fj.val[0]! = 1#i16) ∨
+              (((a.val[c.val]!).val[l.val]!).val - xj.val < 0 ∧ fj.val[1]! = 1#i16) ∨
+              (0 < ((a1.val[c.val]!).val[l.val]!).val - yj.val ∧ fj.val[2]! = 1#i16) ∨
+              (((a1.val[c.val]!).val[l.val]!).val - yj.val < 0 ∧ fj.val[3]! = 1#i16) ∨
+              (0 < ((a2.val[c.val]!).val[l.val]!).val - zj.val ∧ fj.val[4]! = 1#i16) ∨
+              (((a2.val[c.val]!).val[l.val]!).val - zj.val < 0 ∧ fj.val[5]! = 1#i16)) ∧
+            ((((a.val[c.val]!).val[l.val]!).val - xj.val < 0 ∧ ((a3.val[0]!).val[c.val]!).val[l.val]! = 1#i16) ∨
+              (0 < ((a.val[c.val]!).val[l.val]!).val - xj.val ∧ ((a3.val[1]!).val[c.val]!).val[l.val]! = 1#i16) ∨
+              (((a1.val[c.val]!).val[l.val]!).val - yj.val < 0 ∧ ((a3.val[2]!).val[c.val]!).val[l.val]! = 1#i16) ∨
+              (0 < ((a1.val[c.val]!).val[l.val]!).val - yj.val ∧ ((a3.val[3]!).val[c.val]!).val[l.val]! = 1#i16) ∨
+              (((a2.val[c.val]!).val[l.val]!).val - zj.val < 0 ∧ ((a3.val[4]!).val[c.val]!).val[l.val]! = 1#i16) ∨
+              (0 < ((a2.val[c.val]!).val[l.val]!).val - zj.val ∧ ((a3.val[5]!).val[c.val]!).val[l.val]! = 1#i16))
+           then 0 else 2) ⦄ := by
+  unfold u2rs.gw3.Search.d_chunk_loop.body
+  have hlt : l < 16#usize := hl
+  simp only [hlt, ite_true]
+  have h1 : c.val < a.val.length := by rw [Std.Array.length_eq]; exact hc
+  have hh1 : c.val < a1.val.length := by rw [Std.Array.length_eq]; exact hc
+  have hh2 : c.val < a2.val.length := by rw [Std.Array.length_eq]; exact hc
+  have bx := hx c.val hc l.val hl
+  have by' := hy c.val hc l.val hl
+  have bz := hz c.val hc l.val hl
+  rw [U2rs.gb _ _ h1, U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hl)] at bx
+  rw [U2rs.gb _ _ hh1, U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hl)] at by'
+  rw [U2rs.gb _ _ hh2, U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hl)] at bz
+  step*
+  all_goals first
+    | (subst a4_post i_post; scalar_tac)
+    | (
+    have hdxv : dx.val = ((a.val[c.val]!).val[l.val]!).val - xj.val := by
+      rw [dx_post, i_post, a4_post, U2rs.gb _ _ h1, U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hl)]
+    have hdyv : dy.val = ((a1.val[c.val]!).val[l.val]!).val - yj.val := by
+      rw [dy_post, i1_post, a5_post, U2rs.gb _ _ hh1, U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hl)]
+    have hdzv : dz.val = ((a2.val[c.val]!).val[l.val]!).val - zj.val := by
+      rw [dz_post, i2_post, a6_post, U2rs.gb _ _ hh2, U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hl)]
+    have e3 : i3 = cb (decide (dx > 0#i16)) := IScalar.eq_of_val_eq (by rw [i3_post, cb_val])
+    have e6 : i6 = cb (decide (dx < 0#i16)) := IScalar.eq_of_val_eq (by rw [i6_post, cb_val])
+    have e10 : i10 = cb (decide (dy > 0#i16)) := IScalar.eq_of_val_eq (by rw [i10_post, cb_val])
+    have e14 : i14 = cb (decide (dy < 0#i16)) := IScalar.eq_of_val_eq (by rw [i14_post, cb_val])
+    have e18 : i18 = cb (decide (dz > 0#i16)) := IScalar.eq_of_val_eq (by rw [i18_post, cb_val])
+    have e22 : i22 = cb (decide (dz < 0#i16)) := IScalar.eq_of_val_eq (by rw [i22_post, cb_val])
+    have e25 : i25 = cb (decide (dx < 0#i16)) := IScalar.eq_of_val_eq (by rw [i25_post, cb_val])
+    have e28 : i28 = cb (decide (dx > 0#i16)) := IScalar.eq_of_val_eq (by rw [i28_post, cb_val])
+    have e32 : i32 = cb (decide (dy < 0#i16)) := IScalar.eq_of_val_eq (by rw [i32_post, cb_val])
+    have e36 : i36 = cb (decide (dy > 0#i16)) := IScalar.eq_of_val_eq (by rw [i36_post, cb_val])
+    have e40 : i40 = cb (decide (dz < 0#i16)) := IScalar.eq_of_val_eq (by rw [i40_post, cb_val])
+    have e44 : i44 = cb (decide (dz > 0#i16)) := IScalar.eq_of_val_eq (by rw [i44_post, cb_val])
+    have e5 : i5 = (i3 &&& i4) := IScalar.eq_of_val_eq i5_post
+    have e8 : i8 = (i6 &&& i7) := IScalar.eq_of_val_eq i8_post
+    have e12 : i12 = (i10 &&& i11) := IScalar.eq_of_val_eq i12_post
+    have e16 : i16 = (i14 &&& i15) := IScalar.eq_of_val_eq i16_post
+    have e20 : i20 = (i18 &&& i19) := IScalar.eq_of_val_eq i20_post
+    have e24 : i24 = (i22 &&& i23) := IScalar.eq_of_val_eq i24_post
+    have e27 : i27 = (i25 &&& i26) := IScalar.eq_of_val_eq i27_post
+    have e30 : i30 = (i28 &&& i29) := IScalar.eq_of_val_eq i30_post
+    have e34 : i34 = (i32 &&& i33) := IScalar.eq_of_val_eq i34_post
+    have e38 : i38 = (i36 &&& i37) := IScalar.eq_of_val_eq i38_post
+    have e42 : i42 = (i40 &&& i41) := IScalar.eq_of_val_eq i42_post
+    have e46 : i46 = (i44 &&& i45) := IScalar.eq_of_val_eq i46_post
+    have e9 : i9 = (i5 ||| i8) := IScalar.eq_of_val_eq i9_post
+    have e13 : i13 = (i9 ||| i12) := IScalar.eq_of_val_eq i13_post
+    have e17 : i17 = (i13 ||| i16) := IScalar.eq_of_val_eq i17_post
+    have e21 : i21 = (i17 ||| i20) := IScalar.eq_of_val_eq i21_post
+    have e31 : i31 = (i27 ||| i30) := IScalar.eq_of_val_eq i31_post
+    have e35 : i35 = (i31 ||| i34) := IScalar.eq_of_val_eq i35_post
+    have e39 : i39 = (i35 ||| i38) := IScalar.eq_of_val_eq i39_post
+    have e43 : i43 = (i39 ||| i42) := IScalar.eq_of_val_eq i43_post
+    have eok_e : ok_e = (i21 ||| i24) := IScalar.eq_of_val_eq ok_e_post
+    have eok_x : ok_x = (i43 ||| i46) := IScalar.eq_of_val_eq ok_x_post
+    have hF0 : fget fj 0 (by decide) = 0#i16 ∨ fget fj 0 (by decide) = 1#i16 := fj_ck fj hf 0 (by decide); have hF1 : fget fj 1 (by decide) = 0#i16 ∨ fget fj 1 (by decide) = 1#i16 := fj_ck fj hf 1 (by decide)
+    have hF2 : fget fj 2 (by decide) = 0#i16 ∨ fget fj 2 (by decide) = 1#i16 := fj_ck fj hf 2 (by decide); have hF3 : fget fj 3 (by decide) = 0#i16 ∨ fget fj 3 (by decide) = 1#i16 := fj_ck fj hf 3 (by decide)
+    have hF4 : fget fj 4 (by decide) = 0#i16 ∨ fget fj 4 (by decide) = 1#i16 := fj_ck fj hf 4 (by decide); have hF5 : fget fj 5 (by decide) = 0#i16 ∨ fget fj 5 (by decide) = 1#i16 := fj_ck fj hf 5 (by decide)
+    have hG0 : aget3 a3 0 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 0 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 0 c.val l.val (by decide) hc hl
+    have hG1 : aget3 a3 1 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 1 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 1 c.val l.val (by decide) hc hl
+    have hG2 : aget3 a3 2 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 2 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 2 c.val l.val (by decide) hc hl
+    have hG3 : aget3 a3 3 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 3 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 3 c.val l.val (by decide) hc hl
+    have hG4 : aget3 a3 4 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 4 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 4 c.val l.val (by decide) hc hl
+    have hG5 : aget3 a3 5 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 5 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 5 c.val l.val (by decide) hc hl
+    subst e3 e6 e10 e14 e18 e22 e25 e28 e32 e36 e40 e44 e5 e8 e12 e16 e20 e24 e27 e30 e34 e38 e42 e46 e9 e13 e17 e21 e31 e35 e39 e43
+    subst a7_post a9_post a11_post a13_post a15_post a17_post
+    subst a8_post a10_post a12_post a14_post a16_post a18_post
+    subst i4_post i7_post i11_post i15_post i19_post i23_post
+    subst i26_post i29_post i33_post i37_post i41_post i45_post
+    have hoke : ok_e = gI ((decide (dx>0#i16) && decide (fget fj 0 (by decide) = 1#i16)) || (decide (dx<0#i16) && decide (fget fj 1 (by decide) = 1#i16)) || (decide (dy>0#i16) && decide (fget fj 2 (by decide) = 1#i16)) || (decide (dy<0#i16) && decide (fget fj 3 (by decide) = 1#i16)) || (decide (dz>0#i16) && decide (fget fj 4 (by decide) = 1#i16)) || (decide (dz<0#i16) && decide (fget fj 5 (by decide) = 1#i16))) := by
+      have h := chain6_eq (decide (dx>0#i16)) (decide (dx<0#i16)) (decide (dy>0#i16)) (decide (dy<0#i16)) (decide (dz>0#i16)) (decide (dz<0#i16)) (decide (fget fj 0 (by decide) = 1#i16)) (decide (fget fj 1 (by decide) = 1#i16)) (decide (fget fj 2 (by decide) = 1#i16)) (decide (fget fj 3 (by decide) = 1#i16)) (decide (fget fj 4 (by decide) = 1#i16)) (decide (fget fj 5 (by decide) = 1#i16))
+      rw [gI_of01 hF0, gI_of01 hF1, gI_of01 hF2, gI_of01 hF3, gI_of01 hF4, gI_of01 hF5] at h
+      exact eok_e.trans h
+    have hokx : ok_x = gI ((decide (dx<0#i16) && decide (aget3 a3 0 c.val l.val (by decide) hc hl = 1#i16)) || (decide (dx>0#i16) && decide (aget3 a3 1 c.val l.val (by decide) hc hl = 1#i16)) || (decide (dy<0#i16) && decide (aget3 a3 2 c.val l.val (by decide) hc hl = 1#i16)) || (decide (dy>0#i16) && decide (aget3 a3 3 c.val l.val (by decide) hc hl = 1#i16)) || (decide (dz<0#i16) && decide (aget3 a3 4 c.val l.val (by decide) hc hl = 1#i16)) || (decide (dz>0#i16) && decide (aget3 a3 5 c.val l.val (by decide) hc hl = 1#i16))) := by
+      have h := chain6_eq (decide (dx<0#i16)) (decide (dx>0#i16)) (decide (dy<0#i16)) (decide (dy>0#i16)) (decide (dz<0#i16)) (decide (dz>0#i16)) (decide (aget3 a3 0 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 1 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 2 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 3 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 4 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 5 c.val l.val (by decide) hc hl = 1#i16))
+      rw [gI_of01 hG0, gI_of01 hG1, gI_of01 hG2, gI_of01 hG3, gI_of01 hG4, gI_of01 hG5] at h
+      exact eok_x.trans h
+    have bx' := hx c.val hc l.val hl
+    have by'' := hy c.val hc l.val hl
+    have bz' := hz c.val hc l.val hl
+    have hdxb : -2000 ≤ dx.val ∧ dx.val ≤ 2000 := by rw [hdxv]; omega
+    have hdyb : -2000 ≤ dy.val ∧ dy.val ≤ 2000 := by rw [hdyv]; omega
+    have hdzb : -2000 ≤ dz.val ∧ dz.val ≤ 2000 := by rw [hdzv]; omega
+    refine WP.spec_mono (lane_tail out l hl dx dy dz ok_e ok_x _ _ hdxb hdyb hdzb hoke hokx) ?_
+    rintro cf ⟨v, l1', h1, h2, h3⟩
+    refine ⟨v, l1', h1, h2, ?_⟩
+    rw [h3, hdxv, hdyv, hdzv]
+    congr 1
+    apply if_congr _ rfl rfl
+    simp only [fget_eq, aget3_eq, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+      gt0_prop, lt0_prop, hdxv, hdyv, hdzv, or_assoc])
+
+end U2rs.WalkTables
