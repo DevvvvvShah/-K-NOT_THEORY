@@ -556,4 +556,62 @@ theorem prep_d_wp (self : u2rs.search.Search) (w_m nv : Std.Usize)
     rw [WP.spec_ok]
     refine ⟨rfl, hln, fun j' hj' => hinv j' (by omega)⟩
 
+theorem mask_and_bits : ∀ f0 f1 f2 f3 f4 f5 t0 t1 t2 t3 t4 t5 : Bool,
+    (((((((if f0 then 1 else 0) ||| (if f1 then 2 else 0)) ||| (if f2 then 4 else 0)) |||
+        (if f3 then 8 else 0)) ||| (if f4 then 16 else 0)) ||| (if f5 then 32 else 0) : Nat) &&&
+      ((((((if t0 then 1 else 0) ||| (if t1 then 2 else 0)) ||| (if t2 then 4 else 0)) |||
+        (if t3 then 8 else 0)) ||| (if t4 then 16 else 0)) ||| (if t5 then 32 else 0)) != 0)
+    = ((f0 && t0) || (f1 && t1) || (f2 && t2) || (f3 && t3) || (f4 && t4) || (f5 && t5)) := by
+  decide +kernel
+
+/-- `wfMask` meets the directions from `u` toward `v` iff some flagged direction goes that way -/
+theorem wfMask_and_tw (wf : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (c l u v : Nat) :
+    (wfMask wf c l &&& L42.tw u v != 0) =
+      ((decide (((wf.val[0]!).val[c]!).val[l]! = 1#i16) && decide (u % 64 < v % 64)) ||
+       (decide (((wf.val[1]!).val[c]!).val[l]! = 1#i16) && decide (v % 64 < u % 64)) ||
+       (decide (((wf.val[2]!).val[c]!).val[l]! = 1#i16) && decide (u / 64 % 64 < v / 64 % 64)) ||
+       (decide (((wf.val[3]!).val[c]!).val[l]! = 1#i16) && decide (v / 64 % 64 < u / 64 % 64)) ||
+       (decide (((wf.val[4]!).val[c]!).val[l]! = 1#i16) && decide (u / 4096 < v / 4096)) ||
+       (decide (((wf.val[5]!).val[c]!).val[l]! = 1#i16) && decide (v / 4096 < u / 4096))) := by
+  rw [← mask_and_bits]
+  simp only [wfMask, L42.tw, decide_eq_true_eq]
+
+/-- off the diagonal the table entry is exactly the model's leg length -/
+theorem dSite_eq_legD (self : u2rs.search.Search) (j l pj pl : Nat)
+    (hpj : pj < 131072) (hpl : pl < 131072) (hne : pj ≠ pl)
+    (hjx : ((self.gw.w_x.val[j / 16]!).val[j % 16]!).val = L42.cx pj)
+    (hjy : ((self.gw.w_y.val[j / 16]!).val[j % 16]!).val = L42.cy pj)
+    (hjz : ((self.gw.w_z.val[j / 16]!).val[j % 16]!).val = L42.cz pj)
+    (hlx : ((self.gw.w_x.val[l / 16]!).val[l % 16]!).val = L42.cx pl)
+    (hly : ((self.gw.w_y.val[l / 16]!).val[l % 16]!).val = L42.cy pl)
+    (hlz : ((self.gw.w_z.val[l / 16]!).val[l % 16]!).val = L42.cz pl) :
+    dSite self j (l / 16) (l % 16) =
+      (L42.legD pj (wfMask self.gw.w_f (j / 16) (j % 16)) pl (wfMask self.gw.w_f (l / 16) (l % 16)) : Int) := by
+  have hfj : ∀ d < 6, (fjArr self.gw.w_f (j / 16) (j % 16)).val[d]! =
+      ((self.gw.w_f.val[d]!).val[j / 16]!).val[j % 16]! := by
+    intro d hd
+    rcases (show d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 by omega) with rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
+  have hm := mdist_eq_abs_coords hpj hpl
+  have hbeq : (pj == pl) = false := by simpa using hne
+  unfold dSite dVal L42.legD
+  rw [hbeq, hfj 0 (by omega), hfj 1 (by omega), hfj 2 (by omega), hfj 3 (by omega), hfj 4 (by omega),
+    hfj 5 (by omega), hjx, hjy, hjz, hlx, hly, hlz, wfMask_and_tw, wfMask_and_tw]
+  have c0 : (0 < L42.cx pl - L42.cx pj) ↔ pj % 64 < pl % 64 := by unfold L42.cx; omega
+  have c1 : (L42.cx pl - L42.cx pj < 0) ↔ pl % 64 < pj % 64 := by unfold L42.cx; omega
+  have c2 : (0 < L42.cy pl - L42.cy pj) ↔ pj / 64 % 64 < pl / 64 % 64 := by unfold L42.cy; omega
+  have c3 : (L42.cy pl - L42.cy pj < 0) ↔ pl / 64 % 64 < pj / 64 % 64 := by unfold L42.cy; omega
+  have c4 : (0 < L42.cz pl - L42.cz pj) ↔ pj / 4096 < pl / 4096 := by unfold L42.cz; omega
+  have c5 : (L42.cz pl - L42.cz pj < 0) ↔ pl / 4096 < pj / 4096 := by unfold L42.cz; omega
+  simp only [c0, c1, c2, c3, c4, c5, Bool.false_eq_true, ite_false]
+  have hsum : |L42.cx pl - L42.cx pj| + |L42.cy pl - L42.cy pj| + |L42.cz pl - L42.cz pj| =
+      (L42.mdist pj pl : Int) := by
+    rw [hm]
+    simp only [Int.abs_eq_natAbs]
+    omega
+  rw [hsum, Int.natCast_add]
+  congr 1
+  rw [apply_ite (fun n : Nat => (n : Int))]
+  refine if_congr ?_ rfl rfl
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, or_assoc, and_comm]
+
 end U2rs.WalkTables
