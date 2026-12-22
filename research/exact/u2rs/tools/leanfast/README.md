@@ -10,3 +10,6 @@ memory-capped `lean` process with everything before it stubbed. See the top of `
 An `OK` from `check` trusts the earlier declarations and the imports: always finish with `verify`.
 The imports must already be built. Supports both Linux (/proc + fcntl) and Windows (Lean `-M` cap + hardlink/copy overlay).
 `rules.py` rewrites proof idioms from older Aeneas versions; review its diff before `-w`.
+
+`lf.py verify --one` builds in one slot with one thread, next to the checks of other agents.
+`gwframes.py` generates the frame lemmas of the walk and of `update2` (which fields a function keeps), see its header.
