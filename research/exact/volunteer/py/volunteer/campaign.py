@@ -212,9 +212,12 @@ def new(id: str, N: int, P: int, wu_size: int, targets_lean, repo: str, runner: 
     unknown = set(policy) - set(POLICY_DEFAULTS)
     _need(not unknown, f"unknown policy fields {sorted(unknown)}")
     fields = dict(POLICY_DEFAULTS, **policy)
+    targets = read_targets(targets_lean)
+    if P == 1:
+        targets = [t for t in targets if "#" not in t["name"]]
     c = Campaign(
         id=id, N=N, P=P, M=parts_for_n(N), wu_size=wu_size,
-        targets=read_targets(targets_lean), quorum=fields["quorum"], audit_rate=fields["audit_rate"],
+        targets=targets, quorum=fields["quorum"], audit_rate=fields["audit_rate"],
         audit_parts=fields["audit_parts"], ringer_rate=fields["ringer_rate"],
         min_account_age_days=fields["min_account_age_days"], repo=repo,
         ledger_branch=fields["ledger_branch"], open=fields["open"], runner=runner,
