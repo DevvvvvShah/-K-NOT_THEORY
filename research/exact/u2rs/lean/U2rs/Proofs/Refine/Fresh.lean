@@ -1,4 +1,4 @@
-import U2rs.Proofs.Refine.EpGen
+import U2rs.Proofs.Refine.EpWalk
 import U2rs.Proofs.Refine.WalkLive
 
 /-! # The memo of the walk search is fresh at every walk
@@ -190,14 +190,8 @@ theorem body_le (self : Srch) (r1 : Std.I32) (li nn : Std.Usize) (h_self : Le se
   · exact key _ tt _ (hb _ rfl)
 
 theorem gwalk3_le (self : Srch) (r1 : Std.I32) (li nn : Std.Usize) (h : Le self) :
-    G (Kp.K Le) (gw3.Search.gwalk3 self r1 li nn) := by
-  have hb := body_le self r1 li nn h
-  have hR := le_cl
-  unfold gw3.Search.gwalk3
-  generalize Le = R at hb hR h ⊢
-  frm R (first
-    | (refine G.bind hb (fun _ _ => ?_))
-    | (refine G.bind (gw3_Search_gwalk3_loop_k hR _ _ (by (kk; done))) (fun _ _ => ?_)))
+    G (Kp.K Le) (gw3.Search.gwalk3 self r1 li nn) :=
+  gwalk3_of_body le_cl self r1 li nn (body_le self r1 li nn h)
 
 end U2rs.Ep
 
@@ -223,7 +217,7 @@ theorem fresh_atEntries {s x : Srch} {r1 : Std.I32} {li nn m kk : Std.Usize} {ra
     (h : WalkDfs.AtEntries s r1 li nn m ray kk x) : Ep.Fresh x := by
   obtain ⟨s_in, status, k, s1, s2, hE, hc, -, hd, hp⟩ := h
   have base : ∀ sb, WalkDfs.Base s sb → Ep.Le sb := by
-    rintro sb ⟨v, v1, i, hv, -, rfl⟩; exact Ep.ghInit_le (gwReach_ep hg) hv
+    rintro sb ⟨v, v1, i, hv, -, rfl⟩; exact Ep.ghInit_le (s := s) (gwReach_ep hg) hv
   have a : Ep.Le s_in := by
     rcases hE with h | ⟨sb, hb, hw⟩
     · exact base _ h
