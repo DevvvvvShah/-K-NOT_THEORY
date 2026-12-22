@@ -1798,7 +1798,7 @@ theorem multi_ob_bound (s : Srch) (li np : Std.Usize) (pl : List L42.Ob)
     have hsu := hpr.ob_site_ok k hk u hu
     have hp_lt : p < 131072 := by omega
     have hpb := axCoord_bounds j p hp_lt
-    obtain ⟨hm0, hm1, hm2⟩ := hpr.ob_mask_ok k hk u hu
+    obtain ⟨hm0, hm1, hm2⟩ := (hpr.ob_mask_ok k hk).1 u hu
     unfold cbit at hm0 hm1 hm2
     refine ⟨hpb.1, hpb.2, ?_⟩
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl

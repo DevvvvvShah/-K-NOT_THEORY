@@ -14,12 +14,16 @@ namespace U2rs
 /-- the bit of a coordinate in a mask: `coordinate + 32` (coordinates are in `[-32, 31]`) -/
 def cbit (c : Int) : Nat := (c + 32).toNat
 
-/-- every site `u < cnt` of the obligation has its three coordinate bits in the masks -/
+/-- every site `u < cnt` of the obligation has its three coordinate bits in the masks, and `c1` holds the
+coordinates of site 0 (what `aot_ok` reads for an obligation with one site) -/
 def MaskOk (ob : u2rs.search.Ob) : Prop :=
-  ∀ u < ob.cnt.val,
+  (∀ u < ob.cnt.val,
     (ob.cm.val[0]!).bv.getLsbD (cbit (L42.cx (ob.site.val[u]!).val.toNat)) = true ∧
     (ob.cm.val[1]!).bv.getLsbD (cbit (L42.cy (ob.site.val[u]!).val.toNat)) = true ∧
-    (ob.cm.val[2]!).bv.getLsbD (cbit (L42.cz (ob.site.val[u]!).val.toNat)) = true
+    (ob.cm.val[2]!).bv.getLsbD (cbit (L42.cz (ob.site.val[u]!).val.toNat)) = true) ∧
+  ((ob.c1.val[0]!).val = L42.cx (ob.site.val[0]!).val.toNat ∧
+    (ob.c1.val[1]!).val = L42.cy (ob.site.val[0]!).val.toNat ∧
+    (ob.c1.val[2]!).val = L42.cz (ob.site.val[0]!).val.toNat)
 
 theorem or_bit (x y : Std.U64) (k : Nat) : (x ||| y).bv.getLsbD k = (x.bv.getLsbD k || y.bv.getLsbD k) := by
   simp [UScalar.bv_or]
@@ -155,10 +159,11 @@ theorem ob_masks_spec2 (ob : u2rs.search.Ob) (h1 : 1 ≤ ob.cnt.val) (h2 : ob.cn
   let* ⟨i1, hi1⟩ ← Geometry.cy_spec s0 hs0r.1
   let* ⟨i2, hi2⟩ ← Geometry.cz_spec s0 hs0r.1 hs0r.2
   let* ⟨a1, _, hbits⟩ ← ob_masks_loop_bits ob.cnt ob.site h2 hs (Array.repeat 3#usize 0#u64) 0#usize (by simp)
-  refine ⟨fun u hu => hbits u (by simp) hu, ?_, ?_, ?_⟩
-  · simp [Array.make, hi, hs0']
-  · simp [Array.make, hi1, hs0']
-  · simp [Array.make, hi2, hs0']
+  have hc1 : ((Array.make 3#usize [i, i1, i2] : Array Std.I32 3#usize).val[0]!).val = L42.cx (ob.site.val[0]!).val.toNat ∧
+      ((Array.make 3#usize [i, i1, i2] : Array Std.I32 3#usize).val[1]!).val = L42.cy (ob.site.val[0]!).val.toNat ∧
+      ((Array.make 3#usize [i, i1, i2] : Array Std.I32 3#usize).val[2]!).val = L42.cz (ob.site.val[0]!).val.toNat :=
+    ⟨by simp [Array.make, hi, hs0'], by simp [Array.make, hi1, hs0'], by simp [Array.make, hi2, hs0']⟩
+  exact ⟨⟨fun u hu => hbits u (by simp) hu, hc1⟩, hc1⟩
 
 /-- `find_site o u cnt nx` answers `false` only when `nx` is none of the sites `u .. cnt - 1`. -/
 theorem find_site_spec (s : Srch) (o : Std.Usize) (cnt : Std.Usize) (nx : Std.I32) (ho : o.val < s.obs.val.length)
@@ -216,7 +221,7 @@ theorem ob_has_site_spec (s : Srch) (o : Std.Usize) (nx : Std.I32) (nxb nyb nzb 
   have key : ∀ u < (s.obs.val[o.val]'ho).cnt.val, ((s.obs.val[o.val]'ho).site.val[u]!) = nx →
       (o1.cm.val[0]! &&& nxb) ≠ 0#u64 ∧ (o1.cm.val[1]! &&& nyb) ≠ 0#u64 ∧ (o1.cm.val[2]! &&& nzb) ≠ 0#u64 := by
     intro u hu he
-    obtain ⟨m0, m1, m2⟩ := hm u hu
+    obtain ⟨m0, m1, m2⟩ := hm.1 u hu
     rw [he] at m0 m1 m2
     rw [ho1]
     exact ⟨and_ne_zero_of_bit _ _ _ m0 hbx, and_ne_zero_of_bit _ _ _ m1 hby, and_ne_zero_of_bit _ _ _ m2 hbz⟩
