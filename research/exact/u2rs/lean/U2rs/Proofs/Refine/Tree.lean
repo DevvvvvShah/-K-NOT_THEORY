@@ -26,15 +26,25 @@ inductive PathNode (w : List Nat) : _root_.Array Bool → L42.St → Prop
       st1.H = (if sideAt occ st = 0 then st.H + 1 else st.H) →
       st1.T = (if sideAt occ st = 0 then st.T else st.T + 1) → PathNode w occ1 st1
 
+/-- the letters of the path and the collected task prefixes: a run keeps the first and appends to the second -/
+structure Log (s s' : Srch) : Prop where
+  collected : s.collected.val <+: s'.collected.val
+  code : ∀ i : Nat, (i : Int) < s.nh.val + s.nt.val → s'.code.val[i]! = s.code.val[i]!
+
+theorem Log.refl (s : Srch) : Log s s := ⟨List.prefix_refl _, fun _ _ => rfl⟩
+
+theorem Log.trans {a b c : Srch} (h1 : Log a b) (e : b.nh = a.nh ∧ b.nt = a.nt) (h2 : Log b c) : Log a c :=
+  ⟨h1.collected.trans h2.collected, fun i hi => (h2.code i (by rw [e.1, e.2]; exact hi)).trans (h1.code i hi)⟩
+
 /-- what the proof needs of the subtrees that Rust visits on its own: every `ok` call restores the state
 (`Main.dfs_restore_sound`) and keeps the walk rows of the nodes above -/
 structure TreeFacts : Prop where
-  body : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → NodeOk s → Campaign s.c →
-    u2rs.search.Search.step_body s side d t r = ok s' → DfsRestore s s'
-  from_ : ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → NodeOk s → Campaign s.c →
-    u2rs.search.Search.dfs_from s side t r d = ok s' → DfsRestore s s'
-  dfs : ∀ s s', NodeOk s → Campaign s.c → u2rs.search.Search.dfs s = ok s' → DfsRestore s s'
-  gw : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → NodeOk s → Campaign s.c → GwReach s.gw →
+  body : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Campaign s.c →
+    GwReach s.gw → u2rs.search.Search.step_body s side d t r = ok s' → DfsRestore s s' ∧ Log s s'
+  from_ : ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Campaign s.c →
+    GwReach s.gw → u2rs.search.Search.dfs_from s side t r d = ok s' → DfsRestore s s' ∧ Log s s'
+  dfs : ∀ s s', NodeOk s → Campaign s.c → GwReach s.gw → u2rs.search.Search.dfs s = ok s' → DfsRestore s s'
+  gw : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Campaign s.c → GwReach s.gw →
     u2rs.search.Search.step_body s side d t r = ok s' →
     GwReach s'.gw ∧ ∀ j : Nat, j < 58 → (j : Int) ≤ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j
 
@@ -279,12 +289,13 @@ theorem vec_index_inv {α : Type} [Inhabited α] {v : alloc.vec.Vec α} {j : Std
 
 /-- the child loop reaches the letter `dt`, in a state that is still a node of `w` -/
 theorem from_visit (T : TreeFacts) {w : List Nat} {occ : _root_.Array Bool} {st : L42.St} {side t r dt : Std.I32}
-    (hside : side = 0#i32 ∨ side = 1#i32) (hdt : dt.val < 6) (ht0 : 0 ≤ t.val) (ht1 : t.val < 58) :
+    (hside : side = 0#i32 ∨ side = 1#i32) (hdt : dt.val < 6) (ht0 : 0 ≤ t.val) (ht1 : t.val < 58)
+    (ht : t.val = (st.H + st.T : Int)) :
     ∀ n (s s_out : Srch) (d0 : Std.I32), (6 - d0.val).toNat ≤ n → d0.val ≤ dt.val → NodeInv w s occ st →
       (t.val < s.replay_len.val → s.replay.val[t.val.toNat]! = dt) →
       u2rs.search.Search.dfs_from s side t r d0 = ok s_out →
-      ∃ s_pre s_post, NodeInv w s_pre occ st ∧ DfsRestore s s_pre ∧
-        u2rs.search.Search.step_body s_pre side dt t r = ok s_post ∧ DfsRestore s_post s_out := by
+      ∃ s_pre s_post, NodeInv w s_pre occ st ∧ (DfsRestore s s_pre ∧ Log s s_pre) ∧
+        u2rs.search.Search.step_body s_pre side dt t r = ok s_post ∧ (DfsRestore s_post s_out ∧ Log s_post s_out) := by
   intro n
   induction n with
   | zero => intro s s_out d0 h1 h2; omega
@@ -294,6 +305,7 @@ theorem from_visit (T : TreeFacts) {w : List Nat} {occ : _root_.Array Bool} {st 
     have v6 : (6#i32 : Std.I32).val = 6 := rfl
     have v1 : (1#i32 : Std.I32).val = 1 := rfl
     rw [if_pos (by scalar_tac)] at hok
+    have htn : t.val = s.nh.val + s.nt.val := by rw [ht, hI.rel.hH, hI.rel.hT]
     obtain ⟨s1, hs1, hok⟩ := ok_bind_inv hok
     obtain ⟨d1, hd1, hok⟩ := ok_bind_inv hok
     have hd1v := iadd_inv hd1
@@ -314,28 +326,30 @@ theorem from_visit (T : TreeFacts) {w : List Nat} {occ : _root_.Array Bool} {st 
           rw [if_neg (by rw [e]; simp)] at hs1
           exact hs1
         · rw [if_neg hlt] at hs1; exact hs1
-      have hR := T.body s side d0 t r s1 hside hI.nodeOk hI.cfg hb
-      exact ⟨s, s1, hI, DfsRestore.refl s, hb,
-        T.from_ s1 side t r d1 s_out hside (hI.nodeOk.restore hR) (by rw [hR.c]; exact hI.cfg) hok⟩
+      have hR := T.body s side d0 t r s1 hside htn hI.nodeOk hI.cfg hI.gw hb
+      have hg := (T.gw s side d0 t r s1 hside htn hI.nodeOk hI.cfg hI.gw hb).1
+      exact ⟨s, s1, hI, ⟨DfsRestore.refl s, Log.refl s⟩, hb,
+        T.from_ s1 side t r d1 s_out hside (by rw [hR.1.nh, hR.1.nt]; exact htn) (hI.nodeOk.restore hR.1)
+          (by rw [hR.1.c]; exact hI.cfg) hg hok⟩
     · have hne : d0.val ≠ dt.val := fun h => heq (IScalar.eq_of_val_eq h)
-      have key : DfsRestore s s1 ∧ NodeInv w s1 occ st := by
-        have hbody : ∀ x, u2rs.search.Search.step_body s side d0 t r = ok x → DfsRestore s x ∧ NodeInv w x occ st := by
+      have key : (DfsRestore s s1 ∧ Log s s1) ∧ NodeInv w s1 occ st := by
+        have hbody : ∀ x, u2rs.search.Search.step_body s side d0 t r = ok x → (DfsRestore s x ∧ Log s x) ∧ NodeInv w x occ st := by
           intro x hx
-          have hR := T.body s side d0 t r x hside hI.nodeOk hI.cfg hx
-          obtain ⟨g1, g2⟩ := T.gw s side d0 t r x hside hI.nodeOk hI.cfg hI.gw hx
-          exact ⟨hR, hI.restore hR g1 g2⟩
+          have hR := T.body s side d0 t r x hside htn hI.nodeOk hI.cfg hI.gw hx
+          obtain ⟨g1, g2⟩ := T.gw s side d0 t r x hside htn hI.nodeOk hI.cfg hI.gw hx
+          exact ⟨hR, hI.restore hR.1 g1 g2⟩
         by_cases hlt : t < s.replay_len
         · rw [if_pos hlt] at hs1
           obtain ⟨i, -, hs1⟩ := ok_bind_inv hs1
           obtain ⟨i1, -, hs1⟩ := ok_bind_inv hs1
           split at hs1
           · have := Aeneas.Std.Result.ok_injective hs1
-            subst this; exact ⟨DfsRestore.refl s, hI⟩
+            subst this; exact ⟨⟨DfsRestore.refl s, Log.refl s⟩, hI⟩
           · exact hbody _ hs1
         · rw [if_neg hlt] at hs1; exact hbody _ hs1
       obtain ⟨sp, sq, a, b, c, d⟩ := ih s1 s_out d1 (by omega) (by omega) key.2
-        (by rw [key.1.replay_len, key.1.replay]; exact hrep) hok
-      exact ⟨sp, sq, a, key.1.trans b, c, d⟩
+        (by rw [key.1.1.replay_len, key.1.1.replay]; exact hrep) hok
+      exact ⟨sp, sq, a, ⟨key.1.1.trans b.1, key.1.2.trans ⟨key.1.1.nh, key.1.1.nt⟩ b.2⟩, c, d⟩
 
 /-- the replayed prefix agrees with the path of `w` -/
 def RepOk (w : List Nat) (s : Srch) : Prop :=
@@ -357,9 +371,9 @@ theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Sp
     (hP : PathNode w occ st) (hge : st.H + st.T + 2 ≤ 48) (hrep : RepOk w s)
     (hok : u2rs.search.Search.dfs s = ok s_out) :
     ∃ s_pre s_post sc s4 occ1 st1, ∃ t d : Std.I32, t.val = (st.H + st.T : Int) ∧ d.val = (letterAt w occ st : Int) ∧
-      DfsRestore s s_pre ∧ NodeInv w sc occ1 st1 ∧ PathNode w occ1 st1 ∧ st1.H + st1.T = st.H + st.T + 1 ∧
+      (DfsRestore s s_pre ∧ Log s s_pre) ∧ NodeInv w sc occ1 st1 ∧ PathNode w occ1 st1 ∧ st1.H + st1.T = st.H + st.T + 1 ∧
       ChildOf s_pre sc t d ∧ Recurse sc s4 t ∧ (Campaign s4.c → s_post.out = s4.out ∧ s_post.collected = s4.collected) ∧
-      DfsRestore s_post s_out := by
+      (DfsRestore s_post s_out ∧ Log s_post s_out) := by
   obtain ⟨t, r, ht, hr, hfrom⟩ := dfs_side hS hN hI hP hge hok
   obtain ⟨dt, hdt⟩ := exists_i32 _ (letterAt_lt hS occ st)
   have hl := letterAt_lt hS occ st
@@ -369,7 +383,7 @@ theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Sp
     · exact Or.inl rfl
     · exact Or.inr rfl
   have v0 : (0#i32 : Std.I32).val = 0 := rfl
-  obtain ⟨s_pre, s_post, hIp, hR1, hb, hR2⟩ := from_visit T (dt := dt) hside (by omega) (by omega) (by omega) 6 s s_out 0#i32
+  obtain ⟨s_pre, s_post, hIp, hR1, hb, hR2⟩ := from_visit T (dt := dt) hside (by omega) (by omega) (by omega) (by omega) 6 s s_out 0#i32
     (by omega) (by omega) hI (by
       intro hlt
       apply IScalar.eq_of_val_eq
@@ -398,14 +412,14 @@ theorem dfs_finds (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Sp
     intro s s_out occ st hI hP hlen hco hrep hok
     obtain ⟨s_pre, s_post, sc, s4, occ1, st1, t, d, ht, hd, hR1, a, b, c, e, g, k, hR2⟩ :=
       dfs_level T W hS hN hτ hI hP (by omega) hrep hok
-    have hco' : sc.collect_on = false := by rw [e.collect_on, hR1.collect_on]; exact hco
+    have hco' : sc.collect_on = false := by rw [e.collect_on, hR1.1.collect_on]; exact hco
     unfold Recurse at g
     rw [if_neg (by rw [hco']; simp)] at g
     have hw := ih sc s4 occ1 st1 a b (by omega) hco'
-      (by unfold RepOk; rw [e.replay_len, e.replay, hR1.replay_len, hR1.replay]; exact hrep) g
-    have hR4 := T.dfs sc s4 a.nodeOk a.cfg g
+      (by unfold RepOk; rw [e.replay_len, e.replay, hR1.1.replay_len, hR1.1.replay]; exact hrep) g
+    have hR4 := T.dfs sc s4 a.nodeOk a.cfg a.gw g
     obtain ⟨k1, -⟩ := k (by rw [hR4.c]; exact a.cfg)
-    refine hR2.wordInOut ?_
+    refine hR2.1.wordInOut ?_
     unfold wordInOut; rw [k1]; exact hw
 
 end U2rs.Refine

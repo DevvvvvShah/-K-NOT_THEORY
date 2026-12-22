@@ -15,9 +15,9 @@ open U2rs U2rs.Main
 /-- the fields that no test may change -/
 def Core (s s' : Srch) : Prop :=
   (s'.c, s'.allowed, s'.occ, s'.cinf, s'.pb, s'.lb, s'.nh, s'.nt, s'.cnt, s'.fa, s'.la, s'.out, s'.zr4, s'.rayidx,
-    s'.cdef, s'.replay_len, s'.replay, s'.collect_on, s'.split_depth) =
+    s'.cdef, s'.replay_len, s'.replay, s'.collect_on, s'.split_depth, s'.collected, s'.code) =
   (s.c, s.allowed, s.occ, s.cinf, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.out, s.zr4, s.rayidx,
-    s.cdef, s.replay_len, s.replay, s.collect_on, s.split_depth)
+    s.cdef, s.replay_len, s.replay, s.collect_on, s.split_depth, s.collected, s.code)
 
 theorem Core.trans {a b c : Srch} (h1 : Core a b) (h2 : Core b c) : Core a c := Eq.trans h2 h1
 
@@ -160,7 +160,8 @@ theorem pre_pend {s : Srch} {nx : Std.I32} {t : Std.Usize} {a v nn} (h : upd2Pre
 theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave}
     {b fchg : Bool} {s' : Srch} (hc : Campaign s.c) (hcl : CinfClean s) (hg : GwReach s.gw)
     (h0 : 0 ≤ s.nh.val) (h1 : 0 ≤ s.nt.val) (hn : sv.nobs = s.nobs) (hz : sv.svcd = s.cdef)
-    (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) : TestsFrame s sv fchg s' := by
+    (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
+    TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code := by
   obtain ⟨-, q, o, l, u, x, sC, eC, hcase⟩ := tests_any hc h
   have cC : Core s sC := by rw [eC]; rfl
   have tC : Tabs s sC := by rw [eC]; rfl
@@ -168,11 +169,13 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
   have gC : GwReach sC.gw := by rw [eC]; exact GwReach.cand q o l u hg
   -- it is enough to know the kept fields, the obligations and the counters
   have fin : ∀ {T : Nat}, (T : Int) = s.nh.val + s.nt.val → Core s s' → OblKeep s.nobs.val T s s' →
-      (∀ j, j ≠ T → s'.npend.val[j]! = s.npend.val[j]!) → TestsFrame s sv fchg s' := by
+      (∀ j, j ≠ T → s'.npend.val[j]! = s.npend.val[j]!) →
+      TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code := by
     intro T hT a k n
     unfold Core at a
     simp only [Prod.mk.injEq] at a
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19⟩ := a
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21⟩ := a
+    refine ⟨?_, a20, a21⟩
     exact {
       c := a1, allowed := a2, occ := a3, cinf := a4, nh := a7, nt := a8, cnt := a9, fa := a10, la := a11
       replay_len := a16, replay := a17, collect_on := a18, split_depth := a19
@@ -213,7 +216,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
     have cs0 : Core s s0 := cC
     have R0 : Core s0 s0 ∧ s0.npend = s0.npend := ⟨rfl, rfl⟩
     have done : ∀ {y : Srch}, y = s' → Core s0 y → y.npend = s0.npend → OblKeep s.nobs.val t1.val s y →
-        TestsFrame s sv fchg s' := by
+        TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code := by
       intro y hy a b c
       rw [← hy]; rw [← hy] at fin
       exact fin ht1 (cs0.trans a) c (fun j _ => by rw [b]; show sC.npend.val[j]! = _; rw [nC])
@@ -270,7 +273,10 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
 
 /-! ## The recursion -/
 
-theorem leaf_gw {s s' : Srch} {c : Std.I32} (hc : Campaign s.c) (h : u2rs.search.Search.leaf s c = ok s') : s'.gw = s.gw := by
+/-- the fields that the leaves keep on top of `DfsRestore` -/
+def Lf (s s' : Srch) : Prop := (s'.gw, s'.collected, s'.code) = (s.gw, s.collected, s.code)
+
+theorem leaf_gw {s s' : Srch} {c : Std.I32} (hc : Campaign s.c) (h : u2rs.search.Search.leaf s c = ok s') : Lf s s' := by
   unfold u2rs.search.Search.leaf at h
   obtain ⟨_, -, h⟩ := ok_bind_inv h
   obtain ⟨_, -, h⟩ := ok_bind_inv h
@@ -287,7 +293,7 @@ theorem leaf_gw {s s' : Srch} {c : Std.I32} (hc : Campaign s.c) (h : u2rs.search
   cases b with
   | false =>
     rw [if_neg (by decide)] at h
-    rw [← Aeneas.Std.Result.ok_injective h]
+    rw [← Aeneas.Std.Result.ok_injective h]; rfl
   | true =>
     rw [if_pos rfl, if_neg (by rw [hc.cycleaf]; decide), if_neg (by rw [hc.tau]; decide)] at h
     obtain ⟨_, -, h⟩ := ok_bind_inv h
@@ -296,10 +302,10 @@ theorem leaf_gw {s s' : Srch} {c : Std.I32} (hc : Campaign s.c) (h : u2rs.search
     obtain ⟨_, -, h⟩ := ok_bind_inv h
     obtain ⟨_, -, h⟩ := ok_bind_inv h
     obtain ⟨_, -, h⟩ := ok_bind_inv h
-    rw [← Aeneas.Std.Result.ok_injective h]
+    rw [← Aeneas.Std.Result.ok_injective h]; rfl
 
-theorem closing_gw {s s' : Srch} (hc : Campaign s.c) (h : u2rs.search.Search.closing s = ok s') : s'.gw = s.gw := by
-  let G (e : Result Srch) : Prop := ∀ y, e = ok y → y.gw = s.gw
+theorem closing_gw {s s' : Srch} (hc : Campaign s.c) (h : u2rs.search.Search.closing s = ok s') : Lf s s' := by
+  let G (e : Result Srch) : Prop := ∀ y, e = ok y → Lf s y
   have gbind : ∀ {α : Type} (x : Result α) (f : α → Result Srch), (∀ a, G (f a)) → G (Aeneas.Std.bind x f) := by
     intro α x f hf y hy
     obtain ⟨a, _, ha⟩ := bind_eq_ok hy
@@ -308,7 +314,7 @@ theorem closing_gw {s s' : Srch} (hc : Campaign s.c) (h : u2rs.search.Search.clo
     intro c _ a b ha hb; split <;> assumption
   have gok : G (ok s) := by
     intro y hy
-    rw [← Aeneas.Std.Result.ok_injective hy]
+    rw [← Aeneas.Std.Result.ok_injective hy]; rfl
   have hp := hc.prime
   have gleaf : ∀ (n : Std.U64) (c : Std.I32) (k : Srch → Result Srch),
       G (Aeneas.Std.bind (u2rs.search.Search.leaf { s with st := { s.st with nodes := n } } c) fun s1 =>
@@ -320,6 +326,7 @@ theorem closing_gw {s s' : Srch} (hc : Campaign s.c) (h : u2rs.search.Search.clo
     rw [← Aeneas.Std.Result.ok_injective hy]
     have hc' : Campaign ({ s with st := { s.st with nodes := n } } : Srch).c := hc
     have e := leaf_gw hc' ha
+    unfold Lf at e ⊢
     rw [e]
   have key : G (u2rs.search.Search.closing s) := by
     unfold u2rs.search.Search.closing
@@ -331,15 +338,17 @@ theorem closing_gw {s s' : Srch} (hc : Campaign s.c) (h : u2rs.search.Search.clo
       | (refine gbind _ _ (fun _ => ?_))))
   exact key s' h
 
-theorem collect_gw {s s' : Srch} {t : Std.I32} (h : u2rs.search.Search.collect_word s t = ok s') : s'.gw = s.gw := by
+theorem collect_gw {s s' : Srch} {t : Std.I32} (h : u2rs.search.Search.collect_word s t = ok s') :
+    s'.gw = s.gw ∧ s'.code = s.code ∧ ∃ v, s'.collected.val = s.collected.val ++ [v] := by
   unfold u2rs.search.Search.collect_word at h
   obtain ⟨_, -, h⟩ := ok_bind_inv h
   obtain ⟨_, -, h⟩ := ok_bind_inv h
   obtain ⟨⟨s1, v1⟩, hl, h⟩ := ok_bind_inv h
   have e : s1 = s := collect_word_loop_state _ _ _ _ hl
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
+  obtain ⟨v2, hv2, h⟩ := ok_bind_inv h
   rw [← Aeneas.Std.Result.ok_injective h]
-  show s1.gw = s.gw; rw [e]
+  rw [e] at hv2 ⊢
+  exact ⟨rfl, rfl, v1, push_ok_val hv2⟩
 
 /-- what the recursion needs of a state -/
 structure PreOk (s : Srch) : Prop where
@@ -352,39 +361,41 @@ structure Kept (s s' : Srch) : Prop where
   res : DfsRestore s s'
   gw : GwReach s'.gw
   rows : ∀ j : Nat, j < 58 → (j : Int) ≤ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j
+  log : Log s s'
 
-theorem Kept.refl {s : Srch} (h : PreOk s) : Kept s s := ⟨DfsRestore.refl s, h.gw, fun _ _ _ => rfl⟩
+theorem Kept.refl {s : Srch} (h : PreOk s) : Kept s s := ⟨DfsRestore.refl s, h.gw, fun _ _ _ => rfl, Log.refl s⟩
 
 theorem Kept.pre {s s' : Srch} (h : Kept s s') (hs : PreOk s) : PreOk s' :=
   ⟨hs.node.restore h.res, by rw [h.res.c]; exact hs.cfg, h.gw⟩
 
 theorem Kept.trans {a b c : Srch} (h1 : Kept a b) (h2 : Kept b c) : Kept a c :=
-  ⟨h1.res.trans h2.res, h2.gw, fun j hj hle => (h2.rows j hj (by rw [h1.res.nh, h1.res.nt]; exact hle)).trans (h1.rows j hj hle)⟩
+  ⟨h1.res.trans h2.res, h2.gw, fun j hj hle => (h2.rows j hj (by rw [h1.res.nh, h1.res.nt]; exact hle)).trans (h1.rows j hj hle),
+    h1.log.trans ⟨h1.res.nh, h1.res.nt⟩ h2.log⟩
 
 set_option maxHeartbeats 2000000 in
 /-- every `ok` run of `step_body`, `dfs`, `dfs_from` keeps the state (the campaign form of `Main.dfs_restore_sound`,
 without assumptions) -/
 theorem kept_sound :
-    (∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → PreOk s →
+    (∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → PreOk s →
       u2rs.search.Search.step_body s side d t r = ok s' → Kept s s') ∧
     (∀ s s', PreOk s → u2rs.search.Search.dfs s = ok s' → Kept s s') ∧
-    (∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → PreOk s →
+    (∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → PreOk s →
       u2rs.search.Search.dfs_from s side t r d = ok s' → Kept s s') := by
   let M1 (f1 : Srch → Std.I32 → Std.I32 → Std.I32 → Std.I32 → Result Srch) : Prop :=
-    ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → PreOk s → f1 s side d t r = ok s' → Kept s s'
+    ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → PreOk s → f1 s side d t r = ok s' → Kept s s'
   let M2 (f2 : Srch → Result Srch) : Prop :=
     ∀ s s', PreOk s → f2 s = ok s' → Kept s s'
   let M3 (f3 : Srch → Std.I32 → Std.I32 → Std.I32 → Std.I32 → Result Srch) : Prop :=
-    ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → PreOk s → f3 s side t r d = ok s' → Kept s s'
+    ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → PreOk s → f3 s side t r d = ok s' → Kept s s'
   have hadm1 : Lean.Order.admissible M1 := by
     have h : Lean.Order.admissible (fun f1 : Srch → Std.I32 → Std.I32 → Std.I32 → Std.I32 → Result Srch =>
-        ∀ s side d t r y, f1 s side d t r = ok y → (side = 0#i32 ∨ side = 1#i32) → PreOk s → Kept s y) :=
+        ∀ s side d t r y, f1 s side d t r = ok y → (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → PreOk s → Kept s y) :=
       Lean.Order.admissible_pi_apply _ fun s => Lean.Order.admissible_pi_apply _ fun side =>
       Lean.Order.admissible_pi_apply _ fun d => Lean.Order.admissible_pi_apply _ fun t =>
       Lean.Order.admissible_pi_apply _ fun r =>
-        admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → PreOk s → Kept s s')
-    intro c hc hP s side d t r y hside hN hok
-    exact h c hc (fun f hf s side d t r y hok hside hN => hP f hf s side d t r y hside hN hok) s side d t r y hok hside hN
+        admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → (t : Std.I32).val = s.nh.val + s.nt.val → PreOk s → Kept s s')
+    intro c hc hP s side d t r y hside ht hN hok
+    exact h c hc (fun f hf s side d t r y hok hside ht hN => hP f hf s side d t r y hside ht hN hok) s side d t r y hok hside ht hN
   have hadm2 : Lean.Order.admissible M2 := by
     have h : Lean.Order.admissible (fun f2 : Srch → Result Srch =>
         ∀ s y, f2 s = ok y → PreOk s → Kept s y) :=
@@ -393,15 +404,15 @@ theorem kept_sound :
     exact h c hc (fun f hf s y hok hN => hP f hf s y hN hok) s y hok hN
   have hadm3 : Lean.Order.admissible M3 := by
     have h : Lean.Order.admissible (fun f3 : Srch → Std.I32 → Std.I32 → Std.I32 → Std.I32 → Result Srch =>
-        ∀ s side t r d y, f3 s side t r d = ok y → (side = 0#i32 ∨ side = 1#i32) → PreOk s → Kept s y) :=
+        ∀ s side t r d y, f3 s side t r d = ok y → (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → PreOk s → Kept s y) :=
       Lean.Order.admissible_pi_apply _ fun s => Lean.Order.admissible_pi_apply _ fun side =>
       Lean.Order.admissible_pi_apply _ fun t => Lean.Order.admissible_pi_apply _ fun r =>
       Lean.Order.admissible_pi_apply _ fun d =>
-        admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → PreOk s → Kept s s')
-    intro c hc hP s side t r d y hside hN hok
-    exact h c hc (fun f hf s side t r d y hok hside hN => hP f hf s side t r d y hside hN hok) s side t r d y hok hside hN
+        admissible_result_ok (fun s' => (side = 0#i32 ∨ side = 1#i32) → (t : Std.I32).val = s.nh.val + s.nt.val → PreOk s → Kept s s')
+    intro c hc hP s side t r d y hside ht hN hok
+    exact h c hc (fun f hf s side t r d y hok hside ht hN => hP f hf s side t r d y hside ht hN hok) s side t r d y hok hside ht hN
   refine u2rs.search.Search.step_body.mutual_fixpoint_induct M1 M2 M3 hadm1 hadm2 hadm3 ?_ ?_ ?_
-  · intro f2 ihDfs s side d t r s' hside hP hok
+  · intro f2 ihDfs s side d t r s' hside htn hP hok
     have hN := hP.node
     obtain ⟨b, hprune, hok⟩ := bind_eq_ok hok
     by_cases hb : b = true
@@ -428,7 +439,8 @@ theorem kept_sound :
       have hfree1 : s1.occ.val[nx.val.toNat]! = 0#u8 := hfree
       have hcin1 : (s1.cinf.val[nx.val.toNat]!).val < 128 := hN.clear _ hnxlt hfree hallow
       have P := push_inv s1 side d t nx au hN1.occ_len hN1.cinf_len hpush
-      obtain ⟨kc, ka, -, kn, -, -, kg, -⟩ := push_keeps P.frame
+      obtain ⟨kc, ka, -, kn, -, -, kg, -, -, -, -, -, -, -, -, kcl⟩ := push_keeps P.frame
+      have kcode := (push_extra s1 side d t nx au hpush).code
       have ksv := P.save
       have kcd : s2.cdef = s.cdef := by have := P.frame; unfold PushFrame at this; rw [show s2 = _ from this]
       have hc2 : Campaign s2.c := by rw [show s2.c = s.c from kc]; exact hP.cfg
@@ -450,7 +462,7 @@ theorem kept_sound :
           rw [a3, a4]; show s.nh.val + (s.nt.val + 1) = _; ring
       obtain ⟨ko, kci, kh, kt, ksum⟩ := key
       have hcl2 : CinfClean s2 := clean_push (s := s1) ⟨hN1.cinf_len, hN1.clean⟩ hnxlt kci
-      have hT := tests_frame hc2 hcl2 hg2 kh kt (ksv.1.trans kn.symm) (ksv.2.2.2.1.trans kcd.symm) htests
+      obtain ⟨hT, tco, tcd⟩ := tests_frame hc2 hcl2 hg2 kh kt (ksv.1.trans kn.symm) (ksv.2.2.2.1.trans kcd.symm) htests
       obtain ⟨hg3, hr3⟩ := tests_gw hc2 hcl2 hg2 kh kt htests
       have hN3 : NodeOk s3 := by
         refine ⟨by rw [hT.occ, ko, List.length_set]; exact hN.occ_len,
@@ -476,35 +488,54 @@ theorem kept_sound :
           split at hrec
           · split at hrec
             · have e := collect_gw hrec
-              exact ⟨collect_restore s3 t s4 hrec, by rw [e]; exact hg3, fun j _ _ => by rw [e]⟩
+              obtain ⟨e1, e2, v, e3⟩ := e
+              exact ⟨collect_restore s3 t s4 hrec, by rw [e1]; exact hg3, fun j _ _ => by rw [e1],
+                ⟨by rw [e3]; exact List.prefix_append _ _, fun i _ => by rw [e2]⟩⟩
             · exact ihDfs s3 s4 hP3 hrec
           · exact ihDfs s3 s4 hP3 hrec
         · rw [← Aeneas.Std.Result.ok_injective hrec]; exact Kept.refl hP3
       have hR15 := push_pop_restore s1 side d t nx au sv s2 fchg s3 s4 s5 hside hN1 hfree1 hcin1 hpush hT hF34.res hpop
       have h5c : s5.c = s.c := hR15.c
       have e5 : s' = s5 := prime_out_out (by rw [h5c]; exact hP.cfg.prime) hok
-      have g5 : s5.gw = s4.gw := by
+      have g5 : s5.gw = s4.gw ∧ s5.collected = s4.collected ∧ s5.code = s4.code := by
         have := (pop_inv s4 side au nx sv fchg (by rw [hF34.res.occ]; exact hN3.occ_len)
           (by rw [hF34.res.cinf]; exact hN3.cinf_len) hpop).2
         unfold PopFrame at this
-        rw [show s5 = _ from this]
+        rw [show s5 = _ from this]; exact ⟨rfl, rfl, rfl⟩
+      obtain ⟨g5, g6, g7⟩ := g5
       have hst : DfsRestore s s1 :=
         ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
          rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
          fun _ _ _ => rfl, fun _ h => h⟩
       rw [e5]
-      refine ⟨hst.trans hR15, by rw [g5]; exact hF34.gw, fun j hj hle => ?_⟩
-      rw [g5, hF34.rows j hj (by rw [hT.nh, hT.nt, ksum]; omega), hr3 j hj (by rw [ksum]; omega), kg]
+      have logs : Log s s5 := by
+        refine ⟨?_, fun i hi => ?_⟩
+        · rw [g6, show s.collected = s3.collected by rw [tco, kcl]]; exact hF34.log.collected
+        · have ev : (IScalar.hcast UScalarTy.Usize t).val = t.val.toNat := by
+            have hs : lift (IScalar.hcast UScalarTy.Usize t) ⦃ r => r.val = t.val.toNat ⦄ := by
+              have h0 := hN.nh0; have h1 := hN.nt0
+              step*; omega
+            rw [lift] at hs; simpa [WP.spec_ok] using hs
+          rw [g7, hF34.log.code i (by rw [hT.nh, hT.nt, ksum]; omega), tcd, kcode, Std.Array.set_val_eq,
+            List.getElem!_eq_getElem?_getD, List.getElem!_eq_getElem?_getD, List.getElem?_set_ne (by rw [ev]; omega)]
+      refine ⟨hst.trans hR15, by rw [g5]; exact hF34.gw, fun j hj hle => ?_, ?_⟩
+      · rw [g5, hF34.rows j hj (by rw [hT.nh, hT.nt, ksum]; omega), hr3 j hj (by rw [ksum]; omega), kg]
+      · exact logs
     · rw [if_neg hb] at hok
       rw [← Aeneas.Std.Result.ok_injective hok]; exact Kept.refl hP
   · -- Step 2: `dfs`
     intro f3 ihFrom s s' hN hok
-    obtain ⟨t, _, hok⟩ := bind_eq_ok hok
+    obtain ⟨t, ht, hok⟩ := bind_eq_ok hok
+    have htn := iadd_inv ht
     obtain ⟨r, _, hok⟩ := bind_eq_ok hok
     by_cases hr1 : r = 1#i32
     · simp only [hr1, ite_true] at hok
       have e := closing_gw hN.cfg hok
-      exact ⟨closing_restore_noprime s s' hN.cfg.inScope hN.cfg.prime hok, by rw [e]; exact hN.gw, fun j _ _ => by rw [e]⟩
+      unfold Lf at e
+      simp only [Prod.mk.injEq] at e
+      obtain ⟨e1, e2, e3⟩ := e
+      exact ⟨closing_restore_noprime s s' hN.cfg.inScope hN.cfg.prime hok, by rw [e1]; exact hN.gw,
+        fun j _ _ => by rw [e1], ⟨by rw [e2], fun i _ => by rw [e3]⟩⟩
     · simp only [hr1, ite_false] at hok
       obtain ⟨side, hside, hok⟩ := bind_eq_ok hok
       have hside01 : side = 0#i32 ∨ side = 1#i32 := by
@@ -529,11 +560,11 @@ theorem kept_sound :
                 obtain ⟨side1, hside1, hok⟩ := bind_eq_ok hok
                 have hside1_01 : side1 = 0#i32 ∨ side1 = 1#i32 := by
                   split at hside1 <;> (simp only [ok.injEq] at hside1; subst hside1; simp)
-                exact ihFrom s side1 t r 0#i32 s' hside1_01 hN hok
-          · simp only [ht2, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 hN hok
-        · simp only [halt, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 hN hok
-      · simp only [had, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 hN hok
-  · intro f1 f3 ihBody ihFrom s side t r d s' hside hP hok
+                exact ihFrom s side1 t r 0#i32 s' hside1_01 htn hN hok
+          · simp only [ht2, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 htn hN hok
+        · simp only [halt, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 htn hN hok
+      · simp only [had, ite_false] at hok; exact ihFrom s side t r 0#i32 s' hside01 htn hN hok
+  · intro f1 f3 ihBody ihFrom s side t r d s' hside htn hP hok
     beta_reduce at hok
     by_cases hd6 : d < 6#i32
     · rw [if_pos hd6] at hok
@@ -546,11 +577,21 @@ theorem kept_sound :
           obtain ⟨_, _, hs1⟩ := bind_eq_ok hs1
           split at hs1
           · rw [← Aeneas.Std.Result.ok_injective hs1]; exact Kept.refl hP
-          · exact ihBody s side d t r s1 hside hP hs1
+          · exact ihBody s side d t r s1 hside htn hP hs1
         · rw [if_neg hrep] at hs1
-          exact ihBody s side d t r s1 hside hP hs1
-      exact hF1.trans (ihFrom s1 side t r d1 s' hside (hF1.pre hP) hok)
+          exact ihBody s side d t r s1 hside htn hP hs1
+      exact hF1.trans (ihFrom s1 side t r d1 s' hside (by rw [hF1.res.nh, hF1.res.nt]; exact htn) (hF1.pre hP) hok)
     · rw [if_neg hd6] at hok
       rw [← Aeneas.Std.Result.ok_injective hok]; exact Kept.refl hP
+
+/-- **the frame of the recursion, proved** -/
+theorem treeFacts : TreeFacts where
+  body := fun s side d t r s' h1 ht h2 h3 h4 h => by
+    have := kept_sound.1 s side d t r s' h1 ht ⟨h2, h3, h4⟩ h; exact ⟨this.res, this.log⟩
+  from_ := fun s side t r d s' h1 ht h2 h3 h4 h => by
+    have := kept_sound.2.2 s side t r d s' h1 ht ⟨h2, h3, h4⟩ h; exact ⟨this.res, this.log⟩
+  dfs := fun s s' h2 h3 h4 h => (kept_sound.2.1 s s' ⟨h2, h3, h4⟩ h).res
+  gw := fun s side d t r s' h1 ht h2 h3 h4 h => by
+    have := kept_sound.1 s side d t r s' h1 ht ⟨h2, h3, h4⟩ h; exact ⟨this.gw, this.rows⟩
 
 end U2rs.Refine
