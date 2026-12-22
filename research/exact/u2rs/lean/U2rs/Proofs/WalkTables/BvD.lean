@@ -264,4 +264,75 @@ theorem d_lane_front (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
     simp only [fget_eq, aget3_eq, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
       gt0_prop, lt0_prop, hdxv, hdyv, hdzv, or_assoc])
 
+/-- the value `d_chunk` writes in lane `l` of chunk `c` -/
+def dVal (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
+    (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
+    (xj yj zj : Std.I16) (fj : Array Std.I16 6#usize) (c l : Nat) : Int :=
+  |((a.val[c]!).val[l]!).val - xj.val| + |((a1.val[c]!).val[l]!).val - yj.val| +
+    |((a2.val[c]!).val[l]!).val - zj.val| +
+    (if ((0 < ((a.val[c]!).val[l]!).val - xj.val ∧ fj.val[0]! = 1#i16) ∨
+        (((a.val[c]!).val[l]!).val - xj.val < 0 ∧ fj.val[1]! = 1#i16) ∨
+        (0 < ((a1.val[c]!).val[l]!).val - yj.val ∧ fj.val[2]! = 1#i16) ∨
+        (((a1.val[c]!).val[l]!).val - yj.val < 0 ∧ fj.val[3]! = 1#i16) ∨
+        (0 < ((a2.val[c]!).val[l]!).val - zj.val ∧ fj.val[4]! = 1#i16) ∨
+        (((a2.val[c]!).val[l]!).val - zj.val < 0 ∧ fj.val[5]! = 1#i16)) ∧
+      ((((a.val[c]!).val[l]!).val - xj.val < 0 ∧ ((a3.val[0]!).val[c]!).val[l]! = 1#i16) ∨
+        (0 < ((a.val[c]!).val[l]!).val - xj.val ∧ ((a3.val[1]!).val[c]!).val[l]! = 1#i16) ∨
+        (((a1.val[c]!).val[l]!).val - yj.val < 0 ∧ ((a3.val[2]!).val[c]!).val[l]! = 1#i16) ∨
+        (0 < ((a1.val[c]!).val[l]!).val - yj.val ∧ ((a3.val[3]!).val[c]!).val[l]! = 1#i16) ∨
+        (((a2.val[c]!).val[l]!).val - zj.val < 0 ∧ ((a3.val[4]!).val[c]!).val[l]! = 1#i16) ∨
+        (0 < ((a2.val[c]!).val[l]!).val - zj.val ∧ ((a3.val[5]!).val[c]!).val[l]! = 1#i16))
+     then 0 else 2)
+
+/-- **`d_chunk_loop`**: after the 16 lanes, lane `l` holds `dVal` -/
+theorem d_chunk_loop_spec (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
+    (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (c : Std.Usize)
+    (xj yj zj : Std.I16) (fj : Array Std.I16 6#usize) (out res : Array Std.I16 16#usize)
+    (hc : c.val < 4)
+    (hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a.val[c']!).val[l']!).val ∧ ((a.val[c']!).val[l']!).val ≤ 1000)
+    (hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a1.val[c']!).val[l']!).val ∧ ((a1.val[c']!).val[l']!).val ≤ 1000)
+    (hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a2.val[c']!).val[l']!).val ∧ ((a2.val[c']!).val[l']!).val ≤ 1000)
+    (hxj : -1000 ≤ xj.val ∧ xj.val ≤ 1000) (hyj : -1000 ≤ yj.val ∧ yj.val ≤ 1000)
+    (hzj : -1000 ≤ zj.val ∧ zj.val ≤ 1000)
+    (hf : ∀ d < 6, (fj.val[d]!) = 0#i16 ∨ (fj.val[d]!) = 1#i16)
+    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+      (((a3.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((a3.val[d]!).val[c']!).val[l']!) = 1#i16)
+    (h : u2rs.gw3.Search.d_chunk_loop a a1 a2 a3 c xj yj zj fj out 0#usize = ok res) :
+    ∀ l < 16, (res.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l := by
+  unfold u2rs.gw3.Search.d_chunk_loop at h
+  refine U2rs.WalkTablesPrep.loop_ok_decr_nat
+    (fun p => u2rs.gw3.Search.d_chunk_loop.body a a1 a2 a3 c xj yj zj fj p.1 p.2)
+    (fun p => 16 - p.2.val)
+    (fun p => p.2.val ≤ 16 ∧ ∀ l, l < p.2.val → (p.1.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l)
+    (fun r => ∀ l < 16, (r.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l)
+    ?_ (out, 0#usize) res ⟨by show (0#usize).val ≤ 16; simp, fun l hl => absurd hl (by show ¬ l < (0#usize).val; simp)⟩ h
+  rintro ⟨o, l⟩ cf ⟨hle, hinv⟩ hbody
+  dsimp only at hle hinv hbody ⊢
+  by_cases hl : l.val < 16
+  · have hs := d_lane_front a a1 a2 a3 c xj yj zj fj o l hc hl hx hy hz hxj hyj hzj hf hf3
+    rw [hbody] at hs
+    obtain ⟨v, l1, hl1, hcf, hv⟩ := (WP.spec_ok cf).mp hs
+    subst hcf
+    dsimp only
+    refine ⟨⟨by omega, ?_⟩, by omega⟩
+    intro l'' hl''
+    have hl'' : l'' < l.val + 1 := by omega
+    have hon : o.val.length = 16 := by rw [Std.Array.length_eq]; rfl
+    by_cases heq : l'' = l.val
+    · subst heq
+      simp only [Std.Array.set_val_eq]
+      rw [U2rs.gs_self _ _ _ (by omega)]
+      exact hv
+    · simp only [Std.Array.set_val_eq]
+      rw [U2rs.gs_ne _ _ _ _ heq]
+      exact hinv l'' (by omega)
+  · have hlt : ¬ l < 16#usize := fun h' => hl h'
+    unfold u2rs.gw3.Search.d_chunk_loop.body at hbody
+    simp only [hlt, ite_false] at hbody
+    replace hbody := Aeneas.Std.Result.ok_injective hbody
+    subst hbody
+    intro l' hl'
+    have hl2 : ¬ l.val < 16 := hl
+    exact hinv l' (by omega)
+
 end U2rs.WalkTables
