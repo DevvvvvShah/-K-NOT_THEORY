@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-declaration and fast whole-file checking of the u2rs Lean proofs.  One capped lean process per check.
+"""Per-declaration and fast whole-file checking of the u2rs Lean proofs.  One capped lean process per check; up to LF_SLOTS (3) at once.
 
   lf.py ls FILE                    declarations: line, name
   lf.py file FILE [-g] [--max N]   fast whole-file lean check via overlay (no lake replay spam; shows source lines)
@@ -29,7 +29,7 @@ S = pathlib.Path(__file__).resolve().parent
 R = pathlib.Path(os.environ.get('LF_ROOT', S.parents[1]/'lean'))
 TOOLCHAIN = (S.parents[1]/'lean/lean-toolchain').read_text(encoding='utf-8').strip().replace('/', '--').replace(':', '---')
 BIN = pathlib.Path(os.path.expanduser(f'~/.elan/toolchains/{TOOLCHAIN}/bin'))
-MEM, TMO = 9000, 900
+MEM, TMO = 7000, 900
 DONE = 'LF_REACHED_END'
 STD = 'propext Classical.choice Quot.sound'.split()
 
@@ -45,33 +45,39 @@ def rel_of(f):
     sys.exit(f'no such file: {f}')
 
 # ---------------------------------------------------------------- running lean
-def others(me=()):
-    if IS_WIN or not pathlib.Path('/proc').exists():
-        return []
-    out = []
-    for p in pathlib.Path('/proc').iterdir():
-        if not p.name.isdigit(): continue
-        try:
-            a = (p/'cmdline').read_bytes().split(b'\0'); st = (p/'stat').read_text().rsplit(')', 1)[1].split()[0]
-        except OSError: continue
-        if st != 'Z' and a and a[0].rsplit(b'/', 1)[-1] in (b'lean', b'lake'): out.append(int(p.name))
-    return out
+# Several checks may run at once (one per agent): LF_SLOTS slots shared by every copy of this script on the
+# machine, and a check starts only when LF_NEED MB of memory is available.  `verify` (lake) takes all slots.
+SLOTS = int(os.environ.get('LF_SLOTS', 3))
+NEED = int(os.environ.get('LF_NEED', 4000))
+LOCKDIR = pathlib.Path('/tmp/leanfast-slots')
 
-_lock = None
-def lock():
-    """One lean at a time: take our lock, then wait until no other lean/lake runs."""
-    global _lock
-    if _lock or fcntl is None: return
-    f = open(S/'lock', 'w'); told = False
+def mem_available():
+    try:
+        for l in pathlib.Path('/proc/meminfo').read_text().splitlines():
+            if l.startswith('MemAvailable:'): return int(l.split()[1]) // 1024
+    except OSError: pass
+    return 1 << 30
+
+def slot_try(i):
+    f = open(LOCKDIR/str(i), 'a')
+    try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); return f
+    except OSError: f.close(); return None
+
+_held = []
+def lock(exclusive=False):
+    if fcntl is None: return
+    want = SLOTS if exclusive else 1
+    if len(_held) >= want: return
+    LOCKDIR.mkdir(exist_ok=True)
+    told = False
     while True:
-        try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); break
-        except OSError:
-            if not told: print('waiting for another lf.py ...', flush=True); told = True
-            time.sleep(1)
-    _lock = f; told = False
-    while (o := others()):
-        if not told: print(f'waiting for running lean/lake {o} ...', flush=True); told = True
-        time.sleep(1)
+        for i in range(SLOTS):
+            if len(_held) < want and (f := slot_try(i)): _held.append(f)
+        if len(_held) == want and (mem_available() >= NEED): return
+        for f in _held: f.close()          # never wait while holding a slot: two `verify`s would deadlock
+        _held.clear()
+        if not told: print(f'waiting for a lean slot ({mem_available()} MB available) ...', flush=True); told = True
+        time.sleep(1 + os.getpid() % 3 / 2)
 
 def tree_rss(root):
     """anonymous memory (MB) of the process tree; mapped .olean files are not counted"""
@@ -366,6 +372,7 @@ def health():
 # ---------------------------------------------------------------- verify
 def verify(rels):
     ok = True
+    lock(exclusive=True)
     for rel in rels:
         mod = rel[:-5].replace('/', '.')
         st, rc, out, s, peak = run([bin_exe('lake'), 'build', mod], R, dict(os.environ, LEAN_NUM_THREADS='2'), MEM, max(TMO, 3600))
