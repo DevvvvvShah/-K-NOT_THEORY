@@ -87,4 +87,6 @@ def repOk (t : Target) : Bool :=
 -- the square part of `CompCert2`: every 4-letter polygon passes the separation test of every target
 #guard targets.all squareCheck
 
+theorem all_targets_squareCheck : targets.all squareCheck = true := by decide +kernel
+
 end L42
