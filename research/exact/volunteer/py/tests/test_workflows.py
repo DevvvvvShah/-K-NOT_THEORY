@@ -347,3 +347,32 @@ class TestCampaignWorkflow(TempDirCase):
             r, out = self.run_spec(spec)
             self.assertNotEqual(r.returncode, 0, spec)
             self.assertEqual(out, "", spec)
+
+
+# A fake u2rs that does the first 3 tasks of the range it is given, and a fake check42 that echoes.
+FAKE_U2RS = """#!/bin/bash
+while [ $# -gt 0 ]; do if [ "$1" = -range ]; then lo=$2; hi=$3; fi; shift; done
+done_hi=$(( lo + 3 < hi ? lo + 3 : hi ))
+printf 'ewns%s\\n' "$lo" > words.tmp
+cat words.tmp
+echo "RANGE lo=$lo hi=$done_hi target_hi=$hi total_tasks=10 elapsed_s=1 nodes=5 words_sha256=$(sha256sum words.tmp | cut -c1-64) perm=identity perm_a=1 prefix_nodes=9 words_sum256=$(printf %064d 7)" >&2
+echo "fulltests=1 N=24 nodes=5 closed=0" >&2
+"""
+
+
+class TestRunRange(TempDirCase):
+    def test_result_fields_and_words_files(self):
+        put_binary(self.tmp, "#!/bin/bash\ncat\necho 'RESULT n=24 lo=0 hi=3 total=10 target=x ok=true' >&2\n")
+        (self.tmp / "bin" / "u2rs").write_text(FAKE_U2RS)
+        digest = hashlib.sha256((self.tmp / "bin" / "u2rs").read_bytes()).hexdigest()
+        (self.tmp / "bin" / "u2rs.sha256").write_text(digest + "\n")
+        r = bash(step_script("vol-run.yml", "verify and run the parts"),
+                 {**RUN_ENV, "PARTS": "0:7", "MODE": "range", "TOTAL_TASKS": "10", "USE_U2RS": "1", "PERM": "identity",
+                  "PATH": fake_tools(self.tmp)}, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        recs = [json.loads(p.read_text()) for p in sorted((self.tmp / "out").glob("range-*.json"))]
+        self.assertEqual([(x["lo"], x["hi"], x["nodes"]) for x in recs], [(0, 3, 5), (3, 6, 5), (6, 7, 5)])
+        for x in recs:
+            self.assertEqual(x["words_sum256"], "%064d" % 7)
+            data = (self.tmp / "words" / f"{x['words_sha256']}.txt").read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), x["words_sha256"])

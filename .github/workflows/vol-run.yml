@@ -385,7 +385,7 @@ jobs:
             fi
             chmod +x bin/u2rs
           fi
-          mkdir -p out
+          mkdir -p out words
           run_part() {
             local R=$1 d="work/$1" t0 secs nodes
             t0=$(date +%s)
@@ -480,6 +480,7 @@ jobs:
                 nodes=$(grep -Eo 'nodes=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); nodes=${nodes:-0}
                 elapsed_s=$(grep -Eo 'elapsed_s=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); elapsed_s=${elapsed_s:-0}
                 words_sha=$(grep -Eo 'words_sha256=[0-9a-f]{64}' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); words_sha=${words_sha:-}
+                words_sum=$(grep -Eo 'words_sum256=[0-9a-f]{64}' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); words_sum=${words_sum:-}
                 perm_a=$(grep -Eo 'perm_a=[0-9]+' "$d/u2rs.err" | tail -n1 | cut -d= -f2 || true); perm_a=${perm_a:-}
                 gw_calls=$(grep -Eo 'calls=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_calls=${gw_calls:-0}
                 gw_dead=$(grep -Eo 'dead=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_dead=${gw_dead:-0}
@@ -488,7 +489,9 @@ jobs:
                 ./bin/check42 --sep-range "$N" "$cur_lo" "$done_hi" "$u2rs_total" "$P" "$nodes" "$gw_calls" "$gw_dead" "$gw_states" < "$d/u2rs.out" > "$d/stdout" 2> "$d/stderr"
                 echo $? > "$d/exit"
                 c42_s=$(python3 -I -c 'import sys,time; print(round(max(0.0, time.monotonic() - float(sys.argv[1])), 2))' "$c42_t0")
-                D="$d" LO="$cur_lo" HI="$done_hi" NODES="$nodes" ELAPSED="$elapsed_s" WSHA="$words_sha" \
+                # The surviving words go in their own artifact: result.json only holds their hash.
+                if [ "$(cat "$d/exit")" = 0 ] && [ -n "$words_sha" ]; then cp "$d/u2rs.out" "words/$words_sha.txt" || true; fi
+                D="$d" LO="$cur_lo" HI="$done_hi" NODES="$nodes" ELAPSED="$elapsed_s" WSHA="$words_sha" WSUM="$words_sum" \
                 PERM_MODE="$perm_mode" PERM_A="$perm_a" GW_CALLS="$gw_calls" GW_DEAD="$gw_dead" GW_STATES="$gw_states" \
                 THREADS="$cores" CHECK42_S="$c42_s" RUNNER_CPU="$RUNNER_CPU" python3 -I - <<'PY'
           import hashlib, json, os, re
@@ -530,6 +533,7 @@ jobs:
               "targets_sha256": targets_sha,
               "words_count": len(raw_words),
               "words_sha256": os.environ.get("WSHA", ""),
+              "words_sum256": os.environ.get("WSUM", ""),
               "targets": targets,
               "stderr": stderr,
               "stdout": stdout if has_witness else "",
@@ -603,6 +607,14 @@ jobs:
           name: parts-${{ strategy.job-index }}
           path: out/
           if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: words-${{ strategy.job-index }}
+          path: words/
+          if-no-files-found: ignore
 
   result:
     needs: [build, part]
@@ -707,6 +719,21 @@ jobs:
           name: result
           path: result.json
           if-no-files-found: error
+
+      # One artifact with the words of every chunk, for the collector.  Losing it never loses a result.
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: words-*
+          path: words
+          merge-multiple: true
+
+      - uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: words
+          path: words/
+          if-no-files-found: ignore
 
       - name: tell the controller that the run is finished
         env:

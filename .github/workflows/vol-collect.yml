@@ -27,7 +27,7 @@ env:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: check the inputs
         id: check
@@ -214,6 +214,43 @@ jobs:
           python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" transition \
             --campaign "$W/ledger/$VOLUNTEER/campaigns/$campaign/campaign.json" --ledger "$W/ledger/$VOLUNTEER/ledger" > /dev/null
 
+      # The surviving words of the chunks just recorded.  Only files that hash to the attested
+      # words_sha256 are kept; they wait on the release ledger-<campaign>-words until their rows are
+      # sealed.  Staged BEFORE the rows are pushed, so that whoever seals them finds them.  A failure
+      # here only leaves words out of an archive (the header counts them as missing).
+      - name: check the words files and stage them
+        if: steps.verify.outputs.verified == 'yes'
+        continue-on-error: true
+        env:
+          FORK: ${{ steps.check.outputs.fork }}
+          RUN_ID: ${{ steps.check.outputs.run_id }}
+          ASSIGNMENT: ${{ steps.check.outputs.assignment }}
+          FORK_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          W="$GITHUB_WORKSPACE"
+          [ -f work/campaign.env ] || exit 0
+          [ "$(jq -r '.accepted' work/outcome.json)" = true ] || exit 0
+          [ "$(jq -r '.ranges_accepted // [] | length' work/outcome.json)" != 0 ] || exit 0
+          . work/campaign.env
+          cli() { python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" "$@"; }
+          row=$(GH_TOKEN="$FORK_TOKEN" gh api "repos/$FORK/actions/runs/$RUN_ID/artifacts?name=words&per_page=100" \
+            --jq '[.artifacts[] | select(.name == "words" and (.expired | not))][0] | [.id, .size_in_bytes] | @tsv')
+          id=$(echo "$row" | cut -f1); size=$(echo "$row" | cut -f2)
+          if ! [[ $id =~ ^[0-9]+$ ]]; then echo "the run has no words artifact (an older vol-run.yml)"; exit 0; fi
+          if [ "$size" -gt 2000000000 ]; then echo "::warning::the words artifact has $size bytes; not archived"; exit 0; fi
+          GH_TOKEN="$FORK_TOKEN" gh api "repos/$FORK/actions/artifacts/$id/zip" > work/words.zip
+          cli words-collect --result work/res/result.json --zip work/words.zip --out work/words | tee work/words.json
+          [ "$(jq -r .missing work/words.json)" = 0 ] || echo "::warning::some chunks have no words file that matches their hash"
+          [ "$(jq -r .kept work/words.json)" != 0 ] || exit 0
+          cli words-pack --dir work/words --out "work/words-$RUN_ID-$ASSIGNMENT.zip" > /dev/null
+          tag="ledger-$campaign-words"
+          gh release view "$tag" -R "$OURS" > /dev/null 2>&1 \
+            || gh release create "$tag" -R "$OURS" --latest=false --title "$tag" --notes "Surviving words of campaign $campaign." \
+            || gh release view "$tag" -R "$OURS" > /dev/null
+          gh release upload "$tag" "work/words-$RUN_ID-$ASSIGNMENT.zip" -R "$OURS" --clobber
+
       # One commit with the ledger rows, state.json and status.json. If the push is refused because
       # another collect pushed first, push_ledger.sh puts the commit on the new tip and runs the
       # transition again. If the push never succeeds, this step FAILS: the next step then tells the
@@ -241,12 +278,16 @@ jobs:
         if: steps.verify.outputs.verified == 'yes'
         env:
           VOL_SECRET: ${{ secrets.VOL_SECRET }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           W="$GITHUB_WORKSPACE"
           [ -f work/campaign.env ] || exit 0
           [ "$(jq -r '.accepted' work/outcome.json)" = true ] || exit 0
           . work/campaign.env
+          cli() { python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" "$@"; }
+          tag="ledger-$campaign-words"
+          mkdir -p "$W/work/staged" "$W/work/wordsdir" "$W/work/archive"
           cd "$W/ledger"
           camp_json="$W/ledger/$VOLUNTEER/campaigns/$campaign/campaign.json"
           mode=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("mode") or "wu")' "$camp_json")
@@ -254,28 +295,61 @@ jobs:
           for attempt in 1 2 3 4 5; do
             git fetch -q --depth 1 origin vol/ledger
             git reset -q --hard origin/vol/ledger
-            pending=$(python3 -I -c 'import pathlib,sys; d=pathlib.Path(sys.argv[1]); n=0
-          for fn in ("ranges.ndjson","active.ndjson"):
-              p=d/fn
-              if p.exists():
-                  n += sum(1 for ln in p.read_text("utf-8").splitlines() if ln.strip())
-          print(n)' "$W/ledger/$VOLUNTEER/ledger/$campaign")
+            # rows that can be sealed: all of them, or with range_quorum 2 the confirmed ones
+            pending=$(cli sealable --campaign "$camp_json" --ledger "$W/ledger/$VOLUNTEER/ledger")
             [ "${pending:-0}" -ge 2000 ] || exit 0
-            python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" transition --compact-if-needed \
+            # The staged words.  "No release" means no words; any other failure waits for the next
+            # collect, because an epoch sealed without its words stays without them.
+            if gh api "repos/$OURS/releases/tags/$tag" > "$W/work/release.json" 2> "$W/work/release.err"; then
+              if jq -e '[.assets[].name | select(startswith("words-"))] | length > 0' "$W/work/release.json" > /dev/null; then
+                gh release download "$tag" -R "$OURS" -p 'words-*.zip' -D "$W/work/staged" --skip-existing \
+                  || { echo "::warning::cannot download the staged words; not sealing now"; exit 0; }
+              fi
+            elif ! grep -q 404 "$W/work/release.err"; then
+              echo "::warning::cannot read the words release; not sealing now"; exit 0
+            fi
+            shopt -s nullglob
+            zips=("$W"/work/staged/words-*.zip)
+            cli words-unpack "${zips[@]}" --out "$W/work/wordsdir" > /dev/null
+            rm -f "$W"/work/archive/*
+            cli transition --compact-if-needed --words-dir "$W/work/wordsdir" --archive-dir "$W/work/archive" \
               --campaign "$camp_json" --ledger "$W/ledger/$VOLUNTEER/ledger" > /dev/null
             git add -A -- "$VOLUNTEER/ledger/$campaign"
-            if git diff --cached --quiet; then
+            if git diff --cached --quiet -- "$VOLUNTEER/ledger/$campaign/epochs"; then
               exit 0
             fi
             git commit -q -m "vol: seal Merkle epoch for $campaign"
             if git push -q origin HEAD:vol/ledger; then
               echo "epoch sealed and pushed (attempt $attempt)"
+              # The archives go up after the push: only now are their epoch numbers ours.
+              archives=("$W"/work/archive/epoch-*-words.bin.zst)
+              [ "${#archives[@]}" -gt 0 ] || exit 0
+              gh release view "$tag" -R "$OURS" > /dev/null 2>&1 \
+                || gh release create "$tag" -R "$OURS" --latest=false --title "$tag" --notes "Surviving words of campaign $campaign." \
+                || true
+              if gh release upload "$tag" "${archives[@]}" -R "$OURS" --clobber \
+                  || { sleep 20; gh release upload "$tag" "${archives[@]}" -R "$OURS" --clobber; }; then
+                # staged files whose words are all in sealed epochs are not needed any more
+                for z in $(cli words-spent --campaign "$camp_json" --ledger "$W/ledger/$VOLUNTEER/ledger" "${zips[@]}"); do
+                  gh release delete-asset "$tag" "$z" -R "$OURS" -y || true
+                done
+              else
+                echo "::error::the words archive was not uploaded; it is kept as an artifact of this run, and the staged words stay"
+              fi
               exit 0
             fi
             echo "epoch seal push refused (attempt $attempt), retrying on new tip"
             sleep $(( (RANDOM % 4) + 1 ))
           done
           echo "warning: could not push epoch seal after 5 attempts (will retry on next collect)" >&2
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: words-archive
+          path: work/archive/
+          if-no-files-found: ignore
 
       # The controller learns the outcome last, so that "accepted" is sent only after the push.
       - name: report the outcome to the controller
@@ -285,11 +359,16 @@ jobs:
           CONTROLLER_URL: ${{ vars.VOL_CONTROLLER_URL }}
           TOKEN: ${{ secrets.VOL_CONTROLLER_TOKEN }}
           JOB_STATUS: ${{ job.status }}
+          CAMPAIGN: ${{ steps.check.outputs.campaign }}
         run: |
           set -uo pipefail
           [ -n "${CONTROLLER_URL:-}" ] || { echo "VOL_CONTROLLER_URL is not set"; exit 0; }
+          # range_quorum: disagreements recorded in the ledger pause the campaign
+          st="$GITHUB_WORKSPACE/ledger/$VOLUNTEER/ledger/$CAMPAIGN/status.json"
+          conflicts=$(jq -r '.conflict_count // 0' "$st" 2>/dev/null || echo 0)
+          [[ $conflicts =~ ^[0-9]+$ ]] || conflicts=0
           if [ -f work/outcome.json ] && [ "$JOB_STATUS" = success ]; then
-            jq -c --arg a "$ASSIGNMENT" '{assignment: $a,
+            jq -c --arg a "$ASSIGNMENT" --argjson conflicts "$conflicts" '{assignment: $a, conflicts: $conflicts,
               status: (if .witness then "witness" elif .accepted then "accepted" elif .error then "error" else "refused" end),
               kind: (.kind // ""), reason: .reason, wus_accepted: .wus_accepted, wus_unfinished: .wus_unfinished,
               wus_disputed: .wus_disputed, tasks_accepted: (.tasks_accepted // 0),

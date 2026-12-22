@@ -14,12 +14,13 @@ import json
 import os
 import shutil
 import unittest
+import zipfile
 from pathlib import Path
 
 from tests.test_mission_de import SHA_A, SHA_B, SHA_C, _make_att, _make_range_campaign
 from tests.test_workflows import GIT_ENV, PY, bash, git, step_script
 from tests.util import TempDirCase
-from volunteer import attest, campaign as camp, epochs
+from volunteer import attest, campaign as camp, epochs, words_archive
 
 VOLUNTEER = "research/exact/volunteer"
 BRANCH = "vol/ledger"
@@ -28,7 +29,52 @@ TOTAL = 4000
 SEAL_AT = 2000  # hardcoded in the workflow
 
 
+# A fake `gh`: releases are directories under $FAKE_GH/releases, the fork's words artifact is
+# $FAKE_GH/words.zip.  Only the calls of vol-collect are known; anything else fails.
+FAKE_GH = """#!/usr/bin/env python3
+import json, os, shutil, sys
+from pathlib import Path
+root, a = Path(os.environ["FAKE_GH"]), sys.argv[1:]
+rel = lambda tag: root / "releases" / tag
+if a[0] == "api" and "/releases/tags/" in a[1]:
+    d = rel(a[1].rsplit("/", 1)[1])
+    if not d.is_dir():
+        sys.exit("gh: Not Found (HTTP 404)")
+    print(json.dumps({"assets": [{"name": p.name} for p in d.iterdir()]}))
+elif a[0] == "api" and "/artifacts?name=words" in a[1]:
+    z = root / "words.zip"
+    print("7\\t%d" % z.stat().st_size if z.exists() else "\\t")
+elif a[0] == "api" and a[1].endswith("/artifacts/7/zip"):
+    sys.stdout.buffer.write((root / "words.zip").read_bytes())
+elif a[:2] == ["release", "view"]:
+    sys.exit(0 if rel(a[2]).is_dir() else 1)
+elif a[:2] == ["release", "create"]:
+    rel(a[2]).mkdir(parents=True)
+elif a[:2] == ["release", "upload"]:
+    for f in a[3:a.index("-R")]:
+        shutil.copy(f, rel(a[2]))
+elif a[:2] == ["release", "download"]:
+    out = Path(a[a.index("-D") + 1])
+    for p in rel(a[2]).glob(a[a.index("-p") + 1]):
+        shutil.copy(p, out)
+elif a[:2] == ["release", "delete-asset"]:
+    (rel(a[2]) / a[3]).unlink()
+else:
+    sys.exit("fake gh: unknown call %r" % a)
+"""
+
+
 class CollectRace(TempDirCase):
+    def fake_gh(self) -> dict:
+        tools = self.tmp / "tools"
+        tools.mkdir(exist_ok=True)
+        (tools / "gh").write_text(FAKE_GH)
+        (tools / "gh").chmod(0o755)
+        (self.tmp / "gh").mkdir(exist_ok=True)
+        return {"PATH": f"{tools}:{os.environ['PATH']}", "FAKE_GH": str(self.tmp / "gh"), "OURS": "o/r",
+                "GH_TOKEN": "t", "FORK_TOKEN": "t"}
+
+
     def seed(self, rows: int) -> None:
         """A bare remote whose campaign has `rows` unsealed rows, one task each: [i, i+1)."""
         self.remote = self.tmp / "remote.git"
@@ -67,7 +113,7 @@ class CollectRace(TempDirCase):
             (W / "work" / name).write_text('{"status": "identical"}')
         return {**os.environ, **GIT_ENV, "GITHUB_WORKSPACE": str(W), "VOLUNTEER": VOLUNTEER, "FORK": fork,
                 "RUN_ID": run_id, "ASSIGNMENT": assignment, "CAMPAIGN": CID, "WUS": f"{lo}:{lo + 1}",
-                "PUSH_TRIES": "40", "PUSH_PAUSE": "0.05", "VOL_SECRET": ""}
+                "PUSH_TRIES": "40", "PUSH_PAUSE": "0.05", "VOL_SECRET": "", **self.fake_gh()}
 
     def step(self, env: dict, name: str) -> str:
         r = bash(step_script("vol-collect.yml", name), env, cwd=Path(env["GITHUB_WORKSPACE"]))
@@ -149,6 +195,38 @@ class TestConcurrentCollect(CollectRace):
         self.publish(early)  # appends row 2000 and seals epoch 1
         self.publish(late)
         self.assertEqual(self.assert_ledger(set(range(SEAL_AT + 1))), 1)
+
+
+@unittest.skipUnless(shutil.which("jq") and shutil.which("git") and shutil.which("zstd"), "needs git, jq and zstd")
+class TestWordsRelease(CollectRace):
+    def test_words_are_staged_then_archived_with_the_epoch(self) -> None:
+        words = ["ewns", "nsew"]
+        sha = words_archive.words_sha256(words)
+        self.seed(SEAL_AT - 1)
+        env = self.worker(0, SEAL_AT - 1)
+        W = Path(env["GITHUB_WORKSPACE"])
+        # give the run's one chunk these words
+        doc = json.loads((W / "work" / "res" / "result.json").read_text())
+        doc["ranges"][0].update(words_count=2, words_sha256=sha, words_sum256=words_archive.words_sum256(words))
+        data = json.dumps(doc).encode()
+        (W / "work" / "res" / "result.json").write_bytes(data)
+        (W / "work" / "attestation.json").write_text(json.dumps(_make_att(data, env["FORK"], env["RUN_ID"])))
+        with zipfile.ZipFile(self.tmp / "gh" / "words.zip", "w") as z:
+            z.writestr(f"{sha}.txt", "".join(w + "\n" for w in words))
+        self.collect(env)
+        self.step(env, "check the words files and stage them")
+        release = self.tmp / "gh" / "releases" / f"ledger-{CID}-words"
+        self.assertEqual([p.name for p in release.iterdir()], [f"words-{env['RUN_ID']}-{env['ASSIGNMENT']}.zip"])
+        self.publish(env)
+        # the staged zip is gone, the archive is up and matches the pinned header
+        self.assertEqual([p.name for p in release.iterdir()], ["epoch-0001-words.bin.zst"])
+        self.assert_ledger(set(range(SEAL_AT)))
+        final = self.tmp / "final" / VOLUNTEER / "ledger" / CID
+        head = epochs._read_ndjson(final / "epochs" / "manifest.ndjson")[0]
+        self.assertEqual(head["words_chunks"], 1)
+        rows = [json.loads(ln) for ln in gzip.decompress(
+            (final / "epochs" / "epoch-0001.ndjson.gz").read_bytes()).splitlines()]
+        self.assertEqual(epochs.verify_words_archive(head, rows, (release / "epoch-0001-words.bin.zst").read_bytes()), 2)
 
 
 if __name__ == "__main__":

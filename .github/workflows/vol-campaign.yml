@@ -62,7 +62,7 @@ jobs:
           assert action in ("new", "update"), "action must be new or update"
           assert isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9-]{1,40}", cid), "bad campaign id"
           hexes = {"source_commit": 40, "min_commit": 40, "check42_sha256": 64, "u2rs_sha256": 64}
-          ints = {"N": (4, 60), "P": (0, 1), "wu_size": (1, 4096), "assignment_wus": (1, 512), "max_jobs": (1, 20), "deadline_hours": (1, 24), "total_tasks": (1, 10**12)}
+          ints = {"N": (4, 60), "P": (0, 1), "wu_size": (1, 4096), "assignment_wus": (1, 512), "max_jobs": (1, 20), "deadline_hours": (1, 24), "total_tasks": (1, 10**12), "range_quorum": (1, 2)}
           allowed = set(hexes) | set(ints) | {"action", "id", "check42_url", "u2rs_url", "mode", "perm", "open"}
           extra = set(spec) - allowed
           assert not extra, f"unknown fields {sorted(extra)}"
@@ -87,12 +87,12 @@ jobs:
               args = ["campaign-new", "--id", cid, "--repo", os.environ["REPO"], "--out", camp_dir,
                       "--targets", f"{W}/code/research/exact/lean44/L42/Targets.lean"]
               keys = ("N", "P", "wu_size", "source_commit", "min_commit", "assignment_wus", "max_jobs", "deadline_hours",
-                      "check42_url", "check42_sha256", "u2rs_url", "u2rs_sha256", "mode", "total_tasks", "perm")
+                      "check42_url", "check42_sha256", "u2rs_url", "u2rs_sha256", "mode", "total_tasks", "perm", "range_quorum")
           else:
               assert os.path.exists(f"{camp_dir}/{cid}/campaign.json"), f"no campaign {cid}"
               args = ["campaign-update", "--campaign", f"{camp_dir}/{cid}/campaign.json", "--repo", os.environ["REPO"]]
               keys = ("source_commit", "min_commit", "assignment_wus", "max_jobs", "deadline_hours",
-                      "check42_url", "check42_sha256", "u2rs_url", "u2rs_sha256", "mode", "total_tasks", "perm", "open")
+                      "check42_url", "check42_sha256", "u2rs_url", "u2rs_sha256", "mode", "total_tasks", "perm", "open", "range_quorum")
           for k in keys:
               if k in spec: args += [flag(k), str(spec[k])]
           subprocess.run([sys.executable, "-I", f"{W}/code/{V}/py/vol_cli.py", *args], check=True)

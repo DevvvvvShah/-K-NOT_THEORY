@@ -408,6 +408,11 @@ def _check_range_result(result: object, c: Campaign, fork: str, assignment: str,
         if not (isinstance(t_sha, str) and SHA256_RE.match(t_sha)):
             t_sha = sha256_bytes("\n".join(ok_sorted).encode("utf-8")) if ok_sorted else ""
         w_sha = rec.get("words_sha256") if isinstance(rec.get("words_sha256"), str) and SHA256_RE.match(rec["words_sha256"]) else ""
+        # optional: forks with an older vol-run.yml or u2rs binary send none
+        w_sum = rec.get("words_sum256")
+        if w_sum not in (None, "") and not (isinstance(w_sum, str) and SHA256_RE.match(w_sum)):
+            errors.append(f"range [{lo}, {hi}): words_sum256 is not 64 hex digits")
+            continue
         eff_perm_a = int(rec_perm_a) if _is_int(rec_perm_a) else (int(top_perm_a) if _is_int(top_perm_a) else expected_a)
         tel_fields = {
             "perm": rec_perm, "perm_a": eff_perm_a,
@@ -415,6 +420,8 @@ def _check_range_result(result: object, c: Campaign, fork: str, assignment: str,
             "threads": threads, "core_s": round(core_s, 2), "check42_s": round(check42_s, 2),
             "runner_cpu": runner_cpu, "targets_count": targets_count, "targets_sha256": t_sha,
         }
+        if w_sum:
+            tel_fields["words_sum256"] = w_sum
         if bad_targets:
             witnesses.append({
                 "lo": lo, "hi": hi, "canon": canon, "words_count": words_count,
@@ -504,6 +511,7 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
                     "runner_cpu": w["runner_cpu"], "targets_count": w["targets_count"],
                     "targets_sha256": w["targets_sha256"],
                     "words": w["words"], "range": w["raw"],
+                    **({"words_sum256": w["words_sum256"]} if "words_sum256" in w else {}),
                 })
             ledger.write_attestation(bhash, bundle)
             names = sorted({t for w in witnesses for t in w["bad_targets"]})
@@ -537,6 +545,7 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
                 "threads": v["threads"], "core_s": v["core_s"], "check42_s": v["check42_s"],
                 "runner_cpu": v["runner_cpu"], "targets_count": v["targets_count"],
                 "targets_sha256": v["targets_sha256"],
+                **({"words_sum256": v["words_sum256"]} if "words_sum256" in v else {}),
             })
             out.tasks_accepted += (v["hi"] - v["lo"])
             out.ranges_accepted.append([v["lo"], v["hi"]])

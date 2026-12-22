@@ -64,7 +64,7 @@ def cmd_campaign_new(a: argparse.Namespace) -> int:
         if a.perm:
             runner["perm"] = a.perm
     c = camp.new(a.id, a.N, a.P, a.wu_size, a.targets, a.repo, runner=runner,
-                 mode=a.mode, total_tasks=a.total_tasks)
+                 mode=a.mode, total_tasks=a.total_tasks, range_quorum=a.range_quorum)
     camp.save(c, out)
     print(f"wrote {out}", file=sys.stderr)
     print(json.dumps({"id": c.id, "N": c.N, "P": c.P, "M": c.M, "wu_size": c.wu_size, "runner": runner is not None}))
@@ -105,6 +105,8 @@ def cmd_campaign_update(a: argparse.Namespace) -> int:
         c.mode = a.mode
     if a.total_tasks is not None:
         c.total_tasks = a.total_tasks
+    if a.range_quorum is not None:
+        c.range_quorum = a.range_quorum
     if a.repo:
         c.repo = a.repo
     if a.targets:
@@ -120,10 +122,15 @@ def cmd_transition(a: argparse.Namespace) -> int:
     ledger = Ledger(Path(a.ledger), c.id)
     if a.compact_if_needed and c.mode == "range":
         from volunteer import epochs
-        sealed = epochs.seal_epoch_if_needed(ledger.dir, epoch_size=a.epoch_size)
+        sealed = epochs.seal_epoch_if_needed(
+            ledger.dir, epoch_size=a.epoch_size, range_quorum=c.range_quorum or 1,
+            words_dir=Path(a.words_dir) if a.words_dir else None,
+            archive_dir=Path(a.archive_dir) if a.archive_dir else None)
         if sealed:
             print(f"sealed {len(sealed)} epoch(s) up to {sealed[-1]['epoch']}", file=sys.stderr)
     state, status = _decide(c, ledger, _secret_from_env(required=False))
+    for x in status.get("range_conflicts") or []:
+        ledger.record_range_conflict(x["lo"], x["hi"], x["owners"])
     ledger.write_state(state)
     ledger.write_status(status)
     if c.mode == "range":
@@ -133,6 +140,47 @@ def cmd_transition(a: argparse.Namespace) -> int:
         if a.record_metrics or not existing or key(existing[-1]) != key(snap):
             ledger.append_metrics(snap)
     print(json.dumps(status, sort_keys=True))
+    return 0
+
+
+def cmd_sealable(a: argparse.Namespace) -> int:
+    """Print how many unsealed rows could be sealed now."""
+    from volunteer import epochs
+    c = camp.load(a.campaign)
+    ledger = Ledger(Path(a.ledger), c.id)
+    print(epochs.sealable(ledger.dir, c.range_quorum or 1))
+    return 0
+
+
+def cmd_words_collect(a: argparse.Namespace) -> int:
+    """Keep the words files of a run that match the attested hashes of its result.json."""
+    from volunteer import words_archive
+    result = _read_json(a.result)
+    kept, missing = words_archive.collect_words(result.get("ranges") or [], Path(a.zip) if a.zip else None, Path(a.out))
+    print(json.dumps({"kept": kept, "missing": missing}))
+    return 0
+
+
+def cmd_words_pack(a: argparse.Namespace) -> int:
+    from volunteer import words_archive
+    print(words_archive.pack_dir(Path(a.dir), Path(a.out)))
+    return 0
+
+
+def cmd_words_unpack(a: argparse.Namespace) -> int:
+    from volunteer import words_archive
+    print(sum(words_archive.unpack_zip(Path(z), Path(a.out)) for z in a.zips))
+    return 0
+
+
+def cmd_words_spent(a: argparse.Namespace) -> int:
+    """Print the names of the staged zips whose words are all of rows in sealed epochs."""
+    from volunteer import epochs, words_archive
+    c = camp.load(a.campaign)
+    sealed = epochs.sealed_word_hashes(Path(a.ledger) / c.id)
+    for z in a.zips:
+        if words_archive.member_hashes(Path(z)) <= sealed:
+            print(Path(z).name)
     return 0
 
 
@@ -231,6 +279,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--perm", choices=["identity", "affine-phi-v1"], help="u2rs task permutation mode")
     s.add_argument("--mode", choices=["wu", "range"], help="campaign mode (wu or range)")
     s.add_argument("--total-tasks", type=int, help="total prefix tasks T (for mode=range)")
+    s.add_argument("--range-quorum", type=int, choices=[1, 2], help="2: range tasks need two agreeing owners")
     s.add_argument("--out", required=True, help="directory; the campaign goes to DIR/<id>/campaign.json")
     s.set_defaults(func=cmd_campaign_new)
 
@@ -249,6 +298,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--perm", choices=["identity", "affine-phi-v1"])
     s.add_argument("--mode", choices=["wu", "range"])
     s.add_argument("--total-tasks", type=int)
+    s.add_argument("--range-quorum", type=int, choices=[1, 2])
     s.add_argument("--targets", help="optional L42/Targets.lean to refresh campaign targets when pinning a new check42")
     s.add_argument("--open", choices=["yes", "no"])
     s.set_defaults(func=cmd_campaign_update)
@@ -259,7 +309,36 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--record-metrics", action="store_true", help="force-append a metrics.ndjson snapshot")
     s.add_argument("--compact-if-needed", action="store_true", help="seal full Merkle epochs from active.ndjson")
     s.add_argument("--epoch-size", type=int, default=2000, help="rows per sealed Merkle epoch (default: 2000)")
+    s.add_argument("--words-dir", help="with --archive-dir: words files <words_sha256>.txt of the unsealed rows")
+    s.add_argument("--archive-dir", help="where the words archive of each sealed epoch is written")
     s.set_defaults(func=cmd_transition)
+
+    s = sub.add_parser("sealable", help="print how many unsealed rows could be sealed now")
+    s.add_argument("--campaign", required=True)
+    s.add_argument("--ledger", required=True)
+    s.set_defaults(func=cmd_sealable)
+
+    s = sub.add_parser("words-collect", help="check a run's words files against its result.json")
+    s.add_argument("--result", required=True)
+    s.add_argument("--zip", help="the words artifact (absent: every chunk is missing)")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_words_collect)
+
+    s = sub.add_parser("words-spent", help="print the staged zips that sealed epochs no longer need")
+    s.add_argument("zips", nargs="*")
+    s.add_argument("--campaign", required=True)
+    s.add_argument("--ledger", required=True)
+    s.set_defaults(func=cmd_words_spent)
+
+    s = sub.add_parser("words-pack", help="zip a directory of words files")
+    s.add_argument("--dir", required=True)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_words_pack)
+
+    s = sub.add_parser("words-unpack", help="unzip words files, keeping those that match their names")
+    s.add_argument("zips", nargs="*")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_words_unpack)
 
     s = sub.add_parser("audit-queue", help="print the part numbers to run now (needs VOL_SECRET)")
     s.add_argument("--campaign", required=True)

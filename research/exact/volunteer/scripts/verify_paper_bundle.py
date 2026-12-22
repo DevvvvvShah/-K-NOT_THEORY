@@ -35,7 +35,7 @@ _PY_ROOT = Path(__file__).resolve().parents[1] / "py"
 if str(_PY_ROOT) not in sys.path:
     sys.path.insert(0, str(_PY_ROOT))
 
-from volunteer import attest, epochs, transition, words_archive  # noqa: E402
+from volunteer import attest, epochs, quorum, transition, words_archive  # noqa: E402
 
 
 def _read_ndjson(path: Path) -> list[dict[str, Any]]:
@@ -202,6 +202,8 @@ def verify_words(ledger_dir: Path, camp: dict[str, Any], archive_dir: Path,
             if count is not None and int(count) != len(chunks[sha]):
                 errors.append(f"epoch {epoch}: [{r['lo']}, {r['hi']}) has words_count {count}, "
                               f"its archived chunk has {len(chunks[sha])}")
+            if r.get("words_sum256") and r["words_sum256"] != words_archive.words_sum256(chunks[sha]):
+                errors.append(f"epoch {epoch}: [{r['lo']}, {r['hi']}) has a words_sum256 that is not that of its words")
             if check42 is not None and sha not in done:
                 done.add(sha)
                 errors.extend(rerun_check42(check42, camp, r, chunks[sha]))
@@ -280,6 +282,16 @@ def verify_bundle(
     remaining = transition.subtract_intervals(total_tasks, covered)
     complete = covered_tasks == total_tasks and not remaining
 
+    # With range_quorum 2 a task counts only when two owners agree on it: judged here over all rows.
+    two = int(camp.get("range_quorum") or 1) >= 2
+    confirmed_tasks = None
+    if two:
+        confirmed, _, conflicts = quorum.judge(rows)
+        errors.extend(f"range quorum: owners {', '.join(c['owners'])} disagree on [{c['lo']}, {c['hi']})"
+                      for c in conflicts)
+        confirmed_tasks = quorum.length(confirmed)
+        complete = complete and confirmed_tasks == total_tasks
+
     C = len(rows)
     total_core_h = total_core_s / 3600.0
     delta_h = (total_core_h / C) if C > 0 else 0.0
@@ -324,7 +336,9 @@ def verify_bundle(
         "hypergeometric_min_k_1e6": min_k,
         "hypergeometric_basis": basis,
         "quorum2_sdc_bound": q2_bound,
-        "quorum2_sdc_bound_assumes": "every chunk was run twice independently (not checked here)",
+        "quorum2_sdc_bound_assumes": "every task was run by two owners (see confirmed_tasks)" if two
+        else "every chunk was run twice independently (not checked here)",
+        "confirmed_tasks": confirmed_tasks,
         "words": words_report,
         "lambda_sdc": lambda_sdc,
         "errors": errors,

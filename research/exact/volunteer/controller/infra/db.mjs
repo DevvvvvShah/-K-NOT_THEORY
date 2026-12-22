@@ -113,6 +113,19 @@ export async function alert(env, kind, detail, force = false) {
   return r.ok;
 }
 
+/** range_quorum: two owners disagree.  A count above the one already seen pauses the scheduler and
+ *  alerts; after the operator resumes, only further conflicts pause it again. */
+export async function noteConflicts(env, campaign, count, set) {
+  const key = `conflicts_seen:${campaign}`;
+  if (!Number.isInteger(count) || count <= Number(set[key] || 0)) return false;
+  await setSetting(env, key, count);
+  await setSetting(env, 'paused', '1');
+  const msg = `QUORUM CONFLICT: ${count} range(s) of campaign ${campaign} have two different answers; scheduler paused (see conflicts.ndjson)`;
+  await log(env, 'conflict', msg);
+  try { await alert(env, 'conflict', msg, true); } catch { /* an alert never stops the controller */ }
+  return true;
+}
+
 export async function log(env, kind, detail) {
   await exec(env, 'INSERT INTO events (t, kind, detail) VALUES (?, ?, ?)', iso(now(env)), kind, String(detail).slice(0, 300));
   if (ALERT_KINDS.has(kind)) {

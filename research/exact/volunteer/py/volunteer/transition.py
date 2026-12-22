@@ -320,7 +320,8 @@ def decide_ledger(c: Campaign, ledger, secret: str | None, now: datetime) -> tup
     """
     if c.mode == "range":
         auds = ledger.audits() if hasattr(ledger, "audits") else []
-        if (ledger.dir / "epochs" / "manifest.ndjson").exists() or (ledger.dir / "active.ndjson").exists():
+        if ((c.range_quorum or 1) >= 2 or (ledger.dir / "epochs" / "manifest.ndjson").exists()
+                or (ledger.dir / "active.ndjson").exists()):
             from volunteer.epochs import decide_compacted
             perm = (c.runner or {}).get("perm") or "identity"
             from volunteer.attest import affine_multiplier
@@ -328,6 +329,7 @@ def decide_ledger(c: Campaign, ledger, secret: str | None, now: datetime) -> tup
             camp_dict = {
                 "id": c.id, "total_tasks": c.total_tasks, "open": c.open,
                 "quorum": c.quorum, "perm": perm, "perm_a": perm_a,
+                "range_quorum": c.range_quorum,
             }
             status = decide_compacted(ledger.dir, camp_dict, now=now, audit_rows=auds)
             state = {

@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
+import zipfile
+from pathlib import Path
 from typing import Iterable, List, Sequence, Tuple
 
 LETTERS = "ewnsud"
@@ -23,6 +26,78 @@ MAGIC = b"PDMW1\n"
 
 def words_sha256(words: Sequence[str]) -> str:
     return hashlib.sha256("".join(w + "\n" for w in sorted(words)).encode("ascii")).hexdigest()
+
+
+def words_sum256(words: Sequence[str]) -> str:
+    """The sum mod 2^256 of the SHA-256 of each word, as u2rs prints it on its RANGE line."""
+    return "%064x" % (sum(int.from_bytes(hashlib.sha256(w.encode("ascii")).digest(), "big") for w in words) % (1 << 256))
+
+
+# Words files travel in zip files that a fork made: only plain members named <words_sha256>.txt are
+# read, each is kept only if its bytes hash to its name, and the sizes are bounded.
+MEMBER_RE = re.compile(r"([0-9a-f]{64})\.txt\Z")
+MAX_FILE_BYTES = 512 * 1024 * 1024
+MAX_TOTAL_BYTES = 4 * 1024 * 1024 * 1024
+
+
+def _members(path: Path):
+    """(sha, bytes) of the members of a zip file that are named after their own hash."""
+    total = 0
+    with zipfile.ZipFile(path) as z:
+        for info in z.infolist():
+            m = MEMBER_RE.match(info.filename)
+            if not m or info.file_size > MAX_FILE_BYTES:
+                continue
+            total += info.file_size
+            if total > MAX_TOTAL_BYTES:
+                raise ValueError("words zip is too large")
+            data = z.read(info)
+            if hashlib.sha256(data).hexdigest() == m.group(1):
+                yield m.group(1), data
+
+
+def unpack_zip(path: Path, out: Path) -> int:
+    out.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for sha, data in _members(path):
+        (out / f"{sha}.txt").write_bytes(data)
+        n += 1
+    return n
+
+
+def pack_dir(src: Path, out: Path) -> int:
+    files = sorted(p for p in src.glob("*.txt") if MEMBER_RE.match(p.name))
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in files:
+            z.write(p, p.name)
+    return len(files)
+
+
+def member_hashes(path: Path) -> set:
+    with zipfile.ZipFile(path) as z:
+        return {m.group(1) for m in map(MEMBER_RE.match, z.namelist()) if m}
+
+
+def collect_words(ranges: Sequence[dict], zip_path: Path | None, out: Path) -> Tuple[int, int]:
+    """(kept, missing) chunks.  A file is kept when it is the preimage of a chunk's words_sha256 and
+    has that chunk's words_count and words_sum256 (when the chunk states them)."""
+    out.mkdir(parents=True, exist_ok=True)
+    wanted: dict = {}
+    for r in ranges:
+        wanted.setdefault(str(r.get("words_sha256") or ""), []).append(r)
+    kept = set()
+    if zip_path is not None and zip_path.is_file():
+        for sha, data in _members(zip_path):
+            try:
+                words = data.decode("ascii").split()
+            except UnicodeDecodeError:
+                continue
+            if sha in wanted and words_sha256(words) == sha and all(
+                    r.get("words_count") in (None, len(words))
+                    and r.get("words_sum256") in (None, "", words_sum256(words)) for r in wanted[sha]):
+                (out / f"{sha}.txt").write_bytes(data)
+                kept.add(sha)
+    return len(kept), len(set(wanted) - kept)
 
 
 def _word_bytes(n: int) -> int:

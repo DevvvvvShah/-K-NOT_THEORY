@@ -200,6 +200,13 @@ class Ledger:
         with open(self._file("conflicts.ndjson"), "a", encoding="utf-8") as f:
             f.write(_ndjson_line(rec))
 
+    def record_range_conflict(self, lo: int, hi: int, owners: list[str]) -> None:
+        """One conflicts.ndjson line per disagreeing range of a range_quorum campaign."""
+        for r in self.conflicts():
+            if r.get("kind") == "range_quorum_mismatch" and r.get("lo") == lo and r.get("hi") == hi:
+                return
+        self.append_conflict({"kind": "range_quorum_mismatch", "lo": lo, "hi": hi, "owners": owners})
+
     def has_attestation(self, sha256: str) -> bool:
         """Check both sharded `attestations/<ab>/<sha256>.json` and legacy `attestations/<sha256>.json`."""
         if not re.fullmatch(r"[0-9a-f]{64}", sha256):

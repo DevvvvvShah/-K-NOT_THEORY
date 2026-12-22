@@ -2002,3 +2002,71 @@ test('PR3: transient 429/5xx triggers exponential backoff without pausing fork; 
   assert.equal(forks()[0].state, 'paused');
   assert.match(forks()[0].suspended_reason, /diverged/i);
 });
+
+// --- range_quorum ----------------------------------------------------------------------------------
+
+function quorumCampaign(over = {}) {
+  gh.campaign.mode = 'range';
+  gh.campaign.total_tasks = 1000;
+  gh.campaign.range_quorum = 2;
+  gh.status = {
+    campaign: 'C', mode: 'range', range_quorum: 2, total_tasks: 1000, covered_tasks: 1000, done: 0, complete: false,
+    remaining: [], n_wus: 1000, accepted: 0, need0: [], need1: [], disputed: [], credit: {},
+    pending: [[0, 100, 'alice'], [100, 200, 'alice'], [200, 300, 'bob']], conflict_count: 0, ...over,
+  };
+}
+
+test('range_quorum: with no never-run range free, pending chunks go to another owner, unmerged', async () => {
+  quorumCampaign();
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  await schedule(env, {});
+  const got = Object.fromEntries(all(`SELECT repo, wus FROM assignments`).map(a => [a.repo.split('/')[0], JSON.parse(a.wus)]));
+  assert.deepEqual(got.alice, ['200:300']);
+  assert.deepEqual(got.bob, ['0:100', '100:150']);   // half each; adjacent chunks stay separate tokens
+  assert.ok(!events().some(e => e.kind === 'campaign_done'));
+});
+
+test('range_quorum: never-run ranges come first; a recently collected range is not given out again', async () => {
+  quorumCampaign({ remaining: [[900, 1000]], covered_tasks: 900 });
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  await schedule(env, {});
+  const first = all(`SELECT id, wus FROM assignments`)[0];
+  assert.deepEqual(JSON.parse(first.wus), ['900:1000']);
+  await collectedReq({ assignment: first.id, status: 'accepted', tasks_accepted: 100, ranges_accepted: [[900, 1000]] });
+  gh.status.remaining = [];
+  env.DB.raw.prepare(`INSERT INTO assignments (id, campaign, repo, wus, state, created, finished) VALUES (?, 'C', 'x/y', '["0:100"]', 'done', ?, ?)`)
+    .run('f'.repeat(32), new Date(T0 - 60e3).toISOString(), new Date(T0 - 60e3).toISOString().replace('.000Z', 'Z'));
+  await schedule(env, {});
+  assert.deepEqual(JSON.parse(all(`SELECT wus FROM assignments WHERE state = 'dispatched'`)[0].wus), ['100:200']);
+});
+
+test('range_quorum: a fork gets nothing when only its own chunks are pending', async () => {
+  quorumCampaign({ pending: [[0, 100, 'alice']] });
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  assert.equal((await schedule(env, {})).assigned, 0);
+});
+
+test('range_quorum: a conflict pauses the scheduler and alerts once; resuming holds until a further one', async () => {
+  const sent = [];
+  env.ALERT_WEBHOOK = 'https://discord.example/hook';
+  extraRoutes([[/^https:\/\/discord\.example\//, (m, init) => { sent.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); }]]);
+  quorumCampaign({ conflict_count: 1 });
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  assert.equal((await schedule(env, {})).skipped, 'paused');
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'paused'`)[0].v, '1');
+  assert.equal(sent.filter(s => /conflict/i.test(s.content)).length, 1);
+  env.DB.raw.exec(`DELETE FROM settings WHERE k = 'paused'`);
+  assert.equal((await schedule(env, {})).assigned, 1);
+  gh.status.conflict_count = 2;
+  env.DB.raw.exec(`DELETE FROM assignments`);
+  assert.equal((await schedule(env, {})).skipped, 'paused');
+  delete env.ALERT_WEBHOOK;
+});
+
+test('range_quorum: /collected with conflicts pauses at once', async () => {
+  const id = await oneAssignment();
+  await collectedReq({ assignment: id, status: 'accepted', conflicts: 1 });
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'paused'`)[0].v, '1');
+  assert.ok(events().some(e => e.kind === 'conflict'));
+});

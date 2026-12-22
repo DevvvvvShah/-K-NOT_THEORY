@@ -3,7 +3,7 @@
 import { ID_RE, iso, json, now, sameSecret } from '../lib/util.mjs';
 import { parseRanges } from '../lib/intervals.mjs';
 import { updateForkVelocity } from '../lib/velocity.mjs';
-import { LIVE, alert, exec, finish, getSettings, log, one, q, setSetting } from '../infra/db.mjs';
+import { LIVE, alert, exec, finish, getSettings, log, noteConflicts, one, q, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH } from '../infra/github.mjs';
 import { verifyOidc } from '../infra/auth.mjs';
 import { drainCollectQueue, schedule } from './scheduler.mjs';
@@ -103,6 +103,7 @@ export async function collected(request, env, ctx) {
   if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
   const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
   if (!a) return json({ error: 'unknown assignment' }, 404);
+  if (Number.isInteger(b.conflicts) && b.conflicts > 0) await noteConflicts(env, a.campaign, b.conflicts, await getSettings(env));
   if (!LIVE.includes(a.state)) return json({ ok: true, ignored: `assignment is ${a.state}` });
   const list = x => (Array.isArray(x) ? x.filter(Number.isInteger) : []);
   const rangesAcc = Array.isArray(b.ranges_accepted)
