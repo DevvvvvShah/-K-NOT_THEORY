@@ -19,7 +19,7 @@ to complete the current list. Both columns are covered below.
 | Where | Today | N = 50 | N = 52 |
 |---|---|---|---|
 | `u2rs/src/main.rs` `c.n > 50` ("N must be even, 4..50") | <= 50 | ok | raise; audit every array below |
-| `u2rs/src/search.rs` box `x.abs() <= 27 && ... && z <= 24` | \|x\|,\|y\| <= 27, z <= 24 | check z (a vertex can be 25 above the start only in degenerate shapes) | **z must go to >= 25**; grid has 32 z-layers, origin at 3 |
+| `u2rs/src/search.rs` box `x.abs() <= 27 && ... && z <= 24` | \|x\|,\|y\| <= 27, z <= 24 | ok (no coordinate can reach 25, see `vtx_VB`) | **z must go to >= 25**; grid has 32 z-layers, origin at 3 |
 | `cfg.rs` `MAXN = 56`, `PW = 4*MAXN`, `NS = 64*64*32`, `GHC` | | ok | ok by size; re-check index bounds, the walk memo key and `ghh` key widths |
 | `main.rs` split table (`_ => 12`) | 12 | task time about 4x | about 16x: consider split 13 or 14 (changes task ids and the split theorem) |
 | walk window `hi = N/2 + 2` (`vol-run.yml`, preset) | automatic | ok | ok |
