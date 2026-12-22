@@ -126,7 +126,7 @@ theorem usize_and_15_val (z : Std.Usize) : (z &&& 15#usize).val = z.val % 16 := 
   have h15 : (15#usize).val = 15 := by scalar_tac
   rw [h1, h15, nat_and_15]
 
-theorem usize_shr_4_eq_ok (z r : Std.Usize) (hz : z.val < 32) (h : z >>> 4#i32 = ok r) :
+theorem usize_shr_4_eq_ok (z r : Std.Usize) (hz : z.val < 64) (h : z >>> 4#i32 = ok r) :
     r.val = z.val / 16 := by
   have hs : z >>> 4#i32 ⦃ y => y.val = z.val / 16 ⦄ := by
     step*
