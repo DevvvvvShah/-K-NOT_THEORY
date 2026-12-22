@@ -12,12 +12,17 @@ Rust code. "Proved" means: in a file that `L42/LemmaM/check.sh` reports as OK, a
 | Two-crossed plane gives two runs | `-stair -onemax` | LemmaM/Runs.lean | proved |
 | Lemma M; onemax; outer stair | `-stair`, `-onemax` | LemmaM/ | in progress |
 | Lemma 3 (interior planes) for prime knots | `-prime` | MathPath `PlaneStmt` | in progress |
+| The tau ray met: z = 1/2 crossed 4 times | `-tauz` | LemmaM/Tauz.lean `tauz` (from outer stair) | proved |
 | F2, all axes, both sides, cyclic | `-plane4`, `-cycleaf` | MathPath/Face2.lean `plane4`, `no_faceG_cyclic` | proved |
 | Crankshaft, jointly with the normal form | `-crank`, `-cycleaf` | MathPath `JointStmt` | in progress |
 | Colour counts are invariants | identification | MathPath/ColourMain.lean `colour_invariant` | proved |
 | Held-Karp and spanning-tree bounds | tour, `-hk -hkw` | MathPath/Travel.lean `route`, `tree` | proved |
 | Escape-window bound | `-ax1d` | MathPath/Travel.lean `window` | proved |
 | Leaf reducer: reachable shorter word | reducer | `reach_class` | proved |
+
+Flags of `--preset rcFull` with no row of their own: `-pre1` and `-tauax` are weaker forms or special cases of the travel
+bound (`-aot -aotm -aotc`); `-mstonly`, `-tourcap`, `-walkc`, `-w3*`, `-gwlim` choose which valid bound is evaluated;
+`-alt`, `-adapt`, `-split` choose the end that is extended (`search_complete` holds for every choice).
 
 Facts that stay inputs, not lemmas of the algorithm:
 - *Each target knot is prime* (`PlanePrime P`), used only by `-prime`, `-stair` at interior planes, `-aotp` with debt 4, `-plane4`'s widening.
