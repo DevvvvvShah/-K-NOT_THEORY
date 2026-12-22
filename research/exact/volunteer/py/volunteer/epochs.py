@@ -18,6 +18,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Sequence, Tuple
 
+from volunteer import words_archive
+
 EPOCH_SIZE = 2000
 GENESIS_PREV = "0" * 64
 
@@ -131,9 +133,48 @@ def migrate_legacy_ranges(camp_dir: Path) -> int:
     return len(legacy_rows)
 
 
-def seal_epoch_if_needed(camp_dir: Path, epoch_size: int = EPOCH_SIZE) -> List[Dict[str, Any]]:
+def _words_archive(rows: Sequence[Dict[str, Any]], words_dir: Path) -> Tuple[bytes, int, int]:
+    """(archive, chunks archived, chunks without a words file) for the rows of one epoch.
+    `words_dir/<words_sha256>.txt` holds the words of a chunk, one per line."""
+    chunks: List[List[str]] = []
+    seen = set()
+    missing = 0
+    for r in rows:
+        sha = str(r.get("words_sha256") or "")
+        if sha in seen:
+            continue
+        seen.add(sha)
+        path = words_dir / f"{sha}.txt"
+        if len(sha) != 64 or not path.is_file():
+            missing += 1
+            continue
+        words = path.read_text("ascii").split()
+        if words_archive.words_sha256(words) != sha:
+            raise ValueError(f"words file {path.name} does not match its name")
+        chunks.append(words)
+    return words_archive.encode(chunks), len(chunks), missing
+
+
+def verify_words_archive(header: Dict[str, Any], rows: Sequence[Dict[str, Any]], blob: bytes) -> int:
+    """Check an epoch's words archive against its header and rows; returns the number of words."""
+    if hashlib.sha256(blob).hexdigest() != header.get("words_archive_sha256"):
+        raise ValueError("words archive hash mismatch")
+    chunks = words_archive.decode(blob)
+    wanted = {str(r.get("words_sha256") or "") for r in rows}
+    if any(sha not in wanted for sha, _ in chunks) or len(chunks) != header.get("words_chunks"):
+        raise ValueError("words archive does not match the rows of the epoch")
+    if len(wanted) - len(chunks) != header.get("words_missing"):
+        raise ValueError("words archive: wrong number of missing chunks")
+    return sum(len(w) for _, w in chunks)
+
+
+def seal_epoch_if_needed(
+    camp_dir: Path, epoch_size: int = EPOCH_SIZE, words_dir: Path | None = None, archive_dir: Path | None = None
+) -> List[Dict[str, Any]]:
     """Seal full `epoch_size`-row prefixes of `active.ndjson` (migrating legacy `ranges.ndjson`
     first if present) into immutable deterministic gzipped epochs.
+    With `words_dir` and `archive_dir`, each new epoch also gets `archive_dir/epoch-NNNN-words.bin.zst`
+    (to be uploaded as a release asset, not committed) and pins its hash in the header.
     Returns the list of newly sealed manifest headers."""
     migrate_legacy_ranges(camp_dir)
     active_path = camp_dir / "active.ndjson"
@@ -219,6 +260,13 @@ def seal_epoch_if_needed(camp_dir: Path, epoch_size: int = EPOCH_SIZE) -> List[D
             "delta_elapsed_s": delta_elapsed_s,
             "sealed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
+        if words_dir is not None and archive_dir is not None:
+            blob, n_chunks, n_missing = _words_archive(batch, words_dir)
+            archive_dir.mkdir(parents=True, exist_ok=True)
+            (archive_dir / f"epoch-{epoch_id:04d}-words.bin.zst").write_bytes(blob)
+            header["words_archive_sha256"] = hashlib.sha256(blob).hexdigest()
+            header["words_chunks"] = n_chunks
+            header["words_missing"] = n_missing
         header["epoch_sha256"] = hashlib.sha256(b"\x02" + canon_bytes(header)).hexdigest()
         manifest.append(header)
         sealed_new.append(header)
