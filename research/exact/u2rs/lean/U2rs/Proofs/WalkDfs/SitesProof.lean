@@ -589,7 +589,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
       have hx_b : -32768 ≤ i38.val ∧ i38.val ≤ 32767 := by rw [hi38v]; unfold L42.cx; omega
       have hy_b : -32768 ≤ i42.val ∧ i42.val ≤ 32767 := by rw [hi42v]; unfold L42.cy; omega
       have hz_b : -32768 ≤ i45.val ∧ i45.val ≤ 32767 := by rw [hi45v]; unfold L42.cz; omega
-      have hi39v : i39.val = wm.val / 16 := U2rs.WalkTablesPrep.usize_shr_4_eq_ok wm i39 (by omega) hi39
+      have hi39v : i39.val = wm.val / 16 := U2rs.WalkTables.usize_shr_4_eq_ok wm i39 (by omega) hi39
       have hmod : (wm &&& 15#usize).val = wm.val % 16 := U2rs.WalkTablesPrep.usize_and_15_val wm
       have hfb0p : a50 = wx.val[i39.val]! ∧ fb0 a51 = wx.set i39 a51 := by
         have hs := Aeneas.Std.Array.index_mut_usize_spec wx i39 (by show i39.val < wx.val.length; rw [wx.property]; show i39.val < 4; omega)
