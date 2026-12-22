@@ -560,4 +560,50 @@ theorem d_row_wp (self : u2rs.search.Search) (j nv : Std.Usize)
   · rw [ite_eq_right (fun h => h1 h.1), U2rs.gs_ne _ _ _ _ (by omega)]
     exact hrow c hc l hl
 
+/-- **`prep_d`**: the whole site distance table; nothing but `w_d` changes -/
+theorem prep_d_wp (self : u2rs.search.Search) (w_m nv : Std.Usize)
+    (hm : w_m.val ≤ 64) (hlen : w_m.val ≤ self.gw.w_d.val.length) (hnv : nv.val ≤ 4) (D : DIn self) :
+    u2rs.gw3.Search.prep_d self w_m nv ⦃ r =>
+      r = { self with gw := { self.gw with w_d := r.gw.w_d } } ∧
+      r.gw.w_d.val.length = self.gw.w_d.val.length ∧
+      ∀ j < w_m.val, ∀ c < nv.val, ∀ l < 16, (((r.gw.w_d.val[j]!).val[c]!).val[l]!).val =
+        if c = j / 16 ∧ l = j % 16 then 0 else dSite self j c l ⦄ := by
+  unfold u2rs.gw3.Search.prep_d u2rs.gw3.Search.prep_d_loop
+  refine loop.spec_decr_nat (fun p => w_m.val - p.2.val)
+    (fun p => p.2.val ≤ w_m.val ∧ p.1 = { self with gw := { self.gw with w_d := p.1.gw.w_d } } ∧
+      p.1.gw.w_d.val.length = self.gw.w_d.val.length ∧
+      ∀ j, j < p.2.val → ∀ c < nv.val, ∀ l < 16, (((p.1.gw.w_d.val[j]!).val[c]!).val[l]!).val =
+        if c = j / 16 ∧ l = j % 16 then 0 else dSite self j c l)
+    _ (fun p => u2rs.gw3.Search.prep_d_loop.body w_m nv p.1 p.2) (self, 0#usize) ?_
+    ⟨by show (0#usize).val ≤ w_m.val; simp, rfl, rfl, fun j h => absurd h (by show ¬ j < (0#usize).val; simp)⟩
+  rintro ⟨sc, j⟩ ⟨hle, hsc, hln, hinv⟩
+  dsimp only at hle hsc hln hinv ⊢
+  generalize hwd : sc.gw.w_d = wd at hsc hln hinv
+  subst hsc
+  unfold u2rs.gw3.Search.prep_d_loop.body
+  by_cases hj : j.val < w_m.val
+  · have hlt : j < w_m := hj
+    simp only [hlt, ite_true]
+    have hj64 : j.val < 64 := by omega
+    have D' : DIn { self with gw := { self.gw with w_d := wd } } := ⟨D.hx, D.hy, D.hz, D.hf⟩
+    step with d_row_wp _ j nv hj64 hnv D' as ⟨ a, ha ⟩
+    step*
+    rw [index_mut_back_post]
+    refine ⟨by omega, ?_, ?_, by omega⟩
+    · simp only [alloc.vec.Vec.set_val_eq, List.length_set]
+      exact hln
+    · intro j' hj' c hc l hl
+      have hj'' : j' < j.val + 1 := by omega
+      simp only [alloc.vec.Vec.set_val_eq]
+      by_cases heq : j' = j.val
+      · subst heq
+        rw [U2rs.gs_self _ _ _ (by omega)]
+        exact ha c hc l hl
+      · rw [U2rs.gs_ne _ _ _ _ heq]
+        exact hinv j' (by omega) c hc l hl
+  · have hlt : ¬ j < w_m := fun h' => hj h'
+    simp only [hlt, ite_false]
+    rw [WP.spec_ok]
+    refine ⟨rfl, hln, fun j' hj' => hinv j' (by omega)⟩
+
 end U2rs.WalkTables
