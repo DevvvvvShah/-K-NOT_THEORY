@@ -108,7 +108,10 @@ def cmd_campaign_update(a: argparse.Namespace) -> int:
     if a.repo:
         c.repo = a.repo
     if a.targets:
-        c.targets = read_targets(a.targets)
+        targets = read_targets(a.targets)
+        if c.P == 1:
+            targets = [t for t in targets if "#" not in t["name"]]
+        c.targets = targets
     c.runner = runner
     camp.save(c, path)      # validates
     print(json.dumps({"id": c.id, "open": c.open, "runner": runner}, sort_keys=True))
