@@ -335,4 +335,142 @@ theorem d_chunk_loop_spec (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
     have hl2 : ¬ l.val < 16 := hl
     exact hinv l' (by omega)
 
+/-- WP form of `d_chunk_loop_spec`: the loop also never fails -/
+theorem d_chunk_loop_wp (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
+    (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (c : Std.Usize)
+    (xj yj zj : Std.I16) (fj : Array Std.I16 6#usize) (out : Array Std.I16 16#usize)
+    (hc : c.val < 4)
+    (hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a.val[c']!).val[l']!).val ∧ ((a.val[c']!).val[l']!).val ≤ 1000)
+    (hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a1.val[c']!).val[l']!).val ∧ ((a1.val[c']!).val[l']!).val ≤ 1000)
+    (hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a2.val[c']!).val[l']!).val ∧ ((a2.val[c']!).val[l']!).val ≤ 1000)
+    (hxj : -1000 ≤ xj.val ∧ xj.val ≤ 1000) (hyj : -1000 ≤ yj.val ∧ yj.val ≤ 1000)
+    (hzj : -1000 ≤ zj.val ∧ zj.val ≤ 1000)
+    (hf : ∀ d < 6, (fj.val[d]!) = 0#i16 ∨ (fj.val[d]!) = 1#i16)
+    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+      (((a3.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((a3.val[d]!).val[c']!).val[l']!) = 1#i16) :
+    u2rs.gw3.Search.d_chunk_loop a a1 a2 a3 c xj yj zj fj out 0#usize ⦃ res =>
+      ∀ l < 16, (res.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l ⦄ := by
+  unfold u2rs.gw3.Search.d_chunk_loop
+  refine loop.spec_decr_nat (fun p => 16 - p.2.val)
+    (fun p => p.2.val ≤ 16 ∧ ∀ l, l < p.2.val → (p.1.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l)
+    (fun r => ∀ l < 16, (r.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l)
+    (fun p => u2rs.gw3.Search.d_chunk_loop.body a a1 a2 a3 c xj yj zj fj p.1 p.2) (out, 0#usize) ?_
+    ⟨by show (0#usize).val ≤ 16; simp, fun l hl => absurd hl (by show ¬ l < (0#usize).val; simp)⟩
+  rintro ⟨o, l⟩ ⟨hle, hinv⟩
+  dsimp only at hle hinv ⊢
+  by_cases hl : l.val < 16
+  · refine WP.spec_mono (d_lane_front a a1 a2 a3 c xj yj zj fj o l hc hl hx hy hz hxj hyj hzj hf hf3) ?_
+    rintro cf ⟨v, l1, hl1, hcf, hv⟩
+    subst hcf
+    dsimp only
+    refine ⟨⟨by omega, ?_⟩, by omega⟩
+    intro l'' hl''
+    have hl'' : l'' < l.val + 1 := by omega
+    by_cases heq : l'' = l.val
+    · subst heq
+      simp only [Std.Array.set_val_eq]
+      rw [U2rs.gs_self _ _ _ (by rw [Std.Array.length_eq]; exact hl)]
+      exact hv
+    · simp only [Std.Array.set_val_eq]
+      rw [U2rs.gs_ne _ _ _ _ heq]
+      exact hinv l'' (by omega)
+  · have hlt : ¬ l < 16#usize := fun h' => hl h'
+    unfold u2rs.gw3.Search.d_chunk_loop.body
+    simp only [hlt, ite_false]
+    rw [WP.spec_ok]
+    intro l' hl'
+    have hl2 : ¬ l.val < 16 := hl
+    exact hinv l' (by omega)
+
+/-- the six direction flags of site `j`, as `d_chunk` gathers them -/
+def fjArr (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (i k : Nat) : Array Std.I16 6#usize :=
+  Array.make 6#usize [ ((a3.val[0]!).val[i]!).val[k]!, ((a3.val[1]!).val[i]!).val[k]!,
+    ((a3.val[2]!).val[i]!).val[k]!, ((a3.val[3]!).val[i]!).val[k]!,
+    ((a3.val[4]!).val[i]!).val[k]!, ((a3.val[5]!).val[i]!).val[k]! ]
+
+/-- **`d_chunk`**: the 16 distance lanes of row `j`, chunk `c` -/
+theorem d_chunk_wp (self : u2rs.search.Search) (j c : Std.Usize) (hj : j.val < 64) (hc : c.val < 4)
+    (hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((self.gw.w_x.val[c']!).val[l']!).val ∧
+      ((self.gw.w_x.val[c']!).val[l']!).val ≤ 1000)
+    (hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((self.gw.w_y.val[c']!).val[l']!).val ∧
+      ((self.gw.w_y.val[c']!).val[l']!).val ≤ 1000)
+    (hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((self.gw.w_z.val[c']!).val[l']!).val ∧
+      ((self.gw.w_z.val[c']!).val[l']!).val ≤ 1000)
+    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+      (((self.gw.w_f.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((self.gw.w_f.val[d]!).val[c']!).val[l']!) = 1#i16) :
+    u2rs.gw3.Search.d_chunk self j c ⦃ r =>
+      ∀ l < 16, (r.val[l]!).val = dVal self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_f
+        ((self.gw.w_x.val[j.val / 16]!).val[j.val % 16]!) ((self.gw.w_y.val[j.val / 16]!).val[j.val % 16]!)
+        ((self.gw.w_z.val[j.val / 16]!).val[j.val % 16]!) (fjArr self.gw.w_f (j.val / 16) (j.val % 16)) c.val l ⦄ := by
+  unfold u2rs.gw3.Search.d_chunk
+  step*
+  all_goals try (cases System.Platform.numBits_eq with
+    | inl h => simp [UScalarTy.numBits, h]
+    | inr h => simp [UScalarTy.numBits, h])
+  have hiv : i.val = j.val / 16 := by rw [i_post, Nat.shiftRight_eq_div_pow]
+  have hq : j.val / 16 < 4 := by omega
+  have hr : j.val % 16 < 16 := by omega
+  have e1 : i1.val = j.val % 16 := by rw [i1_post, usize_and_15_val]
+  have e2 : i2.val = j.val % 16 := by rw [i2_post, usize_and_15_val]
+  have e3 : i3.val = j.val % 16 := by rw [i3_post, usize_and_15_val]
+  have e4 : i4.val = j.val % 16 := by rw [i4_post, usize_and_15_val]
+  have e6 : i6.val = j.val % 16 := by rw [i6_post, usize_and_15_val]
+  have e8 : i8.val = j.val % 16 := by rw [i8_post, usize_and_15_val]
+  have e10 : i10.val = j.val % 16 := by rw [i10_post, usize_and_15_val]
+  have e12 : i12.val = j.val % 16 := by rw [i12_post, usize_and_15_val]
+  have e14 : i14.val = j.val % 16 := by rw [i14_post, usize_and_15_val]
+  have hxj : xj = (self.gw.w_x.val[j.val / 16]!).val[j.val % 16]! := by
+    have A := a_post.trans (U2rs.gb _ _ _).symm
+    have B := xj_post.trans (U2rs.gb _ _ _).symm
+    rw [B, A, hiv, e1]
+  have hyj : yj = (self.gw.w_y.val[j.val / 16]!).val[j.val % 16]! := by
+    have A := a1_post.trans (U2rs.gb _ _ _).symm
+    have B := yj_post.trans (U2rs.gb _ _ _).symm
+    rw [B, A, hiv, e2]
+  have hzj : zj = (self.gw.w_z.val[j.val / 16]!).val[j.val % 16]! := by
+    have A := a2_post.trans (U2rs.gb _ _ _).symm
+    have B := zj_post.trans (U2rs.gb _ _ _).symm
+    rw [B, A, hiv, e3]
+  have hi5 : i5 = ((self.gw.w_f.val[0]!).val[j.val / 16]!).val[j.val % 16]! := by
+    have A := a3_post.trans (U2rs.gb _ _ _).symm
+    have B := a4_post.trans (U2rs.gb _ _ _).symm
+    have C := i5_post.trans (U2rs.gb _ _ _).symm
+    rw [C, B, A, hiv, e4]
+  have hi7 : i7 = ((self.gw.w_f.val[1]!).val[j.val / 16]!).val[j.val % 16]! := by
+    have A := a5_post.trans (U2rs.gb _ _ _).symm
+    have B := a6_post.trans (U2rs.gb _ _ _).symm
+    have C := i7_post.trans (U2rs.gb _ _ _).symm
+    rw [C, B, A, hiv, e6]
+  have hi9 : i9 = ((self.gw.w_f.val[2]!).val[j.val / 16]!).val[j.val % 16]! := by
+    have A := a7_post.trans (U2rs.gb _ _ _).symm
+    have B := a8_post.trans (U2rs.gb _ _ _).symm
+    have C := i9_post.trans (U2rs.gb _ _ _).symm
+    rw [C, B, A, hiv, e8]
+  have hi11 : i11 = ((self.gw.w_f.val[3]!).val[j.val / 16]!).val[j.val % 16]! := by
+    have A := a9_post.trans (U2rs.gb _ _ _).symm
+    have B := a10_post.trans (U2rs.gb _ _ _).symm
+    have C := i11_post.trans (U2rs.gb _ _ _).symm
+    rw [C, B, A, hiv, e10]
+  have hi13 : i13 = ((self.gw.w_f.val[4]!).val[j.val / 16]!).val[j.val % 16]! := by
+    have A := a11_post.trans (U2rs.gb _ _ _).symm
+    have B := a12_post.trans (U2rs.gb _ _ _).symm
+    have C := i13_post.trans (U2rs.gb _ _ _).symm
+    rw [C, B, A, hiv, e12]
+  have hi15 : i15 = ((self.gw.w_f.val[5]!).val[j.val / 16]!).val[j.val % 16]! := by
+    have A := a13_post.trans (U2rs.gb _ _ _).symm
+    have B := a14_post.trans (U2rs.gb _ _ _).symm
+    have C := i15_post.trans (U2rs.gb _ _ _).symm
+    rw [C, B, A, hiv, e14]
+  have hfj : Array.make 6#usize [ i5, i7, i9, i11, i13, i15 ] = fjArr self.gw.w_f (j.val / 16) (j.val % 16) := by
+    unfold fjArr
+    simp only [hi5, hi7, hi9, hi11, hi13, hi15]
+  have hf : ∀ d < 6, ((fjArr self.gw.w_f (j.val / 16) (j.val % 16)).val[d]!) = 0#i16 ∨
+      ((fjArr self.gw.w_f (j.val / 16) (j.val % 16)).val[d]!) = 1#i16 := by
+    intro d hd
+    have h' := hf3 d hd (j.val / 16) hq (j.val % 16) hr
+    rcases (show d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 by omega) with rfl|rfl|rfl|rfl|rfl|rfl <;> exact h'
+  rw [hfj, hxj, hyj, hzj]
+  exact d_chunk_loop_wp self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_f c _ _ _ _ _ hc hx hy hz
+    (hx _ hq _ hr) (hy _ hq _ hr) (hz _ hq _ hr) hf hf3
+
 end U2rs.WalkTables
