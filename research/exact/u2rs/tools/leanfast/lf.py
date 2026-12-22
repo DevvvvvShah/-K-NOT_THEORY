@@ -432,4 +432,6 @@ def main():
     bad = [n for n in names if not check(rel, n, full, brief=not full)]
     print(f'{len(names)} checked, {len(names)-len(bad)} OK, {len(bad)} not OK' + (': ' + ' '.join(bad) if bad else '')); return 1 if bad else 0
 
-if __name__ == '__main__': sys.exit(main())
+if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))   # so that `run` kills its lean process
+    sys.exit(main())

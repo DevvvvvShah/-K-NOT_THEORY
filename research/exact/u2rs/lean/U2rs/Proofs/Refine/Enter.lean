@@ -1,0 +1,357 @@
+import U2rs.Proofs.Refine.Step
+
+/-! # `step_body` at the letter of `w` enters the child node of `w` -/
+
+open Aeneas Aeneas.Std Result
+
+namespace U2rs.Refine
+open U2rs
+
+theorem nodeInv_st {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeInv w s occ st)
+    (x : u2rs.search.Stats) : NodeInv w { s with st := x } occ st :=
+  { good := h.good, rel := rel_congr h.rel rfl, inv := inv_congr h.inv rfl h.inv.nobs_rng h.inv.npend_rng
+    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, clean := h.clean, obs_len := h.obs_len
+    pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup
+    ray := h.ray, gw := h.gw, wi := h.wi, ends := h.ends }
+
+theorem clean_push {s s2 : Srch} {n : Nat} (h : CinfClean s) (hn : n < 131072)
+    (e : s2.cinf.val = s.cinf.val.set n (s.cinf.val[n]! ||| 128#u8)) : CinfClean s2 := by
+  obtain ⟨h1, h2⟩ := h
+  refine ⟨by rw [e, List.length_set]; exact h1, fun p hp => ?_⟩
+  rw [e, gsetv _ _ _ _ (by omega)]
+  split
+  · exact u8_or128_low _ (h2 n hn)
+  · exact h2 p hp
+
+set_option maxHeartbeats 1000000 in
+/-- `update2` after a head push with the letter `dn` of `w`; `sC` is the pushed state, `s` the parent -/
+theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
+    {dn : Nat} {nx li ofa ola r1 : Std.I32} {b : Bool}
+    (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ 48)
+    (hd6 : dn < 6) (hnx : nx.val = (L42.mv st.hdE dn : Int)) (hnxlt : L42.mv st.hdE dn < 131072)
+    (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.T)
+    (hst : L42.headStep occ 48 st dn (48 - st.H - st.T) false false false = some st1)
+    (hG : L42.SP.Good w (occ.set! st1.hdE true) st1)
+    (hRC : Rel sC (occ.set! (L42.mv st.hdE dn) true) st1 48) (hIC : Inv sC) (laC : LaOk sC st1) (faC : FaOk sC st1)
+    (hcC : Campaign sC.c) (hclC : CinfClean sC) (c2 : sC.obs = s.obs) (c3 : sC.nobs = s.nobs)
+    (c4 : sC.pend = s.pend) (c5 : sC.npend = s.npend) (c8 : sC.rayidx = s.rayidx) (hgwC : GwReach sC.gw)
+    (xhd : sC.hd.val = (st1.hdE : Int)) (xtl : sC.tl.val = (st1.tlE : Int))
+    (hli : li = s.nh) (hola : ola = s.la.val[ax dn]!) (hr1 : r1.val = (48 - st.H - st.T - 1 : Int))
+    (hupd : u2rs.search.Search.update2 sC 0#i32 li nx ofa ola r1 = ok (b, s3)) :
+    b = true ∧ NodeInv w s3 (occ.set! st1.hdE true) st1 ∧ Keep sC s3 ∧
+      ∀ j : Nat, j < 58 → j ≠ st.H + st.T + 1 → wiRow s3.gw j = wiRow sC.gw j := by
+  obtain ⟨-, -, P1, P2, hcurt, hpsi, hP2, hfine, haot, eH, eT, ehp, ehd, etp, etd, ec⟩ := headStep_parts hst
+  have ehdE : st1.hdE = L42.mv st.hdE dn := by unfold L42.St.hdE; rw [ehp]; rfl
+  have etlE : st1.tlE = st.tlE := by unfold L42.St.tlE; rw [etp]
+  have hsz : occ.size = 131072 := hI.good.size
+  rw [ehdE] at hG
+  have hso : L42.TreeL42.stepOpt ⟨48, 0, 1, 0, 1, 0, 0, false, false, false⟩ 0 (47 - st.H - st.T) occ st dn = some st1 := by
+    unfold L42.TreeL42.stepOpt
+    rw [if_pos (by decide), show 47 - st.H - st.T + 1 = 48 - st.H - st.T by omega]; exact hst
+  have hT1 := L42.TreeL42.stepOpt_TInv hI.tinv hd6 hso
+  have hO1 := U2rsLeaf.stepOpt_OInv _ 0 _ occ st st1 dn hI.tinv hI.oinv hd6 hso
+  have hnd1 := U2rsLeaf.stepOpt_PendNodup _ 0 _ occ st st1 dn hI.tinv hI.oinv (fun ob h => (hI.nodup ob h).2) hd6 hso
+  rw [if_pos (by decide), ehdE] at hO1
+  have hbLlen : st.backL.length = st.H + st.T := lside_len hI.rel 0
+  generalize hnxn : L42.mv st.hdE dn = nxn at *
+  -- the first loop
+  rw [update2_eq_pre] at hupd
+  have hnpv : (sC.npend.val[st.H + st.T]!).val ≤ 2 * (st.H + st.T) := by rw [c5]; exact hI.npend
+  have hnbv : sC.nobs.val ≤ 2 * (st.H + st.T) := by rw [c3]; exact hI.nobs
+  have hpdl : sC.pend.val.length = 58 := by rw [c4]; exact hI.pend_len
+  have hobl : sC.obs.val.length = 224 := by rw [c2]; exact hI.obs_len
+  have hCnh := hRC.hH
+  have hCnt := hRC.hT
+  obtain ⟨⟨t1, a, v, nn⟩, -, ⟨ht1, ha, hvl, hvo, hnn, hPR0, hLt0⟩, hupd⟩ := step_ok
+    (upd2Pre_spec sC st.H st.T nxn st.pend (st.pend.filter fun ob => !(ob.contains nxn)) nx hnx hnxlt
+      (by rw [hCnh, hCnt, eH, eT]; push_cast; ring) (by omega) (by omega) (by omega) (by omega) (by omega)
+      (by rw [c2, c4, c5]; exact hI.pend)
+      (by rw [c3, c4, c5]; exact hI.lt)
+      (fun ob h1 h2 => mem_filter_not_contains h1 h2)) hupd
+  dsimp only at ht1 ha hvl hvo hnn hPR0 hLt0 hupd
+  have hbVlen : st.backV.length = st.H + st.T + 1 := by
+    unfold L42.St.backV
+    rw [List.length_append, List.length_drop, List.length_reverse, hI.rel.hp_len, hI.rel.tp_len]; omega
+  have hbL1 : st1.backL = dn :: st.backL := backL_cons_hd ehd etd
+  have hbV1 : st1.backV = nxn :: st.backV := by unfold L42.St.backV; rw [ehp, etp]; rfl
+  obtain ⟨s4, nn4, e4, hI4, hF4, hPR4, hLt4, hnn4, hnb4, he4⟩ := upd2Mid_head_pre sC hIC st occ nxn dn
+    (st.pend.filter fun ob => !(ob.contains nxn)) P1 P2 li nx ofa ola r1 t1 nn a v hd6
+    (by rw [hli]; exact hI.rel.hH) hnx (by rw [hCnh, eH]; push_cast; rfl) (by rw [hCnt, eT]) (by omega) ht1
+    (by have := hRC.backL_get 0 (by omega)
+        rw [hbL1, eH, show 60 + (st.H + 1) - 1 - 0 = (60 + (st.H : Int)).toNat by omega] at this; exact this)
+    hbLlen hbVlen
+    (by intro p hp
+        have := hRC.backL_get (p + 1) (by omega)
+        rw [hbL1, eH, show 60 + (st.H + 1) - 1 - (p + 1) = (60 + (st.H : Int) - 1 - p).toNat by omega,
+          List.getElem!_cons_succ] at this
+        exact this)
+    (by intro p hp
+        exact backL_small hI.rel p hp)
+    (by intro p hp
+        have := backV_get hRC (p + 1) (by omega)
+        rw [hbV1, eH, show 60 + (st.H + 1) - (p + 1) = (60 + (st.H : Int) - p).toNat by omega,
+          List.getElem!_cons_succ] at this
+        exact this)
+    (by intro h1
+        have l1 := hI.rel.hd_len
+        have l2 := hI.rel.hp_len
+        have a1 := hRC.hd (st.H - 1) (by omega)
+        have a2 := hRC.hp (st.H - 1) (by omega)
+        rw [ehd, eH, show st.H + 1 - 1 - (st.H - 1) = 0 + 1 by omega, List.getElem!_cons_succ] at a1
+        rw [ehp, eH, show st.H + 1 - (st.H - 1) = 1 + 1 by omega, List.getElem!_cons_succ] at a2
+        have b1 : st.hd.headD 0 = st.hd[0]! := by 
+          cases hh : st.hd with
+          | nil => rw [hh] at l1; simp at l1; omega
+          | cons x xs => rfl
+        have b2 : st.hp.getD 1 0 = st.hp[1]! := by
+          rw [gb _ _ (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl
+        refine ⟨?_, ?_, ?_⟩
+        · rw [show (60 + (st.H : Int) - 1).toNat = 60 + (st.H - 1) by omega, a1, b1]
+        · rw [b1, gb _ _ (by omega)]; exact hI.rel.hd_small _ (List.getElem_mem _)
+        · rw [show (60 + (st.H : Int) - 1).toNat = 60 + (st.H - 1) by omega, a2, b2])
+    (by have := backV_get hRC 0 (by omega)
+        rw [hbV1, eH, show 60 + (st.H + 1) - 0 = (60 + (st.H : Int) + 1).toNat by omega] at this; exact this)
+    (by intro p hp
+        rw [hRC.occR p hp, getD_set _ _ _ (by omega)]
+        unfold L42.occ' L42.occAt
+        by_cases hpn : p = nxn <;> simp [hpn])
+    hRC.alw
+    (laOk_to_hla hI.la hd6 hola) hvl hvo (by omega) ⟨by omega, by omega⟩ (by omega)
+    hPR0 hLt0 hcurt hpsi hcC.crank (by rw [hcC.tau]; rfl)
+  rw [e4] at hupd
+  have hends1 : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T := by
+    rw [eH, eT]; intro h; exact ⟨by omega, hends (by omega)⟩
+  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := sC) hS hN (by omega) hG hRC hT1 hO1 hnd1 laC faC hcC
+    hclC hobl hpdl xhd xtl
+    (by rw [c8]; exact hI.ray) hgwC hends1 (by omega) (by omega) hI4 hF4 hPR4 hLt4 (by omega) (by omega)
+    (by rw [← ha]; exact he4) hP2
+    (by rw [ehdE, etlE, eH, eT, show 48 - (st.H + 1) - st.T = 48 - st.H - st.T - 1 by omega]; exact hfine)
+    (by rw [ehdE, etlE]; exact haot) (by rw [hr1, eH, eT]; push_cast; ring) hupd
+  refine ⟨r1b, by rw [ehdE]; exact r2b, r3b, fun j hj hne => r4b j hj (by omega)⟩
+
+set_option maxHeartbeats 1000000 in
+/-- the tests after a head push with the letter of `w` -/
+theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
+    {d t r nx : Std.I32} {au : Std.Usize} {sv : u2rs.search.StepSave} {b fchg : Bool}
+    (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ 48)
+    (hd : d.val = (Lean42.Spec.dir w st.H : Int)) (hau : au.val = ax (Lean42.Spec.dir w st.H))
+    (hnx : nx.val = (L42.mv st.hdE (Lean42.Spec.dir w st.H) : Int))
+    (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (48 - st.H - st.T : Int))
+    (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.T)
+    (hst : L42.headStep occ 48 st (Lean42.Spec.dir w st.H) (48 - st.H - st.T) false false false = some st1)
+    (hG : L42.SP.Good w (occ.set! st1.hdE true) st1)
+    (hpush : u2rs.search.Search.step_push s 0#i32 d t nx au = ok (sv, s2))
+    (htests : u2rs.search.Search.step_tests s2 0#i32 d t r nx sv = ok ((b, fchg), s3)) :
+    b = true ∧ NodeInv w s3 (occ.set! st1.hdE true) st1 ∧ Keep s2 s3 ∧
+      ∀ j : Nat, j < 58 → j ≠ st.H + st.T + 1 → wiRow s3.gw j = wiRow s.gw j := by
+  have hd6 : Lean42.Spec.dir w st.H < 6 := L42.SP.dir_lt hS.1.2.1 _
+  have hwi : s.gw.wi_ok.val[st.H + st.T]! = true →
+      (s.gw.wi_dead.val[st.H + st.T]!).val.testBit (Lean42.Spec.dir w st.H) = false := hI.wi
+  obtain ⟨-, -, P1, P2, -, -, -, -, -, eH, eT, ehp, ehd, etp, etd, ec⟩ := headStep_parts hst
+  generalize Lean42.Spec.dir w st.H = dn at hd hau hnx hst hd6 hwi eH eT ehp ehd etp etd ec
+  have ehdE : st1.hdE = L42.mv st.hdE dn := by unfold L42.St.hdE; rw [ehp]; rfl
+  have etlE : st1.tlE = st.tlE := by unfold L42.St.tlE; rw [etp]
+  have P := push_inv s 0#i32 d t nx au hI.inv.occ_len hI.inv.cinf_len hpush
+  have X := push_extra s 0#i32 d t nx au hpush
+  obtain ⟨kc, ka, kobs, knobs, kpend, knpend, kgw, kst, kout, kray, -⟩ := push_keeps P.frame
+  dsimp only at kc ka kobs knobs kpend knpend kgw kst kout kray
+  obtain ⟨⟨ho, hci, hnh, hnt, hli, hpb⟩, hB, -, -⟩ := P.head rfl
+  dsimp only at ho hci hnh hnt hli hpb
+  have hsz : occ.size = 131072 := hI.good.size
+  have hG0 := hG
+  rw [ehdE] at hG
+  set nxn := L42.mv st.hdE dn with hnxn
+  have hnxlt : nxn < 131072 := by have := P.nx_rng; omega
+  have hR2 : Rel s2 (occ.set! nxn true) st1 48 :=
+    rel_push_head hI.rel hsz (by omega) hI.inv.occ_len hI.inv.cinf_len P X hd hd6 hnx hau eH eT ehp ehd etp etd ec
+  have hla1 : LaOk s2 st1 := laOk_push_head hI.la hB hI.rel.hH hau hd6 eH eT (backL_cons_hd ehd etd)
+  have hbLlen : st.backL.length = st.H + st.T := lside_len hI.rel 0
+  have hfLlen : st.fwdL.length = st.H + st.T := lside_len hI.rel 1
+  have hfa1 : FaOk s2 st1 := faOk_push_head hI.fa hB hI.rel.hH (by omega) hau hd6 eH eT hfLlen (fwdL_append_hd ehd etd)
+  have hcfg2 : Campaign s2.c := by rw [kc]; exact hI.cfg
+  have hcl2 : CinfClean s2 := clean_push hI.clean hnxlt (by rw [hci, hnx]; rfl)
+  have nptest : ∀ j (h : j < s2.npend.val.length), (s2.npend.val[j]).val ≤ 224 := by rw [knpend]; exact hI.inv.npend_rng
+  have hI2 : Inv s2 := inv_of_good hS hN hG hR2 (by rw [ho, List.length_set]; exact hI.inv.occ_len)
+    (by rw [hci, List.length_set]; exact hI.inv.cinf_len) (by rw [ka]; exact hI.inv.allowed_len)
+    (by rw [knobs]; exact hI.inv.nobs_rng) nptest
+  -- the tests before `update2`
+  obtain ⟨q, o, l, u, x, r1, hr1, hupd⟩ := tests_inv (T := st.H + st.T) (n := dn) hcfg2 (by rw [ht]; push_cast; rfl) hd (by omega)
+    (fun _ => by rw [kgw]; exact hwi) htests
+  have xhd : s2.hd.val = (st1.hdE : Int) := by
+    rw [X.hd, hR2.hH, show (60 + (st1.H : Int)).toNat = 60 + st1.H by omega]; exact hR2.hdE_eq
+  have xtl : s2.tl.val = (st1.tlE : Int) := by
+    rw [X.tl, hR2.hT, show (60 - (st1.T : Int)).toNat = 60 - st1.T by omega]; exact hR2.tlE_eq
+  obtain ⟨f1, f2, f3, f4⟩ := upd_head W
+    (sC := { s2 with gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
+    hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
+    (inv_congr hI2 rfl hI2.nobs_rng hI2.npend_rng) hla1 hfa1 hcfg2 hcl2 kobs knobs kpend knpend kray
+    (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hB.2.2.2.2, hau])
+    (by rw [hr1, hr]) hupd
+  exact ⟨f1, f2, f3, fun j hj hne => by rw [f4 j hj hne]; show wiRow s2.gw j = _; rw [kgw]⟩
+
+set_option maxHeartbeats 1000000 in
+/-- `update2` after a tail push with the letter `dn` of `w`; `sC` is the pushed state, `s` the parent -/
+theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
+    {dn : Nat} {nx li ofa ola r1 : Std.I32} {b : Bool}
+    (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ 48)
+    (hd6 : dn < 6) (hnx : nx.val = (L42.back st.tlE dn : Int)) (hnxlt : L42.back st.tlE dn < 131072)
+    (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.H)
+    (hst : L42.tailStep occ 48 st dn (48 - st.H - st.T) false false false = some st1)
+    (hG : L42.SP.Good w (occ.set! st1.tlE true) st1)
+    (hRC : Rel sC (occ.set! (L42.back st.tlE dn) true) st1 48) (hIC : Inv sC) (laC : LaOk sC st1) (faC : FaOk sC st1)
+    (hcC : Campaign sC.c) (hclC : CinfClean sC) (c2 : sC.obs = s.obs) (c3 : sC.nobs = s.nobs)
+    (c4 : sC.pend = s.pend) (c5 : sC.npend = s.npend) (c8 : sC.rayidx = s.rayidx) (hgwC : GwReach sC.gw)
+    (xhd : sC.hd.val = (st1.hdE : Int)) (xtl : sC.tl.val = (st1.tlE : Int))
+    (hli : li.val = -(s.nt.val + 1)) (hofa : ofa = s.fa.val[ax dn]!) (hr1 : r1.val = (48 - st.H - st.T - 1 : Int))
+    (hupd : u2rs.search.Search.update2 sC 1#i32 li nx ofa ola r1 = ok (b, s3)) :
+    b = true ∧ NodeInv w s3 (occ.set! st1.tlE true) st1 ∧ Keep sC s3 ∧
+      ∀ j : Nat, j < 58 → j ≠ st.H + st.T + 1 → wiRow s3.gw j = wiRow sC.gw j := by
+  obtain ⟨-, -, P1, P2, hcurt, hpsi, hP2, hfine, haot, eH, eT, ehp, ehd, etp, etd, ec⟩ := tailStep_parts hst
+  have ehdE : st1.hdE = st.hdE := by unfold L42.St.hdE; rw [ehp]
+  have etlE : st1.tlE = L42.back st.tlE dn := by unfold L42.St.tlE; rw [etp]; rfl
+  have hsz : occ.size = 131072 := hI.good.size
+  rw [etlE] at hG
+  have hso : L42.TreeL42.stepOpt ⟨48, 0, 1, 0, 1, 0, 0, false, false, false⟩ 1 (47 - st.H - st.T) occ st dn = some st1 := by
+    unfold L42.TreeL42.stepOpt
+    rw [if_neg (by decide), show 47 - st.H - st.T + 1 = 48 - st.H - st.T by omega]; exact hst
+  have hT1 := L42.TreeL42.stepOpt_TInv hI.tinv hd6 hso
+  have hO1 := U2rsLeaf.stepOpt_OInv _ 1 _ occ st st1 dn hI.tinv hI.oinv hd6 hso
+  have hnd1 := U2rsLeaf.stepOpt_PendNodup _ 1 _ occ st st1 dn hI.tinv hI.oinv (fun ob h => (hI.nodup ob h).2) hd6 hso
+  rw [if_neg (by decide), etlE] at hO1
+  have hfLlen : st.fwdL.length = st.H + st.T := lside_len hI.rel 1
+  generalize hnxn : L42.back st.tlE dn = nxn at *
+  -- the first loop
+  rw [update2_eq_pre] at hupd
+  have hnpv : (sC.npend.val[st.H + st.T]!).val ≤ 2 * (st.H + st.T) := by rw [c5]; exact hI.npend
+  have hnbv : sC.nobs.val ≤ 2 * (st.H + st.T) := by rw [c3]; exact hI.nobs
+  have hpdl : sC.pend.val.length = 58 := by rw [c4]; exact hI.pend_len
+  have hobl : sC.obs.val.length = 224 := by rw [c2]; exact hI.obs_len
+  have hCnh := hRC.hH
+  have hCnt := hRC.hT
+  obtain ⟨⟨t1, a, v, nn⟩, -, ⟨ht1, ha, hvl, hvo, hnn, hPR0, hLt0⟩, hupd⟩ := step_ok
+    (upd2Pre_spec sC st.H st.T nxn st.pend (st.pend.filter fun ob => !(ob.contains nxn)) nx hnx hnxlt
+      (by rw [hCnh, hCnt, eH, eT]; push_cast; ring) (by omega) (by omega) (by omega) (by omega) (by omega)
+      (by rw [c2, c4, c5]; exact hI.pend)
+      (by rw [c3, c4, c5]; exact hI.lt)
+      (fun ob h1 h2 => mem_filter_not_contains h1 h2)) hupd
+  dsimp only at ht1 ha hvl hvo hnn hPR0 hLt0 hupd
+  have hfVlen : st.fwdV.length = st.H + st.T + 1 := by
+    unfold L42.St.fwdV
+    rw [List.length_append, List.length_drop, List.length_reverse, hI.rel.hp_len, hI.rel.tp_len]; omega
+  have hfL1 : st1.fwdL = dn :: st.fwdL := fwdL_cons_td ehd etd
+  have hfV1 : st1.fwdV = nxn :: st.fwdV := by unfold L42.St.fwdV; rw [ehp, etp]; rfl
+  obtain ⟨s4, nn4, e4, hI4, hF4, hPR4, hLt4, hnn4, hnb4, he4⟩ := upd2Mid_tail_pre sC hIC st occ nxn dn
+    (st.pend.filter fun ob => !(ob.contains nxn)) P1 P2 li nx ofa ola r1 t1 nn a v hd6
+    (by rw [hli, hI.rel.hT]) hnx (by rw [hCnh, eH]) (by rw [hCnt, eT]; push_cast; rfl) (by omega) ht1
+    (by have := hRC.fwdL_get 0 (by omega)
+        rw [hfL1, eT, show 60 - (st.T + 1) + 0 = (60 - ((st.T : Int) + 1)).toNat by omega] at this; exact this)
+    hfLlen hfVlen
+    (by intro p hp
+        have := hRC.fwdL_get (p + 1) (by omega)
+        rw [hfL1, eT, show 60 - (st.T + 1) + (p + 1) = (60 - (st.T : Int) + p).toNat by omega,
+          List.getElem!_cons_succ] at this
+        exact this)
+    (by intro p hp
+        exact fwdL_small hI.rel p hp)
+    (by intro p hp
+        have := fwdV_get hRC (p + 1) (by omega)
+        rw [hfV1, eT, show 60 - (st.T + 1) + (p + 1) = (60 - (st.T : Int) + p).toNat by omega,
+          List.getElem!_cons_succ] at this
+        exact this)
+    (by intro h1
+        have l1 := hI.rel.td_len
+        have l2 := hI.rel.tp_len
+        have a1 := hRC.td st.T h1 (by omega)
+        have a2 := hRC.tp (st.T - 1) (by omega)
+        rw [etd, eT, show st.T + 1 - st.T = 0 + 1 by omega, List.getElem!_cons_succ] at a1
+        rw [etp, eT, show st.T + 1 - (st.T - 1) = 1 + 1 by omega, List.getElem!_cons_succ] at a2
+        have b1 : st.td.headD 0 = st.td[0]! := by
+          cases hh : st.td with
+          | nil => rw [hh] at l1; simp at l1; omega
+          | cons x xs => rfl
+        have b2 : st.tp.getD 1 0 = st.tp[1]! := by
+          rw [gb _ _ (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl
+        refine ⟨?_, ?_, ?_⟩
+        · rw [show (60 - (st.T : Int)).toNat = 60 - st.T by omega, a1, b1]
+        · rw [b1, gb _ _ (by omega)]; exact hI.rel.td_small _ (List.getElem_mem _)
+        · rw [show (60 - (st.T : Int) + 1).toNat = 60 - (st.T - 1) by omega, a2, b2])
+    (by have := fwdV_get hRC 0 (by omega)
+        rw [hfV1, eT, show 60 - (st.T + 1) + 0 = (60 - ((st.T : Int) + 1)).toNat by omega] at this; exact this)
+    (by intro p hp
+        rw [hRC.occR p hp, getD_set _ _ _ (by omega)]
+        unfold L42.occ' L42.occAt
+        by_cases hpn : p = nxn <;> simp [hpn])
+    hRC.alw
+    (faOk_to_hla hI.fa hd6 hofa) hvl hvo (by omega) ⟨by omega, by omega⟩ (by omega)
+    hPR0 hLt0 hcurt hpsi hcC.crank (by rw [hcC.tau]; rfl)
+  rw [e4] at hupd
+  have hends1 : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T := by
+    rw [eH, eT]; intro h; exact ⟨hends (by omega), by omega⟩
+  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := sC) hS hN (by omega) hG hRC hT1 hO1 hnd1 laC faC hcC
+    hclC hobl hpdl xhd xtl
+    (by rw [c8]; exact hI.ray) hgwC hends1 (by omega) (by omega) hI4 hF4 hPR4 hLt4 (by omega) (by omega)
+    (by rw [← ha]; exact he4) hP2
+    (by rw [ehdE, etlE, eH, eT, show 48 - st.H - (st.T + 1) = 48 - st.H - st.T - 1 by omega]; exact hfine)
+    (by rw [ehdE, etlE]; exact haot) (by rw [hr1, eH, eT]; push_cast; ring) hupd
+  refine ⟨r1b, by rw [etlE]; exact r2b, r3b, fun j hj hne => r4b j hj (by omega)⟩
+
+set_option maxHeartbeats 1000000 in
+/-- the tests after a tail push with the letter of `w` -/
+theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
+    {e : Nat} {d t r nx : Std.I32} {au : Std.Usize} {sv : u2rs.search.StepSave} {b fchg : Bool}
+    (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ 48)
+    (hd : (d ^^^ 1#i32).val = (e : Int)) (hd6 : e < 6) (hd0 : 0 ≤ d.val) (hau : au.val = ax e)
+    (hnx : nx.val = (L42.back st.tlE e : Int))
+    (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (48 - st.H - st.T : Int))
+    (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.H)
+    (hst : L42.tailStep occ 48 st e (48 - st.H - st.T) false false false = some st1)
+    (hG : L42.SP.Good w (occ.set! st1.tlE true) st1)
+    (hpush : u2rs.search.Search.step_push s 1#i32 d t nx au = ok (sv, s2))
+    (htests : u2rs.search.Search.step_tests s2 1#i32 d t r nx sv = ok ((b, fchg), s3)) :
+    b = true ∧ NodeInv w s3 (occ.set! st1.tlE true) st1 ∧ Keep s2 s3 ∧
+      ∀ j : Nat, j < 58 → j ≠ st.H + st.T + 1 → wiRow s3.gw j = wiRow s.gw j := by
+  have hwi : s.gw.wi_ok.val[st.H + st.T]! = true →
+      (s.gw.wi_dead.val[st.H + st.T]!).val.testBit (Lean42.Spec.dir w st.H) = false := hI.wi
+  obtain ⟨-, -, P1, P2, -, -, -, -, -, eH, eT, ehp, ehd, etp, etd, ec⟩ := tailStep_parts hst
+  have ehdE : st1.hdE = st.hdE := by unfold L42.St.hdE; rw [ehp]
+  have etlE : st1.tlE = L42.back st.tlE e := by unfold L42.St.tlE; rw [etp]; rfl
+  have P := push_inv s 1#i32 d t nx au hI.inv.occ_len hI.inv.cinf_len hpush
+  have X := push_extra s 1#i32 d t nx au hpush
+  obtain ⟨kc, ka, kobs, knobs, kpend, knpend, kgw, kst, kout, kray, -⟩ := push_keeps P.frame
+  dsimp only at kc ka kobs knobs kpend knpend kgw kst kout kray
+  obtain ⟨hB, -, -⟩ := P.tail (by decide)
+  obtain ⟨ho, hci, hnt, hnh, hli, hpb, -, -, -, hofa, -⟩ := id hB
+  dsimp only at ho hci hnh hnt hli hpb
+  have hsz : occ.size = 131072 := hI.good.size
+  have hG0 := hG
+  rw [etlE] at hG
+  set nxn := L42.back st.tlE e with hnxn
+  have hnxlt : nxn < 131072 := by have := P.nx_rng; omega
+  have hR2 : Rel s2 (occ.set! nxn true) st1 48 :=
+    rel_push_tail hI.rel hsz (by omega) hI.inv.occ_len hI.inv.cinf_len P X hd hd6 hnx hau eH eT ehp ehd etp etd ec
+  have hbLlen : st.backL.length = st.H + st.T := lside_len hI.rel 0
+  have hla1 : LaOk s2 st1 := laOk_push_tail hI.la hB hI.rel.hT (by omega) hau hd6 eH eT hbLlen (backL_append_td ehd etd)
+  have hfLlen : st.fwdL.length = st.H + st.T := lside_len hI.rel 1
+  have hfa1 : FaOk s2 st1 := faOk_push_tail hI.fa hB hI.rel.hT hau hd6 eH eT (fwdL_cons_td ehd etd)
+  have hcfg2 : Campaign s2.c := by rw [kc]; exact hI.cfg
+  have hcl2 : CinfClean s2 := clean_push hI.clean hnxlt (by rw [hci, hnx]; rfl)
+  have nptest : ∀ j (h : j < s2.npend.val.length), (s2.npend.val[j]).val ≤ 224 := by rw [knpend]; exact hI.inv.npend_rng
+  have hI2 : Inv s2 := inv_of_good hS hN hG hR2 (by rw [ho, List.length_set]; exact hI.inv.occ_len)
+    (by rw [hci, List.length_set]; exact hI.inv.cinf_len) (by rw [ka]; exact hI.inv.allowed_len)
+    (by rw [knobs]; exact hI.inv.nobs_rng) nptest
+  -- the tests before `update2`
+  obtain ⟨q, o, l, u, x, r1, hr1, hupd⟩ := tests_inv (T := st.H + st.T) (n := d.val.toNat) hcfg2 (by rw [ht]; push_cast; rfl) (by omega) (by omega)
+    (fun h => absurd h (by decide)) htests
+  have xhd : s2.hd.val = (st1.hdE : Int) := by
+    rw [X.hd, hR2.hH, show (60 + (st1.H : Int)).toNat = 60 + st1.H by omega]; exact hR2.hdE_eq
+  have xtl : s2.tl.val = (st1.tlE : Int) := by
+    rw [X.tl, hR2.hT, show (60 - (st1.T : Int)).toNat = 60 - st1.T by omega]; exact hR2.tlE_eq
+  obtain ⟨f1, f2, f3, f4⟩ := upd_tail W
+    (sC := { s2 with gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
+    hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
+    (inv_congr hI2 rfl hI2.nobs_rng hI2.npend_rng) hla1 hfa1 hcfg2 hcl2 kobs knobs kpend knpend kray
+    (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hofa, hau])
+    (by rw [hr1, hr]) hupd
+  exact ⟨f1, f2, f3, fun j hj hne => by rw [f4 j hj hne]; show wiRow s2.gw j = _; rw [kgw]⟩
+
+end U2rs.Refine

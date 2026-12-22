@@ -12,6 +12,9 @@ open Aeneas Aeneas.Std Result ControlFlow u2rs
 
 namespace U2rs
 
+def withPend (s : Srch) (v : alloc.vec.Vec (Std.Array Std.I32 224#usize)) (a : Std.Array Bool 58#usize) : Srch :=
+  { s with pend := v, gw := { s.gw with wi_ok := a } }
+
 /-- rule for a bind whose first part has a total spec, for any property of the whole program -/
 theorem spec_bind_prop {α β : Type} {e : Result α} {f : α → Result β} {P : α → Prop} {Q : Result β → Prop}
     (h : e ⦃ x => P x ⦄) (hf : ∀ a, P a → Q (f a)) : Q (Aeneas.Std.bind e f) := by
@@ -202,12 +205,12 @@ theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
     (hcrank : s.c.crank = false) (htau : s.c.tau.val = 0) :
     (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
       PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
-      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ s4.gw = { s.gw with wi_ok := a } ∧
-      s4.out = s.out ∧ s4.nwit = s.nwit ∧ s4.npend = s.npend) (upd2Mid s 0#i32 li nxr ofa ola r1 t a v nn) := by
+      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
+      s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) (upd2Mid s 0#i32 li nxr ofa ola r1 t a v nn) := by
   generalize hQ : (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
       PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
-      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ s4.gw = { s.gw with wi_ok := a } ∧
-      s4.out = s.out ∧ s4.nwit = s.nwit ∧ s4.npend = s.npend) = Q
+      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
+      s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) = Q
   unfold upd2Mid
   have hI0 : Inv { s with pend := v, gw := { s.gw with wi_ok := a } } :=
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
@@ -236,11 +239,8 @@ theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
   have halw0 : ∀ p, p < 131072 → ((({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).allowed.val[p]!).val ≠ 0 ↔ allowedR p = true) := halw
   have hlb0 : (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).lb.val[(60 + (st.H : Int)).toNat]!).val = (d : Int) := hlb_new
   have hnobs0_eq : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val = s.nobs.val := rfl
-  have hgw0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).gw = { s.gw with wi_ok := a } := rfl
-  have hout0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).out = s.out := rfl
-  have hnw0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nwit = s.nwit := rfl
-  have hnp0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).npend = s.npend := rfl
-  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at hgw0 hout0 hnw0 hnp0 hI0 hFr0 hPR0' hLt0' hobs0_lt hobs0_224 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
+  have heq0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = withPend s v a := rfl
+  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at heq0 hI0 hFr0 hPR0' hLt0' hobs0_lt hobs0_224 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
   refine spec_bind_prop (Q := Q) (lt_spec s0 li (by omega)) ?_
   intro e he_eq
   have he : e.val = d := by
@@ -295,11 +295,16 @@ theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
   have e1 := hAdd1.1
   have e2 := hAdd2.1
   rw [← hQ]
-  refine ⟨self2, nn2, rfl, hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_, ?_, ?_, ?_⟩
-  · rw [e2]; show self1.gw = _; rw [e1]; exact hgw0
-  · rw [e2]; show self1.out = _; rw [e1]; exact hout0
-  · rw [e2]; show self1.nwit = _; rw [e1]; exact hnw0
-  · rw [e2]; show self1.npend = _; rw [e1]; exact hnp0
+  refine ⟨self2, nn2, rfl, hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_⟩
+  clear hQ
+  generalize self2.obs = x1 at e2 ⊢
+  generalize self2.nobs = x2 at e2 ⊢
+  generalize self2.pend = x3 at e2 ⊢
+  generalize self1.obs = y1 at e1
+  generalize self1.nobs = y2 at e1
+  generalize self1.pend = y3 at e1
+  subst e2 e1 heq0
+  rfl
 
 set_option maxHeartbeats 1000000 in
 theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
@@ -335,12 +340,12 @@ theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
     (hcrank : s.c.crank = false) (htau : s.c.tau.val = 0) :
     (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
       PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
-      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ s4.gw = { s.gw with wi_ok := a } ∧
-      s4.out = s.out ∧ s4.nwit = s.nwit ∧ s4.npend = s.npend) (upd2Mid s 1#i32 li nxr ofa ola r1 t a v nn) := by
+      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
+      s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) (upd2Mid s 1#i32 li nxr ofa ola r1 t a v nn) := by
   generalize hQ : (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
       PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
-      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ s4.gw = { s.gw with wi_ok := a } ∧
-      s4.out = s.out ∧ s4.nwit = s.nwit ∧ s4.npend = s.npend) = Q
+      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
+      s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) = Q
   unfold upd2Mid
   have hI0 : Inv { s with pend := v, gw := { s.gw with wi_ok := a } } :=
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
@@ -369,11 +374,8 @@ theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
   have halw0 : ∀ p, p < 131072 → ((({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).allowed.val[p]!).val ≠ 0 ↔ allowedR p = true) := halw
   have hlb0 : (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).lb.val[(60 - ((st.T : Int) + 1)).toNat]!).val = (d : Int) := hlb_new
   have hnobs0_eq : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val = s.nobs.val := rfl
-  have hgw0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).gw = { s.gw with wi_ok := a } := rfl
-  have hout0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).out = s.out := rfl
-  have hnw0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nwit = s.nwit := rfl
-  have hnp0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).npend = s.npend := rfl
-  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at hgw0 hout0 hnw0 hnp0 hI0 hFr0 hPR0' hLt0' hobs0_lt hobs0_224 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
+  have heq0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = withPend s v a := rfl
+  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at heq0 hI0 hFr0 hPR0' hLt0' hobs0_lt hobs0_224 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
   refine spec_bind_prop (Q := Q) (lt_spec s0 li (by omega)) ?_
   intro e he_eq
   have he : e.val = d := by
@@ -428,11 +430,16 @@ theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
   have e1 := hAdd1.1
   have e2 := hAdd2.1
   rw [← hQ]
-  refine ⟨self2, nn2, rfl, hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_, ?_, ?_, ?_⟩
-  · rw [e2]; show self1.gw = _; rw [e1]; exact hgw0
-  · rw [e2]; show self1.out = _; rw [e1]; exact hout0
-  · rw [e2]; show self1.nwit = _; rw [e1]; exact hnw0
-  · rw [e2]; show self1.npend = _; rw [e1]; exact hnp0
+  refine ⟨self2, nn2, rfl, hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_⟩
+  clear hQ
+  generalize self2.obs = x1 at e2 ⊢
+  generalize self2.nobs = x2 at e2 ⊢
+  generalize self2.pend = x3 at e2 ⊢
+  generalize self1.obs = y1 at e1
+  generalize self1.nobs = y2 at e1
+  generalize self1.pend = y3 at e1
+  subst e2 e1 heq0
+  rfl
 
 theorem step_ok {α β : Type} {x : Result α} {f : α → Result β} {P : α → Prop} {r : β}
     (hs : x ⦃ a => P a ⦄) (h : (x >>= f) = ok r) : ∃ a, x = ok a ∧ P a ∧ f a = ok r := by
