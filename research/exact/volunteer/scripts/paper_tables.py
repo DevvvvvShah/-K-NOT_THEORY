@@ -68,7 +68,8 @@ def scaling(metrics: list[dict]) -> str:
     ):
         coords = " ".join(f"({(when(r) - t0).total_seconds() / 86400:.4f},{value(r):.3f})" for r in rows)
         out += [r"\begin{tikzpicture}", rf"\begin{{axis}}[xlabel={{days}}, ylabel={{{label}}}]",
-                rf"\addplot coordinates {{{coords}}};", r"\end{axis}", r"\end{tikzpicture}"]
+                rf"\addplot coordinates {{{coords}}};", r"\end{axis}", r"\end{tikzpicture}",
+                ""]  # a blank line: the two plots side by side are wider than a page
     return "\n".join(out) + "\n"
 
 

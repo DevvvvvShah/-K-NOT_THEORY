@@ -5,6 +5,9 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import os
+import shutil
+import subprocess
 import sys
 import unittest
 from datetime import datetime, timezone
@@ -18,6 +21,33 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 import verify_paper_bundle as vpb  # noqa: E402
+
+LEAN_CI = Path(__file__).resolve().parents[3] / "lean44" / "ci"
+
+
+def compile_cert(test: unittest.TestCase, cert: Path, namespace: str, expect_ok: bool = True) -> None:
+    """Compile a generated certificate with Lean (skips the test without lake)."""
+    home_bin = Path.home() / ".elan" / "bin"
+    env = dict(os.environ, PATH=f"{os.environ.get('PATH', '')}{os.pathsep}{home_bin}")
+    lake = shutil.which("lake", path=env["PATH"])
+    if lake is None:
+        test.skipTest("lake not installed")
+    run = lambda *args: subprocess.run([lake, *args], cwd=LEAN_CI, env=env, capture_output=True, text=True, timeout=600)
+    built = run("build", "L42.RangePerm")
+    test.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+    checked = cert.with_name(cert.stem + "Axioms.lean")
+    names = ["range_cert_ok", "cover_complete", "all_tasks"]
+    checked.write_text(cert.read_text("utf-8") + "".join(f"#print axioms {namespace}.{n}\n" for n in names), "utf-8")
+    res = run("env", "lean", str(checked))
+    out = res.stdout + res.stderr
+    if not expect_ok:
+        test.assertNotEqual(res.returncode, 0, out)
+        return
+    test.assertEqual(res.returncode, 0, out)
+    for n in names:
+        test.assertIn(f"'{namespace}.{n}'", out)
+    test.assertNotIn("sorryAx", out)
+    test.assertNotIn("ofReduceBool", out)  # what native_decide would leave
 
 SHA_A = "a" * 64
 SHA_B = "b" * 64
@@ -234,6 +264,25 @@ class TestEpochs(TempDirCase):
         self.assertFalse(out.accepted)
         self.assertIn("perm_a", out.reason)
 
+    def test_other_permutation_than_the_campaigns_is_rejected(self) -> None:
+        c = _make_range_campaign(total_tasks=100)
+        ledger = Ledger(Path(self.tmp) / "ledger", c.id)
+        result = {
+            "v": 1, "mode": "range", "campaign": c.id, "assignment": "b" * 32,
+            "fork": "alice/-K-NOT_THEORY", "run_id": "1003", "source_commit": COMMIT,
+            "check42_sha256": SHA_A, "u2rs_sha256": SHA_B, "total_tasks": 100,
+            "perm": "identity", "ranges": [],
+        }
+        rb = json.dumps(result).encode("utf-8")
+        out = attest.collect(
+            c, ledger, result_bytes=rb, attestation=_make_att(rb, run_id="1003"),
+            fork="alice/-K-NOT_THEORY", run_id="1003", assignment="b" * 32,
+            compare_status="identical", min_status="identical",
+            assigned_wus=[], assigned_ranges=[(0, 20)], expected_campaign=c.id,
+        )
+        self.assertFalse(out.accepted)
+        self.assertIn("is not the campaign's", out.reason)
+
     def test_stratified_audit_and_conflict(self) -> None:
         c = _make_range_campaign(total_tasks=1000)
         ledger = Ledger(Path(self.tmp) / "ledger", c.id)
@@ -294,11 +343,12 @@ class TestEpochs(TempDirCase):
         self.assertEqual(res["covered_tasks"], 40)
         self.assertEqual(res["perm_a"], pa)
         self.assertLess(res["quorum2_sdc_bound"], 1e-10)
-        lean_txt = cert_out.read_text(encoding="utf-8")
-        self.assertIn("L42.verifyRangeCert_sound_eq", lean_txt)
-        self.assertIn("by rfl", lean_txt)
-        self.assertNotIn("sorry", lean_txt)
-        self.assertNotIn("native_decide", lean_txt)
+        compile_cert(self, cert_out, "L42.CertTEST_RANGE")
+
+    def test_lean_cert_with_a_gap_does_not_compile(self) -> None:
+        cert = Path(self.tmp) / "CertGAP.lean"
+        vpb.emit_lean_cert("GAP", 40, attest.affine_multiplier(40), [[0, 10], [11, 40]], cert)
+        compile_cert(self, cert, "L42.CertGAP", expect_ok=False)
 
 
 if __name__ == "__main__":

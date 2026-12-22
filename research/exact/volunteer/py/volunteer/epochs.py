@@ -401,6 +401,12 @@ def decide_compacted(
     }
 
 
+def _require(ok: bool, message: str) -> None:
+    """Like `assert`, but still there under `python -O`."""
+    if not ok:
+        raise AssertionError(message)
+
+
 def verify_all_epochs(camp_dir: Path) -> Tuple[int, str, List[List[int]]]:
     """Full offline cryptographic verification of every sealed epoch + hash chain + active tail."""
     epochs_dir = camp_dir / "epochs"
@@ -410,29 +416,29 @@ def verify_all_epochs(camp_dir: Path) -> Tuple[int, str, List[List[int]]]:
     total_leaves = 0
 
     for idx, m in enumerate(manifest, start=1):
-        assert m["epoch"] == idx, f"Non-sequential epoch {m['epoch']} != {idx}"
-        assert m["prev_epoch_sha256"] == prev, f"Broken hash chain at epoch {idx}"
+        _require(m["epoch"] == idx, f"Non-sequential epoch {m['epoch']} != {idx}")
+        _require(m["prev_epoch_sha256"] == prev, f"Broken hash chain at epoch {idx}")
 
         header_copy = {k: v for k, v in m.items() if k != "epoch_sha256"}
         expected_sha = hashlib.sha256(b"\x02" + canon_bytes(header_copy)).hexdigest()
-        assert m["epoch_sha256"] == expected_sha, f"Epoch header hash mismatch at epoch {idx}"
+        _require(m["epoch_sha256"] == expected_sha, f"Epoch header hash mismatch at epoch {idx}")
 
         gz_blob = (epochs_dir / f"epoch-{idx:04d}.ndjson.gz").read_bytes()
-        assert hashlib.sha256(gz_blob).hexdigest() == m["gzip_sha256"], f"gzip SHA mismatch at epoch {idx}"
+        _require(hashlib.sha256(gz_blob).hexdigest() == m["gzip_sha256"], f"gzip SHA mismatch at epoch {idx}")
         raw_blob = gzip.decompress(gz_blob)
-        assert hashlib.sha256(raw_blob).hexdigest() == m["raw_sha256"], f"raw SHA mismatch at epoch {idx}"
+        _require(hashlib.sha256(raw_blob).hexdigest() == m["raw_sha256"], f"raw SHA mismatch at epoch {idx}")
 
         raw_lines = [ln for ln in raw_blob.splitlines() if ln]
-        assert len(raw_lines) == m["leaf_count"], f"leaf_count mismatch at epoch {idx}"
+        _require(len(raw_lines) == m["leaf_count"], f"leaf_count mismatch at epoch {idx}")
         root, _ = merkle_root_and_proof([hashlib.sha256(b"\x00" + ln).digest() for ln in raw_lines])
-        assert root == m["merkle_root"], f"Merkle root mismatch at epoch {idx}"
+        _require(root == m["merkle_root"], f"Merkle root mismatch at epoch {idx}")
 
         ep_cov: List[List[int]] = []
         for ln in raw_lines:
             r = json.loads(ln)
             insert_interval_bisect(ep_cov, int(r["lo"]), int(r["hi"]))
             insert_interval_bisect(cum_covered, int(r["lo"]), int(r["hi"]))
-        assert ep_cov == m["covered"], f"covered intervals mismatch at epoch {idx}"
+        _require(ep_cov == m["covered"], f"covered intervals mismatch at epoch {idx}")
 
         total_leaves += len(raw_lines)
         prev = m["epoch_sha256"]

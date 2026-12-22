@@ -321,6 +321,10 @@ def _check_range_result(result: object, c: Campaign, fork: str, assignment: str,
     if not _is_int(result.get("total_tasks")) or int(result["total_tasks"]) != total:
         errors.append(f"total_tasks {result.get('total_tasks')!r} does not match campaign total_tasks={total}")
     perm = str(result.get("perm") or "identity")
+    # [lo, hi) names different tasks under another permutation, so the campaign decides it
+    want_perm = str((c.runner or {}).get("perm") or "identity")
+    if perm != want_perm:
+        errors.append(f"perm {perm!r} is not the campaign's {want_perm!r}")
     expected_a = affine_multiplier(total) if perm == "affine-phi-v1" else 1
     top_perm_a = result.get("perm_a")
     if perm == "affine-phi-v1" and top_perm_a is not None:
@@ -352,6 +356,9 @@ def _check_range_result(result: object, c: Campaign, fork: str, assignment: str,
             continue
         rec_perm = str(rec.get("perm") or perm)
         rec_perm_a = rec.get("perm_a")
+        if rec_perm != want_perm:
+            errors.append(f"range [{lo}, {hi}): perm {rec_perm!r} is not the campaign's {want_perm!r}")
+            continue
         if rec_perm == "affine-phi-v1" and rec_perm_a is not None:
             if not _is_int(rec_perm_a) or int(rec_perm_a) != expected_a:
                 errors.append(f"range [{lo}, {hi}): perm_a {rec_perm_a!r} != expected {expected_a}")
