@@ -473,4 +473,91 @@ theorem d_chunk_wp (self : u2rs.search.Search) (j c : Std.Usize) (hj : j.val < 6
   exact d_chunk_loop_wp self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_f c _ _ _ _ _ hc hx hy hz
     (hx _ hq _ hr) (hy _ hq _ hr) (hz _ hq _ hr) hf hf3
 
+/-- what `prep_d` reads: bounded coordinates and 0/1 direction flags -/
+structure DIn (st : u2rs.search.Search) : Prop where
+  hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((st.gw.w_x.val[c']!).val[l']!).val ∧
+    ((st.gw.w_x.val[c']!).val[l']!).val ≤ 1000
+  hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((st.gw.w_y.val[c']!).val[l']!).val ∧
+    ((st.gw.w_y.val[c']!).val[l']!).val ≤ 1000
+  hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((st.gw.w_z.val[c']!).val[l']!).val ∧
+    ((st.gw.w_z.val[c']!).val[l']!).val ≤ 1000
+  hf : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+    (((st.gw.w_f.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((st.gw.w_f.val[d]!).val[c']!).val[l']!) = 1#i16
+
+/-- the off-diagonal entry `(j, c*16+l)` of the site distance table -/
+def dSite (self : u2rs.search.Search) (j c l : Nat) : Int :=
+  dVal self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_f
+    ((self.gw.w_x.val[j / 16]!).val[j % 16]!) ((self.gw.w_y.val[j / 16]!).val[j % 16]!)
+    ((self.gw.w_z.val[j / 16]!).val[j % 16]!) (fjArr self.gw.w_f (j / 16) (j % 16)) c l
+
+theorem d_row_loop_wp (self : u2rs.search.Search) (j nv : Std.Usize)
+    (row : Array (Array Std.I16 16#usize) 4#usize) (hj : j.val < 64) (hnv : nv.val ≤ 4) (D : DIn self) :
+    u2rs.gw3.Search.d_row_loop self j nv row 0#usize ⦃ res =>
+      ∀ c < nv.val, ∀ l < 16, ((res.val[c]!).val[l]!).val = dSite self j.val c l ⦄ := by
+  unfold u2rs.gw3.Search.d_row_loop
+  refine loop.spec_decr_nat (fun p => nv.val - p.2.val)
+    (fun p => p.2.val ≤ nv.val ∧ ∀ c, c < p.2.val → ∀ l < 16, ((p.1.val[c]!).val[l]!).val = dSite self j.val c l)
+    (fun r => ∀ c < nv.val, ∀ l < 16, ((r.val[c]!).val[l]!).val = dSite self j.val c l)
+    (fun p => u2rs.gw3.Search.d_row_loop.body self j nv p.1 p.2) (row, 0#usize) ?_
+    ⟨by show (0#usize).val ≤ nv.val; simp, fun c h => absurd h (by show ¬ c < (0#usize).val; simp)⟩
+  rintro ⟨o, c⟩ ⟨hle, hinv⟩
+  dsimp only at hle hinv ⊢
+  unfold u2rs.gw3.Search.d_row_loop.body
+  by_cases hc : c.val < nv.val
+  · have hlt : c < nv := hc
+    simp only [hlt, ite_true]
+    have hc4 : c.val < 4 := by omega
+    step with d_chunk_wp self j c hj hc4 D.hx D.hy D.hz D.hf as ⟨ a, ha ⟩
+    step as ⟨ o', ho' ⟩
+    step as ⟨ c1, hc1 ⟩
+    refine ⟨by omega, ?_, by omega⟩
+    intro c' hc' l hl
+    have hon : o.val.length = 4 := by rw [Std.Array.length_eq]; rfl
+    subst ho'
+    simp only [Std.Array.set_val_eq]
+    by_cases heq : c' = c.val
+    · subst heq
+      rw [U2rs.gs_self _ _ _ (by omega)]
+      exact ha l hl
+    · rw [U2rs.gs_ne _ _ _ _ heq]
+      exact hinv c' (by omega) l hl
+  · have hlt : ¬ c < nv := fun h' => hc h'
+    simp only [hlt, ite_false]
+    rw [WP.spec_ok]
+    intro c' hc' l hl
+    exact hinv c' (by omega) l hl
+
+/-- **`d_row`**: one row of the distance table, with `0` on the diagonal -/
+theorem d_row_wp (self : u2rs.search.Search) (j nv : Std.Usize)
+    (hj : j.val < 64) (hnv : nv.val ≤ 4) (D : DIn self) :
+    u2rs.gw3.Search.d_row self j nv ⦃ res =>
+      ∀ c < nv.val, ∀ l < 16, ((res.val[c]!).val[l]!).val =
+        if c = j.val / 16 ∧ l = j.val % 16 then 0 else dSite self j.val c l ⦄ := by
+  unfold u2rs.gw3.Search.d_row
+  step with d_row_loop_wp self j nv _ hj hnv D as ⟨ row1, hrow ⟩
+  step*
+  all_goals try (cases System.Platform.numBits_eq with
+    | inl h => simp [UScalarTy.numBits, h]
+    | inr h => simp [UScalarTy.numBits, h])
+  have hiv : i.val = j.val / 16 := by rw [i_post, Nat.shiftRight_eq_div_pow]
+  have e1 : i1.val = j.val % 16 := by rw [i1_post, usize_and_15_val]
+  intro c hc l hl
+  have hlen : row1.val.length = 4 := by rw [Std.Array.length_eq]; rfl
+  have A := a1_post.trans (U2rs.gb _ _ _).symm
+  have hlen1 : a1.val.length = 16 := by rw [Std.Array.length_eq]; rfl
+  rw [index_mut_back_post, a2_post]
+  simp only [Std.Array.set_val_eq]
+  by_cases h1 : c = j.val / 16
+  · have h1' : c = i.val := by omega
+    rw [h1', U2rs.gs_self _ _ _ (by omega)]
+    simp only [Std.Array.set_val_eq]
+    by_cases h2 : l = j.val % 16
+    · have h2' : l = i1.val := by omega
+      rw [ite_eq_left ⟨by omega, h2⟩, h2', U2rs.gs_self _ _ _ (by omega)]
+      rfl
+    · rw [ite_eq_right (fun h => h2 h.2), U2rs.gs_ne _ _ _ _ (by omega), A]
+      exact hrow i.val (by omega) l hl
+  · rw [ite_eq_right (fun h => h1 h.1), U2rs.gs_ne _ _ _ _ (by omega)]
+    exact hrow c hc l hl
+
 end U2rs.WalkTables
