@@ -34,3 +34,4 @@ import U2rs.Proofs.Refine.Fresh
 import U2rs.Proofs.PartitionCampaign
 import U2rs.Proofs.WalkDfs.SitesProof
 import U2rs.Proofs.WalkDfs.WcProof
+import U2rs.Proofs.WalkTables.BvHelpers
