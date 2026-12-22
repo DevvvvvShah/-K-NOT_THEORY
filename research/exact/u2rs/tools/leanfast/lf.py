@@ -10,6 +10,7 @@
                                    line; --from starts at the branch on LINE, -d stops after N levels
   lf.py verify FILE...             real `lake build` of the module: errors, sorries, non-standard axioms
   lf.py reset                      delete all stubs and rebuild them
+  lf.py health                     files never built, sorries, assumption bundles (static, instant)
 Options: --mem MB (default 9000; isolate 1500, so that a blow-up is cut short)  --timeout S (default 900)  --root DIR (the lean/ directory)
 FILE is relative to lean/ (U2rs/Proofs/X.lean), or just X or WalkDfs/X.
 A check is OK only if lean exits 0, the marker after the declaration was reached, and it has no sorry.
@@ -343,6 +344,25 @@ def isolate(rel, name, depth, at=None):
         if w[0] == at - off: break
     go(lo, hi, depth, base)
 
+# ---------------------------------------------------------------- health
+def health():
+    """Static check, no Lean: files no root imports (a build never checks them), sorries, hypothesis bundles."""
+    seen, todo = set(), ['U2rs.lean']
+    while todo:
+        rel = todo.pop()
+        if rel not in seen and (R/rel).exists(): seen.add(rel); todo += imports(rel)
+    files = sorted(p.relative_to(R).as_posix() for p in (R/'U2rs').rglob('*.lean') if not p.name.endswith('_Template.lean'))
+    bare = lambda t: re.sub(r'--[^\n]*', '', re.sub(r'/-.*?-/', lambda m: '\n' * m[0].count('\n'), t, flags=re.S))
+    orphans = [f for f in files if f not in seen]
+    print(f'{len(files)} files, {len(orphans)} not imported by U2rs.lean (never built):', *orphans, sep='\n  ')
+    for f in files:
+        L = bare((R/f).read_text(encoding='utf-8')).split('\n')
+        for i, l in enumerate(L, 1):
+            if re.search(r'\b(sorry|admit|native_decide)\b|^\s*axiom\s', l): print(f'UNPROVED {f}:{i}: {l.strip()[:100]}')
+            m = re.match(r'\s*structure\s+(\w*(Hyps|Helpers|Bridge))\b', l)
+            if m: print(f'ASSUMPTION BUNDLE {f}:{i}: {m[1]}')
+    return not orphans
+
 # ---------------------------------------------------------------- verify
 def verify(rels):
     ok = True
@@ -377,7 +397,8 @@ def main():
         nonlocal a
         if n in a: i = a.index(n); v = f(a[i + 1]); a = a[:i] + a[i + 2:]; return v
     MEM = opt('--mem', int) or (1500 if a[:1] == ['isolate'] else MEM); TMO = opt('--timeout', int) or TMO; R = opt('--root', pathlib.Path) or R; d = opt('-d', int) or 99; at = opt('--from', int); max_errs = opt('--max', int) or 25
-    if not a or a[0] not in ('ls', 'file', 'check', 'checkall', 'isolate', 'verify', 'reset'): print(__doc__); return 2
+    if not a or a[0] not in ('ls', 'file', 'check', 'checkall', 'isolate', 'verify', 'reset', 'health'): print(__doc__); return 2
+    if a[0] == 'health': return 0 if health() else 1
     init(); op = a[0]
     if op == 'reset': return 0 if reset() else 1
     if op == 'verify': return 0 if verify([rel_of(f) for f in a[1:]]) else 1
