@@ -62,7 +62,7 @@ def WcPrepLoop1Spec (s2 : Srch) : Prop :=
 establishes `WcTableOk`. -/
 theorem wc_prep_spec (s : Srch)
     (hloop0 : WcPrepLoop0Spec s)
-    (hloop1 : ∀ s2, WcPrepLoop1Spec s2)
+    (hloop1 : ∀ s2 : Srch, s2 = ({ s with gw := { s.gw with wc_l := s2.gw.wc_l, wc_h := s2.gw.wc_h, wc_bmn := s2.gw.wc_bmn, wc_bmx := s2.gw.wc_bmx } } : u2rs.search.Search) → WcPrepLoop1Spec s2)
     {s' : Srch} (hok : u2rs.gw3.Search.wc_prep s = ok s') :
     s' = { s with gw := { s.gw with wc_l := s'.gw.wc_l, wc_h := s'.gw.wc_h, wc_bmn := s'.gw.wc_bmn, wc_bmx := s'.gw.wc_bmx } } ∧
     WcTableOk s' := by
@@ -127,7 +127,9 @@ theorem wc_prep_spec (s : Srch)
       all_goals (split_ifs <;> first | exact h2l | exact h2h | exact absurd rfl (by assumption) | omega | (rename_i h; exact absurd h (by decide)))
   let s2 : Srch := { s1 with gw := { s1.gw with wc_l := fb4 a61, wc_h := fb5 a64 } }
   have hbox2 : WcBoxOk s2 := hbox1
-  obtain ⟨s3, hpack3, hs3_eq, hwc3⟩ := hloop1 s2 hbox2 hinit0 hl1
+  obtain ⟨s3, hpack3, hs3_eq, hwc3⟩ := hloop1 s2 (show s2 = _ from by
+    show ({ s1 with gw := { s1.gw with wc_l := fb4 a61, wc_h := fb5 a64 } } : Srch) = _
+    rw [hs1_eq]) hbox2 hinit0 hl1
   rw [hpack3] at hok
   dsimp only [packSearch] at hok
   first | (okinj hok) | (have h' := ok.injEq.mp hok; subst h')

@@ -67,7 +67,8 @@ private theorem usize_clear_lsb_of_low (x x1 : Std.Usize) (n : Std.U32)
       have hx1_eq : x1.val = 2 ^ (n.val + 1) * (x.val / 2 ^ (n.val + 1)) + (2 ^ n.val - 1) := by
         omega
       rw [hx1_eq, Nat.mul_add_div (Nat.two_pow_pos _),
-        Nat.div_eq_of_lt (by rw [Nat.pow_succ]; omega), Nat.add_zero]
+        Nat.div_eq_of_lt (show 2 ^ n.val - 1 < 2 ^ (n.val + 1) by
+          have := Nat.two_pow_pos n.val; rw [Nat.pow_succ]; omega), Nat.add_zero]
     have hbit_eq : x1.bv.getLsbD k = x.bv.getLsbD k := by
       show x1.val.testBit k = x.val.testBit k
       rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
@@ -144,7 +145,7 @@ private theorem site_coords_spec (s : u2rs.search.Search) (i q : Std.Usize)
   have hi3e := array_index_ok_wc a (i &&& 15#usize) (show (i &&& 15#usize).val < 16 by rw [hmod]; omega) hi3
   have hi6e := array_index_ok_wc a1 (i &&& 15#usize) (show (i &&& 15#usize).val < 16 by rw [hmod]; omega) hi6
   have hi9e := array_index_ok_wc a2 (i &&& 15#usize) (show (i &&& 15#usize).val < 16 by rw [hmod]; omega) hi9
-  have hce := array_index_ok_wc _ q (show q.val < 3 from hq) h2
+  have hce := array_index_ok_wc _ q (by scalar_tac) h2
   rw [hce]
   have hcast : ∀ z : Std.I16, (IScalar.cast IScalarTy.I32 z).val = z.val := by
     intro z
@@ -207,7 +208,8 @@ private theorem sites_box_spec (s : u2rs.search.Search) (q : Std.Usize) (b0 : St
     have htz_m : tz'.val < s.gw.w_m.val := hbm tz'.val htz_bit
     have hcu_v : (UScalar.cast UScalarTy.Usize tz').val = tz'.val := by
       rw [UScalar.cast_val_eq]
-      exact Nat.mod_eq_of_lt (by have := Usize.numBits_ge_32; omega)
+      have nb : System.Platform.numBits ≤ 64 := by rcases System.Platform.numBits_eq with h | h <;> omega
+      refine Nat.mod_eq_of_lt (lt_of_lt_of_le (show tz'.val < 2 ^ 32 by omega) (Nat.pow_le_pow_right (by omega) (by rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h])))
     have hbm1v : bm1.val = b.val - 1 := u64_sub_ok_wc b 1#u64 hbm1
     obtain ⟨hdec, hhigh⟩ := U2rs.WalkTables.u64_clear_lsb b bm1 tz' hbnz hbm1v htz_lt htz_bit htz_low
     have hcv_raw := site_coords_spec s (UScalar.cast .Usize tz') q (by omega) hq harr hcv
@@ -215,9 +217,9 @@ private theorem sites_box_spec (s : u2rs.search.Search) (q : Std.Usize) (b0 : St
       rw [hcv_raw, hcu_v]
       obtain ⟨hx, hy, hz⟩ := hcoords tz'.val htz_m
       rcases (show q.val = 0 ∨ q.val = 1 ∨ q.val = 2 by omega) with hq0 | hq1 | hq2
-      · simp [hq0, U2rs.WalkTables.axCoord, hx]
-      · simp [hq1, U2rs.WalkTables.axCoord, hy]
-      · simp [hq2, U2rs.WalkTables.axCoord, hz]
+      · simp [hq0, U2rs.WalkTables.axCoord]; simpa using hx
+      · simp [hq1, U2rs.WalkTables.axCoord]; simpa using hy
+      · simp [hq2, U2rs.WalkTables.axCoord]; simpa using hz
     have hmn2_le : mn2.val ≤ mn1.val ∧ mn2.val ≤ cv.val := by
       by_cases hlt : cv < mn1
       · simp only [hlt, ite_true] at hmn2; replace hmn2 := Aeneas.Std.Result.ok_injective hmn2; subst hmn2
@@ -226,13 +228,15 @@ private theorem sites_box_spec (s : u2rs.search.Search) (q : Std.Usize) (b0 : St
       · simp only [hlt, Bool.false_eq_true, ite_false] at hmn2; replace hmn2 := Aeneas.Std.Result.ok_injective hmn2; subst hmn2
         have : mn1.val ≤ cv.val := by scalar_tac
         omega
-    have hmx_step : ∀ mx2, (cv > mx1 → mx2 = cv) → (¬ cv > mx1 → mx2 = mx1) →
+    have hmx_step : ∀ mx2 : Std.I32, (cv > mx1 → mx2 = cv) → (¬ cv > mx1 → mx2 = mx1) →
         mx1.val ≤ mx2.val ∧ cv.val ≤ mx2.val := by
       intro mx2 h1 h2
       by_cases hgt : cv > mx1
-      · rw [h1 hgt]; have : mx1.val < cv.val := by scalar_tac; omega
-      · rw [h2 hgt]; have : cv.val ≤ mx1.val := by scalar_tac; omega
-    have hinv_upd : ∀ mx2, mx1.val ≤ mx2.val → cv.val ≤ mx2.val →
+      · rw [h1 hgt]; have : mx1.val < cv.val := by scalar_tac
+        omega
+      · rw [h2 hgt]; have : cv.val ≤ mx1.val := by scalar_tac
+        omega
+    have hinv_upd : ∀ mx2 : Std.I32, mx1.val ≤ mx2.val → cv.val ≤ mx2.val →
         (∀ i, (b &&& bm1).bv.getLsbD i = true → i < s.gw.w_m.val) ∧
         (∀ i < s.gw.w_m.val, b0.bv.getLsbD i = true → (b &&& bm1).bv.getLsbD i = false →
           mn2.val ≤ U2rs.WalkTables.axCoord q.val (s.gw.w_cell.val[i]!).val.toNat ∧
@@ -250,11 +254,15 @@ private theorem sites_box_spec (s : u2rs.search.Search) (q : Std.Usize) (b0 : St
             · rw [← hhigh i (by omega)]; exact hnewf
           obtain ⟨h1, h2⟩ := hinv i hi hb0i holdf
           exact ⟨le_trans hmn2_le.1 h1, le_trans h2 hmx1⟩
+    have hfin : (if cv > mx1 then ok (cont (b &&& bm1, mn2, cv)) else ok (cont (b &&& bm1, mn2, mx1)) :
+        Result (ControlFlow (Std.U64 × Std.I32 × Std.I32) (Std.I32 × Std.I32))) = ok cf := by assumption
     by_cases hgt : cv > mx1
-    · simp only [hgt, ite_true] at hbody; replace hbody := Aeneas.Std.Result.ok_injective hbody; subst hbody
+    · rw [if_pos hgt] at hfin
+      obtain rfl := Aeneas.Std.Result.ok_injective hfin
       have hmx := hmx_step cv (fun _ => rfl) (fun h => absurd hgt h)
       exact ⟨hinv_upd cv hmx.1 hmx.2, hdec⟩
-    · simp only [hgt, Bool.false_eq_true, ite_false] at hbody; replace hbody := Aeneas.Std.Result.ok_injective hbody; subst hbody
+    · rw [if_neg hgt] at hfin
+      obtain rfl := Aeneas.Std.Result.ok_injective hfin
       have hmx := hmx_step mx1 (fun h => absurd h hgt) (fun _ => rfl)
       exact ⟨hinv_upd mx1 hmx.1 hmx.2, hdec⟩
   · simp only [hnz, Bool.false_eq_true, ite_false] at hbody
@@ -266,6 +274,79 @@ private theorem sites_box_spec (s : u2rs.search.Search) (q : Std.Usize) (b0 : St
     intro i hi hb0i
     exact hinv i hi hb0i (by show b.val.testBit i = false; rw [hb0v, Nat.zero_testBit])
 
+/-- all sites of obligation `o` have axis-`q` coordinate at most `x` -/
+private abbrev Bd (s : u2rs.search.Search) (q o : Nat) (x : Int) : Prop :=
+  ∀ i < s.gw.w_m.val, (s.gw.w_ob.val[o]!).bv.getLsbD i = true →
+    U2rs.WalkTables.axCoord q (s.gw.w_cell.val[i]!).val.toNat ≤ x
+
+/-- all sites of obligation `o` have axis-`q` coordinate at least `x` -/
+private abbrev Bg (s : u2rs.search.Search) (q o : Nat) (x : Int) : Prop :=
+  ∀ i < s.gw.w_m.val, (s.gw.w_ob.val[o]!).bv.getLsbD i = true →
+    x ≤ U2rs.WalkTables.axCoord q (s.gw.w_cell.val[i]!).val.toNat
+
+private theorem coord_rng (q n : Nat) (hq : q < 3) (hn : n < 131072) :
+    -100 ≤ U2rs.WalkTables.axCoord q n ∧ U2rs.WalkTables.axCoord q n ≤ 100 := by
+  rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl <;>
+    simp only [U2rs.WalkTables.axCoord, L42.cx, L42.cy, L42.cz] <;> omega
+
+/-- `wc_l[rem] = min wc_l[r0] bmx[o]`: some obligation of `rem` has all its sites below it -/
+private theorem step_lo (s : u2rs.search.Search) (q k rem r0 o : Nat) (l0 b v : Int)
+    (hv : v = min l0 b) (ho : o < k) (hrem : rem.testBit o = true) (hb : Bd s q o b)
+    (hbase : r0 = 0 → l0 = 100 ∧ Bd s q o 100)
+    (hih : r0 ≠ 0 → ∃ o' < k, r0.testBit o' = true ∧ Bd s q o' l0)
+    (hsub : ∀ o', r0.testBit o' = true → rem.testBit o' = true) :
+    ∃ o' < k, rem.testBit o' = true ∧ Bd s q o' v := by
+  by_cases h0 : r0 = 0
+  · obtain ⟨hl, h100⟩ := hbase h0
+    exact ⟨o, ho, hrem, fun i hi hbi => by rw [hv, hl]; exact le_min (h100 i hi hbi) (hb i hi hbi)⟩
+  · by_cases hle : l0 ≤ b
+    · obtain ⟨o', ho', hr', hbd⟩ := hih h0
+      exact ⟨o', ho', hsub o' hr', fun i hi hbi => by rw [hv, min_eq_left hle]; exact hbd i hi hbi⟩
+    · exact ⟨o, ho, hrem, fun i hi hbi => by
+        rw [hv, min_eq_right (le_of_lt (not_le.mp hle))]; exact hb i hi hbi⟩
+
+/-- `wc_h[rem] = max wc_h[r0] bmn[o]` -/
+private theorem step_hi (s : u2rs.search.Search) (q k rem r0 o : Nat) (l0 b v : Int)
+    (hv : v = max l0 b) (ho : o < k) (hrem : rem.testBit o = true) (hb : Bg s q o b)
+    (hbase : r0 = 0 → l0 = -100 ∧ Bg s q o (-100))
+    (hih : r0 ≠ 0 → ∃ o' < k, r0.testBit o' = true ∧ Bg s q o' l0)
+    (hsub : ∀ o', r0.testBit o' = true → rem.testBit o' = true) :
+    ∃ o' < k, rem.testBit o' = true ∧ Bg s q o' v := by
+  by_cases h0 : r0 = 0
+  · obtain ⟨hl, h100⟩ := hbase h0
+    exact ⟨o, ho, hrem, fun i hi hbi => by rw [hv, hl]; exact max_le (h100 i hi hbi) (hb i hi hbi)⟩
+  · by_cases hle : b ≤ l0
+    · obtain ⟨o', ho', hr', hbd⟩ := hih h0
+      exact ⟨o', ho', hsub o' hr', fun i hi hbi => by rw [hv, max_eq_left hle]; exact hbd i hi hbi⟩
+    · exact ⟨o, ho, hrem, fun i hi hbi => by
+        rw [hv, max_eq_right (le_of_lt (not_le.mp hle))]; exact hb i hi hbi⟩
+
+private theorem arr3_get0 {α : Type} [Inhabited α] (v : Array α 3#usize) (a b c : α) :
+    ((((v.set 0#usize a).set 1#usize b).set 2#usize c).val)[0]! = a := by
+  simp only [Std.Array.set_val_eq]
+  rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide)]
+  exact gs_self _ _ _ (by simp [Std.Array.length_eq])
+
+private theorem arr3_get1 {α : Type} [Inhabited α] (v : Array α 3#usize) (a b c : α) :
+    ((((v.set 0#usize a).set 1#usize b).set 2#usize c).val)[1]! = b := by
+  simp only [Std.Array.set_val_eq]
+  rw [gs_ne _ _ _ _ (by decide)]
+  exact gs_self _ _ _ (by simp [Std.Array.length_eq])
+
+private theorem arr3_get2 {α : Type} [Inhabited α] (v : Array α 3#usize) (a b c : α) :
+    ((((v.set 0#usize a).set 1#usize b).set 2#usize c).val)[2]! = c := by
+  simp only [Std.Array.set_val_eq]
+  exact gs_self _ _ _ (by simp [Std.Array.length_eq])
+
+private theorem arr3_get_ne {α : Type} [Inhabited α] (v : Array α 3#usize) (a b c : α) (q : Nat)
+    (hq : q < 3) : ((((v.set 0#usize a).set 1#usize b).set 2#usize c).val)[q]! =
+    (if q = 0 then a else if q = 1 then b else c) := by
+  rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
+  · simp [arr3_get0]
+  · simp [arr3_get1]
+  · simp [arr3_get2]
+
+set_option maxHeartbeats 4000000 in
 /-- Full unconditional proof of `wc_prep_spec` (no `WcPrepLoop0Spec` or `WcPrepLoop1Spec` hypotheses). -/
 theorem wc_prep_spec_uncond (s : u2rs.search.Search)
     (hm : s.gw.w_m.val ≤ 64) (hk : s.gw.w_k.val ≤ 6) (hfull : s.gw.w_full.val < 2 ^ s.gw.w_k.val)
@@ -274,6 +355,7 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       ((s.gw.w_y.val[i / 16]!).val[i % 16]!).val = L42.cy (s.gw.w_cell.val[i]!).val.toNat ∧
       ((s.gw.w_z.val[i / 16]!).val[i % 16]!).val = L42.cz (s.gw.w_cell.val[i]!).val.toNat)
     (hob_lt : ∀ o < s.gw.w_k.val, ∀ i, (s.gw.w_ob.val[o]!).bv.getLsbD i = true → i < s.gw.w_m.val)
+    (hcell : ∀ i < s.gw.w_m.val, 0 ≤ (s.gw.w_cell.val[i]!).val ∧ (s.gw.w_cell.val[i]!).val < 131072)
     {s' : Srch} (hok : u2rs.gw3.Search.wc_prep s = ok s') :
     s' = { s with gw := { s.gw with wc_l := s'.gw.wc_l, wc_h := s'.gw.wc_h, wc_bmn := s'.gw.wc_bmn, wc_bmx := s'.gw.wc_bmx } } ∧
     U2rs.WalkTables.WcTableOk s' := by
@@ -293,12 +375,14 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       ⟨Nat.zero_le _, rfl, fun _ _ _ h => by simp at h⟩ hl0
     rintro ⟨sc, o⟩ cf ⟨hole, hsceq, hbox⟩ hbody
     dsimp only at hole hsceq hbox hbody
+    generalize sc.gw.wc_bmn = v1 at hsceq
+    generalize sc.gw.wc_bmx = v2 at hsceq
+    subst hsceq
     unfold u2rs.gw3.Search.wc_prep_loop0.body at hbody
-    by_cases holt : o < sc.gw.w_k
+    by_cases holt : o < s.gw.w_k
     · simp only [holt, ite_true] at hbody
       have holt' : o.val < s.gw.w_k.val := by
-        have : sc.gw.w_k = s.gw.w_k := by rw [hsceq]
-        rw [← this]; exact holt
+        exact holt
       obtain ⟨sc1, hwc, hbody⟩ := U2rs.WalkTables.bind_eq_ok hbody
       obtain ⟨o1, ho1, hbody⟩ := U2rs.WalkTables.bind_eq_ok hbody
       replace hbody := Aeneas.Std.Result.ok_injective hbody
@@ -324,15 +408,15 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       replace hwc := Aeneas.Std.Result.ok_injective hwc
       subst hwc
       have hobe : ob = s.gw.w_ob.val[o.val]! := by
-        rw [array_index_ok_wc sc.gw.w_ob o (by omega) hob, hsceq]
-      have hs0 := sites_box_spec sc 0#usize ob (by decide) (by rw [hsceq]; exact hcoords)
-        (by rw [hobe, hsceq]; exact hob_lt o.val holt') (by rw [hsceq]; exact hm) h0
-      have hs1 := sites_box_spec sc 1#usize ob (by decide) (by rw [hsceq]; exact hcoords)
-        (by rw [hobe, hsceq]; exact hob_lt o.val holt') (by rw [hsceq]; exact hm) h1
-      have hs2 := sites_box_spec sc 2#usize ob (by decide) (by rw [hsceq]; exact hcoords)
-        (by rw [hobe, hsceq]; exact hob_lt o.val holt') (by rw [hsceq]; exact hm) h2
-      have hfb0p := array_index_mut_ok_wc sc.gw.wc_bmn 0#usize (by decide) hfb0
-      have hfb1p := array_index_mut_ok_wc sc.gw.wc_bmx 0#usize (by decide) hfb1
+        exact array_index_ok_wc _ o (by scalar_tac) hob
+      have hs0 := sites_box_spec _ 0#usize ob (by decide) (by exact hcoords)
+        (by rw [hobe]; exact hob_lt o.val holt') (by exact hm) h0
+      have hs1 := sites_box_spec _ 1#usize ob (by decide) (by exact hcoords)
+        (by rw [hobe]; exact hob_lt o.val holt') (by exact hm) h1
+      have hs2 := sites_box_spec _ 2#usize ob (by decide) (by exact hcoords)
+        (by rw [hobe]; exact hob_lt o.val holt') (by exact hm) h2
+      have hfb0p := array_index_mut_ok_wc v1 0#usize (by decide) hfb0
+      have hfb1p := array_index_mut_ok_wc v2 0#usize (by decide) hfb1
       have hfb2p := array_index_mut_ok_wc (fb0 a1) 1#usize (by decide) hfb2
       have hfb3p := array_index_mut_ok_wc (fb1 a3) 1#usize (by decide) hfb3
       have hfb4p := array_index_mut_ok_wc (fb2 a6) 2#usize (by decide) hfb4
@@ -343,64 +427,74 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       have ha9e := array_update_ok_wc a8 o mx1 (show o.val < 8 by omega) ha9
       have ha12e := array_update_ok_wc a11 o mn2 (show o.val < 8 by omega) ha12
       have ha15e := array_update_ok_wc a14 o mx2 (show o.val < 8 by omega) ha15
-      refine ⟨by omega, by rw [hsceq], fun q hq o' ho' i hi hbit => ?_⟩
+      refine ⟨by scalar_tac, rfl, fun q hq o' ho' i hi hbit => ?_⟩
       have hmn_fin := hfb4p.2 a12
       have hmx_fin := hfb5p.2 a15
       rw [hfb2p.2 a6, hfb0p.2 a1] at hmn_fin
       rw [hfb3p.2 a9, hfb1p.2 a3] at hmx_fin
       dsimp only
       rw [hmn_fin, hmx_fin]
+      have z0 : (0#usize).val = 0 := rfl
+      have z1 : (1#usize).val = 1 := rfl
+      have z2 : (2#usize).val = 2 := rfl
       rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
-      · simp only [Std.Array.set_val_eq]
-        rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by simp; decide),
-          gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by simp; decide),
-          ha1e, ha3e]
-        simp only [Std.Array.set_val_eq]
+      · try simp only [Std.Array.set_val_eq, z0, z1, z2]
+        try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+        rw [ha1e, ha3e]
+        try simp only [Std.Array.set_val_eq, z0, z1, z2]
         by_cases heq : o' = o.val
         · subst heq
           rw [gs_self _ _ _ (by rw [a.property]; show o.val < 8; omega),
             gs_self _ _ _ (by rw [a2.property]; show o.val < 8; omega)]
-          rw [hobe] at hs0; rw [hsceq] at hs0; exact hs0 i hi hbit
+          rw [hobe] at hs0; exact hs0 i hi hbit
         · rw [gs_ne _ _ _ _ heq, gs_ne _ _ _ _ heq, hfb0p.1, hfb1p.1]
-          exact hbox 0 (by decide) o' (by omega) i hi hbit
-      · simp only [Std.Array.set_val_eq]
-        rw [gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by simp; decide),
-          gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by simp; decide),
-          ha6e, ha9e]
-        simp only [Std.Array.set_val_eq]
+          exact hbox 0 (by decide) o' (by scalar_tac) i hi hbit
+      · try simp only [Std.Array.set_val_eq, z0, z1, z2]
+        try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+        rw [ha6e, ha9e]
+        try simp only [Std.Array.set_val_eq, z0, z1, z2]
         by_cases heq : o' = o.val
         · subst heq
           rw [gs_self _ _ _ (by rw [a5.property]; show o.val < 8; omega),
             gs_self _ _ _ (by rw [a8.property]; show o.val < 8; omega)]
-          rw [hobe] at hs1; rw [hsceq] at hs1; exact hs1 i hi hbit
+          rw [hobe] at hs1; exact hs1 i hi hbit
         · rw [gs_ne _ _ _ _ heq, gs_ne _ _ _ _ heq, hfb2p.1, hfb3p.1,
             hfb0p.2 a1, hfb1p.2 a3]
-          simp only [Std.Array.set_val_eq]
-          rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide)]
-          exact hbox 1 (by decide) o' (by omega) i hi hbit
-      · simp only [Std.Array.set_val_eq]
-        rw [gs_self _ _ _ (by simp; decide), gs_self _ _ _ (by simp; decide), ha12e, ha15e]
-        simp only [Std.Array.set_val_eq]
+          try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+          exact hbox 1 (by decide) o' (by scalar_tac) i hi hbit
+      · try simp only [Std.Array.set_val_eq, z0, z1, z2]
+        try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+        rw [ha12e, ha15e]
+        try simp only [Std.Array.set_val_eq, z0, z1, z2]
         by_cases heq : o' = o.val
         · subst heq
           rw [gs_self _ _ _ (by rw [a11.property]; show o.val < 8; omega),
             gs_self _ _ _ (by rw [a14.property]; show o.val < 8; omega)]
-          rw [hobe] at hs2; rw [hsceq] at hs2; exact hs2 i hi hbit
+          rw [hobe] at hs2; exact hs2 i hi hbit
         · rw [gs_ne _ _ _ _ heq, gs_ne _ _ _ _ heq, hfb4p.1, hfb5p.1,
             hfb2p.2 a6, hfb3p.2 a9, hfb0p.2 a1, hfb1p.2 a3]
-          simp only [Std.Array.set_val_eq]
-          rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide),
-            gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide)]
-          exact hbox 2 (by decide) o' (by omega) i hi hbit
+          try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+          exact hbox 2 (by decide) o' (by scalar_tac) i hi hbit
     · simp only [holt, Bool.false_eq_true, ite_false] at hbody
       replace hbody := Aeneas.Std.Result.ok_injective hbody
       subst hbody
       have hoeq : o.val = s.gw.w_k.val := by
-        have : sc.gw.w_k = s.gw.w_k := by rw [hsceq]
-        rw [this] at holt; scalar_tac
-      exact ⟨sc, rfl, hsceq, fun q hq o' ho' i hi hb => hbox q hq o' (by omega) i hi hb⟩
-  have hloop1 : ∀ s2, U2rs.WalkTables.WcPrepLoop1Spec s2 := by
-    intro s2 hbox2 hinit0 res hl1
+        have : ¬ o.val < s.gw.w_k.val := holt
+        omega
+      refine ⟨{ s with gw := { s.gw with wc_bmn := v1, wc_bmx := v2 } }, rfl, rfl, fun q hq o' ho' i hi hb => ?_⟩
+      have h : o' < o.val := by
+        have e : o' < s.gw.w_k.val := ho'
+        omega
+      exact hbox q hq o' h i hi hb
+  have hloop1 : ∀ s2 : u2rs.search.Search, s2 = ({ s with gw := { s.gw with wc_l := s2.gw.wc_l, wc_h := s2.gw.wc_h, wc_bmn := s2.gw.wc_bmn, wc_bmx := s2.gw.wc_bmx } } : u2rs.search.Search) → U2rs.WalkTables.WcPrepLoop1Spec s2 := by
+    intro s2 heq hbox2 hinit0 res hl1
+    have e_full := congrArg (fun x : u2rs.search.Search => x.gw.w_full) heq
+    have e_k := congrArg (fun x : u2rs.search.Search => x.gw.w_k) heq
+    have e_m := congrArg (fun x : u2rs.search.Search => x.gw.w_m.val) heq
+    have e_cell := congrArg (fun x : u2rs.search.Search => x.gw.w_cell) heq
+    dsimp only at e_full e_k e_m e_cell
     unfold u2rs.gw3.Search.wc_prep_loop1 at hl1
     refine U2rs.WalkTables.loop_ok_inv _
       (fun p => 1 ≤ p.2.val ∧ p.2.val ≤ s2.gw.w_full.val + 1 ∧
@@ -417,14 +511,18 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
         s3 = { s2 with gw := { s2.gw with wc_l := s3.gw.wc_l, wc_h := s3.gw.wc_h } } ∧
         U2rs.WalkTables.WcTableOk s3)
       ?_ (s2, 1#usize) res
-      ⟨le_refl _, by omega, rfl, hinit0, fun _ _ _ h1 h2 => by omega⟩ hl1
+      ⟨show 1 ≤ 1 from le_refl _, show 1 ≤ s2.gw.w_full.val + 1 from Nat.le_add_left 1 _, rfl, hinit0,
+        fun _ _ _ h1 h2 => absurd (lt_of_le_of_lt h1 h2) (show ¬ (1 : Nat) < 1 by omega)⟩ hl1
     rintro ⟨sc, rem⟩ cf ⟨hrem1, hrem_le, hsceq, hz0, hinv⟩ hbody
     dsimp only at hrem1 hrem_le hsceq hz0 hinv hbody
+    generalize sc.gw.wc_l = v1 at hsceq
+    generalize sc.gw.wc_h = v2 at hsceq
+    subst hsceq
     unfold u2rs.gw3.Search.wc_prep_loop1.body at hbody
     simp only [lift, bind_ok] at hbody
-    have hfv : (UScalar.cast UScalarTy.Usize sc.gw.w_full).val = s2.gw.w_full.val := by
-      rw [hsceq, U2rs.WalkTables.u32_cast_usize_val]
-    by_cases hrle : rem <= UScalar.cast UScalarTy.Usize sc.gw.w_full
+    have hfv : (UScalar.cast UScalarTy.Usize s2.gw.w_full).val = s2.gw.w_full.val := by
+      rw [U2rs.WalkTables.u32_cast_usize_val]
+    by_cases hrle : rem <= UScalar.cast UScalarTy.Usize s2.gw.w_full
     · simp only [hrle, ite_true] at hbody
       have hrle' : rem.val ≤ s2.gw.w_full.val := by rw [← hfv]; exact hrle
       obtain ⟨sc1, hwe, hbody⟩ := U2rs.WalkTables.bind_eq_ok hbody
@@ -485,16 +583,13 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       obtain ⟨htz_nb, htz_bit, htz_low⟩ := htz_nz (by omega)
       have ho_v : (UScalar.cast UScalarTy.Usize tz').val = tz'.val := by
         rw [UScalar.cast_val_eq]
-        exact Nat.mod_eq_of_lt (by have := Usize.numBits_ge_32; omega)
-      have hfull_eq : s2.gw.w_full.val = s.gw.w_full.val := by
-        have h := congrArg (fun x => x.gw.w_full.val) hsceq
-        omega
-      have hk_eq : s2.gw.w_k.val = s.gw.w_k.val := by
-        have h := congrArg (fun x => x.gw.w_k.val) hsceq
-        omega
+        have nb : System.Platform.numBits ≤ 64 := by rcases System.Platform.numBits_eq with h | h <;> omega
+        refine Nat.mod_eq_of_lt (lt_of_lt_of_le (show tz'.val < 2 ^ 32 by omega) (Nat.pow_le_pow_right (by omega) (by rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h])))
+      have hfull_eq : s2.gw.w_full.val = s.gw.w_full.val := by rw [e_full]
+      have hk_eq : s2.gw.w_k.val = s.gw.w_k.val := by rw [e_k]
       have hrm1v : rm1.val = rem.val - 1 := usize_sub_ok_wc rem 1#usize hrm1
       have hrem_bit : rem.val.testBit tz'.val = true := htz_bit
-      have hrm_lt_pow : rem.val < 2 ^ s2.gw.w_k.val := by omega
+      have hrm_lt_pow : rem.val < 2 ^ s2.gw.w_k.val := by rw [hk_eq]; omega
       have hlt_k : tz'.val < s2.gw.w_k.val := by
         by_contra hge
         have hf : rem.val.testBit tz'.val = false :=
@@ -506,8 +601,8 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       have htz_lt8 : tz'.val < 8 := by omega
       have hr0_lt : (rem &&& rm1).val < rem.val :=
         (usize_clear_lsb_of_low rem rm1 tz' (by omega) hrm1v htz_bit htz_low).1
-      have hfb0p := array_index_mut_ok_wc sc.gw.wc_l 0#usize (by decide) hfb0
-      have hfb1p := array_index_mut_ok_wc sc.gw.wc_h 0#usize (by decide) hfb1
+      have hfb0p := array_index_mut_ok_wc v1 0#usize (by decide) hfb0
+      have hfb1p := array_index_mut_ok_wc v2 0#usize (by decide) hfb1
       have hfb2p := array_index_mut_ok_wc (fb0 a3) 1#usize (by decide) hfb2
       have hfb3p := array_index_mut_ok_wc (fb1 a7) 1#usize (by decide) hfb3
       have hfb4p := array_index_mut_ok_wc (fb2 a12) 2#usize (by decide) hfb4
@@ -522,45 +617,104 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       have hi10v := imin_val_wc hi10; have hi13v := imax_val_wc hi13
       have hi16v := imin_val_wc hi16; have hi19v := imax_val_wc hi19
       have hi3e : i3 = (s2.gw.wc_bmx.val[0]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a1 _ (by omega) hi3, array_index_ok_wc sc.gw.wc_bmx 0#usize (by decide) ha1, ho_v, hsceq]
+        rw [array_index_ok_wc a1 _ (by rw [ho_v]; show tz'.val < 8; omega) hi3, array_index_ok_wc s2.gw.wc_bmx 0#usize (by decide) ha1, ho_v]
+        rfl
       have hi6e : i6 = (s2.gw.wc_bmn.val[0]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a5 _ (by omega) hi6, array_index_ok_wc sc.gw.wc_bmn 0#usize (by decide) ha5, ho_v, hsceq]
+        rw [array_index_ok_wc a5 _ (by rw [ho_v]; show tz'.val < 8; omega) hi6, array_index_ok_wc s2.gw.wc_bmn 0#usize (by decide) ha5, ho_v]
+        rfl
       have hi9e : i9 = (s2.gw.wc_bmx.val[1]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a10 _ (by omega) hi9, array_index_ok_wc sc.gw.wc_bmx 1#usize (by decide) ha10, ho_v, hsceq]
+        rw [array_index_ok_wc a10 _ (by rw [ho_v]; show tz'.val < 8; omega) hi9, array_index_ok_wc s2.gw.wc_bmx 1#usize (by decide) ha10, ho_v]
+        rfl
       have hi12e : i12 = (s2.gw.wc_bmn.val[1]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a15 _ (by omega) hi12, array_index_ok_wc sc.gw.wc_bmn 1#usize (by decide) ha15, ho_v, hsceq]
+        rw [array_index_ok_wc a15 _ (by rw [ho_v]; show tz'.val < 8; omega) hi12, array_index_ok_wc s2.gw.wc_bmn 1#usize (by decide) ha15, ho_v]
+        rfl
       have hi15e : i15 = (s2.gw.wc_bmx.val[2]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a20 _ (by omega) hi15, array_index_ok_wc sc.gw.wc_bmx 2#usize (by decide) ha20, ho_v, hsceq]
+        rw [array_index_ok_wc a20 _ (by rw [ho_v]; show tz'.val < 8; omega) hi15, array_index_ok_wc s2.gw.wc_bmx 2#usize (by decide) ha20, ho_v]
+        rfl
       have hi18e : i18 = (s2.gw.wc_bmn.val[2]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a25 _ (by omega) hi18, array_index_ok_wc sc.gw.wc_bmn 2#usize (by decide) ha25, ho_v, hsceq]
-      refine ⟨by omega, by omega, by rw [hsceq], ?_, ?_⟩
+        rw [array_index_ok_wc a25 _ (by rw [ho_v]; show tz'.val < 8; omega) hi18, array_index_ok_wc s2.gw.wc_bmn 2#usize (by decide) ha25, ho_v]
+        rfl
+      have hr0v : (rem &&& rm1).val = rem.val &&& rm1.val := by
+        show (rem &&& rm1).bv.toNat = rem.bv.toNat &&& rm1.bv.toNat
+        rw [UScalar.bv_and, BitVec.toNat_and]
+      have hsub : ∀ o', (rem &&& rm1).val.testBit o' = true → rem.val.testBit o' = true := by
+        intro o' h
+        rw [hr0v, Nat.testBit_and] at h
+        cases hr : rem.val.testBit o'
+        · rw [hr] at h; simp at h
+        · rfl
+      have z0 : (0#usize).val = 0 := rfl
+      have z1 : (1#usize).val = 1 := rfl
+      have z2 : (2#usize).val = 2 := rfl
+      have hi2e : i2 = (v1.val[0]!).val[(rem &&& rm1).val]! := by
+        rw [array_index_ok_wc a (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi2,
+          array_index_ok_wc v1 0#usize (by decide) ha]
+        rfl
+      have hi5e : i5 = (v2.val[0]!).val[(rem &&& rm1).val]! := by
+        rw [array_index_ok_wc a4 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi5,
+          array_index_ok_wc v2 0#usize (by decide) ha4]
+        rfl
+      have hi8e : i8 = (v1.val[1]!).val[(rem &&& rm1).val]! := by
+        rw [array_index_ok_wc a9 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi8,
+          array_index_ok_wc (fb0 a3) 1#usize (by decide) ha9, hfb0p.2 a3]
+        simp only [Std.Array.set_val_eq, z0, z1, z2]
+        simp (disch := first | decide | omega) only [gs_ne]
+      have hi11e : i11 = (v2.val[1]!).val[(rem &&& rm1).val]! := by
+        rw [array_index_ok_wc a14 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi11,
+          array_index_ok_wc (fb1 a7) 1#usize (by decide) ha14, hfb1p.2 a7]
+        simp only [Std.Array.set_val_eq, z0, z1, z2]
+        simp (disch := first | decide | omega) only [gs_ne]
+      have hi14e : i14 = (v1.val[2]!).val[(rem &&& rm1).val]! := by
+        rw [array_index_ok_wc a19 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi14,
+          array_index_ok_wc (fb2 a12) 2#usize (by decide) ha19, hfb2p.2 a12, hfb0p.2 a3]
+        simp only [Std.Array.set_val_eq, z0, z1, z2]
+        simp (disch := first | decide | omega) only [gs_ne]
+      have hi17e : i17 = (v2.val[2]!).val[(rem &&& rm1).val]! := by
+        rw [array_index_ok_wc a24 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi17,
+          array_index_ok_wc (fb3 a17) 2#usize (by decide) ha24, hfb3p.2 a17, hfb1p.2 a7]
+        simp only [Std.Array.set_val_eq, z0, z1, z2]
+        simp (disch := first | decide | omega) only [gs_ne]
+      have hcr : ∀ q < 3, ∀ i < s2.gw.w_m.val, -100 ≤ U2rs.WalkTables.axCoord q (s2.gw.w_cell.val[i]!).val.toNat ∧
+          U2rs.WalkTables.axCoord q (s2.gw.w_cell.val[i]!).val.toNat ≤ 100 := by
+        intro q hq i hi
+        have hc : s2.gw.w_m.val = s.gw.w_m.val := by rw [e_m]
+        have hcl : s2.gw.w_cell.val[i]! = s.gw.w_cell.val[i]! := by rw [e_cell]
+        have h := hcell i (by omega)
+        rw [hcl]
+        exact coord_rng q _ hq (by omega)
+      refine ⟨show 1 ≤ rem1.val by omega, show rem1.val ≤ s2.gw.w_full.val + 1 by omega, rfl, ?_, ?_⟩
       · intro q hq
+        have z0 : (0#usize).val = 0 := rfl
+        have z1 : (1#usize).val = 1 := rfl
+        have z2 : (2#usize).val = 2 := rfl
         have hlf := hfb4p.2 a22; have hhf := hfb5p.2 a27
         rw [hfb2p.2 a12, hfb0p.2 a3] at hlf; rw [hfb3p.2 a17, hfb1p.2 a7] at hhf
         dsimp only; rw [hlf, hhf]
         rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
-        · simp only [Std.Array.set_val_eq]
-          rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide),
-            gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide), ha3e, ha7e]
-          simp only [Std.Array.set_val_eq]
-          rw [gs_ne _ _ _ _ (by omega), gs_ne _ _ _ _ (by omega), hfb0p.1, hfb1p.1]
+        · try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+          rw [ha3e, ha7e]
+          try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+          rw [hfb0p.1, hfb1p.1]
           exact hz0 0 (by decide)
-        · simp only [Std.Array.set_val_eq]
-          rw [gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide),
-            gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide), ha12e, ha17e]
-          simp only [Std.Array.set_val_eq]
-          rw [gs_ne _ _ _ _ (by omega), gs_ne _ _ _ _ (by omega), hfb2p.1, hfb3p.1, hfb0p.2 a3, hfb1p.2 a7]
-          simp only [Std.Array.set_val_eq]
-          rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide)]
+        · try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+          rw [ha12e, ha17e]
+          try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+          rw [hfb2p.1, hfb3p.1, hfb0p.2 a3, hfb1p.2 a7]
+          try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
           exact hz0 1 (by decide)
-        · simp only [Std.Array.set_val_eq]
-          rw [gs_self _ _ _ (by decide), gs_self _ _ _ (by decide), ha22e, ha27e]
-          simp only [Std.Array.set_val_eq]
-          rw [gs_ne _ _ _ _ (by omega), gs_ne _ _ _ _ (by omega), hfb4p.1, hfb5p.1,
-            hfb2p.2 a12, hfb3p.2 a17, hfb0p.2 a3, hfb1p.2 a7]
-          simp only [Std.Array.set_val_eq]
-          rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide),
-            gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide)]
+        · try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+          rw [ha22e, ha27e]
+          try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
+          rw [hfb4p.1, hfb5p.1, hfb2p.2 a12, hfb3p.2 a17, hfb0p.2 a3, hfb1p.2 a7]
+          try simp only [Std.Array.set_val_eq, z0, z1, z2]
+          try simp (disch := first | (simp [Std.Array.length_eq]; done) | (simp [Std.Array.length_eq]; omega) | omega) only [gs_ne, gs_self]
           exact hz0 2 (by decide)
       · intro q hq r hr1 hr2
         have hlf := hfb4p.2 a22; have hhf := hfb5p.2 a27
@@ -569,53 +723,72 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
         by_cases hreq : r = rem.val
         · subst hreq
           rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
-          · simp only [Std.Array.set_val_eq]
-            rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide),
-              gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide), ha3e, ha7e]
+          · rw [arr3_get0, arr3_get0, ha3e, ha7e]
             simp only [Std.Array.set_val_eq]
-            rw [gs_self _ _ _ (by rw [a2.property]; show rem.val < 64; omega),
-              gs_self _ _ _ (by rw [a6.property]; show rem.val < 64; omega), hi4v, hi7v, hi3e, hi6e]
-            exact ⟨⟨tz'.val, hlt_k, hrem_bit, fun i hi hb => le_trans (hbox2 0 (by decide) tz'.val hlt_k i hi hb).2 (min_le_right _ _)⟩,
-                   ⟨tz'.val, hlt_k, hrem_bit, fun i hi hb => le_trans (le_max_right _ _) (hbox2 0 (by decide) tz'.val hlt_k i hi hb).1⟩⟩
-          · simp only [Std.Array.set_val_eq]
-            rw [gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide),
-              gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide), ha12e, ha17e]
+            rw [gs_self _ _ _ (by show rem.val < a2.val.length; rw [a2.property]; show rem.val < 64; omega),
+              gs_self _ _ _ (by show rem.val < a6.val.length; rw [a6.property]; show rem.val < 64; omega)]
+            refine ⟨step_lo s2 0 s2.gw.w_k.val rem.val (rem &&& rm1).val tz'.val i2.val i3.val i4.val hi4v
+              hlt_k hrem_bit
+              (fun i hi hb => by rw [hi3e]; exact (hbox2 0 (by decide) tz'.val hlt_k i hi hb).2)
+              (fun h0 => ⟨by rw [hi2e, h0]; exact (hz0 0 (by decide)).1, fun i hi _ => (hcr 0 (by decide) i hi).2⟩)
+              (fun h0 => by rw [hi2e]; exact (hinv 0 (by decide) (rem &&& rm1).val (by omega) hr0_lt).1)
+              hsub,
+              step_hi s2 0 s2.gw.w_k.val rem.val (rem &&& rm1).val tz'.val i5.val i6.val i7.val hi7v
+              hlt_k hrem_bit
+              (fun i hi hb => by rw [hi6e]; exact (hbox2 0 (by decide) tz'.val hlt_k i hi hb).1)
+              (fun h0 => ⟨by rw [hi5e, h0]; exact (hz0 0 (by decide)).2, fun i hi _ => (hcr 0 (by decide) i hi).1⟩)
+              (fun h0 => by rw [hi5e]; exact (hinv 0 (by decide) (rem &&& rm1).val (by omega) hr0_lt).2)
+              hsub⟩
+          · rw [arr3_get1, arr3_get1, ha12e, ha17e]
             simp only [Std.Array.set_val_eq]
-            rw [gs_self _ _ _ (by rw [a11.property]; show rem.val < 64; omega),
-              gs_self _ _ _ (by rw [a16.property]; show rem.val < 64; omega), hi10v, hi13v, hi9e, hi12e]
-            exact ⟨⟨tz'.val, hlt_k, hrem_bit, fun i hi hb => le_trans (hbox2 1 (by decide) tz'.val hlt_k i hi hb).2 (min_le_right _ _)⟩,
-                   ⟨tz'.val, hlt_k, hrem_bit, fun i hi hb => le_trans (le_max_right _ _) (hbox2 1 (by decide) tz'.val hlt_k i hi hb).1⟩⟩
-          · simp only [Std.Array.set_val_eq]
-            rw [gs_self _ _ _ (by decide), gs_self _ _ _ (by decide), ha22e, ha27e]
+            rw [gs_self _ _ _ (by show rem.val < a11.val.length; rw [a11.property]; show rem.val < 64; omega),
+              gs_self _ _ _ (by show rem.val < a16.val.length; rw [a16.property]; show rem.val < 64; omega)]
+            refine ⟨step_lo s2 1 s2.gw.w_k.val rem.val (rem &&& rm1).val tz'.val i8.val i9.val i10.val hi10v
+              hlt_k hrem_bit
+              (fun i hi hb => by rw [hi9e]; exact (hbox2 1 (by decide) tz'.val hlt_k i hi hb).2)
+              (fun h0 => ⟨by rw [hi8e, h0]; exact (hz0 1 (by decide)).1, fun i hi _ => (hcr 1 (by decide) i hi).2⟩)
+              (fun h0 => by rw [hi8e]; exact (hinv 1 (by decide) (rem &&& rm1).val (by omega) hr0_lt).1)
+              hsub,
+              step_hi s2 1 s2.gw.w_k.val rem.val (rem &&& rm1).val tz'.val i11.val i12.val i13.val hi13v
+              hlt_k hrem_bit
+              (fun i hi hb => by rw [hi12e]; exact (hbox2 1 (by decide) tz'.val hlt_k i hi hb).1)
+              (fun h0 => ⟨by rw [hi11e, h0]; exact (hz0 1 (by decide)).2, fun i hi _ => (hcr 1 (by decide) i hi).1⟩)
+              (fun h0 => by rw [hi11e]; exact (hinv 1 (by decide) (rem &&& rm1).val (by omega) hr0_lt).2)
+              hsub⟩
+          · rw [arr3_get2, arr3_get2, ha22e, ha27e]
             simp only [Std.Array.set_val_eq]
-            rw [gs_self _ _ _ (by rw [a21.property]; show rem.val < 64; omega),
-              gs_self _ _ _ (by rw [a26.property]; show rem.val < 64; omega), hi16v, hi19v, hi15e, hi18e]
-            exact ⟨⟨tz'.val, hlt_k, hrem_bit, fun i hi hb => le_trans (hbox2 2 (by decide) tz'.val hlt_k i hi hb).2 (min_le_right _ _)⟩,
-                   ⟨tz'.val, hlt_k, hrem_bit, fun i hi hb => le_trans (le_max_right _ _) (hbox2 2 (by decide) tz'.val hlt_k i hi hb).1⟩⟩
-        · have hrlt : r < rem.val := by omega
+            rw [gs_self _ _ _ (by show rem.val < a21.val.length; rw [a21.property]; show rem.val < 64; omega),
+              gs_self _ _ _ (by show rem.val < a26.val.length; rw [a26.property]; show rem.val < 64; omega)]
+            refine ⟨step_lo s2 2 s2.gw.w_k.val rem.val (rem &&& rm1).val tz'.val i14.val i15.val i16.val hi16v
+              hlt_k hrem_bit
+              (fun i hi hb => by rw [hi15e]; exact (hbox2 2 (by decide) tz'.val hlt_k i hi hb).2)
+              (fun h0 => ⟨by rw [hi14e, h0]; exact (hz0 2 (by decide)).1, fun i hi _ => (hcr 2 (by decide) i hi).2⟩)
+              (fun h0 => by rw [hi14e]; exact (hinv 2 (by decide) (rem &&& rm1).val (by omega) hr0_lt).1)
+              hsub,
+              step_hi s2 2 s2.gw.w_k.val rem.val (rem &&& rm1).val tz'.val i17.val i18.val i19.val hi19v
+              hlt_k hrem_bit
+              (fun i hi hb => by rw [hi18e]; exact (hbox2 2 (by decide) tz'.val hlt_k i hi hb).1)
+              (fun h0 => ⟨by rw [hi17e, h0]; exact (hz0 2 (by decide)).2, fun i hi _ => (hcr 2 (by decide) i hi).1⟩)
+              (fun h0 => by rw [hi17e]; exact (hinv 2 (by decide) (rem &&& rm1).val (by omega) hr0_lt).2)
+              hsub⟩
+        · have hrlt : r < rem.val := by
+            have h : r < rem1.val := hr2
+            omega
           rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
-          · simp only [Std.Array.set_val_eq]
-            rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide),
-              gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide), ha3e, ha7e]
+          · rw [arr3_get0, arr3_get0, ha3e, ha7e]
             simp only [Std.Array.set_val_eq]
             rw [gs_ne _ _ _ _ hreq, gs_ne _ _ _ _ hreq, hfb0p.1, hfb1p.1]
             exact hinv 0 (by decide) r hr1 hrlt
-          · simp only [Std.Array.set_val_eq]
-            rw [gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide),
-              gs_ne _ _ _ _ (by decide), gs_self _ _ _ (by decide), ha12e, ha17e]
+          · rw [arr3_get1, arr3_get1, ha12e, ha17e]
             simp only [Std.Array.set_val_eq]
             rw [gs_ne _ _ _ _ hreq, gs_ne _ _ _ _ hreq, hfb2p.1, hfb3p.1, hfb0p.2 a3, hfb1p.2 a7]
-            simp only [Std.Array.set_val_eq]
-            rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide)]
+            simp (disch := first | decide | omega) only [Std.Array.set_val_eq, z0, z1, z2, gs_ne]
             exact hinv 1 (by decide) r hr1 hrlt
-          · simp only [Std.Array.set_val_eq]
-            rw [gs_self _ _ _ (by decide), gs_self _ _ _ (by decide), ha22e, ha27e]
+          · rw [arr3_get2, arr3_get2, ha22e, ha27e]
             simp only [Std.Array.set_val_eq]
-            rw [gs_ne _ _ _ _ hreq, gs_ne _ _ _ _ hreq, hfb4p.1, hfb5p.1,
-              hfb2p.2 a12, hfb3p.2 a17, hfb0p.2 a3, hfb1p.2 a7]
-            simp only [Std.Array.set_val_eq]
-            rw [gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide),
-              gs_ne _ _ _ _ (by decide), gs_ne _ _ _ _ (by decide)]
+            rw [gs_ne _ _ _ _ hreq, gs_ne _ _ _ _ hreq, hfb4p.1, hfb5p.1, hfb2p.2 a12, hfb3p.2 a17,
+              hfb0p.2 a3, hfb1p.2 a7]
+            simp (disch := first | decide | omega) only [Std.Array.set_val_eq, z0, z1, z2, gs_ne]
             exact hinv 2 (by decide) r hr1 hrlt
     · simp only [hrle, ite_false] at hbody
       replace hbody := Aeneas.Std.Result.ok_injective hbody
@@ -623,8 +796,10 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       have hreq : rem.val = s2.gw.w_full.val + 1 := by
         have : ¬ (rem.val ≤ s2.gw.w_full.val) := by rw [← hfv]; exact hrle
         omega
-      exact ⟨sc, rfl, hsceq, fun q hq => ⟨(hz0 q hq).1, (hz0 q hq).2, fun r hr hne =>
-        hinv q hq r (by omega) (by rw [hreq]; omega)⟩⟩
+      exact ⟨_, rfl, rfl, fun q hq => ⟨(hz0 q hq).1, (hz0 q hq).2, fun r hr hne =>
+        hinv q hq r (by omega) (by
+          have h : r ≤ s2.gw.w_full.val := hr
+          rw [hreq]; omega)⟩⟩
   exact U2rs.WalkTables.wc_prep_spec s hloop0 hloop1 hok
 
 end U2rs.WalkDfs
