@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Generate frame lemmas for the Aeneas output: `python3 frames.py` writes U2rs/Proofs/Refine/RowsGen.lean.
+
+For every function reachable from ROOT that returns a search state (or returns the fields of one, which the
+caller puts together again) it emits `R self -> every ok result satisfies R`, for any R closed under
+`Frame.H`, proved by the tactic `frm`.  Functions named in HAND write protected fields and are proved by
+hand (Frame/Tests.lean); their callers are emitted after them in the file named AFTER."""
+import pathlib, re, sys
+D = pathlib.Path(__file__).resolve().parents[2]/'lean/U2rs'
+ROOT = 'gw3.Search.gwalk3'
+HAND = re.compile(r'((copy_walk_from_cand|gw_finish|gwalk3_body|gwalk3))$')
+# functions whose proof is not the generated one
+OWN = {
+ 'gw3.Search.keep_shift': '''theorem gw3_Search_keep_shift_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (b : Std.I32) (x : Std.U64) (y : Std.I32) (h_self : R self) :
+    G (Kp.K R) (gw3.Search.keep_shift self b x y) := by
+  refine gw3.Search.keep_shift.fixpoint_induct x y (fun f => ∀ s b, R s → G (Kp.K R) (f s b)) (adm2 R _) ?_ self b h_self
+  intro f ih self b h_self
+  frm R (refine ih _ _ (by (kk; done)))
+''',
+ 'gw3.Search.pad_lanes': '''theorem gw3_Search_pad_lanes_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (z : Std.Usize) (x0 : Std.I16) (y0 : Std.I16) (z0 : Std.I16) (h_self : R self) :
+    G (Kp.K R) (gw3.Search.pad_lanes self z x0 y0 z0) := by
+  refine gw3.Search.pad_lanes.fixpoint_induct x0 y0 z0 (fun f => ∀ s z, R s → G (Kp.K R) (f s z)) (adm2 R _) ?_ self z h_self
+  intro f ih self z h_self
+  frm R (refine ih _ _ (by (kk; done)))
+''',
+ 'gw3.Search.w_h': '''theorem gw3_Search_w_h_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (q : Std.I32) (mask : Std.U32) (h_self : R self) :
+    G (Kp.K R) (gw3.Search.w_h self q mask) := by
+  unfold gw3.Search.w_h
+  refine G.ite (gw3_Search_w_hv_k hR _ _ _ h_self) ?_
+  iterate 11 (refine G.pure (fun _ _ => ?_))
+  refine G.ite (G.ok ⟨trivial, h_self⟩) ?_
+  refine G.pure (fun _ _ => ?_)
+  refine G.pure (fun _ _ => ?_)
+  exact G.ok ⟨trivial, h_self⟩
+''',
+ 'gw3.Search.w_hc': '''theorem gw3_Search_w_hc_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (r : Std.I32) (m2 : Std.U32) (h_self : R self) :
+    G (Kp.K R) (gw3.Search.w_hc self r m2) := by
+  unfold gw3.Search.w_hc
+  iterate 8 (refine G.pure (fun _ _ => ?_))
+  refine G.bindw ?_
+  unfold gw3.Search.w_hc_loop
+  refine G.loop (I := fun _ => True) (fun x _ => ?_) trivial
+  unfold gw3.Search.w_hc_loop.body
+  frm R (first | (refine G.bind (gw3_Search_w_h_k hR _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine G.ok ?_; refine G.ok ?_; kk; done))
+''',
+ 'gw3.Search.w3c_memo': '''theorem gw3_Search_w3c_memo_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (key : Std.U32) (a : Std.U32) (h_self : R self) :
+    G (Kp.K R) (gw3.Search.w3c_memo self key a) := by
+  unfold gw3.Search.w3c_memo
+  iterate 3 (refine G.pure (fun _ _ => ?_))
+  refine G.bindw ?_
+  unfold gw3.Search.w3c_memo_loop
+  refine G.loop (I := Kp.K R) (fun x hx => ?_) (by kk)
+  obtain ⟨s1, h1⟩ := x
+  unfold gw3.Search.w3c_memo_loop.body
+  frm R (first | (refine G.ok ?_; refine G.ok ?_; kk; done))
+''',
+ 'gw3.Search.w3_root_children': '',
+ 'gw3.Search.w3_children': '',
+ 'gw3.Search.w3_dfsc': '''theorem gw3_Search_w3_dfsc_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (q : Std.I32) (mask : Std.U32) (d : Std.Usize) (l1 : Std.I32) (l2 : Std.I32) (a : Std.U32) (h_self : R self) :
+    G (Kp.K R) (gw3.Search.w3_dfsc self q mask d l1 l2 a) := by
+  refine (gw3.Search.w3_dfsc.mutual_fixpoint_induct
+    (fun f => ∀ s q mask d l1 l2 a, R s → G (Kp.K R) (f s q mask d l1 l2 a))
+    (fun f => ∀ s nb nm kd na c i d l1, R s → G (Kp.K R) (f s nb nm kd na c i d l1))
+    (fun f => ∀ s nb nm kd na c i l1, R s → G (Kp.K R) (f s nb nm kd na c i l1))
+    (adm7 R _) (adm9 R _) (adm8 R _) ?_ ?_ ?_).1 self q mask d l1 l2 a h_self
+  · intro f g ihf ihg self q mask d l1 l2 a h_self
+    frm R (first
+      | (refine ihf _ _ _ _ _ _ _ _ _ (by (kk; done)))
+      | (refine ihg _ _ _ _ _ _ _ _ (by (kk; done)))
+      | (refine G.bind (gw3_Search_w3_dfsc_loop0_k hR _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)))
+  · intro f g ihf ihg self nb nm kd na c i d l1 h_self
+    frm R (first
+      | (refine G.bind (ihf _ _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_))
+      | (refine ihg _ _ _ _ _ _ _ _ _ (by (kk; done))))
+  · intro f g ihf ihg self nb nm kd na c i l1 h_self
+    frm R (first
+      | (refine G.bind (ihf _ _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_))
+      | (refine ihg _ _ _ _ _ _ _ _ (by (kk; done))))
+''',
+}
+src = (D/'Funs.lean').read_text()
+defs = {}
+for m in re.finditer(r'^def ([\w.«»]+)\b(.*?)(?=^/--|^def |^end |^mutual|^@|^partial_fixpoint|\Z)', src, re.M | re.S):
+    defs[m.group(1)] = m.group(2)
+
+def split_sig(t):
+    head, body = t.split(':=', 1)
+    binders, i = [], 0
+    while True:
+        while head[i].isspace(): i += 1
+        if head[i] != '(': break
+        d, j = 0, i
+        while True:
+            d += head[j] == '('
+            d -= head[j] == ')'
+            if d == 0: break
+            j += 1
+        names, ty = head[i+1:j].split(':', 1)
+        binders += [(n, ' '.join(ty.split())) for n in names.split()]
+        i = j + 1
+    ret = ' '.join(head[i:].split()).lstrip(': ').strip()
+    return binders, ret, body
+
+def calls(n):
+    return [c for c in dict.fromkeys(re.findall(r'[\w.]+', defs[n].split(':=', 1)[-1])) if c in defs and c != n]
+
+order, done = [], set()
+def visit(x):
+    if x in done: return
+    done.add(x)
+    for c in calls(x): visit(c)
+    order.append(x)
+sys.setrecursionlimit(10000)
+visit(ROOT)
+
+def tuple_done(n):
+    """done values that list the fields of the state: list of (state name, items)"""
+    out = []
+    for m in re.finditer(r'ok \(done \((self\w*\.c,.*?)\)\)[\s)]*?$', defs.get(n, ''), re.M | re.S):
+        t = ' '.join(m.group(1).split())
+        out.append([x.strip() for x in t.split(', ')])
+    return out
+
+info = {}   # name -> ('plain'|'tuple', post)
+for n in order:
+    binders, ret, body = split_sig(defs[n])
+    tn = n if n.endswith('.body') else n + '.body'
+    td = tuple_done(tn) if tn in defs else []
+    if td:
+        cols, ex = [], []
+        for i in range(len(td[0])):
+            vals = {re.sub(r'^self\w*\.', 's.', row[i]) for row in td}
+            if len(vals) == 1 and min(vals).startswith('s.'):
+                cols.append(min(vals))
+            else:
+                cols.append(f'e{i}'); ex.append(f'e{i}')
+        q = '∃ s, R s ∧ ' + (f'∃ {" ".join(ex)}, ' if ex else '') + f'y = ({", ".join(cols)})'
+        info[n] = ('tuple', q)
+    elif re.search(r'search\.Search\b(?!\.)', ret):
+        info[n] = ('plain', None)
+
+def lname(n): return n.replace('search.Search.', '').replace('.', '_') + '_k'
+
+def lemma(n):
+    if n in OWN: return OWN[n]
+    binders, ret, body = split_sig(defs[n])
+    kind, post = info[n]
+    st = [b for b, t in binders if t == 'search.Search']
+    args = ' '.join(f'({b} : {t})' for b, t in binders)
+    hyps = ' '.join(f'(h_{b} : R {b})' for b in st)
+    app = f'{n} ' + ' '.join(b for b, _ in binders)
+    cl = [c for c in calls(n) if c in info]
+    loops = [c for c in cl if c.endswith('.body')]
+    alts = [f'(refine {lname(c)} hR {" ".join("_" for _ in split_sig(defs[c])[0])} '
+            + ' '.join('(by (kk; done))' for b, t in split_sig(defs[c])[0] if t == 'search.Search') + ')' for c in cl
+            if not c.endswith('.body')]
+    alts = [x for a in alts for x in (f'(refine G.bind ({a[8:-1]}) (fun _ _ => ?_))', a)]
+    call = 'first ' + ' '.join('| ' + a for a in alts) if alts else 'fail'
+    if kind == 'plain':
+        concl = f'G (Kp.K R) ({app})'
+    else:
+        if n.endswith('.body'):
+            concl = f'G (fun cf => match cf with | .cont a => Kp.K R a | .done y => {post}) ({app})'
+        else:
+            concl = f'G (fun y => {post}) ({app})'
+    head = f'theorem {lname(n)} {{R : Srch → Prop}} (hR : Cl R) {args} {hyps} :\n    {concl} := by\n'
+    if loops:
+        b = loops[0]
+        bb = split_sig(defs[b])[0]
+        inv = 'Kp.K R'
+        proof = f'  unfold {n}\n'
+        lam = re.search(r'loop\s*\(fun (.*?) =>\s*(.*?)\)\s*\(', ' '.join(defs[n].split()))
+        pat = lam.group(1)
+        inner = lam.group(2)
+        if pat.startswith('('):
+            vs = [v.strip() for v in pat[1:-1].split(',')]
+        else:
+            vs = [pat]
+        intro = 'x' if len(vs) > 1 else vs[0]
+        proof += f'  refine G.loop (I := Kp.K R) (fun {intro} hx => ?_) (by kk)\n'
+        if len(vs) > 1:
+            proof += f'  obtain ⟨{", ".join(vs)}⟩ := x\n'
+            proof += f'  repeat\' (obtain ⟨_, _⟩ := ‹Kp.K R (_, _)›)\n' if False else ''
+        # arguments of the body call
+        words = inner.split()[1:]
+        sts = [w for w, (bn, t) in zip(words, bb) if t == 'search.Search']
+        call_b = f'{lname(b)} hR {" ".join("_" for _ in bb)} ' + ' '.join('(by (kk; done))' for _ in sts)
+        proof += f'  refine G.mono ({call_b}) (fun cf h => by cases cf <;> exact h)\n'
+        return head + proof
+    # body or straight-line function
+    frm = 'frmw' if n == 'gw3.Search.gw_collect_loop1.body' else 'frm'
+    proof = f'  unfold {n}\n  {frm} R ({call})\n'
+    return head + proof
+
+out = ['import U2rs.Proofs.Refine.RowsBase', '', '/-! Generated by `tools/leanfast/gwframes.py`; do not edit. -/', '',
+       'open Aeneas Aeneas.Std Result ControlFlow', 'open u2rs', '',
+       'set_option maxHeartbeats 1000000', 'set_option maxRecDepth 100000', 'set_option linter.all false', 'set_option linter.unusedVariables false', '',
+       'namespace U2rs.Rows', 'open U2rs.Main', '']
+n_out = 0
+LIM = int(sys.argv[sys.argv.index('--upto') + 1]) if '--upto' in sys.argv else 10**9
+for n in order:
+    if re.search(r'(w_hc_loop|w3c_memo_loop)', n): continue
+    if (n in info or n in OWN) and not HAND.search(n) and n_out < LIM:
+        out.append(lemma(n)); n_out += 1
+        if '--mark' in sys.argv: out.append(f'#print "MARK {lname(n)}"\n')
+out.append('end U2rs.Rows')
+(D/'Proofs/Refine/RowsGen.lean').write_text('\n'.join(out) + '\n')
+print(n_out, 'lemmas')
