@@ -1,0 +1,514 @@
+diff -ru /home/user/chai314/wt-fast/research/exact/u2rs/src/cfg.rs c2/u2rs/src/cfg.rs
+--- /home/user/chai314/wt-fast/research/exact/u2rs/src/cfg.rs	2026-12-22 07:27:34.402055282 +0000
++++ c2/u2rs/src/cfg.rs	2026-12-22 08:31:46.318943052 +0000
+@@ -195,6 +195,16 @@
+     /// -lib: the composed-move obligations of libtab.rs (a least polygon visits a cell of every set of the arcs
+     /// it contains; speedup/Reduce.lean).
+     pub lib: bool,
++    /// -selfc: the walk bound (gw3.rs) also asks the psi site of every corner the walk makes to be a vertex: a known
++    /// one, or one the walk visits at least 5 steps before or after the corner (Lemma S of the lemma10 report).
++    pub selfc: bool,
++    pub selfc2: bool,
++    /// -lface: obligations above and below a planar sub-arc of excess >= 4 (Lemma LF, any knot type).
++    pub lface: bool,
++    /// -bridge: every axis has a mid-plane crossed at least 4 times (Lemma B, any nontrivial knot).
++    pub bridge: bool,
++    /// -box M: the box rule (Lemma X, prime knots); obligations with more than M cells are skipped (0 = off).
++    pub boxm: i32,
+ }
+ 
+ impl Cfg {
+@@ -235,6 +245,11 @@
+             pre1: false,
+             w3inc: 0,
+             lib: false,
++            selfc: false,
++            selfc2: false,
++            lface: false,
++            bridge: false,
++            boxm: 0,
+         }
+     }
+ }
+diff -ru /home/user/chai314/wt-fast/research/exact/u2rs/src/gw3.rs c2/u2rs/src/gw3.rs
+--- /home/user/chai314/wt-fast/research/exact/u2rs/src/gw3.rs	2026-12-22 07:27:34.402654819 +0000
++++ c2/u2rs/src/gw3.rs	2026-12-22 08:31:46.318788545 +0000
+@@ -619,10 +619,67 @@
+         x + y + fz <= self.c.n
+     }
+ 
++
++    /// -selfc2: the walk letters (l3, l2, l1, k) = (a, b, c, -a), with b, c across a, make a curtain of width 2 whose
++    /// site s = q - c - a (q the vertex after c) must be a vertex: a known one, or one the walk visits at least 5 steps
++    /// before the curtain or after it (Lemma 1 with k = 2, and the U-turn argument).
++    fn self_curt_ok(&self, q: i32, l1: i32, l2: i32, l3: i32, k: i32, h: i32, d1: i32) -> bool {
++        if l3 < 0 || l3 >= 6 || l2 < 0 || l2 >= 6 || l1 < 0 || l1 >= 6 || k != (l3 ^ 1) || (l2 >> 1) == (l3 >> 1) || (l1 >> 1) == (l3 >> 1) {
++            return true;
++        }
++        let s = q - DELTA[l1 as usize] - DELTA[l3 as usize];
++        if self.occ[s as usize] != 0 {
++            return true;
++        }
++        if self.allowed[s as usize] == 0 {
++            return false;
++        }
++        mdist(self.hd, s) + 9 + h <= self.gw.w_r || d1 + 5 + mdist(s, self.tl) <= self.gw.w_r
++    }
++
++    /// -selfc at the last step of the walk (into Tl, with the first tail letter t0): the corners at q and at Tl need
++    /// their psi sites; the walk can only have visited them earlier (at least 5 steps before the corner).
++    fn self_end_ok(&self, q: i32, l1: i32, k: i32, t0: i32, d1: i32) -> bool {
++        let mut ok = true;
++        if l1 >= 0 && l1 < 6 {
++            let s = psi_site(q - DELTA[l1 as usize], l1, k, self.tl);
++            if s >= 0 && self.occ[s as usize] == 0 {
++                ok = self.allowed[s as usize] != 0 && mdist(self.hd, s) + 7 <= d1;
++            }
++        }
++        if ok && t0 >= 0 && t0 < 6 {
++            let s = psi_site(q, k, t0, self.tl + DELTA[t0 as usize]);
++            if s >= 0 && self.occ[s as usize] == 0 {
++                ok = self.allowed[s as usize] != 0 && mdist(self.hd, s) + 6 <= d1;
++            }
++        }
++        ok
++    }
++
++    /// -selfc: the corner (l1, k) that the walk makes at q needs its psi site s as a vertex. s is a known vertex, or
++    /// the walk visits it before q (then at least 5 steps lie between s and the corner: a walk of 1 or 3 steps between
++    /// adjacent points makes a reversal or a U-turn) or after r (the same).
++    fn self_ok(&self, q: i32, l1: i32, k: i32, r: i32, h: i32, d1: i32) -> bool {
++        if l1 >= 6 || l1 < 0 {
++            return true;
++        }
++        let s = psi_site(q - DELTA[l1 as usize], l1, k, r);
++        if s < 0 {
++            return true;
++        }
++        if self.occ[s as usize] != 0 {
++            return true;
++        }
++        if self.allowed[s as usize] == 0 {
++            return false;
++        }
++        mdist(self.hd, s) + 7 + h <= self.gw.w_r || d1 + 5 + mdist(s, self.tl) <= self.gw.w_r
++    }
++
+     /// C++: w3_dfsc (depth-first walk search; 1 = walk found, 0 = none, -1 = state limit).
+     /// Control flow: no `continue`, `break` or `return` inside a loop (Aeneas cannot translate them);
+     /// the loop over the six directions stops through the flag `found`.
+-    fn w3_dfsc(&mut self, q: i32, mask: u32, d: usize, l1: i32, l2: i32, a: u32) -> i32 {
++    fn w3_dfsc(&mut self, q: i32, mask: u32, d: usize, l1: i32, l2: i32, l3: i32, a: u32) -> i32 {
+         self.gw.w_states += 1;
+         if self.gw.w_states > self.c.gwlim || self.gw.w_cins > ((GHC * 3) >> 2) as i32 - 8 {
+             return -1;
+@@ -647,7 +704,7 @@
+                         let t0 = self.gw.w3_t0;
+                         let t1 = self.gw.w3_t1;
+                         let blocked = (t0 >= 0 && (k == (t0 ^ 1) || l1 == (t0 ^ 1))) || (t1 >= 0 && k == (t1 ^ 1));
+-                        if !blocked {
++                        if !blocked && (!self.c.selfc || self.self_end_ok(q, l1, k, t0, d as i32 + 1)) {
+                             self.gw.w_fl = d as i32 + 1;
+                             self.gw.wpc[d + 1] = self.tl;
+                             found = true;
+@@ -658,11 +715,16 @@
+                     if ci & 0x80 == 0 {
+                         let m2 = mask | ci as u32;
+                         let h = self.w_hc(r, m2);
+-                        if d as i32 + 1 + h <= self.gw.w_r {
++                        if d as i32 + 1 + h <= self.gw.w_r && (!self.c.selfc || self.self_ok(q, l1, k, r, h, d as i32 + 1)) && (!self.c.selfc2 || d < 3 || self.self_curt_ok(q, l1, l2, l3, k, h, d as i32 + 1)) {
+                             let a2 = a + (1u32 << (5 * (k >> 1)));
+                             if self.wc_pass(r, m2, a2, d as i32 + 1) {
+-                                let lk = (if l1 < 6 { l1 } else { 0 }) * 6 + k;
+-                                let key = (((r as u32) * 37 + lk as u32 + 1) << 6) | m2;
++                                let lk = if self.c.selfc2 {
++                                    ((if l2 >= 0 && l2 < 6 { l2 } else { 6 }) * 7 + (if l1 < 6 { l1 } else { 0 })) * 6 + k
++                                } else {
++                                    (if l1 < 6 { l1 } else { 0 }) * 6 + k
++                                };
++                                let mul: u32 = if self.c.selfc2 { 295 } else { 37 };
++                                let key = (((r as u32) * mul + lk as u32 + 1) << 6) | m2;
+                                 if self.w3c_memo(key, a2) {
+                                     // insertion sort by h (stable)
+                                     let mut b = c as i32 - 1;
+@@ -701,39 +763,39 @@
+                 i += 1;
+             }
+             self.gw.w_dead1 = 63u32 & !live;
+-            self.w3_root_children(nb, nm, kd, na, c, 0, l1)
++            self.w3_root_children(nb, nm, kd, na, c, 0, l1, l2)
+         } else {
+-            self.w3_children(nb, nm, kd, na, c, 0, d, l1)
++            self.w3_children(nb, nm, kd, na, c, 0, d, l1, l2)
+         }
+     }
+ 
+     /// The children of the root of w3_dfsc, tried in order from i on; a child that finds nothing is marked
+     /// dead in w_dead1. A recursion in place of a loop: Aeneas cannot prove termination of a recursive call
+     /// inside a loop.
+-    fn w3_root_children(&mut self, nb: [i32; 6], nm: [u32; 6], kd: [i32; 6], na: [u32; 6], c: usize, i: usize, l1: i32) -> i32 {
++    fn w3_root_children(&mut self, nb: [i32; 6], nm: [u32; 6], kd: [i32; 6], na: [u32; 6], c: usize, i: usize, l1: i32, l2: i32) -> i32 {
+         if i >= c {
+             0
+         } else {
+-            let v = self.w3_dfsc(nb[i], nm[i], 1, kd[i], l1, na[i]);
++            let v = self.w3_dfsc(nb[i], nm[i], 1, kd[i], l1, l2, na[i]);
+             if v != 0 {
+                 v
+             } else {
+                 self.gw.w_dead1 |= 1u32 << kd[i];
+-                self.w3_root_children(nb, nm, kd, na, c, i + 1, l1)
++                self.w3_root_children(nb, nm, kd, na, c, i + 1, l1, l2)
+             }
+         }
+     }
+ 
+     /// The children of a node of w3_dfsc at depth d >= 1, tried in order from i on.
+-    fn w3_children(&mut self, nb: [i32; 6], nm: [u32; 6], kd: [i32; 6], na: [u32; 6], c: usize, i: usize, d: usize, l1: i32) -> i32 {
++    fn w3_children(&mut self, nb: [i32; 6], nm: [u32; 6], kd: [i32; 6], na: [u32; 6], c: usize, i: usize, d: usize, l1: i32, l2: i32) -> i32 {
+         if i >= c {
+             0
+         } else {
+-            let v = self.w3_dfsc(nb[i], nm[i], d + 1, kd[i], l1, na[i]);
++            let v = self.w3_dfsc(nb[i], nm[i], d + 1, kd[i], l1, l2, na[i]);
+             if v != 0 {
+                 v
+             } else {
+-                self.w3_children(nb, nm, kd, na, c, i + 1, d, l1)
++                self.w3_children(nb, nm, kd, na, c, i + 1, d, l1, l2)
+             }
+         }
+     }
+@@ -1282,7 +1344,7 @@
+             v = 1;
+             self.copy_walk_from_cand(tt);
+         } else {
+-            v = self.w3_dfsc(self.hd, 0, 0, l1, l2, 0);
++            v = self.w3_dfsc(self.hd, 0, 0, l1, l2, -1, 0);
+             if v == 1 {
+                 let len = self.gw.w_fl as usize;
+                 self.gw.wi_l[tt] = len as i32;
+diff -ru /home/user/chai314/wt-fast/research/exact/u2rs/src/main.rs c2/u2rs/src/main.rs
+--- /home/user/chai314/wt-fast/research/exact/u2rs/src/main.rs	2026-12-22 07:27:34.402654819 +0000
++++ c2/u2rs/src/main.rs	2026-12-22 08:31:46.319002052 +0000
+@@ -183,6 +183,11 @@
+             "-w3inc" => c.w3inc = arg_i(args, &mut i)? as i32,
+             "-pre1" => c.pre1 = true,
+             "-lib" => c.lib = true,
++            "-selfc" => c.selfc = true,
++            "-selfc2" => c.selfc2 = true,
++            "-lface" => c.lface = true,
++            "-bridge" => c.bridge = true,
++            "-box" => c.boxm = arg_i(args, &mut i)? as i32,
+             "-walkc" => walkc = arg_i(args, &mut i)?,
+             "-gwv" => gwv = arg_i(args, &mut i)?,
+             "-gwlim" => c.gwlim = arg_i(args, &mut i)? as u64,
+diff -ru /home/user/chai314/wt-fast/research/exact/u2rs/src/search.rs c2/u2rs/src/search.rs
+--- /home/user/chai314/wt-fast/research/exact/u2rs/src/search.rs	2026-12-22 07:27:34.402654819 +0000
++++ c2/u2rs/src/search.rs	2026-12-22 08:31:46.296380827 +0000
+@@ -318,6 +318,7 @@
+     /// C++: Search::owed.
+     pub fn owed(&self, a: usize) -> i32 {
+         let mut t = 0;
++        let mut has4 = false;
+         let mn = imin(self.cmn[a], self.nlo[a]);
+         let mx = imax(self.cmx[a], self.nhi[a]);
+         let mut p = mn;
+@@ -340,9 +341,18 @@
+             if a == 2 && self.zr4 != 0 && p == 0 {
+                 req = 4;
+             }
+-            t += if c >= req { c & 1 } else { req - c };
++            let tp = if c >= req { c & 1 } else { req - c };
++            if c + tp >= 4 {
++                has4 = true;
++            }
++            t += tp;
+             p += 1;
+         }
++        // -bridge (Lemma B): some mid-plane of each axis is crossed at least 4 times in the end; if no plane in the range
++        // reaches 4 yet, 2 more crossings are owed (a plane raised to 4, or a new plane), 4 if the range has no plane.
++        if self.c.bridge && !self.collect_on && !has4 {
++            t += if mx > mn { 2 } else { 4 };
++        }
+         t
+     }
+ 
+@@ -812,6 +822,8 @@
+         let b = imax(h, mx);
+         let mut tot0 = 0;
+         let mut tot1 = 0;
++        let mut h40 = false;
++        let mut h41 = false;
+         let mut p = a;
+         while p < b {
+             let ow = self.owed_plane(q, p, mn, mx);
+@@ -821,10 +833,26 @@
+             let st_ = ct <= p;
+             let r0 = (s0 != sl) as i32 + (sl != sh) as i32 + (sh != st_) as i32;
+             let r1 = (s0 != sh) as i32 + (sh != sl) as i32 + (sl != st_) as i32;
++            let cp = self.crs[q][(p + 32) as usize];
++            if cp + imax(r0, ow) >= 4 {
++                h40 = true;
++            }
++            if cp + imax(r1, ow) >= 4 {
++                h41 = true;
++            }
+             tot0 += imax(r0, ow);
+             tot1 += imax(r1, ow);
+             p += 1;
+         }
++        if self.c.bridge && !self.collect_on {
++            let bonus = if b > a { 2 } else { 4 };
++            if !h40 {
++                tot0 += bonus;
++            }
++            if !h41 {
++                tot1 += bonus;
++            }
++        }
+         imin(tot0, tot1)
+     }
+ 
+@@ -1741,6 +1769,224 @@
+         ok
+     }
+ 
++    // ---------------- box rule (-box) ----------------
++
++    /// Is vertex k of the walk inside the box lo..hi?
++    fn in_box(&self, k: i32, lo: [i32; 3], hi: [i32; 3]) -> bool {
++        let p = self.pp(k);
++        let x = cx(p);
++        let y = cy(p);
++        let z = cz(p);
++        x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2]
++    }
++
++    /// Is one of the vertices a ..= b of the walk inside the box?
++    fn any_in_box(&self, a: i32, b: i32, lo: [i32; 3], hi: [i32; 3]) -> bool {
++        let mut k = a;
++        let mut hit = false;
++        while k <= b && !hit {
++            hit = self.in_box(k, lo, hi);
++            k += 1;
++        }
++        hit
++    }
++
++    /// Fills obs[oi] with the free allowed cells of the box. Returns 0 (pending) or -1 (no cell).
++    fn box_row(&mut self, lo: [i32; 3], hi: [i32; 3], oi: usize) -> i32 {
++        self.obs[oi].cnt = 0;
++        let mut z = lo[2];
++        while z <= hi[2] {
++            let mut y = lo[1];
++            while y <= hi[1] {
++                let mut x = lo[0];
++                while x <= hi[0] {
++                    let s = ORG + x + 64 * y + 4096 * z;
++                    if !self.occupied(s) && self.is_allowed(s) {
++                        let c = self.obs[oi].cnt;
++                        self.obs[oi].site[c] = s;
++                        self.obs[oi].cnt = c + 1;
++                    }
++                    x += 1;
++                }
++                y += 1;
++            }
++            z += 1;
++        }
++        if self.obs[oi].cnt > 0 {
++            ob_masks(&mut self.obs[oi]);
++            0
++        } else {
++            -1
++        }
++    }
++
++    /// The box rule for the arcs of the walk that end (side 0) or begin (side 1) at the new vertex.
++    /// Lemma (prime K, P a shortest polygon with N edges): let b be a sub-arc of P with excess > 0 and B its bounding
++    /// box, with side lengths X, Y, Z (+2 each, the box one larger). If N - |b| > X + Y + Z + 2, some vertex of P
++    /// that is not on b lies in B. Only the smallest such arc gives an obligation (the others contain its cells).
++    fn upd_box(&mut self, side: i32, t: usize, nn: usize) -> (bool, usize) {
++        let mut ok = true;
++        let mut nn = nn;
++        if self.c.boxm > 0 && !self.collect_on {
++            let n = self.c.n;
++            let e = if side == 0 { self.nh } else { -self.nt };
++            let pe = self.pp(e);
++            let mut lo = [cx(pe), cy(pe), cz(pe)];
++            let mut hi = lo;
++            let mut l = 0;
++            let mut go = true;
++            while go {
++                l += 1;
++                let k = if side == 0 { e - l } else { e + l };
++                if k < -self.nt || k > self.nh {
++                    go = false;
++                } else {
++                    let q = self.pp(k);
++                    let c = [cx(q), cy(q), cz(q)];
++                    let mut a = 0;
++                    while a < 3 {
++                        if c[a] < lo[a] {
++                            lo[a] = c[a];
++                        }
++                        if c[a] > hi[a] {
++                            hi[a] = c[a];
++                        }
++                        a += 1;
++                    }
++                    let ext = (hi[0] - lo[0] + 2) + (hi[1] - lo[1] + 2) + (hi[2] - lo[2] + 2);
++                    let vol = (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
++                    if vol - (l + 1) > self.c.boxm {
++                        go = false;
++                    } else if l - mdist(pe, q) > 0 && n - l > ext + 2 {
++                        let other = if side == 0 {
++                            self.any_in_box(-self.nt, k - 1, lo, hi)
++                        } else {
++                            self.any_in_box(k + 1, self.nh, lo, hi)
++                        };
++                        if !other {
++                            go = false;
++                            if self.nobs + 1 < PW && nn + 1 < PW {
++                                let r = self.box_row(lo, hi, self.nobs);
++                                if r == -1 {
++                                    ok = false;
++                                } else {
++                                    self.pend[t][nn] = self.nobs as i32;
++                                    self.nobs += 1;
++                                    nn += 1;
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        (ok, nn)
++    }
++
++
++    // ---------------- local face rule (-lface) ----------------
++
++    /// Fills obs[oi] with the free allowed cells of the rectangle lo..hi (in the plane of axis a at coordinate c),
++    /// unless one of them is occupied. Returns 1 (satisfied), 0 (pending) or -1 (no cell).
++    fn rect_row(&mut self, a: usize, c: i32, lo: [i32; 3], hi: [i32; 3], oi: usize) -> i32 {
++        self.obs[oi].cnt = 0;
++        let mut res = 0;
++        let mut l2 = lo;
++        let mut h2 = hi;
++        l2[a] = c;
++        h2[a] = c;
++        let mut z = l2[2];
++        while z <= h2[2] && res == 0 {
++            let mut y = l2[1];
++            while y <= h2[1] && res == 0 {
++                let mut x = l2[0];
++                while x <= h2[0] && res == 0 {
++                    let s = ORG + x + 64 * y + 4096 * z;
++                    if self.occupied(s) {
++                        res = 1;
++                    } else if self.is_allowed(s) {
++                        let k = self.obs[oi].cnt;
++                        self.obs[oi].site[k] = s;
++                        self.obs[oi].cnt = k + 1;
++                    }
++                    x += 1;
++                }
++                y += 1;
++            }
++            z += 1;
++        }
++        if res == 0 {
++            if self.obs[oi].cnt > 0 {
++                ob_masks(&mut self.obs[oi]);
++            } else {
++                res = -1;
++            }
++        }
++        res
++    }
++
++    /// Local face rule. Lemma (any knot type): if a sub-arc b of a shortest polygon P lies in the plane x_a = c and
++    /// has excess >= 4, then P has a vertex in R + e_a and one in R - e_a, where R is the bounding rectangle of b.
++    /// (Otherwise push b off the plane to the empty level and replace it there by a geodesic: an isotopy, and
++    /// |b| - d - 2 >= 2 edges shorter.) Applied to the shortest such arc ending at the new vertex, on each axis.
++    fn upd_lface(&mut self, side: i32, t: usize, nn: usize) -> (bool, usize) {
++        let mut ok = true;
++        let mut nn = nn;
++        if self.c.lface && !self.collect_on {
++            let kn = if side == 1 { -self.nt } else { self.nh };
++            let dir = if side == 1 { -1 } else { 1 };
++            let nx = self.pp(kn);
++            let mut a = 0usize;
++            while a < 3 && ok {
++                let c = coord(a as i32, nx);
++                let mut lo = [cx(nx), cy(nx), cz(nx)];
++                let mut hi = lo;
++                let mut l = 0;
++                let mut k = kn - dir;
++                let mut go = true;
++                while go && k >= -self.nt && k <= self.nh {
++                    let q = self.pp(k);
++                    if coord(a as i32, q) != c {
++                        go = false;
++                    } else {
++                        let cq = [cx(q), cy(q), cz(q)];
++                        let mut b = 0;
++                        while b < 3 {
++                            if cq[b] < lo[b] {
++                                lo[b] = cq[b];
++                            }
++                            if cq[b] > hi[b] {
++                                hi[b] = cq[b];
++                            }
++                            b += 1;
++                        }
++                        l += 1;
++                        if l - mdist(q, nx) >= 4 {
++                            go = false;
++                            let mut sgn = -1;
++                            while sgn <= 1 && ok {
++                                if self.nobs + 1 < PW && nn + 1 < PW {
++                                    let r = self.rect_row(a, c + sgn, lo, hi, self.nobs);
++                                    if r == -1 {
++                                        ok = false;
++                                    } else if r == 0 {
++                                        self.pend[t][nn] = self.nobs as i32;
++                                        self.nobs += 1;
++                                        nn += 1;
++                                    }
++                                }
++                                sgn += 2;
++                            }
++                        }
++                        k -= dir;
++                    }
++                }
++                a += 1;
++            }
++        }
++        (ok, nn)
++    }
++
+     fn update2(&mut self, side: i32, li: i32, nx: i32, ofa: i32, ola: i32, r1: i32) -> bool {
+         let t = (self.nh + self.nt) as usize;
+         self.gw.wi_ok[t] = false;
+@@ -1776,7 +2022,15 @@
+         if !ok {
+             return false;
+         }
+-        let (ok, nn) = self.upd_lib(side, li, t, nn4);
++        let (ok, nn5) = self.upd_lib(side, li, t, nn4);
++        if !ok {
++            return false;
++        }
++        let (ok, nn6) = self.upd_box(side, t, nn5);
++        if !ok {
++            return false;
++        }
++        let (ok, nn) = self.upd_lface(side, t, nn6);
+         if !ok {
+             return false;
+         }

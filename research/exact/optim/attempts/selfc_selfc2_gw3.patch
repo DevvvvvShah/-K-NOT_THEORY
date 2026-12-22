@@ -1,0 +1,157 @@
+--- /home/user/chai314/wt-fast/research/exact/u2rs/src/gw3.rs	2026-12-22 07:27:34.402654819 +0000
++++ c2/u2rs/src/gw3.rs	2026-12-22 08:31:46.318788545 +0000
+@@ -619,10 +619,67 @@
+         x + y + fz <= self.c.n
+     }
+ 
++
++    /// -selfc2: the walk letters (l3, l2, l1, k) = (a, b, c, -a), with b, c across a, make a curtain of width 2 whose
++    /// site s = q - c - a (q the vertex after c) must be a vertex: a known one, or one the walk visits at least 5 steps
++    /// before the curtain or after it (Lemma 1 with k = 2, and the U-turn argument).
++    fn self_curt_ok(&self, q: i32, l1: i32, l2: i32, l3: i32, k: i32, h: i32, d1: i32) -> bool {
++        if l3 < 0 || l3 >= 6 || l2 < 0 || l2 >= 6 || l1 < 0 || l1 >= 6 || k != (l3 ^ 1) || (l2 >> 1) == (l3 >> 1) || (l1 >> 1) == (l3 >> 1) {
++            return true;
++        }
++        let s = q - DELTA[l1 as usize] - DELTA[l3 as usize];
++        if self.occ[s as usize] != 0 {
++            return true;
++        }
++        if self.allowed[s as usize] == 0 {
++            return false;
++        }
++        mdist(self.hd, s) + 9 + h <= self.gw.w_r || d1 + 5 + mdist(s, self.tl) <= self.gw.w_r
++    }
++
++    /// -selfc at the last step of the walk (into Tl, with the first tail letter t0): the corners at q and at Tl need
++    /// their psi sites; the walk can only have visited them earlier (at least 5 steps before the corner).
++    fn self_end_ok(&self, q: i32, l1: i32, k: i32, t0: i32, d1: i32) -> bool {
++        let mut ok = true;
++        if l1 >= 0 && l1 < 6 {
++            let s = psi_site(q - DELTA[l1 as usize], l1, k, self.tl);
++            if s >= 0 && self.occ[s as usize] == 0 {
++                ok = self.allowed[s as usize] != 0 && mdist(self.hd, s) + 7 <= d1;
++            }
++        }
++        if ok && t0 >= 0 && t0 < 6 {
++            let s = psi_site(q, k, t0, self.tl + DELTA[t0 as usize]);
++            if s >= 0 && self.occ[s as usize] == 0 {
++                ok = self.allowed[s as usize] != 0 && mdist(self.hd, s) + 6 <= d1;
++            }
++        }
++        ok
++    }
++
++    /// -selfc: the corner (l1, k) that the walk makes at q needs its psi site s as a vertex. s is a known vertex, or
++    /// the walk visits it before q (then at least 5 steps lie between s and the corner: a walk of 1 or 3 steps between
++    /// adjacent points makes a reversal or a U-turn) or after r (the same).
++    fn self_ok(&self, q: i32, l1: i32, k: i32, r: i32, h: i32, d1: i32) -> bool {
++        if l1 >= 6 || l1 < 0 {
++            return true;
++        }
++        let s = psi_site(q - DELTA[l1 as usize], l1, k, r);
++        if s < 0 {
++            return true;
++        }
++        if self.occ[s as usize] != 0 {
++            return true;
++        }
++        if self.allowed[s as usize] == 0 {
++            return false;
++        }
++        mdist(self.hd, s) + 7 + h <= self.gw.w_r || d1 + 5 + mdist(s, self.tl) <= self.gw.w_r
++    }
++
+     /// C++: w3_dfsc (depth-first walk search; 1 = walk found, 0 = none, -1 = state limit).
+     /// Control flow: no `continue`, `break` or `return` inside a loop (Aeneas cannot translate them);
+     /// the loop over the six directions stops through the flag `found`.
+-    fn w3_dfsc(&mut self, q: i32, mask: u32, d: usize, l1: i32, l2: i32, a: u32) -> i32 {
++    fn w3_dfsc(&mut self, q: i32, mask: u32, d: usize, l1: i32, l2: i32, l3: i32, a: u32) -> i32 {
+         self.gw.w_states += 1;
+         if self.gw.w_states > self.c.gwlim || self.gw.w_cins > ((GHC * 3) >> 2) as i32 - 8 {
+             return -1;
+@@ -647,7 +704,7 @@
+                         let t0 = self.gw.w3_t0;
+                         let t1 = self.gw.w3_t1;
+                         let blocked = (t0 >= 0 && (k == (t0 ^ 1) || l1 == (t0 ^ 1))) || (t1 >= 0 && k == (t1 ^ 1));
+-                        if !blocked {
++                        if !blocked && (!self.c.selfc || self.self_end_ok(q, l1, k, t0, d as i32 + 1)) {
+                             self.gw.w_fl = d as i32 + 1;
+                             self.gw.wpc[d + 1] = self.tl;
+                             found = true;
+@@ -658,11 +715,16 @@
+                     if ci & 0x80 == 0 {
+                         let m2 = mask | ci as u32;
+                         let h = self.w_hc(r, m2);
+-                        if d as i32 + 1 + h <= self.gw.w_r {
++                        if d as i32 + 1 + h <= self.gw.w_r && (!self.c.selfc || self.self_ok(q, l1, k, r, h, d as i32 + 1)) && (!self.c.selfc2 || d < 3 || self.self_curt_ok(q, l1, l2, l3, k, h, d as i32 + 1)) {
+                             let a2 = a + (1u32 << (5 * (k >> 1)));
+                             if self.wc_pass(r, m2, a2, d as i32 + 1) {
+-                                let lk = (if l1 < 6 { l1 } else { 0 }) * 6 + k;
+-                                let key = (((r as u32) * 37 + lk as u32 + 1) << 6) | m2;
++                                let lk = if self.c.selfc2 {
++                                    ((if l2 >= 0 && l2 < 6 { l2 } else { 6 }) * 7 + (if l1 < 6 { l1 } else { 0 })) * 6 + k
++                                } else {
++                                    (if l1 < 6 { l1 } else { 0 }) * 6 + k
++                                };
++                                let mul: u32 = if self.c.selfc2 { 295 } else { 37 };
++                                let key = (((r as u32) * mul + lk as u32 + 1) << 6) | m2;
+                                 if self.w3c_memo(key, a2) {
+                                     // insertion sort by h (stable)
+                                     let mut b = c as i32 - 1;
+@@ -701,39 +763,39 @@
+                 i += 1;
+             }
+             self.gw.w_dead1 = 63u32 & !live;
+-            self.w3_root_children(nb, nm, kd, na, c, 0, l1)
++            self.w3_root_children(nb, nm, kd, na, c, 0, l1, l2)
+         } else {
+-            self.w3_children(nb, nm, kd, na, c, 0, d, l1)
++            self.w3_children(nb, nm, kd, na, c, 0, d, l1, l2)
+         }
+     }
+ 
+     /// The children of the root of w3_dfsc, tried in order from i on; a child that finds nothing is marked
+     /// dead in w_dead1. A recursion in place of a loop: Aeneas cannot prove termination of a recursive call
+     /// inside a loop.
+-    fn w3_root_children(&mut self, nb: [i32; 6], nm: [u32; 6], kd: [i32; 6], na: [u32; 6], c: usize, i: usize, l1: i32) -> i32 {
++    fn w3_root_children(&mut self, nb: [i32; 6], nm: [u32; 6], kd: [i32; 6], na: [u32; 6], c: usize, i: usize, l1: i32, l2: i32) -> i32 {
+         if i >= c {
+             0
+         } else {
+-            let v = self.w3_dfsc(nb[i], nm[i], 1, kd[i], l1, na[i]);
++            let v = self.w3_dfsc(nb[i], nm[i], 1, kd[i], l1, l2, na[i]);
+             if v != 0 {
+                 v
+             } else {
+                 self.gw.w_dead1 |= 1u32 << kd[i];
+-                self.w3_root_children(nb, nm, kd, na, c, i + 1, l1)
++                self.w3_root_children(nb, nm, kd, na, c, i + 1, l1, l2)
+             }
+         }
+     }
+ 
+     /// The children of a node of w3_dfsc at depth d >= 1, tried in order from i on.
+-    fn w3_children(&mut self, nb: [i32; 6], nm: [u32; 6], kd: [i32; 6], na: [u32; 6], c: usize, i: usize, d: usize, l1: i32) -> i32 {
++    fn w3_children(&mut self, nb: [i32; 6], nm: [u32; 6], kd: [i32; 6], na: [u32; 6], c: usize, i: usize, d: usize, l1: i32, l2: i32) -> i32 {
+         if i >= c {
+             0
+         } else {
+-            let v = self.w3_dfsc(nb[i], nm[i], d + 1, kd[i], l1, na[i]);
++            let v = self.w3_dfsc(nb[i], nm[i], d + 1, kd[i], l1, l2, na[i]);
+             if v != 0 {
+                 v
+             } else {
+-                self.w3_children(nb, nm, kd, na, c, i + 1, d, l1)
++                self.w3_children(nb, nm, kd, na, c, i + 1, d, l1, l2)
+             }
+         }
+     }
+@@ -1282,7 +1344,7 @@
+             v = 1;
+             self.copy_walk_from_cand(tt);
+         } else {
+-            v = self.w3_dfsc(self.hd, 0, 0, l1, l2, 0);
++            v = self.w3_dfsc(self.hd, 0, 0, l1, l2, -1, 0);
+             if v == 1 {
+                 let len = self.gw.w_fl as usize;
+                 self.gw.wi_l[tt] = len as i32;

@@ -1,0 +1,303 @@
+--- research/exact/u2rs/src/search.rs	2026-12-22 07:19:16.654342535 +0000
++++ /tmp/claude-0/s/007451722107/scratchpad/order10/u2rs/src/search.rs	2026-12-22 10:43:56.349324150 +0000
+@@ -123,6 +123,8 @@
+ }
+ 
+ pub struct Search {
++    pub kill: [u8; 2],
++    pub probing: bool,
+     pub c: Cfg,
+     pub allowed: Vec<u8>,
+     pub occ: Vec<u8>,
+@@ -215,6 +217,8 @@
+     pub lev: [i32; 3],
+ }
+ 
++pub static PS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
++
+ #[inline(always)]
+ fn nonmono(m: i32) -> bool {
+     (m & (m >> 1) & 0x15) != 0
+@@ -237,6 +241,8 @@
+             p += 1;
+         }
+         Box::new(Search {
++            probing: false,
++            kill: [0; 2],
+             c: c.clone(),
+             allowed,
+             occ: vec![0u8; NS],
+@@ -1789,10 +1795,10 @@
+             return false;
+         }
+         self.nwit[t] = 0;
+-        if self.c.tour && nn >= 2 && !self.tour_ok(t, self.hd, t, nn, r1) {
++        if self.c.tour && !(self.c.pl == 2 && self.probing) && nn >= 2 && !self.tour_ok(t, self.hd, t, nn, r1) {
+             return false;
+         }
+-        if self.c.walk && r1 >= self.c.walk_lo && r1 <= self.c.walk_hi && self.gwalk3(r1, t, nn) {
++        if self.c.walk && !(self.c.pl == 2 && self.probing) && r1 >= self.c.walk_lo && r1 <= self.c.walk_hi && self.gwalk3(r1, t, nn) {
+             return false;
+         }
+         true
+@@ -2142,7 +2148,7 @@
+         let mut c = 0;
+         let mut d = 0;
+         while d < 6 {
+-            if self.child_ok(side, d, r) {
++            if (self.kill[side as usize] >> d) & 1 == 0 && self.child_ok(side, d, r) {
+                 c += 1;
+             }
+             d += 1;
+@@ -2488,13 +2494,128 @@
+             if t + 1 == self.split_depth && self.collect_on {
+                 self.collect_word(t);
+             } else {
++                let save = self.kill;
++                self.kill[side as usize] = 0;
+                 self.dfs();
++                self.kill = save;
+             }
+         }
+         self.step_pop(side, au, nx, &sv, fchg);
+         self.step_prime_out(side, au, &pv);
+     }
+ 
++    /// experimental side scores; smaller = preferred
++    fn score(&self, sr: i32, side: i32, t: i32, r: i32) -> i64 {
++        let tu = t as usize;
++        let end = self.step_from(side);
++        let other = if side == 1 { self.pp(self.nh) } else { self.pp(-self.nt) };
++        let np = self.npend[tu];
++        let mut v: i64 = 0;
++        if sr == 8 {
++            let mut d = 0;
++            while d < 6 {
++                if self.child_ok(side, d, r) {
++                    let nx = end + DELTA[d as usize];
++                    let mut bound = mdist(nx, other);
++                    for a in 0..np {
++                        let oi = self.pend[tu][a] as usize;
++                        let mut best = 1000;
++                        for u in 0..self.ob_cnt(oi) {
++                            let q = self.ob_site(oi, u);
++                            let x = mdist(nx, q) + mdist(q, other);
++                            if x < best { best = x; }
++                        }
++                        if best > bound && best < 1000 { bound = best; }
++                    }
++                    let sl = r - 1 - bound;
++                    if sl >= 0 { v += 4 + if sl > 8 { 8 } else { sl as i64 }; }
++                }
++                d += 1;
++            }
++        } else if sr == 9 || sr == 10 {
++            // distance of this end to the nearest site of each pending obligation, minus that of the other end
++            for a in 0..np {
++                let oi = self.pend[tu][a] as usize;
++                let mut b0 = 1000;
++                let mut b1 = 1000;
++                for u in 0..self.ob_cnt(oi) {
++                    let q = self.ob_site(oi, u);
++                    let x = mdist(end, q);
++                    let y = mdist(other, q);
++                    if x < b0 { b0 = x; }
++                    if y < b1 { b1 = y; }
++                }
++                if sr == 9 { v += (b0 - b1) as i64; } else if b0 < b1 { v += 1; }
++            }
++        } else if sr == 11 {
++            v = mdist(end, crate::cfg::ORG) as i64;
++        } else if sr == 12 {
++            // free cells two steps around the end
++            for d in 0..6 {
++                let q = end + DELTA[d];
++                if !self.occupied(q) && self.is_allowed(q) {
++                    for e in 0..6 {
++                        let w = q + DELTA[e];
++                        if !self.occupied(w) && self.is_allowed(w) { v += 1; }
++                    }
++                }
++            }
++        } else if sr == 13 {
++            v = if side == 0 { self.nh as i64 } else { self.nt as i64 };
++        }
++        v
++    }
++
++    fn slack(&self, side: i32, r: i32) -> i32 {
++        let mut c = 0;
++        let mut d = 0;
++        let from = self.step_from(side);
++        let other = if side == 1 { self.pp(self.nh) } else { self.pp(-self.nt) };
++        while d < 6 {
++            if self.child_ok(side, d, r) {
++                let sl = r - 1 - mdist(from + DELTA[d as usize], other);
++                c += self.c.w0 + if sl > self.c.w1 { self.c.w1 } else { sl };
++            }
++            d += 1;
++        }
++        c
++    }
++
++    fn probe(&mut self, side: i32, t: i32, r: i32, lim: i32) -> (i32, u8) {
++        let mut m = 0u8;
++        let mut n = 0;
++        let mut d = 0;
++        while d < 6 && n < lim {
++            if (self.kill[side as usize] >> d) & 1 != 0 { PS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
++            if (self.kill[side as usize] >> d) & 1 == 0 && self.step_prune(side, d, t, r) {
++                PS[1].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                let n0 = n;
++                let from = self.step_from(side);
++                let nx = from + DELTA[d as usize];
++                let au = (d >> 1) as usize;
++                let pv = self.step_prime_in(side, d, au, from, r);
++                if pv.ok && self.c.pl == 1 {
++                    let sv = self.step_push(side, d, t, nx, au);
++                    let (ok, fchg) = self.step_face(side, r);
++                    if ok { n += 1; m |= 1 << d; }
++                    self.step_pop(side, au, nx, &sv, fchg);
++                    self.step_prime_out(side, au, &pv);
++                } else if pv.ok {
++                    let sv = self.step_push(side, d, t, nx, au);
++                    let (ok, fchg) = self.step_tests(side, d, t, r, nx, &sv);
++                    if ok { n += 1; m |= 1 << d; }
++                    self.step_pop(side, au, nx, &sv, fchg);
++                    self.step_prime_out(side, au, &pv);
++                }
++                if n == n0 && self.c.inh != 0 {
++                    self.kill[side as usize] |= 1 << d;
++                }
++            }
++            d += 1;
++        }
++        (n, m)
++    }
++
+     /// C++: dfs.
+     pub fn dfs(&mut self) {
+         let t = self.nh + self.nt;
+@@ -2511,6 +2632,66 @@
+                 return;
+             }
+             side = if c1 < c0 { 1 } else { 0 };
++            let sr = self.c.sr;
++            if c0 == c1 {
++                if sr == 1 { side = 1; }
++                if sr == 2 { side = if self.nt < self.nh { 1 } else { 0 }; }
++                if sr == 3 { side = if self.nt > self.nh { 1 } else { 0 }; }
++                if sr == 4 { side = t & 1; }
++            }
++            if sr == 5 && self.c.inh == 2 {
++                // no extra rule
++            }
++            if sr == 5 && t < self.c.srt && t >= self.c.srl {
++                let first = side;
++                self.probing = true;
++                if (if first == 0 { c0 } else { c1 }) <= self.c.cz {
++                    self.probing = false;
++                    self.dfs_from(first, t, r, 0);
++                    return;
++                }
++                let (pf, mf) = self.probe(first, t, r, 7);
++                if pf == 0 {
++                    self.probing = false;
++                    return;
++                }
++                let mut m = mf;
++                if pf > self.c.lz {
++                    let (po, mo) = self.probe(1 - first, t, r, pf);
++                    if po == 0 {
++                        self.probing = false;
++                        return;
++                    }
++                    if po < pf {
++                        side = 1 - first;
++                        m = mo;
++                    }
++                }
++                self.probing = false;
++                if self.c.pm != 0 && !(t < self.replay_len) && self.c.inh >= 0 {
++                    let mut d = 0;
++                    while d < 6 {
++                        if (m >> d) & 1 != 0 {
++                            self.step_body(side, d, t, r);
++                        }
++                        d += 1;
++                    }
++                    return;
++                }
++            }
++            if sr >= 8 && t >= 2 {
++                let v0 = self.score(sr, 0, t, r);
++                let v1 = self.score(sr, 1, t, r);
++                let v0 = v0 + self.c.w0 as i64 * c0 as i64;
++                let v1 = v1 + self.c.w0 as i64 * c1 as i64;
++                if v1 < v0 { side = 1; } else if v0 < v1 { side = 0; }
++                if self.c.w1 < 0 { side = 1 - side; }
++            }
++            if sr == 7 {
++                let s0 = self.slack(0, r);
++                let s1 = self.slack(1, r);
++                side = if s1 < s0 { 1 } else { 0 };
++            }
+         }
+         self.dfs_from(side, t, r, 0);
+     }
+@@ -2519,7 +2700,7 @@
+     /// with step_body is a plain recursion for Aeneas). While replaying a prefix only its letter is tried.
+     fn dfs_from(&mut self, side: i32, t: i32, r: i32, d: i32) {
+         if d < 6 {
+-            if !(t < self.replay_len && d != self.replay[t as usize]) {
++            if !(t < self.replay_len && d != self.replay[t as usize]) && (self.kill[side as usize] >> d) & 1 == 0 {
+                 self.step_body(side, d, t, r);
+             }
+             self.dfs_from(side, t, r, d + 1);
+@@ -2561,6 +2742,7 @@
+         self.occ[ORG as usize] = 1;
+         self.replay_len = 0;
+         self.replay.clear();
++        self.kill = [0; 2];
+         self.collect_on = false;
+         self.split_depth = -1;
+     }
+--- research/exact/u2rs/src/cfg.rs	2026-12-22 07:19:16.652983511 +0000
++++ /tmp/claude-0/s/007451722107/scratchpad/order10/u2rs/src/cfg.rs	2026-12-22 10:38:08.564778370 +0000
+@@ -195,6 +195,18 @@
+     /// -lib: the composed-move obligations of libtab.rs (a least polygon visits a cell of every set of the arcs
+     /// it contains; speedup/Reduce.lean).
+     pub lib: bool,
++    /// -selfc: the walk bound also asks the psi site of every corner the walk makes to be a vertex (Lemma S).
++    pub selfc: bool,
++    pub sr: i32,
++    pub inh: i32,
++    pub cz: i32,
++    pub srl: i32,
++    pub lz: i32,
++    pub pm: i32,
++    pub pl: i32,
++    pub srt: i32,
++    pub w0: i32,
++    pub w1: i32,
+ }
+ 
+ impl Cfg {
+@@ -235,6 +247,17 @@
+             pre1: false,
+             w3inc: 0,
+             lib: false,
++            selfc: false,
++            sr: 0,
++            inh: 1,
++            cz: 0,
++            srl: 0,
++            lz: 1,
++            pm: 1,
++            pl: 3,
++            srt: 1000,
++            w0: 4,
++            w1: 4,
+         }
+     }
+ }
