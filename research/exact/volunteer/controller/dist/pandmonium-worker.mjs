@@ -1957,9 +1957,9 @@ async function selfCheck(env, origin) {
     add(1, 'App permissions', badP.length === 0, `actions: ${p.actions || 'none'}, metadata: ${p.metadata || 'none'}`,
       'App settings > Permissions: Actions = Read and write, Metadata = Read-only. Then accept the new permissions on each installation.');
     const ev = new Set(app.events || []);
-    const lackE = ['workflow_run', 'workflow_job'].filter(x => !ev.has(x));
-    add(1, 'App events', lackE.length === 0, lackE.length ? `not subscribed: ${lackE.join(', ')}` : 'workflow_run, workflow_job',
-      'App settings > Permissions & events > Subscribe to events: tick Workflow run and Workflow job.');
+    const lackE = ['workflow_run'].filter(x => !ev.has(x));
+    add(1, 'App events', lackE.length === 0, lackE.length ? `not subscribed: ${lackE.join(', ')}` : 'workflow_run',
+      'App settings > Permissions & events > Subscribe to events: tick Workflow run (leave Workflow job unticked to save D1/Worker quota).');
     try {
       const r = await gh('GET', '/app/hook/config', await appJwt(env));
       const want = `${String(env.CONTROLLER_URL).replace(/\/$/, '')}/webhook`;
