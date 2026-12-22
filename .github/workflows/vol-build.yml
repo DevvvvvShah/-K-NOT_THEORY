@@ -297,15 +297,18 @@ jobs:
           targets = f"{W}/code/research/exact/lean44/L42/Targets.lean"
           touched = []
 
-          def count_tasks(N, P):
-              split = 8 if N <= 34 else (9 if N == 36 else (10 if N == 38 else (11 if N == 40 else 12)))
-              hi = N // 2 + 2
-              cmd = [os.environ["U2RS_BIN"], str(N), "-mstonly", "-noreduce", "-notour", "-tau", "0",
-                     "-threads", "1", "-aot", "-aotm", "-alt", "4", "-adapt", "1", "-split", str(split),
-                     "-walk", "8", str(hi), "-gwv", "1", "-walkc", "2", "-w3ent", "2", "-w3nb", "4",
-                     "-w3inc", "2", "-gwlim", "100000", "-count-tasks"]
-              if P == 1:
-                  cmd.append("-prime")
+          def count_tasks(N, P, preset=""):
+              if preset in ("rcMain", "rcPlane", "rcFull"):
+                  cmd = [os.environ["U2RS_BIN"], str(N), "--preset", preset, "-threads", "1", "-count-tasks"]
+              else:
+                  split = 8 if N <= 34 else (9 if N == 36 else (10 if N == 38 else (11 if N == 40 else 12)))
+                  hi = N // 2 + 2
+                  cmd = [os.environ["U2RS_BIN"], str(N), "-mstonly", "-noreduce", "-notour", "-tau", "0",
+                         "-threads", "1", "-aot", "-aotm", "-alt", "4", "-adapt", "1", "-split", str(split),
+                         "-walk", "8", str(hi), "-gwv", "1", "-walkc", "2", "-w3ent", "2", "-w3nb", "4",
+                         "-w3inc", "2", "-gwlim", "100000", "-count-tasks"]
+                  if P == 1:
+                      cmd.append("-prime")
               out = subprocess.check_output(cmd, text=True)
               for line in out.splitlines():
                   if line.startswith("TASKS="):
@@ -319,7 +322,7 @@ jobs:
               cid = spec.get("id")
               assert isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9-]{1,40}", cid), "bad campaign id"
               ints = {"N": (4, 60), "P": (0, 1), "wu_size": (1, 4096), "assignment_wus": (1, 512), "max_jobs": (1, 20), "deadline_hours": (1, 24)}
-              extra = set(spec) - (set(ints) | {"id", "mode"})
+              extra = set(spec) - (set(ints) | {"id", "mode", "preset"})
               assert not extra, f"unknown create_spec fields: {sorted(extra)}"
               for k, (lo, hi) in ints.items():
                   if k in spec:
@@ -327,6 +330,8 @@ jobs:
               mode = spec.get("mode")
               if mode is not None:
                   assert mode in ("wu", "range"), "bad mode"
+              preset = spec.get("preset") or ""
+              assert preset in ("", "rcMain", "rcPlane", "rcFull"), "bad preset"
               cpath = f"{camp_dir}/{cid}/campaign.json"
               if not os.path.exists(cpath):
                   for k in ("N", "wu_size"):
@@ -337,12 +342,16 @@ jobs:
                           "--check42-url", url, "--check42-sha256", sha,
                           "--u2rs-url", uurl, "--u2rs-sha256", usha]
                   if mode == "range":
-                      tt = count_tasks(spec["N"], spec.get("P", 0))
+                      tt = count_tasks(spec["N"], spec.get("P", 0), preset)
                       args += ["--mode", "range", "--total-tasks", str(tt), "--perm", "affine-phi-v1"]
                   for k in ("P", "assignment_wus", "max_jobs", "deadline_hours"):
                       if k in spec:
                           args += ["--" + k.replace("_", "-"), str(spec[k])]
                   subprocess.run([sys.executable, "-I", cli, *args], stdout=sys.stderr, check=True)
+                  if preset:
+                      cdata = json.load(open(cpath, encoding="utf-8"))
+                      cdata.setdefault("runner", {})["preset"] = preset
+                      json.dump(cdata, open(cpath, "w", encoding="utf-8"), indent=1, sort_keys=True)
               else:
                   args = ["campaign-update", "--campaign", cpath, "--repo", repo,
                           "--source-commit", commit, "--min-commit", commit,
