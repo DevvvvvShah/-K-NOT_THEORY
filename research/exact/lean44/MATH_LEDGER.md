@@ -14,7 +14,7 @@ Rust code. "Proved" means: in a file that `L42/LemmaM/check.sh` reports as OK, a
 | Lemma 3 (interior planes) for prime knots | `-prime` | MathPath `PlaneStmt` | in progress |
 | F2, all axes, both sides, cyclic | `-plane4`, `-cycleaf` | MathPath/Face2.lean `plane4`, `no_faceG_cyclic` | proved |
 | Crankshaft, jointly with the normal form | `-crank`, `-cycleaf` | MathPath `JointStmt` | in progress |
-| Colour counts are invariants | identification | MathPath/Colour.lean `colour`: proved from `RegStmt`, `BridgeStmt`, `CodeStmt` (ColourDefs.lean), which tie the executable count to the polygon | in progress |
+| Colour counts are invariants | identification | MathPath/ColourMain.lean `colour_invariant` | proved |
 | Held-Karp and spanning-tree bounds | tour, `-hk -hkw` | MathPath/Travel.lean `route`, `tree` | proved |
 | Escape-window bound | `-ax1d` | MathPath/Travel.lean `window` | proved |
 | Leaf reducer: reachable shorter word | reducer | `reach_class` | proved |
