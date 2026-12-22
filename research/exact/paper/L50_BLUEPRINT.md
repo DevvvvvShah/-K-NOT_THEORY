@@ -1,7 +1,7 @@
 # Paper Blueprint: Formally Verified Minimal Cubic Lattice Lengths up to $L = 50$ via Attested Decentralized Compute
 
 > **Status: target claims, not yet established. Do not circulate as results.**
-> - **`u2rs` is not yet "Aeneas-verified".** `rust_contains_L42` assumes hypotheses that cannot be satisfied, so it proves nothing, and `lake build U2rs` does not pass (`WalkTablesPrep`).
+> - **`u2rs` is not yet "Aeneas-verified".** `rust_contains_L42_conditional` rests on hypotheses that are not shown to be satisfiable, and `lake build U2rs` does not pass (`WalkTablesPrep`).
 > - **`AotpHyp` is not defined or proved** in `lean44/L42`.
 > - **No CI workflow runs `#print axioms`.**
 > - **The lower-bound theorems `no_short2` / `no_short3` require `L ≤ 50`**, so they do not cover the `L = 52` targets.
