@@ -152,7 +152,7 @@ theorem forall_of_interval_cover {α : Type} (tasks : List α) (P : α → Prop)
 
 /-- **the lower bound**, for run configurations that use the DMON9 plane test at some lengths: then
     Lemma 3 is a hypothesis (`PlaneHyp T`, needed only if some length below t.L uses the test) -/
-theorem no_short3 (T : List Nat → Prop) (hT : KnotClass T) (t : Target) (hL : t.L ≤ 50)
+theorem no_short3 (T : List Nat → Prop) (hT : KnotClass T) (t : Target) (hL : t.L ≤ 52)
     (hTop : TopHypQ T t) (rc : RunCfg) (hpos : ∀ n, 0 < rc.parts n) (hComp : CompCert2 t rc)
     (hPl : ∀ n, n < t.L → rc.plane n = true → PlaneHyp T) :
     ∀ w, T w → t.L ≤ w.length := by
@@ -170,7 +170,7 @@ theorem no_short3 (T : List Nat → Prop) (hT : KnotClass T) (t : Target) (hL : 
   · -- a survivor: the search returns it
     have hp := hS.1
     have heven := isPolygon_length_even w hp
-    have hN : w.length ≤ 48 := by omega
+    have hN : w.length ≤ 50 := by omega
     have hnf : NoFace w := fun i j hf => by
       obtain ⟨u, huT, hlt⟩ := L42.Face.faceHyp_of hT w i j hTw hf
       exact absurd (hmin u huT) (by omega)
@@ -183,7 +183,7 @@ theorem no_short3 (T : List Nat → Prop) (hT : KnotClass T) (t : Target) (hL : 
 
 /-- **the lower bound**, for run configurations without the plane test: no hypothesis beyond
     `TopHypQ` -/
-theorem no_short2 (T : List Nat → Prop) (hT : KnotClass T) (t : Target) (hL : t.L ≤ 50)
+theorem no_short2 (T : List Nat → Prop) (hT : KnotClass T) (t : Target) (hL : t.L ≤ 52)
     (hTop : TopHypQ T t) (rc : RunCfg) (hpos : ∀ n, 0 < rc.parts n) (hComp : CompCert2 t rc)
     (hnp : ∀ n, rc.plane n = false) :
     ∀ w, T w → t.L ≤ w.length :=
