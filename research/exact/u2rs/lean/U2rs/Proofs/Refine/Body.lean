@@ -53,7 +53,7 @@ def Recurse (sc s4 : Srch) (t : Std.I32) : Prop :=
 
 /-- `step_pop` keeps the results -/
 theorem pop_out {s4 s5 : Srch} {side nx : Std.I32} {au : Std.Usize} {sv : u2rs.search.StepSave} {fchg : Bool}
-    (h : u2rs.search.Search.step_pop s4 side au nx sv fchg = ok s5) : s5.out = s4.out ∧ s5.collected = s4.collected := by
+    (h : u2rs.search.Search.step_pop s4 side au nx sv fchg = ok s5) : s5.out = s4.out ∧ s5.collected = s4.collected ∧ s5.c = s4.c := by
   unfold u2rs.search.Search.step_pop at h
   obtain ⟨⟨self1, sv1⟩, hl, h⟩ := ok_bind_inv h
   have hloop := pop_loop_spec s4 sv
@@ -67,7 +67,7 @@ theorem pop_out {s4 s5 : Srch} {side nx : Std.I32} {au : Std.Usize} {sv : u2rs.s
     repeat' split at h
     all_goals (
       try (obtain ⟨_, -, h⟩ := ok_bind_inv h)
-      try (have h' := Aeneas.Std.Result.ok_injective h; subst h'; exact ⟨rfl, rfl⟩)))
+      try (have h' := Aeneas.Std.Result.ok_injective h; subst h'; exact ⟨rfl, rfl, rfl⟩)))
 
 theorem prime_in_off {s : Srch} {side d from_p r : Std.I32} {au : Std.Usize}
     {pv : u2rs.search.PrimeSave} {s1 : Srch} (hp : s.c.prime = false)
@@ -84,5 +84,251 @@ theorem prime_out_out {s s' : Srch} {side : Std.I32} {au : Std.Usize} {pv : u2rs
   replace h : (if s.c.prime = true then _ else ok s) = ok s' := h
   rw [if_neg (by simp [hp])] at h
   exact (Aeneas.Std.Result.ok_injective h).symm
+
+/-- the fields of the child state that the search above it reads -/
+structure ChildOf (s sc : Srch) (t d : Std.I32) : Prop where
+  replay_len : sc.replay_len = s.replay_len
+  replay : sc.replay = s.replay
+  collect_on : sc.collect_on = s.collect_on
+  split_depth : sc.split_depth = s.split_depth
+  collected : sc.collected = s.collected
+  out : sc.out = s.out
+  code : sc.code = s.code.set (IScalar.hcast .Usize t) d
+
+theorem childOf {s s2 sc : Srch} {side d t : Std.I32} (P : PushFrame s s2) (X : PushExtra s side d t s2)
+    (K : Keep s2 sc) : ChildOf s sc t d := by
+  obtain ⟨-, -, -, -, -, -, -, -, ko, -, kl, kr, kc, ks, -, kd⟩ := push_keeps P
+  unfold Keep at K
+  simp only [Prod.mk.injEq] at K
+  obtain ⟨-, k2, k3, k4, k5, k6, k7, k8⟩ := K
+  exact ⟨k3.trans kl, k4.trans kr, k5.trans kc, k6.trans ks, k7.trans kd, k2.trans ko, k8.trans X.code⟩
+
+/-- the results after the undo steps are those of the subtree -/
+theorem body_rest {s4 s_out s5 : Srch} {side : Std.I32} (hc : Campaign s4.c)
+    (hpop : ∃ au nx sv fchg, u2rs.search.Search.step_pop s4 side au nx sv fchg = ok s5)
+    (hout : ∃ au pv, u2rs.search.Search.step_prime_out s5 side au pv = ok s_out) :
+    s_out.out = s4.out ∧ s_out.collected = s4.collected := by
+  obtain ⟨au, nx, sv, fchg, hpop⟩ := hpop
+  obtain ⟨au', pv, hout⟩ := hout
+  obtain ⟨a, b, c⟩ := pop_out hpop
+  rw [prime_out_out (by rw [c]; exact hc.prime) hout]; exact ⟨a, b⟩
+
+/-- the arithmetic of the new vertex -/
+theorem nx_eq {d from_p i1 nx : Std.I32} {i0 : Std.Usize} {p : Nat}
+    (hd : 0 ≤ d.val ∧ d.val < 6) (hfrom : from_p.val = (p : Int)) (hp : 4096 ≤ p)
+    (hi0 : lift (IScalar.hcast .Usize d) = ok i0) (hi1 : Std.Array.index_usize u2rs.cfg.DELTA i0 = ok i1)
+    (hnx : from_p + i1 = ok nx) : nx.val = (L42.mv p d.val.toNat : Int) := by
+  have e0 : IScalar.hcast .Usize d = i0 := Aeneas.Std.Result.ok_injective hi0
+  subst e0
+  have hv : (IScalar.hcast UScalarTy.Usize d).val = d.val.toNat := by
+    have hs : lift (IScalar.hcast UScalarTy.Usize d) ⦃ r => r.val = d.val.toNat ⦄ := by step*; omega
+    rw [lift] at hs; simpa [WP.spec_ok] using hs
+  have e1 := ok_post (Geometry.delta_spec (IScalar.hcast UScalarTy.Usize d) (by omega)) hi1
+  rw [hv] at e1
+  have hb := delta_bounds d.val.toNat (by omega)
+  rw [iadd_inv hnx, hfrom, e1, Geometry.mv_int _ _ (by omega)]
+
+theorem au_eq {d i2 : Std.I32} (hd : 0 ≤ d.val ∧ d.val < 6) (h : d >>> 1#i32 = ok i2) :
+    (IScalar.hcast UScalarTy.Usize i2).val = ax d.val.toNat := by
+  have hs : d >>> 1#i32 ⦃ r => r.val = d.val / 2 ⦄ := by
+    step; simp_all [Int.shiftRight_eq_div_pow]
+  have e := ok_post hs h
+  have hv : (IScalar.hcast UScalarTy.Usize i2).val = i2.val.toNat := by
+    have hs : lift (IScalar.hcast UScalarTy.Usize i2) ⦃ r => r.val = i2.val.toNat ⦄ := by step*; omega
+    rw [lift] at hs; simpa [WP.spec_ok] using hs
+  rw [hv, e]; unfold ax Lean42.Spec.axis; omega
+
+theorem hdE_ge {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeInv w s occ st) :
+    4096 ≤ st.hdE ∧ 4096 ≤ st.tlE := by
+  have hO := h.oinv.2.2.2.1
+  have l1 := h.rel.hp_len
+  have l2 := h.rel.tp_len
+  constructor
+  · unfold L42.St.hdE
+    cases hh : st.hp with
+    | nil => rw [hh] at l1; simp at l1
+    | cons x xs => exact (hO x (by simp [hh])).1
+  · unfold L42.St.tlE
+    cases hh : st.tp with
+    | nil => rw [hh] at l2; simp at l2
+    | cons x xs => exact (hO x (by simp [hh])).1
+
+set_option maxHeartbeats 1000000 in
+/-- `step_body` at the head letter of `w`: it enters the child node of `w` -/
+theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
+    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w)
+    (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ 48)
+    (hd : d.val = (Lean42.Spec.dir w st.H : Int)) (ht : t.val = (st.H + st.T : Int))
+    (hr : r.val = (48 - st.H - st.T : Int)) (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.T)
+    (hok : u2rs.search.Search.step_body s 0#i32 d t r = ok s_out) :
+    ∃ sc s4 s5 occ1 st1, NodeInv w sc occ1 st1 ∧ st1.H = st.H + 1 ∧ st1.T = st.T ∧ ChildOf s sc t d ∧
+      Recurse sc s4 t ∧ (∃ au nx sv fchg, u2rs.search.Search.step_pop s4 0#i32 au nx sv fchg = ok s5) ∧
+      (∃ au pv, u2rs.search.Search.step_prime_out s5 0#i32 au pv = ok s_out) := by
+  have hN' : w.length ≤ 50 := by omega
+  have hR' : st.H + st.T + 2 ≤ w.length := by omega
+  have hd6 : Lean42.Spec.dir w st.H < 6 := L42.SP.dir_lt hS.1.2.1 _
+  have hdr : 0 ≤ d.val ∧ d.val < 6 := by omega
+  have hdn : d.val.toNat = Lean42.Spec.dir w st.H := by omega
+  obtain ⟨st1, hst, e1H, e1T, e1E, hG1⟩ := L42.SP.headStep_okA hS hN' hI.good hR' hτ false false false
+    (fun h => absurd h (by simp)) (fun h => absurd h (by simp))
+  rw [hN] at hst
+  rw [← e1E] at hG1
+  obtain ⟨hch, hso, -⟩ := headStep_parts hst
+  unfold L42.headCheap at hch
+  simp only [Bool.and_eq_true] at hch
+  obtain ⟨⟨⟨⟨c1, c2⟩, c3⟩, c4⟩, c5⟩ := hch
+  rw [u2rs.search.Search.step_body] at hok
+  obtain ⟨b0, hprune, hok⟩ := ok_bind_inv hok
+  have hb0 := prune_true hI.rel hI.inv (Or.inl rfl) hdr ht hr hge
+    (by show (!(decide (d.val.toNat = _) || decide (d.val.toNat = _))) = true
+        rw [hdn]; exact c1)
+    (by show geoL occ st 0 d.val.toNat _ = true
+        unfold geoL
+        simp only [if_true, hdn]
+        rw [c2, c3, c4]; rfl)
+    (by show startOkL st 0 d.val.toNat = true
+        rw [hdn]; exact hso)
+    (by rw [hdn]; exact c5)
+    (by rintro ⟨h0, h4⟩
+        have : st.H = 0 := by omega
+        rw [this] at hdn
+        exact dir0_ne4 hS hN' (by omega)) hprune
+  rw [hb0, if_pos rfl] at hok
+  obtain ⟨from_p, hfrom, hok⟩ := ok_bind_inv hok
+  obtain ⟨i0, hi0, hok⟩ := ok_bind_inv hok
+  obtain ⟨i1, hi1, hok⟩ := ok_bind_inv hok
+  obtain ⟨nx, hnx, hok⟩ := ok_bind_inv hok
+  obtain ⟨i2, hi2, hok⟩ := ok_bind_inv hok
+  obtain ⟨au, hau, hok⟩ := ok_bind_inv hok
+  obtain ⟨⟨pv, s1⟩, hpin, hok⟩ := ok_bind_inv hok
+  obtain ⟨hpv, hs1⟩ := prime_in_off hI.cfg.prime hpin
+  change (if pv.ok = true then _ else ok s1) = ok s_out at hok
+  rw [if_pos hpv, hs1] at hok
+  obtain ⟨x, -, hok⟩ := ok_bind_inv hok
+  obtain ⟨⟨sv, s2⟩, hpush, hok⟩ := ok_bind_inv hok
+  obtain ⟨⟨⟨b, fchg⟩, sc⟩, htests, hok⟩ := ok_bind_inv hok
+  obtain ⟨s4, hrec, hok⟩ := ok_bind_inv hok
+  obtain ⟨s5, hpop, hok⟩ := ok_bind_inv hok
+  have hau' : IScalar.hcast .Usize i2 = au := Aeneas.Std.Result.ok_injective hau
+  have hnh := hI.rel.hH; have hnt := hI.rel.hT
+  have hfv : from_p.val = (st.hdE : Int) := by
+    have := ok_post (step_from_spec s 0#i32 (Or.inl rfl) (by omega) (by omega)) hfrom
+    rw [if_pos (show (0#i32 : Std.I32).val = 0 from rfl), hnh, show (60 + (st.H : Int)).toNat = 60 + st.H by omega] at this
+    rw [this]; exact hI.rel.hdE_eq
+  have hnxv := nx_eq hdr hfv (hdE_ge hI).1 hi0 hi1 hnx
+  have hauv : au.val = ax (Lean42.Spec.dir w st.H) := by rw [← hau', au_eq hdr hi2, hdn]
+  rw [hdn] at hnxv
+  obtain ⟨hb, hNI, hK, -⟩ := tests_head W hS hN (nodeInv_st hI x) hge hd hauv hnxv ht hr hends hst hG1 hpush htests
+  have P := push_inv _ 0#i32 d t nx au (nodeInv_st hI x).inv.occ_len (nodeInv_st hI x).inv.cinf_len hpush
+  have X := push_extra _ 0#i32 d t nx au hpush
+  have hch : ChildOf s sc t d := by
+    have := childOf P.frame X hK
+    exact ⟨this.1, this.2, this.3, this.4, this.5, this.6, this.7⟩
+  refine ⟨sc, s4, s5, _, st1, hNI, e1H, e1T, hch, ?_, ⟨au, nx, sv, fchg, hpop⟩, ⟨au, pv, hok⟩⟩
+  change (if b = true then _ else _) = _ at hrec
+  rw [if_pos hb] at hrec
+  obtain ⟨i3, hi3, hrec⟩ := ok_bind_inv hrec
+  have hi3v := iadd_inv hi3
+  unfold Recurse
+  by_cases h3 : i3 = sc.split_depth
+  · rw [if_pos h3] at hrec
+    by_cases hco : sc.collect_on = true
+    · rw [if_pos hco] at hrec
+      rw [if_pos ⟨by rw [← h3, hi3v]; rfl, hco⟩]; exact hrec
+    · rw [if_neg hco] at hrec
+      rw [if_neg (fun h => hco h.2)]; exact hrec
+  · rw [if_neg h3] at hrec
+    rw [if_neg (fun h => h3 (IScalar.eq_of_val_eq (by rw [hi3v, ← h.1]; rfl)))]; exact hrec
+
+set_option maxHeartbeats 1000000 in
+/-- `step_body` at the tail letter of `w`: it enters the child node of `w` -/
+theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
+    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w)
+    (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ 48)
+    (hd : d.val = (L42.rv (Lean42.Spec.dir w (47 - st.T)) : Int)) (h1 : 1 ≤ st.H + st.T) (ht : t.val = (st.H + st.T : Int))
+    (hr : r.val = (48 - st.H - st.T : Int)) (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.H)
+    (hok : u2rs.search.Search.step_body s 1#i32 d t r = ok s_out) :
+    ∃ sc s4 s5 occ1 st1, NodeInv w sc occ1 st1 ∧ st1.H = st.H ∧ st1.T = st.T + 1 ∧ ChildOf s sc t d ∧
+      Recurse sc s4 t ∧ (∃ au nx sv fchg, u2rs.search.Search.step_pop s4 1#i32 au nx sv fchg = ok s5) ∧
+      (∃ au pv, u2rs.search.Search.step_prime_out s5 1#i32 au pv = ok s_out) := by
+  have hN' : w.length ≤ 50 := by omega
+  have hR' : st.H + st.T + 2 ≤ w.length := by omega
+  have he6 : Lean42.Spec.dir w (47 - st.T) < 6 := L42.SP.dir_lt hS.1.2.1 _
+  have hd6 := U2rsLeaf.rv_lt6 _ he6
+  have hdr : 0 ≤ d.val ∧ d.val < 6 := by omega
+  have hdn : d.val.toNat = L42.rv (Lean42.Spec.dir w (47 - st.T)) := by omega
+  obtain ⟨st1, hst, e1H, e1T, e1E, hG1⟩ := L42.SP.tailStep_okA hS hN' hI.good hR' hτ false false false
+    (fun h => absurd h (by simp)) (fun h => absurd h (by simp))
+  rw [hN, show 48 - st.T - 1 = 47 - st.T by omega] at hst
+  rw [← e1E] at hG1
+  obtain ⟨hch, hso, -⟩ := tailStep_parts hst
+  unfold L42.tailCheap at hch
+  simp only [Bool.and_eq_true] at hch
+  obtain ⟨⟨⟨⟨c1, c2⟩, c3⟩, c4⟩, c5⟩ := hch
+  rw [u2rs.search.Search.step_body] at hok
+  obtain ⟨b0, hprune, hok⟩ := ok_bind_inv hok
+  have hb0 := prune_true hI.rel hI.inv (Or.inr rfl) hdr ht hr hge
+    (by show (!(decide (L42.rv d.val.toNat = _) || decide (L42.rv d.val.toNat = _))) = true
+        rw [hdn, rv_rv]; exact c1)
+    (by show geoL occ st 1 d.val.toNat _ = true
+        unfold geoL
+        rw [if_neg (by decide), if_neg (by decide), hdn]
+        dsimp only
+        rw [mdist_comm]
+        show (!L42.occAt occ (L42.back st.tlE _) && L42.allowed (L42.back st.tlE _) &&
+          decide (L42.mdist st.hdE (L42.back st.tlE _) ≤ _)) = true
+        rw [c2, c3, c4]; rfl)
+    (by show startOkL st 1 (L42.rv d.val.toNat) = true
+        rw [hdn, rv_rv]; exact hso)
+    (by rw [hdn, axis_rv]; exact c5)
+    (by omega) hprune
+  rw [hb0, if_pos rfl] at hok
+  obtain ⟨from_p, hfrom, hok⟩ := ok_bind_inv hok
+  obtain ⟨i0, hi0, hok⟩ := ok_bind_inv hok
+  obtain ⟨i1, hi1, hok⟩ := ok_bind_inv hok
+  obtain ⟨nx, hnx, hok⟩ := ok_bind_inv hok
+  obtain ⟨i2, hi2, hok⟩ := ok_bind_inv hok
+  obtain ⟨au, hau, hok⟩ := ok_bind_inv hok
+  obtain ⟨⟨pv, s1⟩, hpin, hok⟩ := ok_bind_inv hok
+  obtain ⟨hpv, hs1⟩ := prime_in_off hI.cfg.prime hpin
+  change (if pv.ok = true then _ else ok s1) = ok s_out at hok
+  rw [if_pos hpv, hs1] at hok
+  obtain ⟨x, -, hok⟩ := ok_bind_inv hok
+  obtain ⟨⟨sv, s2⟩, hpush, hok⟩ := ok_bind_inv hok
+  obtain ⟨⟨⟨b, fchg⟩, sc⟩, htests, hok⟩ := ok_bind_inv hok
+  obtain ⟨s4, hrec, hok⟩ := ok_bind_inv hok
+  obtain ⟨s5, hpop, hok⟩ := ok_bind_inv hok
+  have hau' : IScalar.hcast .Usize i2 = au := Aeneas.Std.Result.ok_injective hau
+  have hnh := hI.rel.hH; have hnt := hI.rel.hT
+  have hfv : from_p.val = (st.tlE : Int) := by
+    have := ok_post (step_from_spec s 1#i32 (Or.inr rfl) (by omega) (by omega)) hfrom
+    rw [if_neg (show ¬ (1#i32 : Std.I32).val = 0 by decide), hnt, show (60 - (st.T : Int)).toNat = 60 - st.T by omega] at this
+    rw [this]; exact hI.rel.tlE_eq
+  have hnxv := nx_eq hdr hfv (hdE_ge hI).2 hi0 hi1 hnx
+  have hauv : au.val = ax (Lean42.Spec.dir w (47 - st.T)) := by rw [← hau', au_eq hdr hi2, hdn, ax_rv]
+  have hdx : (d ^^^ 1#i32).val = (Lean42.Spec.dir w (47 - st.T) : Int) := by
+    rw [xor1_rv d hdr.1 (by omega), hdn, rv_rv]
+  rw [hdn] at hnxv
+  obtain ⟨hb, hNI, hK, -⟩ := tests_tail W hS hN (nodeInv_st hI x) hge hdx he6 hdr.1 hauv hnxv ht hr hends hst hG1 hpush htests
+  have P := push_inv _ 1#i32 d t nx au (nodeInv_st hI x).inv.occ_len (nodeInv_st hI x).inv.cinf_len hpush
+  have X := push_extra _ 1#i32 d t nx au hpush
+  have hch : ChildOf s sc t d := by
+    have := childOf P.frame X hK
+    exact ⟨this.1, this.2, this.3, this.4, this.5, this.6, this.7⟩
+  refine ⟨sc, s4, s5, _, st1, hNI, e1H, e1T, hch, ?_, ⟨au, nx, sv, fchg, hpop⟩, ⟨au, pv, hok⟩⟩
+  change (if b = true then _ else _) = _ at hrec
+  rw [if_pos hb] at hrec
+  obtain ⟨i3, hi3, hrec⟩ := ok_bind_inv hrec
+  have hi3v := iadd_inv hi3
+  unfold Recurse
+  by_cases h3 : i3 = sc.split_depth
+  · rw [if_pos h3] at hrec
+    by_cases hco : sc.collect_on = true
+    · rw [if_pos hco] at hrec
+      rw [if_pos ⟨by rw [← h3, hi3v]; rfl, hco⟩]; exact hrec
+    · rw [if_neg hco] at hrec
+      rw [if_neg (fun h => hco h.2)]; exact hrec
+  · rw [if_neg h3] at hrec
+    rw [if_neg (fun h => h3 (IScalar.eq_of_val_eq (by rw [hi3v, ← h.1]; rfl)))]; exact hrec
 
 end U2rs.Refine

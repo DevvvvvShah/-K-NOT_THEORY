@@ -274,7 +274,7 @@ open L42.SP Lean42.Spec in
 theorem inv_of_good {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (hS : Survive w)
     (hN : w.length = 48) (hG : Good w occ st) (hR : Rel s occ st 48)
     (l1 : s.occ.val.length = 131072) (l2 : s.cinf.val.length = 131072) (l3 : s.allowed.val.length = 131072)
-    (hnobs : s.nobs.val ≤ 224) (hnp : ∀ j (h : j < s.npend.val.length), (s.npend.val[j]).val ≤ 224) : Inv s := by
+    (hnobs : s.nobs.val ≤ 224) : Inv s := by
   have hN' : w.length ≤ 50 := by omega
   have hgap := hG.gap
   have hH := hR.hH
@@ -346,7 +346,6 @@ theorem inv_of_good {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L4
       · have := coord_Pv hS hN' (i := m) (j := w.length) hm (le_refl _) (Or.inr rfl) m (Or.inl rfl)
           (by rw [show m + w.length - m = w.length by omega]; exact hPN)
         rw [hd]; exact this
-    nobs_rng := hnobs
-    npend_rng := hnp }
+    nobs_rng := hnobs }
 
 end U2rs.Refine

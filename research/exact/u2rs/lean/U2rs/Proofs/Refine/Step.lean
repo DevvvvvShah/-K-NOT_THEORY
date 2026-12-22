@@ -199,12 +199,6 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
   have lnp : s4.npend.val.length = 58 := by simp
   have hnpv : ∀ j, (s4.npend.set t nn4).val[j]! = if j = t.val then nn4 else s4.npend.val[j]! := by
     intro j; rw [Std.Array.set_val_eq, gsetv _ _ _ _ (by omega)]
-  have hnpb : ∀ j (h : j < (s4.npend.set t nn4).val.length), ((s4.npend.set t nn4).val[j]).val ≤ 224 := by
-    intro j hj
-    rw [← gb _ _ hj, hnpv]
-    split
-    · omega
-    · rw [gb _ _ (by simpa using hj)]; exact hI4.npend_rng j (by simpa using hj)
   have hdlt : st1.hdE < 131072 := by
     have := hI4.pos_ok s4.nh.val (by have := hI4.nh_rng; have := hI4.nt_rng; omega) (le_refl _)
     have e := hR4.hdE_eq
@@ -217,7 +211,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     omega
   let s_np : Srch := { s4 with npend := s4.npend.set t nn4 }
   have hR_np : Rel s_np (occ0.set! nx true) st1 48 := rel_congr hR4 rfl
-  have hI_np : Inv s_np := inv_congr hI4 rfl hI4.nobs_rng hnpb
+  have hI_np : Inv s_np := inv_congr hI4 rfl hI4.nobs_rng
   have hf := fine_run (s := s_np) (a := st1.hdE) (b := st1.tlE) (R := 48 - st1.H - st1.T) (t := t) (nn := nn4)
     (r1 := r1) hnx hR_np hI_np hol4 (by show s4.hd.val = _; rw [hF.hd]; exact hhd)
     (by show s4.tl.val = _; rw [hF.tl]; exact htl) hdlt tllt (by omega)
@@ -248,7 +242,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     exact {
       good := hG
       rel := rel_congr hR4 rfl
-      inv := inv_congr hI4 rfl hI4.nobs_rng hnpb
+      inv := inv_congr hI4 rfl hI4.nobs_rng
       tinv := hT, oinv := hO
       la := hF.preserves_laOk hla
       fa := hF.preserves_faOk hfa
@@ -284,7 +278,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     have hAW : AtWalk w s5 (occ0.set! nx true) st1 r1 t nn4 := {
       surv := hS, len := hN, good := hG
       rel := rel_congr hR4 rfl
-      inv := inv_congr hI4 rfl hI4.nobs_rng hnpb
+      inv := inv_congr hI4 rfl hI4.nobs_rng
       cfg := hc4, clean := hcl4, gw := hgw4
       hd := by show s4.hd.val = _; rw [hF.hd]; exact hhd
       tl := by show s4.tl.val = _; rw [hF.tl]; exact htl

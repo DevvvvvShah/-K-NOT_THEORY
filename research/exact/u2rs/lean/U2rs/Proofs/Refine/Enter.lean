@@ -9,7 +9,7 @@ open U2rs
 
 theorem nodeInv_st {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeInv w s occ st)
     (x : u2rs.search.Stats) : NodeInv w { s with st := x } occ st :=
-  { good := h.good, rel := rel_congr h.rel rfl, inv := inv_congr h.inv rfl h.inv.nobs_rng h.inv.npend_rng
+  { good := h.good, rel := rel_congr h.rel rfl, inv := inv_congr h.inv rfl h.inv.nobs_rng
     tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, clean := h.clean, obs_len := h.obs_len
     pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup
     ray := h.ray, gw := h.gw, wi := h.wi, ends := h.ends }
@@ -170,10 +170,9 @@ theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   have hfa1 : FaOk s2 st1 := faOk_push_head hI.fa hB hI.rel.hH (by omega) hau hd6 eH eT hfLlen (fwdL_append_hd ehd etd)
   have hcfg2 : Campaign s2.c := by rw [kc]; exact hI.cfg
   have hcl2 : CinfClean s2 := clean_push hI.clean hnxlt (by rw [hci, hnx]; rfl)
-  have nptest : ∀ j (h : j < s2.npend.val.length), (s2.npend.val[j]).val ≤ 224 := by rw [knpend]; exact hI.inv.npend_rng
   have hI2 : Inv s2 := inv_of_good hS hN hG hR2 (by rw [ho, List.length_set]; exact hI.inv.occ_len)
     (by rw [hci, List.length_set]; exact hI.inv.cinf_len) (by rw [ka]; exact hI.inv.allowed_len)
-    (by rw [knobs]; exact hI.inv.nobs_rng) nptest
+    (by rw [knobs]; exact hI.inv.nobs_rng)
   -- the tests before `update2`
   obtain ⟨q, o, l, u, x, r1, hr1, hupd⟩ := tests_inv (T := st.H + st.T) (n := dn) hcfg2 (by rw [ht]; push_cast; rfl) hd (by omega)
     (fun _ => by rw [kgw]; exact hwi) htests
@@ -184,7 +183,7 @@ theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   obtain ⟨f1, f2, f3, f4⟩ := upd_head W
     (sC := { s2 with gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
     hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
-    (inv_congr hI2 rfl hI2.nobs_rng hI2.npend_rng) hla1 hfa1 hcfg2 hcl2 kobs knobs kpend knpend kray
+    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 hcl2 kobs knobs kpend knpend kray
     (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hB.2.2.2.2, hau])
     (by rw [hr1, hr]) hupd
   exact ⟨f1, f2, f3, fun j hj hne => by rw [f4 j hj hne]; show wiRow s2.gw j = _; rw [kgw]⟩
@@ -335,10 +334,9 @@ theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   have hfa1 : FaOk s2 st1 := faOk_push_tail hI.fa hB hI.rel.hT hau hd6 eH eT (fwdL_cons_td ehd etd)
   have hcfg2 : Campaign s2.c := by rw [kc]; exact hI.cfg
   have hcl2 : CinfClean s2 := clean_push hI.clean hnxlt (by rw [hci, hnx]; rfl)
-  have nptest : ∀ j (h : j < s2.npend.val.length), (s2.npend.val[j]).val ≤ 224 := by rw [knpend]; exact hI.inv.npend_rng
   have hI2 : Inv s2 := inv_of_good hS hN hG hR2 (by rw [ho, List.length_set]; exact hI.inv.occ_len)
     (by rw [hci, List.length_set]; exact hI.inv.cinf_len) (by rw [ka]; exact hI.inv.allowed_len)
-    (by rw [knobs]; exact hI.inv.nobs_rng) nptest
+    (by rw [knobs]; exact hI.inv.nobs_rng)
   -- the tests before `update2`
   obtain ⟨q, o, l, u, x, r1, hr1, hupd⟩ := tests_inv (T := st.H + st.T) (n := d.val.toNat) hcfg2 (by rw [ht]; push_cast; rfl) (by omega) (by omega)
     (fun h => absurd h (by decide)) htests
@@ -349,7 +347,7 @@ theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   obtain ⟨f1, f2, f3, f4⟩ := upd_tail W
     (sC := { s2 with gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
     hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
-    (inv_congr hI2 rfl hI2.nobs_rng hI2.npend_rng) hla1 hfa1 hcfg2 hcl2 kobs knobs kpend knpend kray
+    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 hcl2 kobs knobs kpend knpend kray
     (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hofa, hau])
     (by rw [hr1, hr]) hupd
   exact ⟨f1, f2, f3, fun j hj hne => by rw [f4 j hj hne]; show wiRow s2.gw j = _; rw [kgw]⟩

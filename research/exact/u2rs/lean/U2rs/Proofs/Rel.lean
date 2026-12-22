@@ -41,9 +41,9 @@ structure Inv (s : Srch) : Prop where
     |L42.cx (s.pb.val[(60 + k).toNat]!).val.toNat| ≤ |k| ∧
     |L42.cy (s.pb.val[(60 + k).toNat]!).val.toNat| ≤ |k| ∧
     |L42.cz (s.pb.val[(60 + k).toNat]!).val.toNat| ≤ |k|
-  /-- the obligation tables stay inside their arrays -/
+  /-- the obligation table stays inside its array (nothing is said of the rows of `npend` below the node: the
+  search does not restore them) -/
   nobs_rng : s.nobs.val ≤ 224
-  npend_rng : ∀ j (h : j < s.npend.val.length), (s.npend.val[j]).val ≤ 224
 
 /-- The cell table of the Rust search: `lexgt` and the box `|x|, |y| <= 27`, `z <= 24` (L42 has 24 in place of 27). -/
 def allowedR (p : Nat) : Bool :=

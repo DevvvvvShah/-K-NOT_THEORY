@@ -143,7 +143,7 @@ theorem rel_congr {s s' : Srch} {occ : _root_.Array Bool} {st : L42.St} {N : Nat
 theorem inv_congr {s s' : Srch} (h : Inv s)
     (e : (s'.c, s'.nh, s'.nt, s'.pb, s'.cnt, s'.occ, s'.allowed, s'.cinf) =
       (s.c, s.nh, s.nt, s.pb, s.cnt, s.occ, s.allowed, s.cinf))
-    (hnobs : s'.nobs.val ≤ 224) (hnp : ∀ j (h : j < s'.npend.val.length), (s'.npend.val[j]).val ≤ 224) : Inv s' := by
+    (hnobs : s'.nobs.val ≤ 224) : Inv s' := by
   simp only [Prod.mk.injEq] at e
   obtain ⟨e1, e2, e3, e4, e6, e7, e8, e9⟩ := e
   exact {
@@ -157,8 +157,7 @@ theorem inv_congr {s s' : Srch} (h : Inv s)
     cnt_rng := by rw [e6]; exact h.cnt_rng
     pos_ok := by rw [e2, e3, e4, e8]; exact h.pos_ok
     pos_dist := by rw [e2, e3, e4]; exact h.pos_dist
-    nobs_rng := hnobs
-    npend_rng := hnp }
+    nobs_rng := hnobs }
 
 /-! ## The obligation relation of `aot_ok` and of `obs_fine_from`, from `PendRel` -/
 

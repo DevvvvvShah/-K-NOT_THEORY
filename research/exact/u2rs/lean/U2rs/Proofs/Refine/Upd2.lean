@@ -216,7 +216,7 @@ theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
       n_rng := hI.n_rng, nh_rng := hI.nh_rng, nt_rng := hI.nt_rng, nht_rng := hI.nht_rng
       cnt_rng := hI.cnt_rng, pos_ok := hI.pos_ok, pos_dist := hI.pos_dist
-      nobs_rng := hI.nobs_rng, npend_rng := hI.npend_rng }
+      nobs_rng := hI.nobs_rng }
   have hFr0 : Update2Frame s { s with pend := v, gw := { s.gw with wi_ok := a } } t.val :=
     { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
@@ -351,7 +351,7 @@ theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
       n_rng := hI.n_rng, nh_rng := hI.nh_rng, nt_rng := hI.nt_rng, nht_rng := hI.nht_rng
       cnt_rng := hI.cnt_rng, pos_ok := hI.pos_ok, pos_dist := hI.pos_dist
-      nobs_rng := hI.nobs_rng, npend_rng := hI.npend_rng }
+      nobs_rng := hI.nobs_rng }
   have hFr0 : Update2Frame s { s with pend := v, gw := { s.gw with wi_ok := a } } t.val :=
     { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
