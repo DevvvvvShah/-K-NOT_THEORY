@@ -520,7 +520,7 @@ theorem Update2Frame.preserves_faOk {s s2 : Srch} {st : L42.St} {t : Nat}
   unfold FaOk; rw [hF.fa]; exact h
 
 /-- Frame of `gwalk3` (Surface D item 10): changes only `gw` and `st`, restores `cinf`, and
-keeps the epoch counters within `Inv.ep_rng`. -/
+changes nothing else (the epoch counters may grow without a bound). -/
 structure WalkFrame (s1 s2 : Srch) : Prop where
   c : s2.c = s1.c
   allowed : s2.allowed = s1.allowed
@@ -545,7 +545,6 @@ structure WalkFrame (s1 s2 : Srch) : Prop where
   nlo : s2.nlo = s1.nlo
   nhi : s2.nhi = s1.nhi
   aot_l : s2.aot_l = s1.aot_l
-  ep_rng : s2.gw.gh_ep.val + 2 < 4294967296 ∧ s2.gw.wg_epc.val + 2 < 4294967296
 
 theorem WalkFrame.to_update2Frame {s1 s2 : Srch} (h : WalkFrame s1 s2) (t : Nat) :
     Update2Frame s1 s2 t where
@@ -587,7 +586,6 @@ theorem WalkFrame.inv {s1 s2 : Srch} (hI : Inv s1) (h : WalkFrame s1 s2) : Inv s
   pos_dist := by rw [h.nh, h.nt, h.pb]; exact hI.pos_dist
   nobs_rng := by rw [h.nobs]; exact hI.nobs_rng
   npend_rng := by rw [h.npend]; exact hI.npend_rng
-  ep_rng := h.ep_rng
 
 /-! ### Monotonicity of `addCurtain` / `addCorner` and preservation under `AddPost` -/
 
@@ -648,8 +646,7 @@ theorem AddPost.inv {s s' : Srch} {t nn nn' : Std.Usize} {P1 : List (List Nat)}
       pos_ok := by rw [hs']; exact hI.pos_ok
       pos_dist := by rw [hs']; exact hI.pos_dist
       nobs_rng := hnobs'
-      npend_rng := by rw [hs']; exact hI.npend_rng
-      ep_rng := by rw [hs']; exact hI.ep_rng }
+      npend_rng := by rw [hs']; exact hI.npend_rng }
 
 theorem AddPost.pendRel {s s' : Srch} {t nn nn' : Std.Usize} {P0 P1 : List (List Nat)}
     (hPR : PendRel s.obs s.pend t.val nn.val P0)
@@ -888,7 +885,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
     { occ_len := hI4.occ_len, cinf_len := hI4.cinf_len, allowed_len := hI4.allowed_len
       n_rng := hI4.n_rng, nh_rng := hI4.nh_rng, nt_rng := hI4.nt_rng, nht_rng := hI4.nht_rng
       cnt_rng := hI4.cnt_rng, pos_ok := hI4.pos_ok, pos_dist := hI4.pos_dist
-      nobs_rng := hI4.nobs_rng, npend_rng := ha1_rng, ep_rng := hI4.ep_rng }
+      nobs_rng := hI4.nobs_rng, npend_rng := ha1_rng }
   have hFr_np4 : Update2Frame self4 s_np t.val :=
     { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
@@ -911,7 +908,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
       { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
         n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
         cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
-        nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng, ep_rng := hI_np.ep_rng }
+        nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng }
     have hFr5 : Update2Frame s_orig { s_np with aot_l := l1 } t.val :=
       hFr_np.trans
         { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
@@ -939,7 +936,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
               { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
                 n_rng := hI5.n_rng, nh_rng := hI5.nh_rng, nt_rng := hI5.nt_rng, nht_rng := hI5.nht_rng
                 cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
-                nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng, ep_rng := hI5.ep_rng }
+                nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng }
             have hFr_w : Update2Frame s_orig s_w t.val :=
               hFr5.trans
                 { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
@@ -962,7 +959,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
                 { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
                   n_rng := hI5.n_rng, nh_rng := hI5.nh_rng, nt_rng := hI5.nt_rng, nht_rng := hI5.nht_rng
                   cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
-                  nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng, ep_rng := hI5.ep_rng }
+                  nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng }
             · exact hFr5.trans
                 { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
                   nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
@@ -975,7 +972,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
               { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
                 n_rng := hI5.n_rng, nh_rng := hI5.nh_rng, nt_rng := hI5.nt_rng, nht_rng := hI5.nht_rng
                 cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
-                nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng, ep_rng := hI5.ep_rng }
+                nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng }
           · exact hFr5.trans
               { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
                 nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
@@ -988,7 +985,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
             { occ_len := hI5.occ_len, cinf_len := hI5.cinf_len, allowed_len := hI5.allowed_len
               n_rng := hI5.n_rng, nh_rng := hI5.nh_rng, nt_rng := hI5.nt_rng, nht_rng := hI5.nht_rng
               cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
-              nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng, ep_rng := hI5.ep_rng }
+              nobs_rng := hI5.nobs_rng, npend_rng := hI5.npend_rng }
         · exact hFr5.trans
             { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
               nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
@@ -1013,7 +1010,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
               { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
                 n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
                 cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
-                nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng, ep_rng := hI_np.ep_rng }
+                nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng }
             have hFr_w : Update2Frame s_orig s_w t.val :=
               hFr_np.trans
                 { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
@@ -1036,7 +1033,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
                 { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
                   n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
                   cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
-                  nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng, ep_rng := hI_np.ep_rng }
+                  nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng }
             · exact hFr_np.trans
                 { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
                   nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
@@ -1049,7 +1046,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
               { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
                 n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
                 cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
-                nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng, ep_rng := hI_np.ep_rng }
+                nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng }
           · exact hFr_np.trans
               { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
                 nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
@@ -1062,7 +1059,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
             { occ_len := hI_np.occ_len, cinf_len := hI_np.cinf_len, allowed_len := hI_np.allowed_len
               n_rng := hI_np.n_rng, nh_rng := hI_np.nh_rng, nt_rng := hI_np.nt_rng, nht_rng := hI_np.nht_rng
               cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
-              nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng, ep_rng := hI_np.ep_rng }
+              nobs_rng := hI_np.nobs_rng, npend_rng := hI_np.npend_rng }
         · exact hFr_np.trans
             { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
               nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
@@ -1118,7 +1115,7 @@ theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
       n_rng := hI.n_rng, nh_rng := hI.nh_rng, nt_rng := hI.nt_rng, nht_rng := hI.nht_rng
       cnt_rng := hI.cnt_rng, pos_ok := hI.pos_ok, pos_dist := hI.pos_dist
-      nobs_rng := hI.nobs_rng, npend_rng := hI.npend_rng, ep_rng := hI.ep_rng }
+      nobs_rng := hI.nobs_rng, npend_rng := hI.npend_rng }
   have hFr0 : Update2Frame s { s with pend := v, gw := { s.gw with wi_ok := a } } t.val :=
     { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
@@ -1240,7 +1237,7 @@ theorem upd2Mid_tail_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
       n_rng := hI.n_rng, nh_rng := hI.nh_rng, nt_rng := hI.nt_rng, nht_rng := hI.nht_rng
       cnt_rng := hI.cnt_rng, pos_ok := hI.pos_ok, pos_dist := hI.pos_dist
-      nobs_rng := hI.nobs_rng, npend_rng := hI.npend_rng, ep_rng := hI.ep_rng }
+      nobs_rng := hI.nobs_rng, npend_rng := hI.npend_rng }
   have hFr0 : Update2Frame s { s with pend := v, gw := { s.gw with wi_ok := a } } t.val :=
     { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl

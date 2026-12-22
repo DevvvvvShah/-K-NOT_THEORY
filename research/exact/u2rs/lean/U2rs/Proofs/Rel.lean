@@ -4,7 +4,8 @@ import L42.Search
 /-! # The abstraction relation `Rel` and the invariant `Inv`
 
 `Inv s` is a property of the Rust state `s : Search` alone: array lengths, ranges of the counters, positions
-inside the table, epoch counters of the walk that do not wrap.
+inside the table.  It says nothing about the epoch counters of the walk: a bound on them is not kept by a step
+(a long enough run passes any bound), so an invariant with such a bound cannot be preserved.
 
 `Rel s occ st` says that the Rust state `s` is a faithful picture of the L42 state `st` and the L42 occupancy
 array `occ`.  L42 lists are newest first.  The Rust arrays `pb` (positions) and `lb` (letters) are indexed
@@ -43,8 +44,6 @@ structure Inv (s : Srch) : Prop where
   /-- the obligation tables stay inside their arrays -/
   nobs_rng : s.nobs.val ≤ 224
   npend_rng : ∀ j (h : j < s.npend.val.length), (s.npend.val[j]).val ≤ 224
-  /-- the epoch counters of the walk do not wrap -/
-  ep_rng : s.gw.gh_ep.val + 2 < 4294967296 ∧ s.gw.wg_epc.val + 2 < 4294967296
 
 /-- The cell table of the Rust search: `lexgt` and the box `|x|, |y| <= 27`, `z <= 24` (L42 has 24 in place of 27). -/
 def allowedR (p : Nat) : Bool :=

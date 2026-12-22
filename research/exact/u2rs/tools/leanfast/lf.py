@@ -17,7 +17,7 @@ A check is OK only if lean exits 0, the marker after the declaration was reached
 Every other end (ERROR SORRY MEMORY TIMEOUT CRASH) prints the reason and exits 1.
 OK still trusts the earlier declarations and the imports: finish a file with `verify`.
 """
-import hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, time
+import atexit, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, time
 try:
     import fcntl
 except ImportError:
@@ -64,6 +64,8 @@ def slot_try(i):
     except OSError: f.close(); return None
 
 _held = []
+_tmp = []      # scratch files of this process, removed at exit
+atexit.register(lambda: [f.unlink(missing_ok=True) for f in _tmp])
 def lock(exclusive=False):
     if fcntl is None: return
     want = SLOTS if exclusive else 1
@@ -98,7 +100,7 @@ def tree_rss(root):
 def run(cmd, cwd, env, mem, tmo):
     """(status, exit code, output, seconds, peak MB); status is '' MEMORY or TIMEOUT"""
     lock(); t = time.time(); peak = 0; status = ''
-    log = work()/'out.txt'
+    log = work()/f'out{os.getpid()}.txt'
     popen_kw = {} if IS_WIN else {'start_new_session': True}
     with open(log, 'wb') as f:
         p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT, **popen_kw)
@@ -116,7 +118,8 @@ def run(cmd, cwd, env, mem, tmo):
                     else: os.killpg(p.pid, signal.SIGKILL)
                 except OSError: pass
             p.wait()
-    return status, p.returncode, log.read_bytes().decode('utf-8', 'replace'), time.time() - t, peak
+    out = log.read_bytes().decode('utf-8', 'replace'); log.unlink(missing_ok=True)
+    return status, p.returncode, out, time.time() - t, peak
 
 def env():
     pf = work()/'leanpath'
@@ -176,6 +179,12 @@ def link(rel):
                 shutil.copy2(f, d)
 
 _key = {}
+def ready_all(rels):
+    """`ready` under a lock: several checks may run in one worktree, but only one of them builds stubs."""
+    with open(work()/'stublock', 'a') as f:
+        if fcntl: fcntl.flock(f, fcntl.LOCK_EX)
+        for r in rels: ready(r)
+
 def ready(rel):
     """Make the import `rel` available in the overlay: the real olean if it is newer than its source, else a stub."""
     if rel in _key: return _key[rel]
@@ -189,7 +198,7 @@ def ready(rel):
         text = src.read_text(encoding='utf-8'); k = 'stub ' + hashlib.md5((text + '|'.join(deps)).encode()).hexdigest()
         if not (kf.exists() and kf.read_text(encoding='utf-8') == k and o.exists()):
             c = work()/'src'/rel; c.parent.mkdir(parents=True, exist_ok=True); c.write_text(text, encoding='utf-8', newline='\n')
-            tmp = work()/'stub.olean'; tmp.unlink(missing_ok=True); kf.unlink(missing_ok=True)
+            tmp = work()/f'stub{os.getpid()}.olean'; tmp.unlink(missing_ok=True); kf.unlink(missing_ok=True)
             st, rc, msgs, junk, s, peak = lean(['-R', str(work()/'src'), '-Ddebug.byAsSorry=true', '-o', str(tmp), str(c)], 9000, 600)
             errs = [m for m in msgs if m['severity'] == 'error']
             if st or rc or not tmp.exists():
@@ -219,7 +228,7 @@ def init():
 # ---------------------------------------------------------------- check
 def attempt(rel, name, body=None, mem=None, tmo=None):
     """dict(status, errs, secs, peak, junk); body replaces the text of the declaration"""
-    for d in imports(rel): ready(d)
+    ready_all(imports(rel))
     cs = chunks((R/rel).read_text(encoding='utf-8')); k = next((i for i, c in enumerate(cs) if c[1] == name), None)
     if k is None: sys.exit(f'no declaration {name} in {rel}; see: lf.py ls {rel}')
     pre = '\n'.join(c[2] for c in cs[:k]); imp = re.findall(r'^import .*$', pre, re.M)
@@ -227,7 +236,7 @@ def attempt(rel, name, body=None, mem=None, tmo=None):
     # options sit on one line with the first command so that line numbers stay those of FILE
     head = '\n'.join(imp) + ('\n' + 'set_option debug.byAsSorry true' + pre[len(imp) - 1:] if imp else pre)
     head = head + '\nset_option debug.byAsSorry false\n'
-    f = work()/'src'/'Check.lean'
+    f = work()/'src'/f'Check{os.getpid()}.lean'; _tmp.append(f)
     f.write_text(head + (body or cs[k][2]) + f'\nrun_cmd Lean.logInfo "{DONE}"\n', encoding='utf-8', newline='\n')
     first = head.count('\n') + 1; off = cs[k][0] - first
     st, rc, msgs, junk, s, peak = lean([str(f)], mem or MEM, tmo or TMO)
@@ -255,7 +264,7 @@ def check(rel, name, full=False, brief=False):
 
 def check_file(rel, full=False, max_errs=25):
     """Fast whole-file lean check via the overlay (no lake replay spam, shows source line per error)."""
-    for d in imports(rel): ready(d)
+    ready_all(imports(rel))
     src = (R/rel).read_text(encoding='utf-8')
     src_lines = src.splitlines()
     f = work()/'src'/rel
