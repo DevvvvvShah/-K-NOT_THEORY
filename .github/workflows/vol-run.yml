@@ -49,6 +49,7 @@ jobs:
       mode: ${{ steps.camp.outputs.mode }}
       total_tasks: ${{ steps.camp.outputs.total_tasks }}
       perm: ${{ steps.camp.outputs.perm }}
+      preset: ${{ steps.camp.outputs.preset }}
     steps:
       # Inputs are text from the caller. They are checked here and reach the shell only through env.
       - name: check the inputs
@@ -187,6 +188,9 @@ jobs:
               print("use_u2rs=0")
           print("source_commit=" + commit)
           print("perm=" + str(r.get("perm") or "identity"))
+          preset = str(r.get("preset") or "")
+          assert preset in ("", "rcMain", "rcPlane", "rcFull"), "bad runner.preset"
+          print("preset=" + preset)
           print("N=%d" % N)
           print("P=%d" % P)
           print("M=%d" % M)
@@ -312,6 +316,7 @@ jobs:
           MODE: ${{ needs.build.outputs.mode }}
           TOTAL_TASKS: ${{ needs.build.outputs.total_tasks }}
           PERM: ${{ needs.build.outputs.perm }}
+          PRESET: ${{ needs.build.outputs.preset }}
           SKIP_STARTED: ${{ needs.build.outputs.skip_started }}
           PARTS: ${{ join(matrix.bin, ' ') }}
         run: |
@@ -454,8 +459,12 @@ jobs:
                 [ "$rem" -lt "$chunk_lim" ] && chunk_lim=$rem
                 d="work/r_${cur_lo}_${hi_t}"
                 rm -rf "$d"; mkdir -p "$d"
-                uargs=("$N" -mstonly -noreduce -notour -tau 0 -threads "$cores" -perm "$perm_mode" -aot -aotm -alt 4 -adapt 1 -split "$split" -walk 8 "$hi" -gwv 1 -walkc 2 -w3ent 2 -w3nb 4 -w3inc 2 -gwlim 100000 -range "$cur_lo" "$hi_t" -max-secs "$chunk_lim")
-                if [ "$P" = 1 ]; then uargs+=(-prime); fi
+                if [ -n "${PRESET:-}" ]; then
+                  uargs=("$N" --preset "$PRESET" -threads "$cores" -perm "$perm_mode" -range "$cur_lo" "$hi_t" -max-secs "$chunk_lim")
+                else
+                  uargs=("$N" -mstonly -noreduce -notour -tau 0 -threads "$cores" -perm "$perm_mode" -aot -aotm -alt 4 -adapt 1 -split "$split" -walk 8 "$hi" -gwv 1 -walkc 2 -w3ent 2 -w3nb 4 -w3inc 2 -gwlim 100000 -range "$cur_lo" "$hi_t" -max-secs "$chunk_lim")
+                  if [ "$P" = 1 ]; then uargs+=(-prime); fi
+                fi
                 ./bin/u2rs "${uargs[@]}" > "$d/u2rs.out" 2> "$d/u2rs.err"
                 rc=$?
                 if [ "$rc" != 0 ]; then
@@ -575,6 +584,7 @@ jobs:
           MODE: ${{ needs.build.outputs.mode }}
           TOTAL_TASKS: ${{ needs.build.outputs.total_tasks }}
           PERM: ${{ needs.build.outputs.perm }}
+          PRESET: ${{ needs.build.outputs.preset }}
           SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
           FORK: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
