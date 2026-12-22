@@ -27,7 +27,18 @@ out += '  rcases he with ' + '(' * 0 + ('(' * (len(chunks)-1)) + 'h0'
 for n in range(1, len(chunks)): out += f' | h{n})'
 out += '\n'
 for n in range(len(chunks)): out += f'  · exact List.all_eq_true.1 libTable{n}_ok e h{n}\n'
-out += '\ntheorem libTable_length : libTable.length = 232 := by decide +kernel\n\nend Lean42.Spec\n'
+out += """
+theorem libTable_arcs : libTable.all (fun e => decide (e.1.length ≤ 6)) = true := by decide +kernel
+
+/-- the table of the Rust kernel: a shortest polygon in normal form visits a cell of every entry whose arc it has -/
+theorem libTable_holds (T : List Nat → Prop) (hT : KnotClass T) (w : List Nat) (hw : T w) (hirr : Irred w)
+    (h8 : 8 ≤ w.length) (hord : countAxis 2 w ≤ countAxis 1 w ∧ countAxis 1 w ≤ countAxis 0 w)
+    (e : List Nat × List V3) (he : e ∈ libTable) (i : Nat) (hi : i < w.length)
+    (harc : e.1 = (rotN i w).take e.1.length) : ∃ s ∈ e.2, vtx w i + s ∈ vset w :=
+  libTable_visit libTable (fun e he => ⟨libTable_ok e he, of_decide_eq_true (List.all_eq_true.1 libTable_arcs e he)⟩)
+    T hT w hw hirr h8 hord e he i hi harc
+"""
+out += '\ntheorem libTable_length : libTable.length = 232 := by decide +kernel\n\nend Lean42.Spec\n\n#print axioms Lean42.Spec.libTable_holds\n'
 f = H.parents[1]/'lean44'/'L42'/'LibTable.lean'
 if '--check' in sys.argv: sys.exit(0 if f.exists() and f.read_text() == out else 'LibTable.lean is stale')
 f.write_text(out)

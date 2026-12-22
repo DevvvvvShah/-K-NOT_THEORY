@@ -274,6 +274,18 @@ theorem libTable_ok : ∀ e ∈ libTable, libEntryOk e.1 e.2 = true := by
   · exact List.all_eq_true.1 libTable6_ok e h6
   · exact List.all_eq_true.1 libTable7_ok e h7
 
+theorem libTable_arcs : libTable.all (fun e => decide (e.1.length ≤ 6)) = true := by decide +kernel
+
+/-- the table of the Rust kernel: a shortest polygon in normal form visits a cell of every entry whose arc it has -/
+theorem libTable_holds (T : List Nat → Prop) (hT : KnotClass T) (w : List Nat) (hw : T w) (hirr : Irred w)
+    (h8 : 8 ≤ w.length) (hord : countAxis 2 w ≤ countAxis 1 w ∧ countAxis 1 w ≤ countAxis 0 w)
+    (e : List Nat × List V3) (he : e ∈ libTable) (i : Nat) (hi : i < w.length)
+    (harc : e.1 = (rotN i w).take e.1.length) : ∃ s ∈ e.2, vtx w i + s ∈ vset w :=
+  libTable_visit libTable (fun e he => ⟨libTable_ok e he, of_decide_eq_true (List.all_eq_true.1 libTable_arcs e he)⟩)
+    T hT w hw hirr h8 hord e he i hi harc
+
 theorem libTable_length : libTable.length = 232 := by decide +kernel
 
 end Lean42.Spec
+
+#print axioms Lean42.Spec.libTable_holds
