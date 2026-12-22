@@ -29,3 +29,5 @@ import U2rs.Proofs.WalkTables
 import U2rs.Proofs.WalkDfs
 import U2rs.Proofs.Main
 import U2rs.Proofs.Sat
+import U2rs.Proofs.Refine.Top
+import U2rs.Proofs.Refine.WalkStages

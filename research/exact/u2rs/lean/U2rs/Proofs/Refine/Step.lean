@@ -287,6 +287,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       ends := hends (by omega)
       pend := aot_pendRel (by show t.val < s4.pend.val.length; omega) (by omega) hnd
         (by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray) hPR1
+      wi := by show s4.gw.wi_ok.val[_]! = false; rw [hwi4 _ (by omega), if_pos ht.symm]
       low := hlow }
     obtain ⟨hb, hwi⟩ := W.alive w s5 _ st1 r1 t nn4 _ s3 hAW hw
     have hfr := W.frame s5 r1 t nn4 _ s3 hgw4 hcl4 hw

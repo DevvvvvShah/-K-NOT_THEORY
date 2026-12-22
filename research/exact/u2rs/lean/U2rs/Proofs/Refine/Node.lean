@@ -75,6 +75,9 @@ structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.S
   range : 8 ≤ r1.val ∧ r1.val ≤ 26
   ends : 1 ≤ st.H ∧ 1 ≤ st.T
   pend : Aot.PendRel s li nn st.pend
+  /-- `update2` clears the flag of the row before the walk; without this, a walk that stops early could leave an old
+  row with any letters -/
+  wi : s.gw.wi_ok.val[st.H + st.T]! = false
   low : Aot.AotLow s st.c st.hdE st.tlE st.pend
 
 /-- What the refinement needs of the walk search (surface D).
