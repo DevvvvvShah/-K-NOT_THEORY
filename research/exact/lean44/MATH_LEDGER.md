@@ -26,7 +26,10 @@ Flags of `--preset rcFull` with no row of their own: `-pre1` and `-tauax` are we
 bound (`-aot -aotm -aotc`); `-mstonly`, `-tourcap`, `-walkc`, `-w3*`, `-gwlim` choose which valid bound is evaluated;
 `-alt`, `-adapt`, `-split` choose the end that is extended (`search_complete` holds for every choice).
 
-Everything is built by `lake build L42.MathPath.Main`.  Not part of this ledger: that the Rust program implements these
+| Pruned two-ended search complete, for any mix of sound rules and any choice of end; its lower bound | all | MathPath/Pruned.lean `pruned_search_finds`, `lower_bound_pruned` | proved, for `PlanePrime` knots |
+| Open obligations are met in the gap; route and tree cuts are sound | `-tour -hk -hkw -crank -lib` | MathPath/Pruned.lean `gap_obligations`, `gap_route`, `gap_tree` | proved |
+
+Everything is built by `lake build L42.MathPath.Pruned`.  Not part of this ledger: that the Rust program implements these
 rules and visits every word that passes them (the u2rs proofs).  `CompCert2` is about the Lean search of L42/Search.lean.
 
 Facts that stay inputs, not lemmas of the algorithm:
