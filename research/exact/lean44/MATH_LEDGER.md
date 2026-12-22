@@ -28,8 +28,10 @@ bound (`-aot -aotm -aotc`); `-mstonly`, `-tourcap`, `-walkc`, `-w3*`, `-gwlim` c
 
 | Pruned two-ended search complete, for any mix of sound rules and any choice of end; its lower bound | all | MathPath/Pruned.lean `pruned_search_finds`, `lower_bound_pruned` | proved, for `PlanePrime` knots |
 | Open obligations are met in the gap; route and tree cuts are sound | `-tour -hk -hkw -crank -lib` | MathPath/Pruned.lean `gap_obligations`, `gap_route`, `gap_tree` | proved |
+| Cuts at a node: requirement table (2 or 4 crossings, bad levels, tau), owed crossings, route over planes, window, parity and order | `-prime -stair -plane4 -tauz -aotc -aotp -ax1d -pre1` | MathPath/Cuts.lean `four_of_levels`, `tau_four`, `gap_owed`, `gap_route_planes`, `gap_axis`, `gap_window`, `three_axes` | proved |
+| Obligation cells of crankshaft, library (table checked by the kernel) and tau | `-crank -lib -tau` | MathPath/Cuts.lean `crank_cells`, `lib_cells`, `ray_cells` | proved |
 
-Everything is built by `lake build L42.MathPath.Pruned`.  Not part of this ledger: that the Rust program implements these
+Everything is built by `lake build L42.MathPath.Cuts`.  Not part of this ledger: that the Rust program implements these
 rules and visits every word that passes them (the u2rs proofs).  `CompCert2` is about the Lean search of L42/Search.lean.
 
 Facts that stay inputs, not lemmas of the algorithm:

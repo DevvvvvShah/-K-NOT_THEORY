@@ -22,6 +22,9 @@ def AllRules (w : List ℕ) : Prop :=
   IsPolygon w ∧ (Survive2 w ∧ Irred w ∧ L42.SP.NoFace w ∧ CrankOK w) ∧ PlaneOK w ∧ OuterRules w ∧
   (∀ (A : ℕ) (σ : ℤ), A < 3 → (σ = 1 ∨ σ = -1) → ∀ a i j, ¬ FaceArcG (rotate1^[a] w) A σ i j)
 
+/-- what a cut may use about the word: it is a shortest word of the knot type P and passes all rules -/
+def Good (P : List Pt) (w : List ℕ) : Prop := KnotType P w ∧ (∀ u, KnotType P u → w.length ≤ u.length) ∧ AllRules w
+
 /-- w starts with h and ends with t, without overlap -/
 def Extends (h t w : List ℕ) : Prop := ∃ m, w = h ++ (m ++ t)
 
@@ -34,16 +37,16 @@ inductive Reached (side : List ℕ → List ℕ → Bool) (cut : List ℕ → Li
       ¬ cut h (d :: t) → Reached side cut N h (d :: t)
 
 /-- a cut node has no extension of length N that passes all rules -/
-def SoundCut (Good : List ℕ → Prop) (cut : List ℕ → List ℕ → Prop) (N : ℕ) : Prop :=
-  ∀ h t, cut h t → ∀ w, Good w → w.length = N → ¬ Extends h t w
+def SoundCut (G : List ℕ → Prop) (cut : List ℕ → List ℕ → Prop) (N : ℕ) : Prop :=
+  ∀ h t, cut h t → ∀ w, G w → w.length = N → ¬ Extends h t w
 
 /-- any number of sound rules together are sound -/
-theorem SoundCut.or {Good : List ℕ → Prop} {c1 c2 : List ℕ → List ℕ → Prop} {N : ℕ} (h1 : SoundCut Good c1 N)
-    (h2 : SoundCut Good c2 N) : SoundCut Good (fun h t => c1 h t ∨ c2 h t) N :=
+theorem SoundCut.or {G : List ℕ → Prop} {c1 c2 : List ℕ → List ℕ → Prop} {N : ℕ} (h1 : SoundCut G c1 N)
+    (h2 : SoundCut G c2 N) : SoundCut G (fun h t => c1 h t ∨ c2 h t) N :=
   fun h t hc w hw hl => hc.elim (fun c => h1 h t c w hw hl) fun c => h2 h t c w hw hl
 
-theorem reaches {Good : List ℕ → Prop} {side : List ℕ → List ℕ → Bool} {cut : List ℕ → List ℕ → Prop} {N : ℕ}
-    (hs : SoundCut Good cut N) {w : List ℕ} (hw : Good w) (h6 : ∀ d ∈ w, d < 6) (hN : w.length = N) :
+theorem reaches {G : List ℕ → Prop} {side : List ℕ → List ℕ → Bool} {cut : List ℕ → List ℕ → Prop} {N : ℕ}
+    (hs : SoundCut G cut N) {w : List ℕ} (hw : G w) (h6 : ∀ d ∈ w, d < 6) (hN : w.length = N) :
     ∃ h t, Reached side cut N h t ∧ w = h ++ t := by
   have key : ∀ n, n ≤ N → ∃ h m t, Reached side cut N h t ∧ w = h ++ (m ++ t) ∧ h.length + t.length = n := by
     intro n
@@ -80,18 +83,18 @@ theorem reaches {Good : List ℕ → Prop} {side : List ℕ → List ℕ → Boo
 
 /-- **The pruned search finds a shortest word of every prime knot type.** -/
 theorem pruned_search_finds (P : List Pt) (hP : PlanePrime P) (w0 : List ℕ) (h0 : KnotType P w0)
-    (side : List ℕ → List ℕ → Bool) (cut : ℕ → List ℕ → List ℕ → Prop) (hs : ∀ N, SoundCut AllRules (cut N) N) :
+    (side : List ℕ → List ℕ → Bool) (cut : ℕ → List ℕ → List ℕ → Prop) (hs : ∀ N, SoundCut (Good P) (cut N) N) :
     ∃ w, KnotType P w ∧ w.length ≤ w0.length ∧ (∀ u, KnotType P u → w.length ≤ u.length) ∧
       (w.length = 4 ∨ ∃ h t, Reached side (cut w.length) w.length h t ∧ w = h ++ t) := by
   obtain ⟨w, hw, hl, hmin, hnf, hpl, hout, hf⟩ := one_word_all_rules P hP w0 h0
   refine ⟨w, hw, hl, hmin, hnf.imp id fun hn => ?_⟩
-  exact reaches (hs _) (w := w) ⟨hw.1, hn, hpl, hout, hf⟩ hw.1.2.1 rfl
+  exact reaches (hs _) (w := w) ⟨hw, hmin, hw.1, hn, hpl, hout, hf⟩ hw.1.2.1 rfl
 
 /-- **Lower bound from the pruned search.** If every word shorter than L that the search reaches (or that has 4 letters) has a
     colour count that the target knot does not allow, every word of the knot type has at least L letters. -/
 theorem lower_bound_pruned (t : Target) (w0 : List ℕ) (hw0 : IsPolygon w0) (hP : PlanePrime (wpoly w0))
     (href : ∀ qa ∈ t.qs, LQValid qa.1 ∧ refCheck qa.1 qa.2 w0 = true ∧ ∀ v ∈ qa.2, qa.1.p ^ qa.1.k < v)
-    (side : List ℕ → List ℕ → Bool) (cut : ℕ → List ℕ → List ℕ → Prop) (hs : ∀ N, SoundCut AllRules (cut N) N)
+    (side : List ℕ → List ℕ → Bool) (cut : ℕ → List ℕ → List ℕ → Prop) (hs : ∀ N, SoundCut (Good (wpoly w0)) (cut N) N)
     (hsep : ∀ w, IsPolygon w → w.length < t.L →
       (w.length = 4 ∨ ∃ h u, Reached side (cut w.length) w.length h u ∧ w = h ++ u) →
       ∃ qa ∈ t.qs, ∃ D ∈ colDirs, ∃ cs, diagram D w = some cs ∧ colCount qa.1 cs ∉ qa.2) :
