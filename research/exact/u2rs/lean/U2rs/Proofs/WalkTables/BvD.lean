@@ -60,15 +60,15 @@ theorem fj_ck (fj : Array Std.I16 6#usize) (hf : ∀ d < 6, (fj.val[d]!) = 0#i16
   have h := hf d hd
   rwa [U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hd)] at h
 
-theorem flag_ck (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
-    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+theorem flag_ck {N : Nat} (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
+    (hf3 : ∀ d < 6, ∀ c' < N, ∀ l' < 16,
       (((a3.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((a3.val[d]!).val[c']!).val[l']!) = 1#i16)
-    (d c l : Nat) (hd : d < 6) (hc : c < 4) (hl : l < 16) :
+    (d c l : Nat) (hd : d < 6) (hc : c < 4) (hcN : c < N) (hl : l < 16) :
     (((a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val[c]'(by rw [Std.Array.length_eq]; exact hc)).val[l]'
         (by rw [Std.Array.length_eq]; exact hl)) = 0#i16 ∨
     (((a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val[c]'(by rw [Std.Array.length_eq]; exact hc)).val[l]'
         (by rw [Std.Array.length_eq]; exact hl)) = 1#i16 := by
-  have h := hf3 d hd c hc l hl
+  have h := hf3 d hd c hcN l hl
   rwa [U2rs.gb a3.val d (by rw [Std.Array.length_eq]; exact hd),
     U2rs.gb (a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val c (by rw [Std.Array.length_eq]; exact hc),
     U2rs.gb ((a3.val[d]'(by rw [Std.Array.length_eq]; exact hd)).val[c]'(by rw [Std.Array.length_eq]; exact hc)).val l
@@ -142,17 +142,17 @@ theorem lane_tail (out : Array Std.I16 16#usize) (l : Std.Usize) (hl : l.val < 1
   cases hEX : (E && X) <;> simp [hEX, Bool.toInt]
 end
 
-theorem d_lane_front (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
+theorem d_lane_front {N : Nat} (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
     (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (c : Std.Usize)
     (xj yj zj : Std.I16) (fj : Array Std.I16 6#usize) (out : Array Std.I16 16#usize) (l : Std.Usize)
-    (hc : c.val < 4) (hl : l.val < 16)
-    (hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a.val[c']!).val[l']!).val ∧ ((a.val[c']!).val[l']!).val ≤ 1000)
-    (hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a1.val[c']!).val[l']!).val ∧ ((a1.val[c']!).val[l']!).val ≤ 1000)
-    (hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a2.val[c']!).val[l']!).val ∧ ((a2.val[c']!).val[l']!).val ≤ 1000)
+    (hc : c.val < 4) (hcN : c.val < N) (hl : l.val < 16)
+    (hx : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((a.val[c']!).val[l']!).val ∧ ((a.val[c']!).val[l']!).val ≤ 1000)
+    (hy : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((a1.val[c']!).val[l']!).val ∧ ((a1.val[c']!).val[l']!).val ≤ 1000)
+    (hz : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((a2.val[c']!).val[l']!).val ∧ ((a2.val[c']!).val[l']!).val ≤ 1000)
     (hxj : -1000 ≤ xj.val ∧ xj.val ≤ 1000) (hyj : -1000 ≤ yj.val ∧ yj.val ≤ 1000)
     (hzj : -1000 ≤ zj.val ∧ zj.val ≤ 1000)
     (hf : ∀ d < 6, (fj.val[d]!) = 0#i16 ∨ (fj.val[d]!) = 1#i16)
-    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+    (hf3 : ∀ d < 6, ∀ c' < N, ∀ l' < 16,
       (((a3.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((a3.val[d]!).val[c']!).val[l']!) = 1#i16) :
     u2rs.gw3.Search.d_chunk_loop.body a a1 a2 a3 c xj yj zj fj out l ⦃ cf =>
       ∃ v l1, l1.val = l.val + 1 ∧ cf = ControlFlow.cont (out.set l v, l1) ∧
@@ -177,9 +177,9 @@ theorem d_lane_front (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
   have h1 : c.val < a.val.length := by rw [Std.Array.length_eq]; exact hc
   have hh1 : c.val < a1.val.length := by rw [Std.Array.length_eq]; exact hc
   have hh2 : c.val < a2.val.length := by rw [Std.Array.length_eq]; exact hc
-  have bx := hx c.val hc l.val hl
-  have by' := hy c.val hc l.val hl
-  have bz := hz c.val hc l.val hl
+  have bx := hx c.val hcN l.val hl
+  have by' := hy c.val hcN l.val hl
+  have bz := hz c.val hcN l.val hl
   rw [U2rs.gb _ _ h1, U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hl)] at bx
   rw [U2rs.gb _ _ hh1, U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hl)] at by'
   rw [U2rs.gb _ _ hh2, U2rs.gb _ _ (by rw [Std.Array.length_eq]; exact hl)] at bz
@@ -230,12 +230,12 @@ theorem d_lane_front (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
     have hF0 : fget fj 0 (by decide) = 0#i16 ∨ fget fj 0 (by decide) = 1#i16 := fj_ck fj hf 0 (by decide); have hF1 : fget fj 1 (by decide) = 0#i16 ∨ fget fj 1 (by decide) = 1#i16 := fj_ck fj hf 1 (by decide)
     have hF2 : fget fj 2 (by decide) = 0#i16 ∨ fget fj 2 (by decide) = 1#i16 := fj_ck fj hf 2 (by decide); have hF3 : fget fj 3 (by decide) = 0#i16 ∨ fget fj 3 (by decide) = 1#i16 := fj_ck fj hf 3 (by decide)
     have hF4 : fget fj 4 (by decide) = 0#i16 ∨ fget fj 4 (by decide) = 1#i16 := fj_ck fj hf 4 (by decide); have hF5 : fget fj 5 (by decide) = 0#i16 ∨ fget fj 5 (by decide) = 1#i16 := fj_ck fj hf 5 (by decide)
-    have hG0 : aget3 a3 0 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 0 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 0 c.val l.val (by decide) hc hl
-    have hG1 : aget3 a3 1 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 1 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 1 c.val l.val (by decide) hc hl
-    have hG2 : aget3 a3 2 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 2 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 2 c.val l.val (by decide) hc hl
-    have hG3 : aget3 a3 3 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 3 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 3 c.val l.val (by decide) hc hl
-    have hG4 : aget3 a3 4 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 4 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 4 c.val l.val (by decide) hc hl
-    have hG5 : aget3 a3 5 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 5 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 5 c.val l.val (by decide) hc hl
+    have hG0 : aget3 a3 0 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 0 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 0 c.val l.val (by decide) hc hcN hl
+    have hG1 : aget3 a3 1 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 1 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 1 c.val l.val (by decide) hc hcN hl
+    have hG2 : aget3 a3 2 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 2 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 2 c.val l.val (by decide) hc hcN hl
+    have hG3 : aget3 a3 3 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 3 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 3 c.val l.val (by decide) hc hcN hl
+    have hG4 : aget3 a3 4 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 4 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 4 c.val l.val (by decide) hc hcN hl
+    have hG5 : aget3 a3 5 c.val l.val (by decide) hc hl = 0#i16 ∨ aget3 a3 5 c.val l.val (by decide) hc hl = 1#i16 := flag_ck a3 hf3 5 c.val l.val (by decide) hc hcN hl
     subst e3 e6 e10 e14 e18 e22 e25 e28 e32 e36 e40 e44 e5 e8 e12 e16 e20 e24 e27 e30 e34 e38 e42 e46 e9 e13 e17 e21 e31 e35 e39 e43
     subst a7_post a9_post a11_post a13_post a15_post a17_post
     subst a8_post a10_post a12_post a14_post a16_post a18_post
@@ -249,9 +249,9 @@ theorem d_lane_front (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
       have h := chain6_eq (decide (dx<0#i16)) (decide (dx>0#i16)) (decide (dy<0#i16)) (decide (dy>0#i16)) (decide (dz<0#i16)) (decide (dz>0#i16)) (decide (aget3 a3 0 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 1 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 2 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 3 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 4 c.val l.val (by decide) hc hl = 1#i16)) (decide (aget3 a3 5 c.val l.val (by decide) hc hl = 1#i16))
       rw [gI_of01 hG0, gI_of01 hG1, gI_of01 hG2, gI_of01 hG3, gI_of01 hG4, gI_of01 hG5] at h
       exact eok_x.trans h
-    have bx' := hx c.val hc l.val hl
-    have by'' := hy c.val hc l.val hl
-    have bz' := hz c.val hc l.val hl
+    have bx' := hx c.val hcN l.val hl
+    have by'' := hy c.val hcN l.val hl
+    have bz' := hz c.val hcN l.val hl
     have hdxb : -2000 ≤ dx.val ∧ dx.val ≤ 2000 := by rw [hdxv]; omega
     have hdyb : -2000 ≤ dy.val ∧ dy.val ≤ 2000 := by rw [hdyv]; omega
     have hdzb : -2000 ≤ dz.val ∧ dz.val ≤ 2000 := by rw [hdzv]; omega
@@ -284,69 +284,18 @@ def dVal (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
         (0 < ((a2.val[c]!).val[l]!).val - zj.val ∧ ((a3.val[5]!).val[c]!).val[l]! = 1#i16))
      then 0 else 2)
 
-/-- **`d_chunk_loop`**: after the 16 lanes, lane `l` holds `dVal` -/
-theorem d_chunk_loop_spec (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
-    (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (c : Std.Usize)
-    (xj yj zj : Std.I16) (fj : Array Std.I16 6#usize) (out res : Array Std.I16 16#usize)
-    (hc : c.val < 4)
-    (hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a.val[c']!).val[l']!).val ∧ ((a.val[c']!).val[l']!).val ≤ 1000)
-    (hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a1.val[c']!).val[l']!).val ∧ ((a1.val[c']!).val[l']!).val ≤ 1000)
-    (hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a2.val[c']!).val[l']!).val ∧ ((a2.val[c']!).val[l']!).val ≤ 1000)
-    (hxj : -1000 ≤ xj.val ∧ xj.val ≤ 1000) (hyj : -1000 ≤ yj.val ∧ yj.val ≤ 1000)
-    (hzj : -1000 ≤ zj.val ∧ zj.val ≤ 1000)
-    (hf : ∀ d < 6, (fj.val[d]!) = 0#i16 ∨ (fj.val[d]!) = 1#i16)
-    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
-      (((a3.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((a3.val[d]!).val[c']!).val[l']!) = 1#i16)
-    (h : u2rs.gw3.Search.d_chunk_loop a a1 a2 a3 c xj yj zj fj out 0#usize = ok res) :
-    ∀ l < 16, (res.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l := by
-  unfold u2rs.gw3.Search.d_chunk_loop at h
-  refine U2rs.WalkTablesPrep.loop_ok_decr_nat
-    (fun p => u2rs.gw3.Search.d_chunk_loop.body a a1 a2 a3 c xj yj zj fj p.1 p.2)
-    (fun p => 16 - p.2.val)
-    (fun p => p.2.val ≤ 16 ∧ ∀ l, l < p.2.val → (p.1.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l)
-    (fun r => ∀ l < 16, (r.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l)
-    ?_ (out, 0#usize) res ⟨by show (0#usize).val ≤ 16; simp, fun l hl => absurd hl (by show ¬ l < (0#usize).val; simp)⟩ h
-  rintro ⟨o, l⟩ cf ⟨hle, hinv⟩ hbody
-  dsimp only at hle hinv hbody ⊢
-  by_cases hl : l.val < 16
-  · have hs := d_lane_front a a1 a2 a3 c xj yj zj fj o l hc hl hx hy hz hxj hyj hzj hf hf3
-    rw [hbody] at hs
-    obtain ⟨v, l1, hl1, hcf, hv⟩ := (WP.spec_ok cf).mp hs
-    subst hcf
-    dsimp only
-    refine ⟨⟨by omega, ?_⟩, by omega⟩
-    intro l'' hl''
-    have hl'' : l'' < l.val + 1 := by omega
-    have hon : o.val.length = 16 := by rw [Std.Array.length_eq]; rfl
-    by_cases heq : l'' = l.val
-    · subst heq
-      simp only [Std.Array.set_val_eq]
-      rw [U2rs.gs_self _ _ _ (by omega)]
-      exact hv
-    · simp only [Std.Array.set_val_eq]
-      rw [U2rs.gs_ne _ _ _ _ heq]
-      exact hinv l'' (by omega)
-  · have hlt : ¬ l < 16#usize := fun h' => hl h'
-    unfold u2rs.gw3.Search.d_chunk_loop.body at hbody
-    simp only [hlt, ite_false] at hbody
-    replace hbody := Aeneas.Std.Result.ok_injective hbody
-    subst hbody
-    intro l' hl'
-    have hl2 : ¬ l.val < 16 := hl
-    exact hinv l' (by omega)
-
-/-- WP form of `d_chunk_loop_spec`: the loop also never fails -/
-theorem d_chunk_loop_wp (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
+/-- **`d_chunk_loop`** never fails, and after the 16 lanes lane `l` holds `dVal` -/
+theorem d_chunk_loop_wp {N : Nat} (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
     (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (c : Std.Usize)
     (xj yj zj : Std.I16) (fj : Array Std.I16 6#usize) (out : Array Std.I16 16#usize)
-    (hc : c.val < 4)
-    (hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a.val[c']!).val[l']!).val ∧ ((a.val[c']!).val[l']!).val ≤ 1000)
-    (hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a1.val[c']!).val[l']!).val ∧ ((a1.val[c']!).val[l']!).val ≤ 1000)
-    (hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((a2.val[c']!).val[l']!).val ∧ ((a2.val[c']!).val[l']!).val ≤ 1000)
+    (hc : c.val < 4) (hcN : c.val < N)
+    (hx : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((a.val[c']!).val[l']!).val ∧ ((a.val[c']!).val[l']!).val ≤ 1000)
+    (hy : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((a1.val[c']!).val[l']!).val ∧ ((a1.val[c']!).val[l']!).val ≤ 1000)
+    (hz : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((a2.val[c']!).val[l']!).val ∧ ((a2.val[c']!).val[l']!).val ≤ 1000)
     (hxj : -1000 ≤ xj.val ∧ xj.val ≤ 1000) (hyj : -1000 ≤ yj.val ∧ yj.val ≤ 1000)
     (hzj : -1000 ≤ zj.val ∧ zj.val ≤ 1000)
     (hf : ∀ d < 6, (fj.val[d]!) = 0#i16 ∨ (fj.val[d]!) = 1#i16)
-    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+    (hf3 : ∀ d < 6, ∀ c' < N, ∀ l' < 16,
       (((a3.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((a3.val[d]!).val[c']!).val[l']!) = 1#i16) :
     u2rs.gw3.Search.d_chunk_loop a a1 a2 a3 c xj yj zj fj out 0#usize ⦃ res =>
       ∀ l < 16, (res.val[l]!).val = dVal a a1 a2 a3 xj yj zj fj c.val l ⦄ := by
@@ -359,7 +308,7 @@ theorem d_chunk_loop_wp (a a1 a2 : Array (Array Std.I16 16#usize) 4#usize)
   rintro ⟨o, l⟩ ⟨hle, hinv⟩
   dsimp only at hle hinv ⊢
   by_cases hl : l.val < 16
-  · refine WP.spec_mono (d_lane_front a a1 a2 a3 c xj yj zj fj o l hc hl hx hy hz hxj hyj hzj hf hf3) ?_
+  · refine WP.spec_mono (d_lane_front a a1 a2 a3 c xj yj zj fj o l hc hcN hl hx hy hz hxj hyj hzj hf hf3) ?_
     rintro cf ⟨v, l1, hl1, hcf, hv⟩
     subst hcf
     dsimp only
@@ -389,14 +338,14 @@ def fjArr (a3 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (i k : N
     ((a3.val[4]!).val[i]!).val[k]!, ((a3.val[5]!).val[i]!).val[k]! ]
 
 /-- **`d_chunk`**: the 16 distance lanes of row `j`, chunk `c` -/
-theorem d_chunk_wp (self : u2rs.search.Search) (j c : Std.Usize) (hj : j.val < 64) (hc : c.val < 4)
-    (hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((self.gw.w_x.val[c']!).val[l']!).val ∧
+theorem d_chunk_wp {N : Nat} (self : u2rs.search.Search) (j c : Std.Usize) (hj : j.val < 64) (hjN : j.val / 16 < N) (hc : c.val < 4) (hcN : c.val < N)
+    (hx : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((self.gw.w_x.val[c']!).val[l']!).val ∧
       ((self.gw.w_x.val[c']!).val[l']!).val ≤ 1000)
-    (hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((self.gw.w_y.val[c']!).val[l']!).val ∧
+    (hy : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((self.gw.w_y.val[c']!).val[l']!).val ∧
       ((self.gw.w_y.val[c']!).val[l']!).val ≤ 1000)
-    (hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((self.gw.w_z.val[c']!).val[l']!).val ∧
+    (hz : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((self.gw.w_z.val[c']!).val[l']!).val ∧
       ((self.gw.w_z.val[c']!).val[l']!).val ≤ 1000)
-    (hf3 : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+    (hf3 : ∀ d < 6, ∀ c' < N, ∀ l' < 16,
       (((self.gw.w_f.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((self.gw.w_f.val[d]!).val[c']!).val[l']!) = 1#i16) :
     u2rs.gw3.Search.d_chunk self j c ⦃ r =>
       ∀ l < 16, (r.val[l]!).val = dVal self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_f
@@ -467,21 +416,21 @@ theorem d_chunk_wp (self : u2rs.search.Search) (j c : Std.Usize) (hj : j.val < 6
   have hf : ∀ d < 6, ((fjArr self.gw.w_f (j.val / 16) (j.val % 16)).val[d]!) = 0#i16 ∨
       ((fjArr self.gw.w_f (j.val / 16) (j.val % 16)).val[d]!) = 1#i16 := by
     intro d hd
-    have h' := hf3 d hd (j.val / 16) hq (j.val % 16) hr
+    have h' := hf3 d hd (j.val / 16) hjN (j.val % 16) hr
     rcases (show d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 by omega) with rfl|rfl|rfl|rfl|rfl|rfl <;> exact h'
   rw [hfj, hxj, hyj, hzj]
-  exact d_chunk_loop_wp self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_f c _ _ _ _ _ hc hx hy hz
-    (hx _ hq _ hr) (hy _ hq _ hr) (hz _ hq _ hr) hf hf3
+  exact d_chunk_loop_wp self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_f c _ _ _ _ _ hc hcN hx hy hz
+    (hx _ hjN _ hr) (hy _ hjN _ hr) (hz _ hjN _ hr) hf hf3
 
 /-- what `prep_d` reads: bounded coordinates and 0/1 direction flags -/
-structure DIn (st : u2rs.search.Search) : Prop where
-  hx : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((st.gw.w_x.val[c']!).val[l']!).val ∧
+structure DIn (st : u2rs.search.Search) (N : Nat) : Prop where
+  hx : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((st.gw.w_x.val[c']!).val[l']!).val ∧
     ((st.gw.w_x.val[c']!).val[l']!).val ≤ 1000
-  hy : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((st.gw.w_y.val[c']!).val[l']!).val ∧
+  hy : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((st.gw.w_y.val[c']!).val[l']!).val ∧
     ((st.gw.w_y.val[c']!).val[l']!).val ≤ 1000
-  hz : ∀ c' < 4, ∀ l' < 16, -1000 ≤ ((st.gw.w_z.val[c']!).val[l']!).val ∧
+  hz : ∀ c' < N, ∀ l' < 16, -1000 ≤ ((st.gw.w_z.val[c']!).val[l']!).val ∧
     ((st.gw.w_z.val[c']!).val[l']!).val ≤ 1000
-  hf : ∀ d < 6, ∀ c' < 4, ∀ l' < 16,
+  hf : ∀ d < 6, ∀ c' < N, ∀ l' < 16,
     (((st.gw.w_f.val[d]!).val[c']!).val[l']!) = 0#i16 ∨ (((st.gw.w_f.val[d]!).val[c']!).val[l']!) = 1#i16
 
 /-- the off-diagonal entry `(j, c*16+l)` of the site distance table -/
@@ -491,7 +440,7 @@ def dSite (self : u2rs.search.Search) (j c l : Nat) : Int :=
     ((self.gw.w_z.val[j / 16]!).val[j % 16]!) (fjArr self.gw.w_f (j / 16) (j % 16)) c l
 
 theorem d_row_loop_wp (self : u2rs.search.Search) (j nv : Std.Usize)
-    (row : Array (Array Std.I16 16#usize) 4#usize) (hj : j.val < 64) (hnv : nv.val ≤ 4) (D : DIn self) :
+    (row : Array (Array Std.I16 16#usize) 4#usize) (hj : j.val < 64) (hjN : j.val / 16 < nv.val) (hnv : nv.val ≤ 4) (D : DIn self nv.val) :
     u2rs.gw3.Search.d_row_loop self j nv row 0#usize ⦃ res =>
       ∀ c < nv.val, ∀ l < 16, ((res.val[c]!).val[l]!).val = dSite self j.val c l ⦄ := by
   unfold u2rs.gw3.Search.d_row_loop
@@ -507,7 +456,7 @@ theorem d_row_loop_wp (self : u2rs.search.Search) (j nv : Std.Usize)
   · have hlt : c < nv := hc
     simp only [hlt, ite_true]
     have hc4 : c.val < 4 := by omega
-    step with d_chunk_wp self j c hj hc4 D.hx D.hy D.hz D.hf as ⟨ a, ha ⟩
+    step with d_chunk_wp self j c hj hjN hc4 hc D.hx D.hy D.hz D.hf as ⟨ a, ha ⟩
     step as ⟨ o', ho' ⟩
     step as ⟨ c1, hc1 ⟩
     refine ⟨by omega, ?_, by omega⟩
@@ -529,12 +478,12 @@ theorem d_row_loop_wp (self : u2rs.search.Search) (j nv : Std.Usize)
 
 /-- **`d_row`**: one row of the distance table, with `0` on the diagonal -/
 theorem d_row_wp (self : u2rs.search.Search) (j nv : Std.Usize)
-    (hj : j.val < 64) (hnv : nv.val ≤ 4) (D : DIn self) :
+    (hj : j.val < 64) (hjN : j.val / 16 < nv.val) (hnv : nv.val ≤ 4) (D : DIn self nv.val) :
     u2rs.gw3.Search.d_row self j nv ⦃ res =>
       ∀ c < nv.val, ∀ l < 16, ((res.val[c]!).val[l]!).val =
         if c = j.val / 16 ∧ l = j.val % 16 then 0 else dSite self j.val c l ⦄ := by
   unfold u2rs.gw3.Search.d_row
-  step with d_row_loop_wp self j nv _ hj hnv D as ⟨ row1, hrow ⟩
+  step with d_row_loop_wp self j nv _ hj hjN hnv D as ⟨ row1, hrow ⟩
   step*
   all_goals try (cases System.Platform.numBits_eq with
     | inl h => simp [UScalarTy.numBits, h]
@@ -562,7 +511,7 @@ theorem d_row_wp (self : u2rs.search.Search) (j nv : Std.Usize)
 
 /-- **`prep_d`**: the whole site distance table; nothing but `w_d` changes -/
 theorem prep_d_wp (self : u2rs.search.Search) (w_m nv : Std.Usize)
-    (hm : w_m.val ≤ 64) (hlen : w_m.val ≤ self.gw.w_d.val.length) (hnv : nv.val ≤ 4) (D : DIn self) :
+    (hm : w_m.val ≤ 64) (hlen : w_m.val ≤ self.gw.w_d.val.length) (hnv : nv.val ≤ 4) (hcov : w_m.val ≤ nv.val * 16) (D : DIn self nv.val) :
     u2rs.gw3.Search.prep_d self w_m nv ⦃ r =>
       r = { self with gw := { self.gw with w_d := r.gw.w_d } } ∧
       r.gw.w_d.val.length = self.gw.w_d.val.length ∧
@@ -585,8 +534,9 @@ theorem prep_d_wp (self : u2rs.search.Search) (w_m nv : Std.Usize)
   · have hlt : j < w_m := hj
     simp only [hlt, ite_true]
     have hj64 : j.val < 64 := by omega
-    have D' : DIn { self with gw := { self.gw with w_d := wd } } := ⟨D.hx, D.hy, D.hz, D.hf⟩
-    step with d_row_wp _ j nv hj64 hnv D' as ⟨ a, ha ⟩
+    have D' : DIn { self with gw := { self.gw with w_d := wd } } nv.val := ⟨D.hx, D.hy, D.hz, D.hf⟩
+    have hjN : j.val / 16 < nv.val := by omega
+    step with d_row_wp _ j nv hj64 hjN hnv D' as ⟨ a, ha ⟩
     step*
     rw [index_mut_back_post]
     refine ⟨by omega, ?_, ?_, by omega⟩
