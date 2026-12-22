@@ -26,37 +26,33 @@
         <a href="#course-map">The search</a>
         <a href="#leaders">Classification</a>
         <a href="#join" class="nav-join">Join</a>
-        <a href="https://srinjoysom11.github.io/-K-NOT_THEORY/site/" target="_blank" rel="noopener">Paper</a>
+        <a href="https://github.com/chai314/-K-NOT_THEORY" target="_blank" rel="noopener">Repo</a>
       </nav>
     </div>
   </header>
 
-  <!-- The race situation: every live run on one course ---------------------------------------------------- -->
+  <!-- The race situation: 60fps Canvas 2D Telemetry Pit Wall ----------------------------------------------- -->
   <section class="race" aria-labelledby="race-h">
     <div class="wrap">
       <div class="race-head">
         <h1 id="race-h">Forks on course</h1>
-        <p class="race-sum">Volunteers' GitHub Actions runs search every closed lattice path of one length, to prove how
-          many unit steps a knot needs. Each disc is one fork's run, placed by its stage. Inside Compute the place is an
-          estimate: GitHub does not report how far a part is.</p>
+        <p class="race-sum" id="race-sum">Volunteers' GitHub Actions runs search every closed lattice path of one length,
+          to prove how many unit steps a knot needs. Each lane tracks one fork's sprint across Setup, Compute, and
+          Cryptographic Verification into the public ledger.</p>
       </div>
-      <div class="course" id="course" role="img" aria-label="Live runs placed along the five stages">
-        <ol class="gates" aria-hidden="true">
-          <li style="--x:0"><span>Sent</span></li>
-          <li style="--x:.25"><span>Setup</span></li>
-          <li style="--x:.5"><span>Compute</span></li>
-          <li style="--x:.75"><span>Check</span></li>
-          <li style="--x:1"><span>Saved</span></li>
-        </ol>
+
+      <div class="course" id="course" role="region" aria-label="Live runs placed along the five stages">
+        <canvas id="track-canvas" aria-label="Live telemetry race track"></canvas>
+        <div class="track-tooltip" id="track-tooltip" hidden></div>
         <div class="road" aria-hidden="true"><span class="road-done" id="road-done"></span></div>
-        <div class="riders" id="riders"></div>
         <p class="course-empty" id="course-empty" hidden></p>
       </div>
+
       <dl class="splits">
         <div><dt>Forks on course</dt><dd id="t-forks">&ndash;</dd></div>
-        <div><dt>Parts running</dt><dd id="t-parts">&ndash;</dd></div>
-        <div><dt>Search nodes, runs shown</dt><dd id="t-nodes">&ndash;</dd></div>
-        <div><dt>Work units recorded</dt><dd><span id="h-done">&ndash;</span><small id="h-of"></small></dd></div>
+        <div><dt id="t-parts-label">VMs active</dt><dd id="t-parts">&ndash;</dd></div>
+        <div><dt>Search nodes</dt><dd id="t-nodes">&ndash;</dd></div>
+        <div><dt id="h-done-label">Tasks recorded</dt><dd><span id="h-done">&ndash;</span><small id="h-of"></small></dd></div>
       </dl>
     </div>
   </section>
@@ -67,7 +63,7 @@
       <section id="live" class="block" aria-labelledby="live-h">
         <header class="block-head"><h2 id="live-h">Live timing</h2><p class="head-note" id="live-note"></p></header>
         <div class="rows-head" aria-hidden="true">
-          <span>Fork</span><span>Stage</span><span>Parts (time checks)</span><span class="r">Time</span>
+          <span>Fork</span><span>Stage</span><span id="col-progress-h">Sprint telemetry</span><span class="r">Elapsed</span>
         </div>
         <ol id="board" class="rows"><li class="note">Loading.</li></ol>
         <details class="recent"><summary>Finished runs</summary><ol id="recent" class="recent-list"></ol></details>
@@ -81,33 +77,52 @@
           <div id="my-fork" class="my-fork" role="status" aria-live="polite"></div>
         </section>
         <section id="feed-section" class="block" aria-labelledby="feed-h">
-          <header class="block-head"><h2 id="feed-h">Race radio</h2><p class="head-note">The controller's latest events</p></header>
+          <header class="block-head"><h2 id="feed-h">Race radio</h2><p class="head-note">Latest controller events</p></header>
           <ol id="events" class="events"></ol>
         </section>
       </aside>
     </div>
 
-    <!-- The whole search ---------------------------------------------------------------------------------- -->
+    <!-- The whole search: single high-DPI zoomable Canvas 2D map ----------------------------------------- -->
     <section id="course-map" class="block" aria-labelledby="status-h">
-      <header class="block-head"><h2 id="status-h">The whole search</h2><p class="head-note" id="generated"></p></header>
+      <header class="block-head">
+        <h2 id="status-h">The whole search</h2>
+        <div class="map-head-meta">
+          <span class="pill-meta" id="open-intervals" hidden></span>
+          <p class="head-note" id="generated"></p>
+        </div>
+      </header>
       <p id="campaign-name" class="lede">Loading the campaign.</p>
       <div class="strip" aria-hidden="true"><span id="strip-done"></span></div>
-      <div id="wu-grid" class="wu-grid" aria-label="Every work unit of the campaign"></div>
+
+      <div class="map-shell">
+        <div class="map-toolbar">
+          <p class="map-hud" id="map-hud">Loading search space…</p>
+          <div class="map-controls" id="map-controls" aria-label="Zoom search map">
+            <button type="button" class="btn btn-sm" data-zoom="in" title="Zoom in">+</button>
+            <button type="button" class="btn btn-sm" data-zoom="out" title="Zoom out">&minus;</button>
+            <button type="button" class="btn btn-sm" data-zoom="reset" title="Reset zoom">Reset</button>
+          </div>
+        </div>
+        <canvas id="coverage-canvas" class="coverage-canvas" aria-label="Search-space coverage map"></canvas>
+        <canvas id="coverage-mini" class="coverage-mini" aria-label="Campaign overview minimap"></canvas>
+      </div>
+
       <ul class="legend">
-        <li><i class="sw done"></i>recorded</li>
-        <li><i class="sw going"></i>on course now, in its fork's colour</li>
+        <li><i class="sw done"></i>verified in ledger</li>
+        <li><i class="sw going"></i>on course now (fork colour)</li>
         <li><i class="sw disp"></i>disputed</li>
-        <li><i class="sw open"></i>open</li>
+        <li><i class="sw open"></i>open frontier</li>
       </ul>
     </section>
 
     <div class="split even">
       <section id="leaders" class="block" aria-labelledby="leaders-h">
-        <header class="block-head"><h2 id="leaders-h">Classification</h2><p class="head-note">Work units recorded per GitHub account, from the public ledger</p></header>
+        <header class="block-head"><h2 id="leaders-h">Classification</h2><p class="head-note" id="leaders-note">Verified tasks per GitHub account, from the public ledger</p></header>
         <ol id="credit" class="credit"></ol>
       </section>
       <section id="part-section" class="block" aria-labelledby="part-h">
-        <header class="block-head"><h2 id="part-h">What one part is</h2></header>
+        <header class="block-head"><h2 id="part-h">How the search works</h2></header>
         <div id="part-explain" class="prose"></div>
       </section>
     </div>

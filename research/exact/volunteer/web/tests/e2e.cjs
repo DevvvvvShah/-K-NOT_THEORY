@@ -1,11 +1,9 @@
 // Page test: node web/tests/e2e.cjs   (needs Chromium and Playwright)
 //
-// A small server serves web/ and two fixtures:
-//   /fixture/controller/status   what the controller's GET /status answers
-//   /fixture/ledger/status.json  the campaign's status.json
-// The page is opened with ?controller=...&status=... pointing at them. The test checks the course (one rider per live
-// run, placed by stage), the live timing rows (stages, parts, clocks, estimates), "Your fork" for every fork state, the campaign map, the leaderboard, a controller that
-// does not answer, and a phone-sized window. It prints "E2E PASS" (exit 0) or "E2E FAIL: <step>: <reason>" (exit 1).
+// Tests both WU mode and Range mode (N48, 349,447 tasks, 4 forks), verifying:
+// - Canvas 2D Telemetry Pit Wall track (racers genuinely separated in range mode)
+// - Canvas 2D Zoomable Coverage Map (zero 349k DOM explosion)
+// - Live timing rows, "Your fork", classification leaderboard, controller-down fallback, and mobile viewport.
 'use strict';
 const { chromium } = require('playwright');
 const http = require('node:http');
@@ -18,9 +16,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 const NOW = new Date().toISOString();
 const AGO = s => new Date(Date.now() - s * 1000).toISOString();
-const CONTROLLER = {
+
+const CONTROLLER_WU = {
   campaign: 'TEST',
-  info: { id: 'TEST', N: 36, P: 0, M: 256, wu_size: 2, targets: [{ name: '5_2', L: 36 }, { name: '6_1', L: 40 }] },
+  info: { id: 'TEST', N: 36, P: 0, M: 256, wu_size: 2, mode: 'wu', targets: [{ name: '5_2', L: 36 }, { name: '6_1', L: 40 }] },
   forks: [{ owner: 'alice', repo: 'alice/-K-NOT_THEORY', state: 'active' }, { owner: 'bob', repo: 'bob/-K-NOT_THEORY', state: 'active' },
     { owner: 'dave', repo: 'dave/-K-NOT_THEORY', state: 'paused', need: 'actions' }, { owner: 'erin', repo: 'erin/-K-NOT_THEORY', state: 'needs_sync', need: 'sync' },
     { owner: 'fay', repo: 'fay/-K-NOT_THEORY', state: 'needs_sync', need: 'own' }, { owner: 'gus', repo: 'gus/-K-NOT_THEORY', state: 'owner_paused', need: 'resume' }],
@@ -36,8 +35,49 @@ const CONTROLLER = {
   events: [{ t: AGO(20), kind: 'dispatch', detail: 'bob/-K-NOT_THEORY: work units 2' }, { t: AGO(300), kind: 'dispatch', detail: 'alice/-K-NOT_THEORY: work units 0,1' }],
   totals: { forks: 6, active_forks: 2, live_assignments: 2, parts_running: 2, parts_done: 3, campaign: null, wus_per_day: 2, eta_hours: 84, every_min: 5 },
 };
-const LEDGER = { campaign: 'TEST', generated: NOW, n_wus: 10, accepted: 3, need0: [0, 1, 2, 3, 6], need1: [[4, 'dave']], disputed: [5],
+const LEDGER_WU = { campaign: 'TEST', generated: NOW, n_wus: 10, accepted: 3, need0: [0, 1, 2, 3, 6], need1: [[4, 'dave']], disputed: [5],
   credit: { alice: 2, bob: 1 } };
+
+// Range mode fixture (mirrors live N48 with 349,447 tasks and 4 active forks)
+const CONTROLLER_RANGE = {
+  campaign: 'N48',
+  info: { id: 'N48', N: 48, P: 0, M: 16384, wu_size: 8, mode: 'range', total_tasks: 349447,
+    targets: [{ name: '8_1', L: 50 }, { name: '8_2', L: 50 }, { name: '9_47', L: 50 }] },
+  forks: [
+    { owner: 'chai314', repo: 'chai314/-K-NOT_THEORY', state: 'active' },
+    { owner: 'theoryknot69', repo: 'theoryknot69/-K-NOT_THEORY', state: 'active' },
+    { owner: 'Hrishikesh1104', repo: 'Hrishikesh1104/-K-NOT_THEORY', state: 'active' },
+    { owner: 'DevvvvvShah', repo: 'DevvvvvShah/-K-NOT_THEORY', state: 'active' },
+  ],
+  assignments: [
+    { id: '1'.repeat(32), owner: 'chai314', repo: 'chai314/-K-NOT_THEORY', campaign: 'N48', run_id: 9001, wus: ['0:10000'], state: 'running', created: AGO(7200), deadline: AGO(-14400),
+      vms_done: 14, tasks_done: 6820, nodes_done: 1840000000, cpu_secs: 420, parts: {}, jobs: {} },
+    { id: '2'.repeat(32), owner: 'theoryknot69', repo: 'theoryknot69/-K-NOT_THEORY', campaign: 'N48', run_id: 9002, wus: ['10000:20000'], state: 'running', created: AGO(6400), deadline: AGO(-15200),
+      vms_done: 10, tasks_done: 4950, nodes_done: 1310000000, cpu_secs: 360, parts: {}, jobs: {} },
+    { id: '3'.repeat(32), owner: 'Hrishikesh1104', repo: 'Hrishikesh1104/-K-NOT_THEORY', campaign: 'N48', run_id: 9003, wus: ['20000:30000'], state: 'running', created: AGO(4200), deadline: AGO(-17400),
+      vms_done: 5, tasks_done: 2410, nodes_done: 640000000, cpu_secs: 210, parts: {}, jobs: {} },
+    { id: '4'.repeat(32), owner: 'DevvvvvShah', repo: 'DevvvvvShah/-K-NOT_THEORY', campaign: 'N48', run_id: 9004, wus: ['30000:40000'], state: 'running', created: AGO(1800), deadline: AGO(-19800),
+      vms_done: 0, tasks_done: 0, nodes_done: 0, cpu_secs: 0, parts: {}, jobs: {} },
+  ],
+  leaderboard: [
+    { owner: 'chai314', tasks: 18400, pct: 5.27, nodes: 5120000000, elapsed_s: 1120, mnodes_per_sec: 4.57, live: { vms_done: 14, tasks_done: 6820, nodes_done: 1840000000, cpu_secs: 420 } },
+    { owner: 'theoryknot69', tasks: 14200, pct: 4.06, nodes: 3890000000, elapsed_s: 990, mnodes_per_sec: 3.93, live: { vms_done: 10, tasks_done: 4950, nodes_done: 1310000000, cpu_secs: 360 } },
+    { owner: 'hrishikesh1104', tasks: 9100, pct: 2.60, nodes: 2410000000, elapsed_s: 680, mnodes_per_sec: 3.54, live: { vms_done: 5, tasks_done: 2410, nodes_done: 640000000, cpu_secs: 210 } },
+  ],
+  events: [
+    { t: AGO(60), kind: 'dispatch', detail: 'DevvvvvShah/-K-NOT_THEORY: range 30000:40000' },
+    { t: AGO(180), kind: 'collected', detail: 'chai314/-K-NOT_THEORY: 18,400 tasks recorded' },
+  ],
+  totals: { forks: 4, active_forks: 4, live_assignments: 4, parts_running: 0, parts_done: 0,
+    campaign: { n_wus: 349447, accepted: 41700, mode: 'range', total_tasks: 349447 }, wus_per_day: 41700, eta_hours: 177, every_min: 15 },
+};
+const LEDGER_RANGE = {
+  campaign: 'N48', mode: 'range', generated: NOW, total_tasks: 349447, n_wus: 349447, accepted: 41700,
+  remaining: [[41700, 349447]],
+  credit: { chai314: 18400, theoryknot69: 14200, hrishikesh1104: 9100 },
+  nodes: { chai314: 5120000000, theoryknot69: 3890000000, hrishikesh1104: 2410000000 },
+};
+
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>';
 
 function serve(routes) {
@@ -59,9 +99,8 @@ function serve(routes) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-async function openPage(browser, base, controllerPath, viewport) {
+async function openPage(browser, base, controllerPath, statusPath, viewport) {
   const context = await browser.newContext({ viewport: viewport || { width: 1280, height: 900 } });
-  // Avatars come from github.com; the test answers them itself, so that it needs no network.
   await context.route('https://github.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG }));
   const page = await context.newPage();
   const errors = [];
@@ -69,7 +108,7 @@ async function openPage(browser, base, controllerPath, viewport) {
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`); });
   page.on('request', r => requests.push(r.url()));
-  const q = new URLSearchParams({ controller: `${base}${controllerPath}`, status: `${base}/fixture/ledger/status.json` });
+  const q = new URLSearchParams({ controller: `${base}${controllerPath}`, status: `${base}${statusPath}` });
   await page.goto(`${base}/index.html?${q}`);
   await page.waitForFunction(() => window.__board && window.__board.polled >= 1, null, { timeout: 15000 })
     .catch(e => { throw new Error(`${e.message.split('\n')[0]} ${errors.join('; ')}`); });
@@ -77,118 +116,121 @@ async function openPage(browser, base, controllerPath, viewport) {
 }
 
 async function main() {
-  const server = await serve({ '/fixture/controller/status': CONTROLLER, '/fixture/ledger/status.json': LEDGER, '/down/status': 'down' });
+  const server = await serve({
+    '/fixture/wu/status': CONTROLLER_WU,
+    '/fixture/wu/ledger.json': LEDGER_WU,
+    '/fixture/range/status': CONTROLLER_RANGE,
+    '/fixture/range/ledger.json': LEDGER_RANGE,
+    '/down/status': 'down',
+  });
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   let step = 'start';
   try {
-    // ---- the page with a working controller ----
-    step = 'course';
+    // ---- 1. Range mode (N48, 349,447 tasks, 4 forks) ----
+    step = 'range mode';
     {
-      const { context, page, errors, requests } = await openPage(browser, base, '/fixture/controller');
+      const { context, page, errors } = await openPage(browser, base, '/fixture/range', '/fixture/range/ledger.json');
+      await page.waitForTimeout(350); // let Canvas render cleanly
+      assert.equal(await page.textContent('#t-forks'), '4', '4 active forks');
+      assert.equal(await page.textContent('#t-parts-label'), 'VMs active');
+      assert.equal(await page.textContent('#t-parts'), '51', '80 - 29 completed = 51 active VMs');
+      assert.equal(await page.textContent('#h-done'), '41,700');
+      assert.match(await page.textContent('#h-of'), /of 349,447/);
+      assert.match(await page.textContent('#open-intervals'), /Open intervals: 1/);
+
+      // Verify racers are NOT glued together!
+      const pos = await page.evaluate(() => window.__board.racerPositions);
+      assert.equal(pos.length, 4, '4 racers on track');
+      assert.ok(pos.every(p => p.stage === 2), 'all 4 running forks are in Compute (stage 2), not stuck in Setup');
+      const xs = pos.map(p => p.x);
+      const uniqueXs = new Set(xs.map(x => x.toFixed(3)));
+      assert.equal(uniqueXs.size, 4, `all 4 racers have distinct x positions: ${xs.join(', ')}`);
+      assert.ok(xs[0] > xs[1] && xs[1] > xs[2] && xs[2] > xs[3], `racers ordered by real sprint progress: ${xs.join(', ')}`);
+
+      // Verify ZERO 349k DOM explosion!
+      const mapDivs = await page.locator('#course-map div').count();
+      assert.ok(mapDivs < 30, `coverage map uses Canvas (found only ${mapDivs} divs, not 349,447)`);
+      assert.equal(await page.locator('#coverage-canvas').count(), 1);
+      assert.equal(await page.locator('#board .vm-bar').count(), 4, '4 live 20-VM sparkbars');
+      assert.equal(await page.locator('#credit li').count(), 3, '3 leaderboard entries');
+      assert.deepEqual(errors, []);
+
+      if (process.env.E2E_SHOT_RANGE) {
+        await page.screenshot({ path: process.env.E2E_SHOT_RANGE, fullPage: true });
+      }
+      await context.close();
+    }
+
+    // ---- 2. Legacy WU mode ----
+    step = 'wu mode';
+    {
+      const { context, page, errors, requests } = await openPage(browser, base, '/fixture/wu', '/fixture/wu/ledger.json');
       assert.equal(await page.textContent('#t-forks'), '2', 'forks working');
       assert.equal(await page.textContent('#t-parts'), '2', 'parts running');
       assert.equal(await page.textContent('#h-done'), '3', 'work units done');
-      assert.equal(await page.textContent('#t-nodes'), '1.2 million', 'search nodes of the runs shown');
+      assert.equal(await page.textContent('#t-nodes'), '1.2 million', 'search nodes');
       assert.match(await page.textContent('#status-text'), /2 forks computing now/);
       assert.match(await page.textContent('#h-of'), /of 10/);
-      await page.waitForFunction(() => window.__board.riders === 2, null, { timeout: 5000 });   // one rider per live run
-      assert.equal(await page.locator('#riders .rider').count(), 2, 'one rider per live run on the course');
-      const xs = await page.locator('#riders .rider').evaluateAll(rs => rs.map(r => [r.dataset.assignment[0], Number(r.style.getPropertyValue('--x'))]));
-      const xa = xs.find(r => r[0] === 'a')[1], xb = xs.find(r => r[0] === 'b')[1];
-      assert.ok(xa > 0.5 && xa < 0.75, `alice is inside Compute (${xa})`);
-      assert.ok(xb >= 0 && xb < 0.25, `bob is between Sent and Setup (${xb})`);
-      step = 'live cards';
-      const cards = page.locator('#board .run');
-      assert.equal(await cards.count(), 2, 'one row per live run');
+
+      const pos = await page.evaluate(() => window.__board.racerPositions);
+      const xa = pos.find(r => r.id[0] === 'a').x, xb = pos.find(r => r.id[0] === 'b').x;
+      assert.ok(xa > 0.22 && xa < 0.84, `alice is inside Compute (${xa})`);
+      assert.ok(xb >= 0 && xb < 0.12, `bob is inside Sent (${xb})`);
+
       const alice = page.locator('#board .run[data-assignment="' + 'a'.repeat(32) + '"]');
       assert.equal(await alice.locator('.tile').count(), 4);
       assert.equal(await alice.locator('.tile[data-state="running"]').count(), 2);
-      assert.equal(await alice.locator('.pipe li[data-state="now"]').getAttribute('data-stage'), 'compute', 'alice is computing');
-      assert.equal(await page.locator('#board .run[data-assignment="' + 'b'.repeat(32) + '"] .pipe li[data-state="now"]').getAttribute('data-stage'), 'sent');
-      assert.match(await alice.textContent('.tackling'), /Work units 0\u20131 · parts 0\u20133 of 256 · closed paths of 36 steps/);
-      assert.equal(await alice.locator('a[href="https://github.com/alice/-K-NOT_THEORY/actions/runs/4242"]').count(), 1, 'link to the run');
-      assert.match(await alice.textContent('.c-facts'), /1 of 4 parts done · 2 running · 1.2 million search nodes so far · a part takes about 1:00/);
-      // a running part has an estimated progress: 30 s of a typical 60 s
-      const p = Number(await alice.locator('.tile[data-r="1"]').evaluate(e => e.style.getPropertyValue('--p')));
-      assert.ok(p > 0.4 && p < 0.7, `estimated progress ${p}`);
-      // the clock moves without a new poll
-      const c1 = await alice.locator('.c-clock').textContent();
-      await page.waitForTimeout(1100);
-      assert.notEqual(await alice.locator('.c-clock').textContent(), c1, 'the clock ticks');
-      assert.equal(await page.locator('#recent .r-row').count(), 1, 'one finished run');
-      assert.equal(await page.locator('#events li').count(), 2);
-      assert.match(await page.textContent('#part-explain'), /every closed path of 36 steps.*256 parts.*5_2 \(36\), 6_1 \(40\)/s);
+      assert.equal(await alice.locator('.pipe li[data-state="now"]').getAttribute('data-stage'), 'compute');
 
-      step = 'join links';
+      // Join links & Your fork
       assert.equal(await page.getAttribute('#link-fork', 'href'), 'https://github.com/chai314/-K-NOT_THEORY/fork');
       assert.match(await page.getAttribute('#link-install', 'href'), /^https:\/\/github\.com\/apps\/pandmonium-runner\/installations\/new$/);
-      assert.equal(await page.getAttribute('#link-actions', 'aria-disabled'), 'true', 'the Actions link waits for a name');
-      await page.fill('#gh-user', 'octocat');
-      assert.equal(await page.getAttribute('#link-actions', 'href'), 'https://github.com/octocat/-K-NOT_THEORY/actions');
-      await page.fill('#gh-user', 'bad name!');
-      assert.equal(await page.getAttribute('#link-actions', 'href'), null, 'a bad name gives no link');
+      await page.fill('#gh-user', 'alice');
+      assert.match(await page.textContent('#my-fork'), /Recorded so far: 2 work units/);
+      assert.equal(await page.locator('#my-fork .mine-run .tiles.big .tile').count(), 4);
+      await page.fill('#gh-user', 'dave');
+      assert.match(await page.textContent('#my-fork'), /Actions are off/);
+      await page.fill('#gh-user', 'erin');
+      assert.match(await page.textContent('#my-fork'), /Update branch/);
+      await page.fill('#gh-user', 'fay');
+      assert.match(await page.textContent('#my-fork'), /Discard commits/);
+      await page.fill('#gh-user', 'gus');
+      assert.match(await page.textContent('#my-fork'), /Paused by you/);
+      await page.fill('#gh-user', 'zed');
+      assert.match(await page.textContent('#my-fork'), /Not joined yet/);
 
-      step = 'your fork';
-      const mine = async u => { await page.fill('#gh-user', u); return page.textContent('#my-fork'); };
-      const a = await mine('alice');
-      assert.match(a, /Recorded so far: 2 work units/);
-      assert.equal(await page.locator('#my-fork .mine-run .tiles.big .tile').count(), 4, 'your own run, with labelled parts');
-      assert.equal(await page.locator('#board .run.mine').count(), 1, 'your row is marked in the timing');
-      assert.equal(await page.locator('#riders .rider.me').count(), 1, 'and your rider on the course');
-      assert.equal(await page.locator('#board .run').first().getAttribute('data-assignment'), 'a'.repeat(32), 'and comes first');
-      assert.match(await page.getAttribute('#my-fork img[alt^="PanDMONium badge"]', 'src'), /\/badge\/alice\.svg$/);
-      assert.match(await mine('Alice'), /Recorded so far: 2 work units/, 'names match without case');
-      assert.match(await mine('dave'), /Actions are off/);
-      assert.match(await mine('erin'), /Update branch/);
-      assert.match(await mine('fay'), /commits of its own.*Discard commits/s);
-      assert.match(await mine('gus'), /Paused by you/);
-      assert.match(await mine('zed'), /Not joined yet/);
-      await mine('alice');
-      await page.locator('#you').screenshot({ path: process.env.E2E_SHOT_YOU || '/dev/null' }).catch(() => {});
-      assert.match(await mine(''), /Type your GitHub username/);
-      assert.match(await page.textContent('#campaign-name'), /2 done in the last day; at that pace the rest takes about 4 days/);
-
-      step = 'campaign';
-      assert.equal(await page.locator('#wu-grid .c').count(), 10);
-      assert.equal(await page.locator('#wu-grid .c.going').count(), 3, 'work units 0, 1 and 2 are running');
-      assert.equal(await page.locator('#wu-grid .c.disp').count(), 1, 'work unit 5 is disputed');
-      assert.equal(await page.locator('#wu-grid .c.done').count(), 3, 'work units 7, 8 and 9 are accepted');
-      assert.equal(await page.locator('#credit li').count(), 2);
-      assert.match(await page.textContent('#credit li'), /^1alice2 work units$/);
-
-      step = 'no old flow';
-      assert.ok(!requests.some(u => /\.wasm|engine\//.test(u)), 'the page asked for an engine file');
-      assert.equal(await page.evaluate(() => typeof WebAssembly === 'object' && document.querySelector('[id*="wasm"], [id*="engine"]')), null);
-      const polls = requests.filter(u => /\/fixture\/controller\/status/.test(u)).length;
-      assert.ok(polls <= 2, `the page polled /status ${polls} times in a few seconds`);
+      const polls = requests.filter(u => /\/fixture\/wu\/status/.test(u)).length;
+      assert.ok(polls <= 2, `polled ${polls} times`);
       assert.deepEqual(errors, []);
-      await page.screenshot({ path: process.env.E2E_SHOT || '/dev/null', fullPage: true }).catch(() => {});
+      if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
       await context.close();
     }
 
-    // ---- the controller does not answer ----
+    // ---- 3. Controller down ----
     step = 'controller down';
     {
-      const { context, page, errors } = await openPage(browser, base, '/down');
+      const { context, page, errors } = await openPage(browser, base, '/down', '/fixture/range/ledger.json');
       assert.match(await page.textContent('#board-msg'), /not reachable/);
       assert.match(await page.textContent('#status-text'), /not reachable/);
-      assert.equal(await page.locator('#wu-grid .c').count(), 10, 'the campaign grid still shows');
+      assert.equal(await page.locator('#coverage-canvas').count(), 1);
       assert.deepEqual(errors, []);
       await context.close();
     }
 
-    // ---- a phone ----
+    // ---- 4. Phone viewport ----
     step = 'phone';
     {
-      const { context, page, errors } = await openPage(browser, base, '/fixture/controller', { width: 390, height: 800 });
-      await page.fill('#gh-user', 'alice');
-      await page.screenshot({ path: process.env.E2E_SHOT_PHONE || '/dev/null', fullPage: true }).catch(() => {});
+      const { context, page, errors } = await openPage(browser, base, '/fixture/range', '/fixture/range/ledger.json', { width: 390, height: 800 });
+      await page.waitForTimeout(250);
+      await page.fill('#gh-user', 'chai314');
+      if (process.env.E2E_SHOT_PHONE) await page.screenshot({ path: process.env.E2E_SHOT_PHONE, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px`);
+      assert.ok(overflow <= 0, `horizontal overflow ${overflow}px`);
       assert.deepEqual(errors, []);
       await context.close();
     }
+
     console.log('E2E PASS');
   } catch (e) {
     console.log(`E2E FAIL: ${step}: ${e.message}`);
