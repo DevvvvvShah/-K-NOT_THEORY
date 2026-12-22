@@ -11,17 +11,8 @@ fn arg_i(args: &Vec<String>, i: &mut usize) -> Result<i64, String> {
     if *i >= args.len() {
         return Err("missing option value".to_string());
     }
-    // C++ atoi: leading integer, 0 if none
-    let s = args[*i].trim_start();
-    let mut end = 0;
-    let b = s.as_bytes();
-    if end < b.len() && (b[end] == b'-' || b[end] == b'+') {
-        end += 1;
-    }
-    while end < b.len() && b[end].is_ascii_digit() {
-        end += 1;
-    }
-    Ok(s[..end].parse::<i64>().unwrap_or(0))
+    let s = args[*i].trim();
+    s.parse::<i64>().map_err(|_| format!("bad number {:?}", args[*i]))
 }
 
 fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
@@ -36,7 +27,7 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
         count_tasks: false,
         perm: driver::PermMode::Identity,
     };
-    c.n = args[1].parse::<i32>().unwrap_or(0);
+    c.n = args[1].parse::<i32>().map_err(|_| format!("bad length {:?}", args[1]))?;
     c.threads = match std::thread::available_parallelism() {
         Ok(v) => v.get(),
         Err(_) => 1,
@@ -46,6 +37,43 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
     while i < args.len() {
         let a = args[i].clone();
         match a.as_str() {
+            // the run configurations of L42/Targets.lean, with the flags vol-run.yml gives them;
+            // later options override. rcAotp and rcPlaneAotp have no u2rs counterpart.
+            "--preset" => {
+                i += 1;
+                if i >= args.len() {
+                    return Err("missing option value".to_string());
+                }
+                match args[i].as_str() {
+                    "rcMain" => {}
+                    "rcPlane" => c.prime = true,
+                    other => return Err(format!("unknown --preset {:?} (rcMain or rcPlane)", other)),
+                }
+                c.mstonly = true;
+                c.reduce = false;
+                c.tour = false;
+                c.tau = 0;
+                c.aot = true;
+                c.aotm = true;
+                c.alt = 4;
+                c.adapt = 1;
+                c.split = match c.n {
+                    n if n <= 34 => 8,
+                    36 => 9,
+                    38 => 10,
+                    40 => 11,
+                    _ => 12,
+                };
+                c.walk = true;
+                c.walk_lo = 8;
+                c.walk_hi = c.n / 2 + 2;
+                gwv = 1;
+                walkc = 2;
+                w3ent = 2;
+                w3nb = 4;
+                c.w3inc = 2;
+                c.gwlim = 100000;
+            }
             "-alt" => c.alt = arg_i(args, &mut i)? as i32,
             "-aot" => c.aot = true,
             "-aotm" => {
@@ -137,8 +165,8 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
         }
         i += 1;
     }
-    if c.n < 4 || c.n > 48 || (c.n & 1) != 0 {
-        return Err("N must be even, 4..48".to_string());
+    if c.n < 4 || c.n > 50 || (c.n & 1) != 0 {
+        return Err("N must be even, 4..50".to_string());
     }
     if !c.mstonly {
         return Err("u2rs requires -mstonly".to_string());
@@ -163,6 +191,9 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
     }
     if c.split < 1 {
         c.split = 1;
+    }
+    if c.split > driver::MAX_SPLIT {
+        return Err(format!("-split D needs D <= {} (packed prefixes)", driver::MAX_SPLIT));
     }
     if c.part_m == 0 {
         return Err("-part R M needs M >= 1".to_string());

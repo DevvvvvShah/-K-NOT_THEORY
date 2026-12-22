@@ -89,8 +89,108 @@ fn map_task_idx(logical: usize, total: usize, perm_a: usize, mode: PermMode) -> 
     }
 }
 
+/// Longest prefix that fits in a u64 at 3 bits per letter.
+pub const MAX_SPLIT: i32 = 21;
+
+/// The task prefixes, all of one length, packed at 3 bits per letter into one word each.
+struct Prefixes {
+    len: usize,
+    packed: Vec<u64>,
+}
+
+impl Prefixes {
+    fn new(raw: Vec<Vec<i32>>) -> Prefixes {
+        let len = match raw.first() {
+            Some(p) => p.len(),
+            None => 0,
+        };
+        assert!(len <= MAX_SPLIT as usize);
+        let mut packed = Vec::with_capacity(raw.len());
+        for p in raw {
+            assert_eq!(p.len(), len);
+            let mut v = 0u64;
+            for (i, &d) in p.iter().enumerate() {
+                assert!((0..6).contains(&d));
+                v |= (d as u64) << (3 * i);
+            }
+            packed.push(v);
+        }
+        Prefixes { len, packed }
+    }
+
+    fn len(&self) -> usize {
+        self.packed.len()
+    }
+
+    fn run(&self, idx: usize, s: &mut Search) {
+        let mut buf = [0i32; MAX_SPLIT as usize];
+        for i in 0..self.len {
+            buf[i] = ((self.packed[idx] >> (3 * i)) & 7) as i32;
+        }
+        s.run_prefix(&buf[..self.len]);
+    }
+}
+
+/// Surviving words in one buffer: every word of a run has the same length.
+#[derive(Default)]
+struct Words {
+    stride: usize,
+    bytes: Vec<u8>,
+}
+
+impl Words {
+    fn take_from(&mut self, out: &mut Vec<Vec<u8>>) {
+        for w in out.drain(..) {
+            if self.stride == 0 {
+                self.stride = w.len();
+            }
+            assert_eq!(w.len(), self.stride);
+            self.bytes.extend_from_slice(&w);
+        }
+    }
+
+    fn append(&mut self, other: Words) {
+        if self.stride == 0 {
+            self.stride = other.stride;
+        }
+        assert!(other.bytes.is_empty() || other.stride == self.stride);
+        self.bytes.extend_from_slice(&other.bytes);
+    }
+
+    fn sorted(&self) -> Vec<&[u8]> {
+        let mut v: Vec<&[u8]> = self.bytes.chunks_exact(self.stride.max(1)).collect();
+        v.sort_unstable();
+        v
+    }
+}
+
+/// Sum of SHA-256(word) mod 2^256, as hex: independent of the order and of how a range is cut.
+fn words_sum256(words: &[&[u8]]) -> String {
+    let mut acc = [0u8; 32];
+    for w in words {
+        let h = sha256(w);
+        let mut carry = 0u16;
+        for i in (0..32).rev() {
+            let t = acc[i] as u16 + h[i] as u16 + carry;
+            acc[i] = t as u8;
+            carry = t >> 8;
+        }
+    }
+    hex(&acc)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(2 * bytes.len());
+    for &byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
 /// Minimal pure-Rust FIPS 180-4 SHA-256 (zero external dependencies).
-fn sha256_hex(data: &[u8]) -> String {
+fn sha256(data: &[u8]) -> [u8; 32] {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
         0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -157,21 +257,18 @@ fn sha256_hex(data: &[u8]) -> String {
         h[6] = h[6].wrapping_add(g);
         h[7] = h[7].wrapping_add(hh);
     }
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(64);
-    for word in h {
-        for byte in word.to_be_bytes() {
-            out.push(HEX[(byte >> 4) as usize] as char);
-            out.push(HEX[(byte & 0x0f) as usize] as char);
-        }
+    let mut out = [0u8; 32];
+    for (i, word) in h.iter().enumerate() {
+        out[4 * i..4 * i + 4].copy_from_slice(&word.to_be_bytes());
     }
     out
 }
 
 /// One worker for -part mode: pulls task indices from the shared counter, runs the ones of its part.
 /// C++: the lambda `worker`.
-fn worker(cfg: &Cfg, tasks: &Vec<Vec<i32>>, next: &AtomicUsize, shared: &Mutex<(Stats, Vec<Vec<u8>>)>) {
+fn worker(cfg: &Cfg, tasks: &Prefixes, next: &AtomicUsize, shared: &Mutex<(Stats, Words)>) {
     let mut s = Search::new(cfg);
+    let mut words = Words::default();
     loop {
         let t = next.fetch_add(1, Ordering::SeqCst);
         if t >= tasks.len() {
@@ -180,19 +277,21 @@ fn worker(cfg: &Cfg, tasks: &Vec<Vec<i32>>, next: &AtomicUsize, shared: &Mutex<(
         if t % cfg.part_m != cfg.part_r {
             continue;
         }
-        s.run_prefix(&tasks[t]);
+        tasks.run(t, &mut s);
+        words.take_from(&mut s.out);
     }
     s.st.giveup = s.tour_giveup;
     let mut g = shared.lock().unwrap();
     g.0.add(&s.st);
-    g.1.append(&mut s.out);
+    g.1.append(words);
 }
 
 /// One worker for -range mode: steals the next logical index in [lo, target_hi) until exhausted or stopping.
 /// Every claimed index < target_hi is executed to completion so [lo, done_hi) has zero gaps.
 fn range_worker(
     cfg: &Cfg,
-    tasks: &Vec<Vec<i32>>,
+    tasks: &Prefixes,
+    lo: usize,
     target_hi: usize,
     perm_a: usize,
     perm_mode: PermMode,
@@ -200,15 +299,17 @@ fn range_worker(
     max_secs: Option<u64>,
     next: &AtomicUsize,
     stopping: &AtomicBool,
-    shared: &Mutex<(Stats, Vec<Vec<u8>>)>,
+    shared: &Mutex<(Stats, Words)>,
 ) {
     let mut s = Search::new(cfg);
+    let mut words = Words::default();
     loop {
         if stopping.load(Ordering::Relaxed) {
             break;
         }
         if let Some(lim) = max_secs {
-            if t0.elapsed().as_secs() >= lim {
+            // at least the task `lo` is run, so a call always makes progress
+            if t0.elapsed().as_secs() >= lim && next.load(Ordering::SeqCst) > lo {
                 stopping.store(true, Ordering::Relaxed);
                 break;
             }
@@ -218,24 +319,31 @@ fn range_worker(
             break;
         }
         let idx = map_task_idx(t, tasks.len(), perm_a, perm_mode);
-        s.run_prefix(&tasks[idx]);
+        tasks.run(idx, &mut s);
+        words.take_from(&mut s.out);
     }
     s.st.giveup = s.tour_giveup;
     let mut g = shared.lock().unwrap();
     g.0.add(&s.st);
-    g.1.append(&mut s.out);
+    g.1.append(words);
 }
 
 /// Runs the whole search for the options in cfg and prints words (stdout or -out file) and counters (stderr).
 pub fn run(cfg: &Cfg, opts: &RunOpts) {
     let t0 = Instant::now();
     let mut total = Stats::new();
-    let tasks: Vec<Vec<i32>>;
+    let tasks: Prefixes;
+    let prefix_nodes: u64;
     {
         let mut s0 = Search::new(cfg);
         s0.collect_prefixes(cfg.split);
+        prefix_nodes = s0.st.nodes;
         total.add(&s0.st);
-        tasks = std::mem::take(&mut s0.collected);
+        // a -range call reports only its own nodes; the prefix walk is reported once, apart
+        if opts.range.is_some() {
+            total.nodes = 0;
+        }
+        tasks = Prefixes::new(std::mem::take(&mut s0.collected));
     }
     if opts.count_tasks {
         println!("TASKS={}", tasks.len());
@@ -245,23 +353,23 @@ pub fn run(cfg: &Cfg, opts: &RunOpts) {
         PermMode::Identity => 0,
         PermMode::AffinePhiV1 => affine_multiplier(tasks.len()),
     };
-    let mut words: Vec<Vec<u8>>;
+    let words: Words;
     let mut range_report: Option<(usize, usize, usize)> = None;
     if let Some((raw_lo, raw_hi)) = opts.range {
         let lo = raw_lo.min(tasks.len());
         let target_hi = raw_hi.min(tasks.len());
         let next = AtomicUsize::new(lo);
         let stopping = AtomicBool::new(false);
-        let shared = Mutex::new((Stats::new(), Vec::<Vec<u8>>::new()));
+        let shared = Mutex::new((Stats::new(), Words::default()));
         let nthreads = if cfg.threads <= 1 { 1 } else { cfg.threads };
         if nthreads == 1 {
-            range_worker(cfg, &tasks, target_hi, perm_a, opts.perm, t0, opts.max_secs, &next, &stopping, &shared);
+            range_worker(cfg, &tasks, lo, target_hi, perm_a, opts.perm, t0, opts.max_secs, &next, &stopping, &shared);
         } else {
             std::thread::scope(|sc| {
                 let mut i = 0;
                 while i < nthreads {
                     sc.spawn(|| {
-                        range_worker(cfg, &tasks, target_hi, perm_a, opts.perm, t0, opts.max_secs, &next, &stopping, &shared);
+                        range_worker(cfg, &tasks, lo, target_hi, perm_a, opts.perm, t0, opts.max_secs, &next, &stopping, &shared);
                     });
                     i += 1;
                 }
@@ -274,7 +382,7 @@ pub fn run(cfg: &Cfg, opts: &RunOpts) {
         range_report = Some((lo, done_hi, target_hi));
     } else {
         let next = AtomicUsize::new(0);
-        let shared = Mutex::new((Stats::new(), Vec::<Vec<u8>>::new()));
+        let shared = Mutex::new((Stats::new(), Words::default()));
         if cfg.threads <= 1 {
             worker(cfg, &tasks, &next, &shared);
         } else {
@@ -290,17 +398,17 @@ pub fn run(cfg: &Cfg, opts: &RunOpts) {
         total.add(&wst);
         words = w;
     }
-    words.sort();
+    let words = words.sorted();
     let words_sha256: String;
     {
         let mut buf: Vec<u8> = Vec::new();
         let mut i = 0;
         while i < words.len() {
-            buf.extend_from_slice(&words[i]);
+            buf.extend_from_slice(words[i]);
             buf.push(b'\n');
             i += 1;
         }
-        words_sha256 = sha256_hex(&buf);
+        words_sha256 = hex(&sha256(&buf));
         match &opts.out {
             Some(path) => {
                 std::fs::write(path, &buf).expect("cannot write output file");
@@ -315,9 +423,13 @@ pub fn run(cfg: &Cfg, opts: &RunOpts) {
     }
     let mut err = String::new();
     if let Some((lo, done_hi, target_hi)) = range_report {
+        let report_perm_a = match opts.perm {
+            PermMode::Identity => 1,
+            PermMode::AffinePhiV1 => perm_a,
+        };
         err += &format!(
-            "RANGE lo={} hi={} target_hi={} total_tasks={} elapsed_s={} nodes={} words_sha256={} perm={}\n",
-            lo, done_hi, target_hi, tasks.len(), t0.elapsed().as_secs(), total.nodes, words_sha256, opts.perm.as_str()
+            "RANGE lo={} hi={} target_hi={} total_tasks={} elapsed_s={} nodes={} words_sha256={} perm={} perm_a={} prefix_nodes={} words_sum256={}\n",
+            lo, done_hi, target_hi, tasks.len(), t0.elapsed().as_secs(), total.nodes, words_sha256, opts.perm.as_str(), report_perm_a, prefix_nodes, words_sum256(&words)
         );
     }
     if cfg.walk {

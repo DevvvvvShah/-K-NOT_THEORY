@@ -4,6 +4,10 @@
   For every target K the representative polygon of K below (the minimal-diagram seed polygons of
   research/data/seeds.json for 3_1 ... 7_7 and 8_20, the 40-edge polygons research/exact/out/witness40.txt
   for 3_1#3_1 and 3_1#-3_1, and the 42-edge polygon research/exact/out/witness42_8_19.txt for 8_19) is
+  The other targets (L >= 46) use the seed polygons of the same file for the prime knots (the file is in
+  original K-NOT_THEORY repository of srinjoysom11), and for 3_1#4_1, 3_1#5_1, 3_1#-5_1, 3_1#-5_2 and 4_1#4_1 two
+  seed polygons joined by two unit edges ("-" mirrors the second; the counts do not check chirality).
+  Each polygon is
   projected along each of the six directions of the test; for every quandle of the target the number of
   colourings, computed by `countCert` (hence exact, by `countCert_sound`), is one of the listed counts.
   The build fails if one of these checks fails.  That the representative has the stated knot type is a
@@ -35,7 +39,33 @@ def reps : List (String × String) := [
   ("7_5", "sssswwnunndnnnwwsussdssswwnunndnnnnneeeeeeeesssssswuwwdwwuwwdwwwnneueedeeueede"),
   ("7_6", "wwsssussdswwwwnneueedeeueedeeesssswwwwwwwwnunndnnneueedeeesussdswwnnnunndn"),
   ("7_7", "sssssssseeeeeeeenunndnnnwuwwdwwwnunndneesssussdseeeueedesswwwwnunndnnnwuwwdwww"),
-  ("8_20", "nnwwwuwwdwwuwwdwsssssseeeeeenunndnnnnnwwsussssdseeeennnunndnnnwwwwwwsssssseeeueeeede")]
+  ("8_20", "nnwwwuwwdwwuwwdwsssssseeeeeenunndnnnnnwwsussssdseeeennnunndnnnwwwwwwsssssseeeueeeede"),
+  ("8_21", "eennnnnunndnnnwwwwsssssseueeeedennwwwuwwwwdwsssseeeeeueedeeennnnnnwwwuwwdwsssssussds"),
+  ("8_3", "wuwwdwwwwuwwdwnneeeenunndnwwwwwwsssssssssseeeeeeeeeennnnnneueedennwwwwwuwwdwwwsussdssseeeenunndnnnnneeeesussdsss"),
+  ("8_7", "nnnnwwwwwuwwdwwwsseueedeeesussdseennnnnunndnwwwwsssussdssswwwwwwnnnnnnnneeeesussdssseueedeeueede"),
+  ("9_42", "wwwwsussssdseeeeeennnnwuwwdwwwwuwwdwsseeeeeesussssdswwwwnnnnnunndnnnwwwwsssssssseeeueedeeeeenunndnnnnn"),
+  ("8_1", "sssswuwwdwwwwwwuwwdwsssseeeeeeeeeennnnnnnunndnwwsssswwnunndnwwwwsssussdssseenunndnwwwwnneueedeeeeueedeee"),
+  ("8_2", "eeeeeeeesussdssssssswwnunndnnnwwwwsssussdseennnnwuwwdwwwnnnneueedeeeeeeeeesssssswuwwdwwuwwdwwwnunndnnnnn"),
+  ("8_4", "nunndnnnwuwwdwwwsssussdssseenunndnnnnunndneesssseueedesswwwwwuwwdwwwsseueedeeeee"),
+  ("8_5", "nnnnnunndneeeesssussdswwwuwwdwnnnneeeeeueedesssssussdswwwwnnnunndneeeueedesssswwwwwuwwdw"),
+  ("8_6", "sswuwwdwwwsussdswwnnnnnunndnwwsssssseueedeeenunndnnneesussdssssssswwwwwwwwwwnnnnnnnneueedeeeeueedeee"),
+  ("8_8", "nneeeeeueedesssswwnunndnnnnunndnwwsssswuwwdwwwsssssseeeennnunndnnneueedeeeeesssssswuwwdwwwwuwwdw"),
+  ("8_9", "sssussdssseenunndnnnnnnnnnwwwwwwwwsssussdseennnneesussdssssseueedeeennwuwwdwwuwwdwwwwwnnnneeeueedeee"),
+  ("8_10", "sssswwnunndnnunndneeeesssssussdssswwwwwwnnnnnunndneeeeeueedesssswwwuwwdwwuwwdwnneeeueede"),
+  ("8_11", "wwsussdssssswwnunndnnnnnwuwwdwsseeeueedeeueedeeesssswwwwwuwwdwwwnnnunndnnneeeeeeeesssussdswwnnnn"),
+  ("8_13", "sseeeueedeeenunndnwwsssussdswwwwnunndnnneesussdssussdseeeeeennnnnnwwwuwwdwwuwwdw"),
+  ("8_14", "sussdswwnnnunndnwwwuwwdwwwsssssssssseeeennnnnnnunndnnneesussdssseueedeeesssswwwwwwwuwwdwnnnnnneeeueedeee"),
+  ("8_16", "nnnunndneesssussdssussdswwwwwwnnnnnneeeueedeeueedesssswwwwwwwwnnnunndneeeueedesssswuwwdw"),
+  ("9_47", "eeeeeesssssswwwuwwwwdwsseeeeeenunndnwwwuwwdwwwsssssseeeeeenunndnnunndnwwwwwwwwsssssssssseeeeeenunnnndnnnnunndn"),
+  ("8_12", "wwsussdseeeesswuwwdwwwwwsseueedeeeeeeueedesssswwwwwwwwwwnnnnnunndnnneeeueedeeesssssssswwwwnunndnnunndnnn"),
+  ("8_15", "eeeeeesswuwwdwwwwwsussdssswwnunndneeeueedesswwwuwwdwwwnnnnnnnneeeeeeeeeesussdssssssswwwwnunndnnunndn"),
+  ("8_17", "eennnunndnnunndnwwwwsssssseueedeeennwuwwdwwuwwdwsssseeeeeueedeeennnnnnwwwwwwsussdssussds"),
+  ("8_18", "wwwwsssussdseeeueedeeennnnwwwuwwdwsssussdseeeenunndnwwwuwwdwwwsssssseeeeeenunndnnunndnnn"),
+  ("3_1#4_1", "nwwwwsussdseennnunndnwwwwsssseeeueedeessseeeendnnunndnnuneeeesssssswwwwwwndnnuneeeesswdwwuwwww"),
+  ("3_1#5_1", "nwwwwsussdseennnunndnwwwwsssseeeueedeessseeeueedennnunndnwwwwsssssussdseennnneueedennwwwwwuwwdww"),
+  ("3_1#-5_1", "nwwwwsussdseennnunndnwwwwsssseeeueedeessseeedeeuennndnnunwwwwsssssdssuseennnnedeeuennwwwwwdwwuww"),
+  ("3_1#-5_2", "nwwwwsussdseennnunndnwwwwsssseeeueedeeseueedeeesswuwwdwnnnunndneesssussdssseeeennnnnnwwwuwwdwwww"),
+  ("4_1#4_1", "nnnnnwwwwwwsussdseeeennwuwwdwwwnnnneeeesussdssussdseeeeessseeeendnnunndnnuneeeesssssswwwwwwndnnuneeeesswdwwuwwww")]
 
 /-- every regular diagram of the representative, along the test directions, has an allowed count for
     every quandle of the target, and at least one direction is regular -/
@@ -56,5 +86,7 @@ def repOk (t : Target) : Bool :=
 
 -- the square part of `CompCert2`: every 4-letter polygon passes the separation test of every target
 #guard targets.all squareCheck
+
+theorem all_targets_squareCheck : targets.all squareCheck = true := by decide +kernel
 
 end L42
