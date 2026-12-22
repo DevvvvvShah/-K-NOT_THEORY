@@ -1,6 +1,6 @@
 import L42.LemmaM.Defs
-namespace Lean42.LemmaM
-open Lean42 Lean42.Spec
+namespace Lean42.LemmaM.Red
+open Lean42 Lean42.Spec Lean42.LemmaM
 
 theorem v3_ext' {u v : V3} (hx : u.x = v.x) (hy : u.y = v.y) (hz : u.z = v.z) : u = v := by
   cases u; cases v; simp_all
@@ -242,4 +242,4 @@ theorem lemmaM (h : NormStmt) : LemmaMStmt := by
   unfold nrm1
   linarith [key', hd]
 
-end Lean42.LemmaM
+end Lean42.LemmaM.Red
