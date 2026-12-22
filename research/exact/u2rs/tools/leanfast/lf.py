@@ -391,7 +391,7 @@ def verify(rels, one=False):
         ax = ''
         if done:
             f = work()/'src'/'Ax.lean'
-            f.write_text(f'import {mod}\nopen Lean in\nrun_cmd do\n  let env ← getEnv\n  let some m := env.getModuleIdx? `{mod} | throwError "no module"\n  let mut n : Nat := 0\n'
+            f.write_text(f'import {mod}\nimport Lean.Elab.Command\nopen Lean in\nrun_cmd do\n  let env ← getEnv\n  let some m := env.getModuleIdx? `{mod} | throwError "no module"\n  let mut n : Nat := 0\n'
                 '  for c in (env.header.moduleData[m.toNat]!).constNames do\n    if let some (.thmInfo _) := env.find? c then\n      n := n + 1\n'
                 f'      let bad := (← Elab.Command.liftCoreM (collectAxioms c)).filter (fun a => a ∉ [{", ".join("`" + a for a in STD)}])\n'
                 '      if bad.size > 0 then logError m!"{c} uses {bad.toList}"\n' f'  logInfo m!"{DONE} {{n}}"\n', encoding='utf-8', newline='\n')
