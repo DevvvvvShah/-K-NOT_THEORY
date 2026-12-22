@@ -619,6 +619,45 @@ impl Search {
         x + y + fz <= self.c.n
     }
 
+    /// -selfc at the last step of the walk (into Tl, with the first tail letter t0): the corners at q and at Tl need
+    /// their psi sites; the walk can only have visited them earlier (at least 5 steps before the corner).
+    fn self_end_ok(&self, q: i32, l1: i32, k: i32, t0: i32, d1: i32) -> bool {
+        let mut ok = true;
+        if l1 >= 0 && l1 < 6 {
+            let s = psi_site(q - DELTA[l1 as usize], l1, k, self.tl);
+            if s >= 0 && self.occ[s as usize] == 0 {
+                ok = self.allowed[s as usize] != 0 && mdist(self.hd, s) + 7 <= d1;
+            }
+        }
+        if ok && t0 >= 0 && t0 < 6 {
+            let s = psi_site(q, k, t0, self.tl + DELTA[t0 as usize]);
+            if s >= 0 && self.occ[s as usize] == 0 {
+                ok = self.allowed[s as usize] != 0 && mdist(self.hd, s) + 6 <= d1;
+            }
+        }
+        ok
+    }
+
+    /// -selfc: the corner (l1, k) that the walk makes at q needs its psi site s as a vertex. s is a known vertex, or
+    /// the walk visits it before q (then at least 5 steps lie between s and the corner: a walk of 1 or 3 steps between
+    /// adjacent points makes a reversal or a U-turn) or after r (the same).
+    fn self_ok(&self, q: i32, l1: i32, k: i32, r: i32, h: i32, d1: i32) -> bool {
+        if l1 >= 6 || l1 < 0 {
+            return true;
+        }
+        let s = psi_site(q - DELTA[l1 as usize], l1, k, r);
+        if s < 0 {
+            return true;
+        }
+        if self.occ[s as usize] != 0 {
+            return true;
+        }
+        if self.allowed[s as usize] == 0 {
+            return false;
+        }
+        mdist(self.hd, s) + 7 + h <= self.gw.w_r || d1 + 5 + mdist(s, self.tl) <= self.gw.w_r
+    }
+
     /// C++: w3_dfsc (depth-first walk search; 1 = walk found, 0 = none, -1 = state limit).
     /// Control flow: no `continue`, `break` or `return` inside a loop (Aeneas cannot translate them);
     /// the loop over the six directions stops through the flag `found`.
@@ -647,7 +686,7 @@ impl Search {
                         let t0 = self.gw.w3_t0;
                         let t1 = self.gw.w3_t1;
                         let blocked = (t0 >= 0 && (k == (t0 ^ 1) || l1 == (t0 ^ 1))) || (t1 >= 0 && k == (t1 ^ 1));
-                        if !blocked {
+                        if !blocked && (!self.c.selfc || self.self_end_ok(q, l1, k, t0, d as i32 + 1)) {
                             self.gw.w_fl = d as i32 + 1;
                             self.gw.wpc[d + 1] = self.tl;
                             found = true;
@@ -658,7 +697,7 @@ impl Search {
                     if ci & 0x80 == 0 {
                         let m2 = mask | ci as u32;
                         let h = self.w_hc(r, m2);
-                        if d as i32 + 1 + h <= self.gw.w_r {
+                        if d as i32 + 1 + h <= self.gw.w_r && (!self.c.selfc || self.self_ok(q, l1, k, r, h, d as i32 + 1)) {
                             let a2 = a + (1u32 << (5 * (k >> 1)));
                             if self.wc_pass(r, m2, a2, d as i32 + 1) {
                                 let lk = (if l1 < 6 { l1 } else { 0 }) * 6 + k;

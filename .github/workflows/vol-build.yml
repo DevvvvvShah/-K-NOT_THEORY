@@ -177,13 +177,19 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: build u2rs (Rust) for any x86-64-v2 CPU
+      - name: build u2rs (Rust) for x86-64-v3 (with 2-stage PGO)
         if: steps.check.outputs.uexists != '1'
-        env:
-          RUSTFLAGS: "-C target-cpu=x86-64-v2"
+        id: ubuild
         run: |
           set -euo pipefail
-          cargo build --release --locked --manifest-path src/research/exact/u2rs/Cargo.toml
+          pgo_used=0
+          if rustup component add llvm-tools-preview && bash src/research/exact/u2rs/pgo_build.sh; then
+            pgo_used=1
+          else
+            echo "::warning::2-stage PGO build failed or unavailable; falling back to plain x86-64-v3 release build"
+            RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --locked --manifest-path src/research/exact/u2rs/Cargo.toml
+          fi
+          echo "pgo=$pgo_used" >> "$GITHUB_OUTPUT"
 
       - name: name the u2rs binary and hash it
         if: steps.check.outputs.uexists != '1'
@@ -211,14 +217,16 @@ jobs:
           UTAG: ${{ steps.check.outputs.utag }}
           COMMIT: ${{ steps.check.outputs.commit }}
           USHA: ${{ steps.ubin.outputs.sha256 }}
+          PGO: ${{ steps.ubuild.outputs.pgo }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if gh release view "$UTAG" -R "$REPO" > /dev/null 2>&1; then
             echo "release $UTAG exists already; it is not replaced"; exit 1
           fi
+          PGO_NOTE=$([ "$PGO" = "1" ] && echo " + 2-stage PGO" || echo "")
           gh release create "$UTAG" -R "$REPO" --target "$COMMIT" --title "$UTAG" \
-            --notes "u2rs (Rust) built from $COMMIT with -C target-cpu=x86-64-v2. sha256 $USHA. Signed with a GitHub artifact attestation." \
+            --notes "u2rs (Rust) built from $COMMIT with -C target-cpu=x86-64-v3${PGO_NOTE}. sha256 $USHA. Signed with a GitHub artifact attestation." \
             "out/$UTAG" "out/$UTAG.sha256"
 
       - name: record u2rs outputs

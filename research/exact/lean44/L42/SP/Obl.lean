@@ -175,7 +175,7 @@ theorem spanF2_le (g : Nat → Int) (a n : Nat) {lo hi : Int}
 def Pv (w : List Nat) (m : Nat) : Nat := pk (vtx w m)
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 48)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50)
 include hS hN
 
 theorem vtx_inB {m : Nat} (hm : m ≤ w.length) : InB (vtx w m) := (vtx_VB hS hN hm).inB
