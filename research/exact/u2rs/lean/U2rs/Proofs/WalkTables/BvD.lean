@@ -576,6 +576,47 @@ theorem wfMask_and_tw (wf : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usi
   rw [← mask_and_bits]
   simp only [wfMask, L42.tw, decide_eq_true_eq]
 
+/-- the arithmetic of `dSite_eq_legD`, over abstract flags -/
+theorem leg_core (pj pl : Nat) (hj : pj < 131072) (hl : pl < 131072)
+    (a0 a1 a2 a3 a4 a5 b0 b1 b2 b3 b4 b5 : Prop) [Decidable a0] [Decidable a1] [Decidable a2] [Decidable a3]
+    [Decidable a4] [Decidable a5] [Decidable b0] [Decidable b1] [Decidable b2] [Decidable b3] [Decidable b4]
+    [Decidable b5] :
+    |L42.cx pl - L42.cx pj| + |L42.cy pl - L42.cy pj| + |L42.cz pl - L42.cz pj| +
+      (if ((0 < L42.cx pl - L42.cx pj ∧ a0) ∨ (L42.cx pl - L42.cx pj < 0 ∧ a1) ∨
+           (0 < L42.cy pl - L42.cy pj ∧ a2) ∨ (L42.cy pl - L42.cy pj < 0 ∧ a3) ∨
+           (0 < L42.cz pl - L42.cz pj ∧ a4) ∨ (L42.cz pl - L42.cz pj < 0 ∧ a5)) ∧
+          ((L42.cx pl - L42.cx pj < 0 ∧ b0) ∨ (0 < L42.cx pl - L42.cx pj ∧ b1) ∨
+           (L42.cy pl - L42.cy pj < 0 ∧ b2) ∨ (0 < L42.cy pl - L42.cy pj ∧ b3) ∨
+           (L42.cz pl - L42.cz pj < 0 ∧ b4) ∨ (0 < L42.cz pl - L42.cz pj ∧ b5)) then (0 : Int) else 2) =
+    ((L42.mdist pj pl +
+      (if ((decide a0 && decide (pj % 64 < pl % 64) || decide a1 && decide (pl % 64 < pj % 64) ||
+            decide a2 && decide (pj / 64 % 64 < pl / 64 % 64) || decide a3 && decide (pl / 64 % 64 < pj / 64 % 64) ||
+            decide a4 && decide (pj / 4096 < pl / 4096) || decide a5 && decide (pl / 4096 < pj / 4096)) &&
+           (decide b0 && decide (pl % 64 < pj % 64) || decide b1 && decide (pj % 64 < pl % 64) ||
+            decide b2 && decide (pl / 64 % 64 < pj / 64 % 64) || decide b3 && decide (pj / 64 % 64 < pl / 64 % 64) ||
+            decide b4 && decide (pl / 4096 < pj / 4096) || decide b5 && decide (pj / 4096 < pl / 4096))) = true
+        then 0 else 2) : Nat) : Int) := by
+  have hm := mdist_eq_abs_coords hj hl
+  have hsum : |L42.cx pl - L42.cx pj| + |L42.cy pl - L42.cy pj| + |L42.cz pl - L42.cz pj| =
+      (L42.mdist pj pl : Int) := by
+    rw [hm]
+    simp only [Int.abs_eq_natAbs]
+    omega
+  have c0 : (0 < L42.cx pl - L42.cx pj) ↔ pj % 64 < pl % 64 := by unfold L42.cx; omega
+  have c1 : (L42.cx pl - L42.cx pj < 0) ↔ pl % 64 < pj % 64 := by unfold L42.cx; omega
+  have c2 : (0 < L42.cy pl - L42.cy pj) ↔ pj / 64 % 64 < pl / 64 % 64 := by unfold L42.cy; omega
+  have c3 : (L42.cy pl - L42.cy pj < 0) ↔ pl / 64 % 64 < pj / 64 % 64 := by unfold L42.cy; omega
+  have c4 : (0 < L42.cz pl - L42.cz pj) ↔ pj / 4096 < pl / 4096 := by unfold L42.cz; omega
+  have c5 : (L42.cz pl - L42.cz pj < 0) ↔ pl / 4096 < pj / 4096 := by unfold L42.cz; omega
+  rw [hsum, Int.natCast_add]
+  congr 1
+  rw [apply_ite (fun n : Nat => (n : Int))]
+  refine if_congr ?_ rfl rfl
+  rw [c0, c1, c2, c3, c4, c5]
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, or_assoc]
+  exact and_congr (or_congr And.comm (or_congr And.comm (or_congr And.comm (or_congr And.comm
+    (or_congr And.comm And.comm))))) (or_congr And.comm (or_congr And.comm (or_congr And.comm (or_congr And.comm
+    (or_congr And.comm And.comm)))))
 /-- off the diagonal the table entry is exactly the model's leg length -/
 theorem dSite_eq_legD (self : u2rs.search.Search) (j l pj pl : Nat)
     (hpj : pj < 131072) (hpl : pl < 131072) (hne : pj ≠ pl)
@@ -591,27 +632,44 @@ theorem dSite_eq_legD (self : u2rs.search.Search) (j l pj pl : Nat)
       ((self.gw.w_f.val[d]!).val[j / 16]!).val[j % 16]! := by
     intro d hd
     rcases (show d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 by omega) with rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
-  have hm := mdist_eq_abs_coords hpj hpl
   have hbeq : (pj == pl) = false := by simpa using hne
   unfold dSite dVal L42.legD
   rw [hbeq, hfj 0 (by omega), hfj 1 (by omega), hfj 2 (by omega), hfj 3 (by omega), hfj 4 (by omega),
     hfj 5 (by omega), hjx, hjy, hjz, hlx, hly, hlz, wfMask_and_tw, wfMask_and_tw]
-  have c0 : (0 < L42.cx pl - L42.cx pj) ↔ pj % 64 < pl % 64 := by unfold L42.cx; omega
-  have c1 : (L42.cx pl - L42.cx pj < 0) ↔ pl % 64 < pj % 64 := by unfold L42.cx; omega
-  have c2 : (0 < L42.cy pl - L42.cy pj) ↔ pj / 64 % 64 < pl / 64 % 64 := by unfold L42.cy; omega
-  have c3 : (L42.cy pl - L42.cy pj < 0) ↔ pl / 64 % 64 < pj / 64 % 64 := by unfold L42.cy; omega
-  have c4 : (0 < L42.cz pl - L42.cz pj) ↔ pj / 4096 < pl / 4096 := by unfold L42.cz; omega
-  have c5 : (L42.cz pl - L42.cz pj < 0) ↔ pl / 4096 < pj / 4096 := by unfold L42.cz; omega
-  simp only [c0, c1, c2, c3, c4, c5, Bool.false_eq_true, ite_false]
-  have hsum : |L42.cx pl - L42.cx pj| + |L42.cy pl - L42.cy pj| + |L42.cz pl - L42.cz pj| =
-      (L42.mdist pj pl : Int) := by
-    rw [hm]
-    simp only [Int.abs_eq_natAbs]
-    omega
-  rw [hsum, Int.natCast_add]
-  congr 1
-  rw [apply_ite (fun n : Nat => (n : Int))]
-  refine if_congr ?_ rfl rfl
-  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, or_assoc, and_comm]
+  simp only [Bool.false_eq_true, ite_false]
+  exact leg_core pj pl hpj hpl _ _ _ _ _ _ _ _ _ _ _ _
+
+/-- **the `prepD` field**: after `prep_d` every entry between listed sites is at most the model's leg
+length, provided the sites sit in distinct cells -/
+theorem prep_d_field (s2 s3 : u2rs.search.Search) (w_m nv : Std.Usize)
+    (hm : w_m.val ≤ 64) (hlen : w_m.val ≤ s2.gw.w_d.val.length) (hnv : nv.val ≤ 4)
+    (hcov : w_m.val ≤ nv.val * 16) (D : DIn s2 nv.val)
+    (hcell : ∀ j < w_m.val, (s2.gw.w_cell.val[j]!).val.toNat < 131072)
+    (hnodup : ∀ j < w_m.val, ∀ l < w_m.val, j ≠ l →
+      (s2.gw.w_cell.val[j]!).val.toNat ≠ (s2.gw.w_cell.val[l]!).val.toNat)
+    (hco : ∀ j < w_m.val,
+      ((s2.gw.w_x.val[j / 16]!).val[j % 16]!).val = L42.cx (s2.gw.w_cell.val[j]!).val.toNat ∧
+      ((s2.gw.w_y.val[j / 16]!).val[j % 16]!).val = L42.cy (s2.gw.w_cell.val[j]!).val.toNat ∧
+      ((s2.gw.w_z.val[j / 16]!).val[j % 16]!).val = L42.cz (s2.gw.w_cell.val[j]!).val.toNat)
+    (h : u2rs.gw3.Search.prep_d s2 w_m nv = ok s3) :
+    s3 = { s2 with gw := { s2.gw with w_d := s3.gw.w_d } } ∧
+    (∀ j < w_m.val, ∀ l < w_m.val,
+      j < s3.gw.w_d.val.length ∧
+      (((s3.gw.w_d.val[j]!).val[l / 16]!).val[l % 16]!).val ≤
+        (L42.legD (s2.gw.w_cell.val[j]!).val.toNat (wfMask s2.gw.w_f (j / 16) (j % 16))
+                  (s2.gw.w_cell.val[l]!).val.toNat (wfMask s2.gw.w_f (l / 16) (l % 16)) : Int)) := by
+  have H := prep_d_wp s2 w_m nv hm hlen hnv hcov D
+  rw [h] at H
+  obtain ⟨h1, h2, h3⟩ := (WP.spec_ok _).mp H
+  refine ⟨h1, fun j hj l hl => ⟨by omega, ?_⟩⟩
+  rw [h3 j hj (l / 16) (by omega) (l % 16) (by omega)]
+  split
+  · exact Int.natCast_nonneg _
+  · rename_i hne
+    have hjl : j ≠ l := fun h => hne (by subst h; exact ⟨rfl, rfl⟩)
+    have a := hco j hj
+    have b := hco l hl
+    rw [dSite_eq_legD s2 j l _ _ (hcell j hj) (hcell l hl) (hnodup j hj l hl hjl)
+      a.1 a.2.1 a.2.2 b.1 b.2.1 b.2.2]
 
 end U2rs.WalkTables

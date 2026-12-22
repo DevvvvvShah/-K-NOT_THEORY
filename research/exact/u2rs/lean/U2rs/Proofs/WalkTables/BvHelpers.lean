@@ -84,7 +84,7 @@ theorem pad_entry (w : Array (Array Std.I16 16#usize) 4#usize) (i i1 : Std.Usize
     {a : Array Std.I16 16#usize} {bk : Array Std.I16 16#usize → Array (Array Std.I16 16#usize) 4#usize}
     {a1 : Array Std.I16 16#usize}
     (ha : Array.index_mut_usize w i1 = ok (a, bk)) (ha1 : Array.update a (i &&& 15#usize) 0#i16 = ok a1)
-    (j : Nat) (hj : j < i.val) :
+    (j : Nat) (hj : j ≠ i.val) :
     ((bk a1).val[j / 16]!).val[j % 16]! = (w.val[j / 16]!).val[j % 16]! := by
   obtain ⟨hb1, hx, hbk⟩ := idxmut_ok w i1 ha
   obtain ⟨hb2, ha1e⟩ := upd_ok a (i &&& 15#usize) 0#i16 ha1
@@ -95,6 +95,28 @@ theorem pad_entry (w : Array (Array Std.I16 16#usize) 4#usize) (i i1 : Std.Usize
   rw [hand] at h2
   omega
 
+theorem set2_get_eq {α : Type} [Inhabited α] {n m : Std.Usize} (w : Array (Array α m) n)
+    (i1 i2 : Std.Usize) (v : α) (hi1 : i1.val < n.val) (hi2 : i2.val < m.val) :
+    ((w.set i1 ((w.val[i1.val]!).set i2 v)).val[i1.val]!).val[i2.val]! = v := by
+  have hn : w.val.length = n.val := w.property
+  have hm : (w.val[i1.val]!).val.length = m.val := (w.val[i1.val]!).property
+  simp only [Std.Array.set_val_eq]
+  rw [U2rs.gs_self _ _ _ (by omega)]
+  simp only [Std.Array.set_val_eq]
+  exact U2rs.gs_self _ _ _ (by omega)
+
+/-- the lane `prep_pad` writes reads back as zero -/
+theorem pad_entry_self (w : Array (Array Std.I16 16#usize) 4#usize) (i i1 : Std.Usize) (hi1 : i1.val = i.val / 16)
+    {a : Array Std.I16 16#usize} {bk : Array Std.I16 16#usize → Array (Array Std.I16 16#usize) 4#usize}
+    {a1 : Array Std.I16 16#usize}
+    (ha : Array.index_mut_usize w i1 = ok (a, bk)) (ha1 : Array.update a (i &&& 15#usize) 0#i16 = ok a1) :
+    ((bk a1).val[i.val / 16]!).val[i.val % 16]! = 0#i16 := by
+  obtain ⟨hb1, hx, hbk⟩ := idxmut_ok w i1 ha
+  obtain ⟨hb2, ha1e⟩ := upd_ok a (i &&& 15#usize) 0#i16 ha1
+  have hand : (i &&& 15#usize).val = i.val % 16 := usize_and_15_val i
+  rw [hbk, ha1e, hx, ← hi1, ← hand]
+  exact set2_get_eq w i1 (i &&& 15#usize) 0#i16 hb1 hb2
+
 /-- **`prep_pad`**: zero-pads the unused lanes and touches nothing below `w_m` -/
 theorem prep_pad_spec (s : Srch) (nv mp : Std.Usize) {s1 : Srch}
     (hok : u2rs.gw3.Search.prep_pad { s with gw := { s.gw with w_nv := nv } } s.gw.w_m mp = ok s1) :
@@ -102,28 +124,37 @@ theorem prep_pad_spec (s : Srch) (nv mp : Std.Usize) {s1 : Srch}
     (∀ j < s.gw.w_m.val,
       (s1.gw.w_x.val[j / 16]!).val[j % 16]! = (s.gw.w_x.val[j / 16]!).val[j % 16]! ∧
       (s1.gw.w_y.val[j / 16]!).val[j % 16]! = (s.gw.w_y.val[j / 16]!).val[j % 16]! ∧
-      (s1.gw.w_z.val[j / 16]!).val[j % 16]! = (s.gw.w_z.val[j / 16]!).val[j % 16]!) := by
+      (s1.gw.w_z.val[j / 16]!).val[j % 16]! = (s.gw.w_z.val[j / 16]!).val[j % 16]!) ∧
+    (∀ j, s.gw.w_m.val ≤ j → j < mp.val →
+      (s1.gw.w_x.val[j / 16]!).val[j % 16]! = 0#i16 ∧ (s1.gw.w_y.val[j / 16]!).val[j % 16]! = 0#i16 ∧
+      (s1.gw.w_z.val[j / 16]!).val[j % 16]! = 0#i16) := by
   unfold u2rs.gw3.Search.prep_pad u2rs.gw3.Search.prep_pad_loop at hok
   refine U2rs.WalkTablesPrep.loop_ok_decr_nat
     (fun p => u2rs.gw3.Search.prep_pad_loop.body mp p.1 p.2) (fun p => mp.val - p.2.val)
     (fun p => s.gw.w_m.val ≤ p.2.val ∧
       p.1 = { s with gw := { s.gw with w_nv := nv, w_x := p.1.gw.w_x, w_y := p.1.gw.w_y, w_z := p.1.gw.w_z } } ∧
-      ∀ j < s.gw.w_m.val,
+      (∀ j < s.gw.w_m.val,
         (p.1.gw.w_x.val[j / 16]!).val[j % 16]! = (s.gw.w_x.val[j / 16]!).val[j % 16]! ∧
         (p.1.gw.w_y.val[j / 16]!).val[j % 16]! = (s.gw.w_y.val[j / 16]!).val[j % 16]! ∧
-        (p.1.gw.w_z.val[j / 16]!).val[j % 16]! = (s.gw.w_z.val[j / 16]!).val[j % 16]!)
+        (p.1.gw.w_z.val[j / 16]!).val[j % 16]! = (s.gw.w_z.val[j / 16]!).val[j % 16]!) ∧
+      (∀ j, s.gw.w_m.val ≤ j → j < p.2.val →
+        (p.1.gw.w_x.val[j / 16]!).val[j % 16]! = 0#i16 ∧ (p.1.gw.w_y.val[j / 16]!).val[j % 16]! = 0#i16 ∧
+        (p.1.gw.w_z.val[j / 16]!).val[j % 16]! = 0#i16))
     (fun r => r = { s with gw := { s.gw with w_nv := nv, w_x := r.gw.w_x, w_y := r.gw.w_y, w_z := r.gw.w_z } } ∧
-      ∀ j < s.gw.w_m.val,
+      (∀ j < s.gw.w_m.val,
         (r.gw.w_x.val[j / 16]!).val[j % 16]! = (s.gw.w_x.val[j / 16]!).val[j % 16]! ∧
         (r.gw.w_y.val[j / 16]!).val[j % 16]! = (s.gw.w_y.val[j / 16]!).val[j % 16]! ∧
-        (r.gw.w_z.val[j / 16]!).val[j % 16]! = (s.gw.w_z.val[j / 16]!).val[j % 16]!)
+        (r.gw.w_z.val[j / 16]!).val[j % 16]! = (s.gw.w_z.val[j / 16]!).val[j % 16]!) ∧
+      (∀ j, s.gw.w_m.val ≤ j → j < mp.val →
+        (r.gw.w_x.val[j / 16]!).val[j % 16]! = 0#i16 ∧ (r.gw.w_y.val[j / 16]!).val[j % 16]! = 0#i16 ∧
+        (r.gw.w_z.val[j / 16]!).val[j % 16]! = 0#i16))
     ?_ ({ s with gw := { s.gw with w_nv := nv } }, s.gw.w_m) s1
-    ⟨le_refl _, rfl, fun j _ => ⟨rfl, rfl, rfl⟩⟩ hok
-  rintro ⟨sc, i⟩ cf ⟨hge, hsc, hent⟩ hbody
-  dsimp only at hge hsc hent hbody
-  generalize sc.gw.w_x = vx at hsc hent
-  generalize sc.gw.w_y = vy at hsc hent
-  generalize sc.gw.w_z = vz at hsc hent
+    ⟨le_refl _, rfl, fun j _ => ⟨rfl, rfl, rfl⟩, fun j h1 h2 => absurd h2 (by show ¬ j < s.gw.w_m.val; omega)⟩ hok
+  rintro ⟨sc, i⟩ cf ⟨hge, hsc, hent, hzero⟩ hbody
+  dsimp only at hge hsc hent hzero hbody
+  generalize sc.gw.w_x = vx at hsc hent hzero
+  generalize sc.gw.w_y = vy at hsc hent hzero
+  generalize sc.gw.w_z = vz at hsc hent hzero
   subst hsc
   unfold u2rs.gw3.Search.prep_pad_loop.body at hbody
   by_cases hlt : i < mp
@@ -143,20 +174,32 @@ theorem prep_pad_spec (s : Srch) (nv mp : Std.Usize) {s1 : Srch}
     have hi1v : i1.val = i.val / 16 := shr4_val i i1 hi1
     have hi5v : i5.val = i.val + 1 := by
       have := UScalar.add_equiv i 1#usize; rw [hi5] at this; exact this.2.1
-    refine ⟨⟨?_, rfl, fun j hj => ?_⟩, ?_⟩
+    refine ⟨⟨?_, rfl, fun j hj => ?_, fun j h1 h2 => ?_⟩, ?_⟩
     · show s.gw.w_m.val ≤ i5.val
       omega
-    · have hji : j < i.val := by omega
+    · have hji : j ≠ i.val := by omega
       have h0 := hent j hj
       exact ⟨by rw [pad_entry _ i i1 hi1v ha ha1 j hji]; exact h0.1,
              by rw [pad_entry _ i i1 hi1v ha2 ha3 j hji]; exact h0.2.1,
              by rw [pad_entry _ i i1 hi1v ha4 ha5 j hji]; exact h0.2.2⟩
+    · have h2' : j < i.val + 1 := by
+        have : j < i5.val := h2
+        omega
+      by_cases heq : j = i.val
+      · subst heq
+        exact ⟨pad_entry_self _ i i1 hi1v ha ha1, pad_entry_self _ i i1 hi1v ha2 ha3,
+          pad_entry_self _ i i1 hi1v ha4 ha5⟩
+      · have h0 := hzero j h1 (by omega)
+        exact ⟨by rw [pad_entry _ i i1 hi1v ha ha1 j heq]; exact h0.1,
+               by rw [pad_entry _ i i1 hi1v ha2 ha3 j heq]; exact h0.2.1,
+               by rw [pad_entry _ i i1 hi1v ha4 ha5 j heq]; exact h0.2.2⟩
     · show mp.val - i5.val < mp.val - i.val
       omega
   · simp only [hlt, Bool.false_eq_true, ite_false] at hbody
     replace hbody := Aeneas.Std.Result.ok_injective hbody
     subst hbody
-    exact ⟨rfl, hent⟩
+    have hlt' : ¬ i.val < mp.val := hlt
+    exact ⟨rfl, hent, fun j h1 h2 => hzero j h1 (by show j < i.val; omega)⟩
 
 /-- a successful `Vec.index` was in range and returns the element -/
 theorem vec_idx {α : Type} [Inhabited α] (v : alloc.vec.Vec α) (i : Std.Usize) {r : α}
@@ -251,16 +294,6 @@ theorem rep0 : ∀ c < 4, ∀ l < 16,
   have h16 : (16#usize).val = 16 := rfl
   simp only [Std.Array.repeat_val, h4, h16, List.getElem!_eq_getElem?_getD, List.getElem?_replicate, hc, hl,
     if_true, Option.getD_some]
-
-theorem set2_get_eq {α : Type} [Inhabited α] {n m : Std.Usize} (w : Array (Array α m) n)
-    (i1 i2 : Std.Usize) (v : α) (hi1 : i1.val < n.val) (hi2 : i2.val < m.val) :
-    ((w.set i1 ((w.val[i1.val]!).set i2 v)).val[i1.val]!).val[i2.val]! = v := by
-  have hn : w.val.length = n.val := w.property
-  have hm : (w.val[i1.val]!).val.length = m.val := (w.val[i1.val]!).property
-  simp only [Std.Array.set_val_eq]
-  rw [U2rs.gs_self _ _ _ (by omega)]
-  simp only [Std.Array.set_val_eq]
-  exact U2rs.gs_self _ _ _ (by omega)
 
 /-- **`flag_row`**: every lane is 0 or 1, and lane `j < w_m` is the flag of the neighbour of site `j` in direction `u` -/
 theorem flag_row_spec (s : Srch) (hcl : s.cinf.val.length = 131072) (u w_m : Std.Usize) (hu : u.val < 6)
