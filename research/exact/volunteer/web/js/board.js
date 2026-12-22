@@ -404,6 +404,11 @@ function drawCampaign() {
   const eta = control?.totals?.eta_hours;
   $('campaign-name').textContent = `Campaign ${s.campaign}: ${s.accepted} of ${pl(n, 'work unit')} recorded.` +
     (control?.totals?.wus_per_day ? ` ${control.totals.wus_per_day} done in the last day; at that pace the rest takes about ${eta < 48 ? pl(Math.round(eta), 'hour') : pl(Math.round(eta / 24), 'day')}.` : '');
+  // range_quorum campaigns: a task counts only after two accounts agree
+  if (s.range_quorum === 2) {
+    $('campaign-name').textContent += ` ${(s.confirmed_tasks || 0).toLocaleString('en')} tasks confirmed by two accounts, ` +
+      `${(s.pending_tasks || 0).toLocaleString('en')} waiting for a second run, ${pl(s.conflict_count || 0, 'conflict')}.`;
+  }
   $('strip-done').style.width = `${(100 * (s.accepted || 0)) / Math.max(1, n)}%`;
   const grid = $('wu-grid');
   grid.replaceChildren();

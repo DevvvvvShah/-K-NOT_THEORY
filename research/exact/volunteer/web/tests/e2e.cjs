@@ -122,7 +122,7 @@ async function main() {
 
       step = 'join links';
       assert.equal(await page.getAttribute('#link-fork', 'href'), 'https://github.com/chai314/-K-NOT_THEORY/fork');
-      assert.match(await page.getAttribute('#link-install', 'href'), /^https:\/\/github\.com\/apps\/pandmonium\/installations\/new$/);
+      assert.match(await page.getAttribute('#link-install', 'href'), /^https:\/\/github\.com\/apps\/pandmonium-runner\/installations\/new$/);
       assert.equal(await page.getAttribute('#link-actions', 'aria-disabled'), 'true', 'the Actions link waits for a name');
       await page.fill('#gh-user', 'octocat');
       assert.equal(await page.getAttribute('#link-actions', 'href'), 'https://github.com/octocat/-K-NOT_THEORY/actions');
