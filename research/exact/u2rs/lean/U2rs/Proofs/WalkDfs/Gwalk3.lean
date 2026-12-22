@@ -146,37 +146,100 @@ theorem gwalk3_loop_spec (cinf0 : alloc.vec.Vec Std.U8) (s1 : Srch)
     have hsc_fin : sc = { s1 with cinf := cinf0 } := by rw [hsc_eq, hcinf_eq]
     rw [hsc_fin]; rfl
 
-/-- Stage-by-stage interface bundle supplied by D1 (`WalkGap`), D3a (`WalkTablesPrep`),
-D3b (`WalkTables`), and `w3_dfsc_root_not_zero` for a surviving word `w`. -/
+/-! The values that `gwalk3_body` really builds. The stage facts below speak only of these: a statement
+for every state with the same `Gwalk3BodyFrame` is false (`gw_finish` answers "dead" for suitable `gw`). -/
+
+/-- The memo tables `ghh`, `gct` at the start of `gwalk3_body` (allocated on the first call). -/
+def ghInit (s0 : Srch) : Result (alloc.vec.Vec Std.U64 × alloc.vec.Vec u2rs.search.XE) := do
+  let b ← alloc.vec.Vec.is_empty s0.gw.ghh
+  if b
+  then
+    do
+    let i ← u2rs.cfg.GHC
+    let i1 ← i >>> 1#i32
+    let v2 ← alloc.vec.from_elem_global core.clone.CloneU64 0#u64 i1
+    let v3 ← alloc.vec.from_elem_global u2rs.search.XE.Insts.CoreCloneClone
+        { ep := 0#u32, key := 0#u32, dm := 0#u32 } i
+    ok (v2, v3)
+  else ok (s0.gw.ghh, s0.gw.gct)
+
+/-- The state after the prologue of `gwalk3_body` (tables set up, call counted). -/
+def Base (s0 sb : Srch) : Prop :=
+  ∃ v v1 i, ghInit s0 = ok (v, v1) ∧ s0.st.w3calls + 1#u64 = ok i ∧
+    sb = { s0 with st := { s0.st with w3calls := i }, gw := { s0.gw with ghh := v, gct := v1 } }
+
+/-- The states that reach `gw_collect`: directly, or after the candidate witness was rejected. -/
+def PipeEntry (s0 : Srch) (r1 : Std.I32) (li nn : Std.Usize) (s_in : Srch) : Prop :=
+  Base s0 s_in ∨ ∃ sb, Base s0 sb ∧
+    u2rs.gw3.Search.wit_genuine sb s0.gw.cand_row s0.gw.cand_off s0.gw.cand_len r1 li nn = ok (false, s_in)
+
+/-- The state handed to `gw_entries`, computed from the output of `gw_dominate` as in `gwalk3_body`. -/
+def prep (s2 : Srch) (r1 : Std.I32) (kk : Std.Usize) : Result Srch := do
+  let i2 ← s2.gw.gh_ep + 1#u32
+  let i3 ← lift (i2 &&& 16777215#u32)
+  let (i4, v2) ←
+    if i3 = 0#u32 then do
+      let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut s2.gw.ghh)
+      let s1 ← core.slice.Slice.fill core.clone.CloneU64 s 0#u64
+      let i5 ← i2 + 1#u32
+      ok (i5, deref_mut_back s1)
+    else ok (i2, s2.gw.ghh)
+  let i5 ← 1#u32 <<< kk
+  let i6 ← i5 - 1#u32
+  let i7 ← u2rs.cfg.cx s2.tl
+  let i8 ← u2rs.cfg.cy s2.tl
+  let i9 ← u2rs.cfg.cz s2.tl
+  ok { s2 with gw := { s2.gw with gh_ep := i4, ghh := v2, w_k := kk, w_r := r1, w_tx := i7, w_ty := i8, w_tz := i9, w_full := i6, w_ncl := 0#usize } }
+
+/-- `s` is the state `gwalk3_body` gives to `gw_entries`, with `gw_collect`'s results `m`, `raypend`. -/
+def AtEntries (s0 : Srch) (r1 : Std.I32) (li nn m : Std.Usize) (raypend : Bool) (kk : Std.Usize)
+    (s : Srch) : Prop :=
+  ∃ s_in status k s1 s2, PipeEntry s0 r1 li nn s_in ∧
+    u2rs.gw3.Search.gw_collect s_in r1 li nn = ok ((status, m, k, raypend), s1) ∧ status ≠ 1#i32 ∧
+    u2rs.gw3.Search.gw_dominate s1 k = ok (kk, s2) ∧ prep s2 r1 kk = ok s
+
+/-- ASSUMED stage facts (D1 `WalkGap`, D3a `WalkTablesPrep`, D3b `WalkTables`, `w3_dfsc_root_not_zero`),
+for the calls that `gwalk3_body s0` actually makes. Not proved, and not proved satisfiable. Note that
+`entries.1` and `finish.1` are the substance of the claim "this node is not dead". -/
 structure Gwalk3PipelineHyps (s0 : Srch) (r1 : Std.I32) (li nn : Std.Usize) : Prop where
-  wit_frame : ∀ s1 r o len b s2, Gwalk3BodyFrame s0 s1 → s1.cinf = s0.cinf →
-    u2rs.gw3.Search.wit_genuine s1 r o len r1 li nn = ok (b, s2) →
-    Gwalk3BodyFrame s1 s2 ∧ s2.cinf = s1.cinf ∧ s2.gw.w_ncl = s1.gw.w_ncl
-  copy_frame : ∀ s1 tt s2, Gwalk3BodyFrame s0 s1 → s1.cinf = s0.cinf →
-    u2rs.gw3.Search.copy_walk_from_cand s1 tt = ok s2 →
-    Gwalk3BodyFrame s1 s2 ∧ s2.cinf = s1.cinf ∧ s2.gw.w_ncl = s1.gw.w_ncl
-  collect : ∀ s1 status m k ray s2, Gwalk3BodyFrame s0 s1 → s1.cinf = s0.cinf →
-    u2rs.gw3.Search.gw_collect s1 r1 li nn = ok ((status, m, k, ray), s2) →
-    status ≠ 2#i32 ∧ Gwalk3BodyFrame s1 s2 ∧ s2.cinf = s1.cinf ∧ s2.gw.w_ncl = s1.gw.w_ncl
-  dominate : ∀ s1 k kk s2, Gwalk3BodyFrame s0 s1 → s1.cinf = s0.cinf →
+  wit_frame : ∀ sb b s2, Base s0 sb →
+    u2rs.gw3.Search.wit_genuine sb s0.gw.cand_row s0.gw.cand_off s0.gw.cand_len r1 li nn = ok (b, s2) →
+    Gwalk3BodyFrame sb s2 ∧ s2.cinf = sb.cinf ∧ s2.gw.w_ncl = sb.gw.w_ncl
+  copy_frame : ∀ sb s1 i3 tt s2, Base s0 sb →
+    u2rs.gw3.Search.wit_genuine sb s0.gw.cand_row s0.gw.cand_off s0.gw.cand_len r1 li nn = ok (true, s1) →
+    u2rs.gw3.Search.copy_walk_from_cand { s1 with st := { s1.st with w3wit2 := i3 } } tt = ok s2 →
+    Gwalk3BodyFrame { s1 with st := { s1.st with w3wit2 := i3 } } s2 ∧ s2.cinf = s1.cinf ∧ s2.gw.w_ncl = s1.gw.w_ncl
+  collect : ∀ s_in status m k ray s2, PipeEntry s0 r1 li nn s_in →
+    u2rs.gw3.Search.gw_collect s_in r1 li nn = ok ((status, m, k, ray), s2) →
+    status ≠ 2#i32 ∧ Gwalk3BodyFrame s_in s2 ∧ s2.cinf = s_in.cinf ∧ s2.gw.w_ncl = s_in.gw.w_ncl
+  dominate : ∀ s_in status m k ray s1 kk s2, PipeEntry s0 r1 li nn s_in →
+    u2rs.gw3.Search.gw_collect s_in r1 li nn = ok ((status, m, k, ray), s1) → status ≠ 1#i32 →
     u2rs.gw3.Search.gw_dominate s1 k = ok (kk, s2) →
     Gwalk3BodyFrame s1 s2 ∧ s2.cinf = s1.cinf
-  entries : ∀ s1 b s2, Gwalk3BodyFrame s0 s1 → s1.cinf = s0.cinf → s1.gw.w_ncl = 0#usize →
-    u2rs.gw3.Search.gw_entries s1 = ok (b, s2) →
-    b = false ∧ Gwalk3BodyFrame s1 s2 ∧ s2.cinf = s1.cinf ∧ s2.gw.w_ncl = 0#usize
-  sites : ∀ s1 m kk used s2, Gwalk3BodyFrame s0 s1 → s1.cinf = s0.cinf → s1.gw.w_ncl = 0#usize →
-    u2rs.gw3.Search.gw_sites s1 m kk used = ok s2 →
-    Gwalk3BodyFrame s1 s2 ∧ CinfTracked s0.cinf s2
-  finish : ∀ s1 tt kk ray b s2, Gwalk3BodyFrame s0 s1 → CinfTracked s0.cinf s1 →
-    u2rs.gw3.Search.gw_finish s1 r1 tt kk ray = ok (b, s2) →
-    b = false ∧ Gwalk3BodyFrame s1 s2 ∧ CinfTracked s0.cinf s2
+  entries : ∀ m ray kk s b s3, AtEntries s0 r1 li nn m ray kk s →
+    u2rs.gw3.Search.gw_entries s = ok (b, s3) →
+    b = false ∧ Gwalk3BodyFrame s s3 ∧ s3.cinf = s.cinf ∧ s3.gw.w_ncl = 0#usize
+  sites : ∀ m ray kk s s3 used s4, AtEntries s0 r1 li nn m ray kk s →
+    u2rs.gw3.Search.gw_entries s = ok (false, s3) →
+    u2rs.gw3.Search.gw_sites s3 m kk used = ok s4 →
+    Gwalk3BodyFrame s3 s4 ∧ CinfTracked s0.cinf s4
+  finish : ∀ m ray kk s s3 used s4 tt b s5, AtEntries s0 r1 li nn m ray kk s →
+    u2rs.gw3.Search.gw_entries s = ok (false, s3) →
+    u2rs.gw3.Search.gw_sites s3 m kk used = ok s4 →
+    u2rs.gw3.Search.gw_finish s4 r1 tt kk ray = ok (b, s5) →
+    b = false ∧ Gwalk3BodyFrame s4 s5 ∧ CinfTracked s0.cinf s5
+
+theorem Base.frame {s0 sb : Srch} (h : Base s0 sb) :
+    Gwalk3BodyFrame s0 sb ∧ sb.cinf = s0.cinf ∧ sb.gw.w_ncl = s0.gw.w_ncl := by
+  obtain ⟨v, v1, i, -, -, rfl⟩ := h
+  exact ⟨rfl, rfl, rfl⟩
 
 /-- Shared pipeline after the `wit_genuine` check in all 4 branches of `gwalk3_body`. -/
 theorem gwalk3_pipeline_spec (s0 s_in : Srch) (r1 : Std.I32) (li nn tt : Std.Usize)
     (used_loop : Array Std.U64 224#usize → Std.Usize → Std.U64 → Std.Usize → Result Std.U64)
     (hHyps : Gwalk3PipelineHyps s0 r1 li nn)
     (hF_in : Gwalk3BodyFrame s0 s_in) (hcinf_in : s_in.cinf = s0.cinf)
-    (hncl_in : s_in.gw.w_ncl = 0#usize)
+    (hncl_in : s_in.gw.w_ncl = 0#usize) (hE : PipeEntry s0 r1 li nn s_in)
     {dead : Bool} {s_out : Srch}
     (hok : (do
       let ((status, m, k, raypend), self1) ← u2rs.gw3.Search.gw_collect s_in r1 li nn
@@ -207,7 +270,7 @@ theorem gwalk3_pipeline_spec (s0 s_in : Srch) (r1 : Std.I32) (li nn tt : Std.Usi
           u2rs.gw3.Search.gw_finish self4 r1 tt kk raypend) = ok (dead, s_out)) :
     dead = false ∧ Gwalk3BodyFrame s0 s_out ∧ CinfTracked s0.cinf s_out := by
   obtain ⟨⟨⟨status, m, k, raypend⟩, self1⟩, hcol, hok⟩ := bind_eq_ok hok
-  obtain ⟨hne2, hF1, hc1, hncl1⟩ := hHyps.collect s_in status m k raypend self1 hF_in hcinf_in hcol
+  obtain ⟨hne2, hF1, hc1, hncl1⟩ := hHyps.collect s_in status m k raypend self1 hE hcol
   have hF01 := hF_in.trans hF1
   have hc01 : self1.cinf = s0.cinf := hc1.trans hcinf_in
   by_cases hs1 : status = 1#i32
@@ -223,29 +286,35 @@ theorem gwalk3_pipeline_spec (s0 s_in : Srch) (r1 : Std.I32) (li nn tt : Std.Usi
   · change (if status = 1#i32 then _ else _) = _ at hok
     simp only [hs1, ite_false, hne2] at hok
     obtain ⟨⟨kk, self2⟩, hdom, hok⟩ := bind_eq_ok hok
-    obtain ⟨hF2, hc2⟩ := hHyps.dominate self1 k kk self2 hF01 hc01 hdom
+    obtain ⟨hF2, hc2⟩ := hHyps.dominate s_in status m k raypend self1 kk self2 hE hcol hs1 hdom
     have hF02 := hF01.trans hF2
     have hc02 : self2.cinf = s0.cinf := hc2.trans hc01
-    obtain ⟨i2, _, hok⟩ := bind_eq_ok hok
+    obtain ⟨i2, h2, hok⟩ := bind_eq_ok hok
     try simp only [lift, bind_ok] at hok
-    obtain ⟨⟨i4, v2⟩, _, hok⟩ := bind_eq_ok hok
-    obtain ⟨i5, _, hok⟩ := bind_eq_ok hok
-    obtain ⟨i6, _, hok⟩ := bind_eq_ok hok
-    obtain ⟨i7, _, hok⟩ := bind_eq_ok hok
-    obtain ⟨i8, _, hok⟩ := bind_eq_ok hok
-    obtain ⟨i9, _, hok⟩ := bind_eq_ok hok
+    obtain ⟨⟨i4, v2⟩, h4, hok⟩ := bind_eq_ok hok
+    obtain ⟨i5, h5, hok⟩ := bind_eq_ok hok
+    obtain ⟨i6, h6, hok⟩ := bind_eq_ok hok
+    obtain ⟨i7, h7, hok⟩ := bind_eq_ok hok
+    obtain ⟨i8, h8, hok⟩ := bind_eq_ok hok
+    obtain ⟨i9, h9, hok⟩ := bind_eq_ok hok
     obtain ⟨used, _, hok⟩ := bind_eq_ok hok
     obtain ⟨⟨b1, self3⟩, hent, hok⟩ := bind_eq_ok hok
     let self2' : Srch := { self2 with gw := { self2.gw with gh_ep := i4, ghh := v2, w_k := kk, w_r := r1, w_tx := i7, w_ty := i8, w_tz := i9, w_full := i6, w_ncl := 0#usize } }
     have hF02' : Gwalk3BodyFrame s0 self2' := hF02.trans (show Gwalk3BodyFrame self2 self2' from rfl)
-    obtain ⟨hb1_f, hF3, hc3, hncl3⟩ := hHyps.entries self2' b1 self3 hF02' hc02 rfl hent
+    have hprep : prep self2 r1 kk = ok self2' := by
+      unfold prep
+      simp only [h2, lift, bind_ok, h4, h5, h6, h7, h8, h9]
+      rfl
+    have hAt : AtEntries s0 r1 li nn m raypend kk self2' :=
+      ⟨s_in, status, k, self1, self2, hE, hcol, hs1, hdom, hprep⟩
+    obtain ⟨hb1_f, hF3, hc3, hncl3⟩ := hHyps.entries m raypend kk self2' b1 self3 hAt hent
     subst hb1_f
     try simp only [Bool.false_eq_true, ite_false] at hok
     obtain ⟨self4, hsites, hok⟩ := bind_eq_ok hok
     have hF03 := hF02'.trans hF3
-    have hc03 : self3.cinf = s0.cinf := hc3.trans hc02
-    obtain ⟨hF4, htr4⟩ := hHyps.sites self3 m kk used self4 hF03 hc03 hncl3 hsites
-    obtain ⟨hd_f, hF5, htr5⟩ := hHyps.finish self4 tt kk raypend dead s_out (hF03.trans hF4) htr4 hok
+    obtain ⟨hF4, htr4⟩ := hHyps.sites m raypend kk self2' self3 used self4 hAt hent hsites
+    obtain ⟨hd_f, hF5, htr5⟩ :=
+      hHyps.finish m raypend kk self2' self3 used self4 tt dead s_out hAt hent hsites hok
     exact ⟨hd_f, (hF03.trans hF4).trans hF5, htr5⟩
 
 theorem gwalk3_body_not_dead (s : Srch) (r1 : Std.I32) (li nn : Std.Usize)
@@ -255,13 +324,18 @@ theorem gwalk3_body_not_dead (s : Srch) (r1 : Std.I32) (li nn : Std.Usize)
     (hok : u2rs.gw3.Search.gwalk3_body s r1 li nn = ok (dead, s1)) :
     dead = false ∧ Gwalk3BodyFrame s s1 ∧ CinfTracked s.cinf s1 := by
   unfold u2rs.gw3.Search.gwalk3_body at hok
-  obtain ⟨_, _, hok⟩ := bind_eq_ok hok
-  obtain ⟨⟨v, v1⟩, _, hok⟩ := bind_eq_ok hok
-  obtain ⟨i, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨b0, hb0, hok⟩ := bind_eq_ok hok
+  obtain ⟨⟨v, v1⟩, hv, hok⟩ := bind_eq_ok hok
+  obtain ⟨i, hi, hok⟩ := bind_eq_ok hok
   obtain ⟨i1, _, hok⟩ := bind_eq_ok hok
   try simp only [lift, bind_ok] at hok
   let s_base : Srch := { s with st := { s.st with w3calls := i }, gw := { s.gw with ghh := v, gct := v1 } }
   have hF_base : Gwalk3BodyFrame s s_base := rfl
+  have hB : Base s s_base := by
+    refine ⟨v, v1, i, ?_, hi, rfl⟩
+    unfold ghInit
+    rw [hb0, bind_ok]
+    exact hv
   by_cases hw3 : s.c.w3inc >= 2#i32
   · simp only [hw3, ite_true] at hok
     by_cases haot : s.c.aot = true
@@ -269,8 +343,8 @@ theorem gwalk3_body_not_dead (s : Srch) (r1 : Std.I32) (li nn : Std.Usize)
       by_cases hct : s.gw.cand_t = UScalar.hcast .I32 (IScalar.hcast .Usize i1)
       · simp only [if_pos hct] at hok
         obtain ⟨⟨b1, self1⟩, hwit, hok⟩ := bind_eq_ok hok
-        obtain ⟨hFw, hcw, hnclw⟩ := hHyps.wit_frame s_base s.gw.cand_row s.gw.cand_off s.gw.cand_len b1 self1
-          hF_base rfl hwit
+        obtain ⟨hFw, hcw', hnclw⟩ := hHyps.wit_frame s_base b1 self1 hB hwit
+        have hcw : self1.cinf = s.cinf := hcw'
         change (if b1 = true then _ else _) = _ at hok
         cases b1 with
         | true =>
@@ -282,7 +356,7 @@ theorem gwalk3_body_not_dead (s : Srch) (r1 : Std.I32) (li nn : Std.Usize)
           obtain ⟨rfl, rfl⟩ := hok
           let self1' : Srch := { self1 with st := { self1.st with w3wit2 := i3 } }
           have hF1' : Gwalk3BodyFrame s self1' := (hF_base.trans hFw).trans (show Gwalk3BodyFrame self1 self1' from rfl)
-          obtain ⟨hFcp, hccp, hnclcp⟩ := hHyps.copy_frame self1' _ self2 hF1' hcw hcp
+          obtain ⟨hFcp, hccp, hnclcp⟩ := hHyps.copy_frame s_base self1 i3 _ self2 hB hwit hcp
           refine ⟨rfl, (hF1'.trans hFcp).trans (show Gwalk3BodyFrame self2 _ from rfl), ?_⟩
           dsimp only [CinfTracked]
           rw [hccp, hcw, hnclcp, hnclw, hncl0]
@@ -290,19 +364,19 @@ theorem gwalk3_body_not_dead (s : Srch) (r1 : Std.I32) (li nn : Std.Usize)
         | false =>
           try simp only [Bool.false_eq_true, ite_false] at hok
           refine gwalk3_pipeline_spec s self1 r1 li nn (IScalar.hcast .Usize i1) u2rs.gw3.Search.gwalk3_body_loop0
-            hHyps (hF_base.trans hFw) hcw (hnclw.trans hncl0) ?_
+            hHyps (hF_base.trans hFw) hcw (hnclw.trans hncl0) (Or.inr ⟨s_base, hB, hwit⟩) ?_
           simpa only [lift, bind_ok] using hok
       · simp only [if_neg hct] at hok
         refine gwalk3_pipeline_spec s s_base r1 li nn (IScalar.hcast .Usize i1) u2rs.gw3.Search.gwalk3_body_loop1
-          hHyps hF_base rfl hncl0 ?_
+          hHyps hF_base rfl hncl0 (Or.inl hB) ?_
         simpa only [lift, bind_ok] using hok
     · simp only [haot, Bool.false_eq_true, ite_false] at hok
       refine gwalk3_pipeline_spec s s_base r1 li nn (IScalar.hcast .Usize i1) u2rs.gw3.Search.gwalk3_body_loop2
-        hHyps hF_base rfl hncl0 ?_
+        hHyps hF_base rfl hncl0 (Or.inl hB) ?_
       simpa only [lift, bind_ok] using hok
   · simp only [hw3, Bool.false_eq_true, ite_false] at hok
     refine gwalk3_pipeline_spec s s_base r1 li nn (IScalar.hcast .Usize i1) u2rs.gw3.Search.gwalk3_body_loop3
-      hHyps hF_base rfl hncl0 ?_
+      hHyps hF_base rfl hncl0 (Or.inl hB) ?_
     simpa only [lift, bind_ok] using hok
 
 /-- Goal 4 (`gwalk3_frame`): `gwalk3` restores `cinf` identically (`st'.cinf = st.cinf`, hence

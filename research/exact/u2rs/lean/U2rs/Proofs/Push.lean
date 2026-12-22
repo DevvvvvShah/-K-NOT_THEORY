@@ -323,4 +323,438 @@ theorem push_pop_tail (s0 s1 s2 s3 : u2rs.search.Search) (sv : u2rs.search.StepS
     · rw [arr_set_set]; exact arr_set_self _ _ hl3
     · exact arr_set_self _ _ hl3
 
+
+/-! ## Inversion: facts about a `step_push` / `step_pop` that returned `ok` (no range hypotheses) -/
+
+theorem ok_bind_inv {α β : Type} {x : Result α} {f : α → Result β} {r : β}
+    (h : Bind.bind x f = ok r) : ∃ a, x = ok a ∧ f a = ok r := by
+  have hm := congrArg Result.match h
+  cases x with
+  | ret a => exact ⟨a, rfl, by simpa using h⟩
+  | vis e k =>
+    have h1 : (vis e k >>= f).match = MatchResult.vis e (fun x => k x >>= f) := by
+      simp [bind_vis, Result.match.vis]
+    rw [h1, Result.match.ok] at hm; cases hm
+  | div =>
+    have h1 : (div >>= f).match = MatchResult.div := by
+      simp [bind_div, Result.match.div]
+    rw [h1, Result.match.ok] at hm; cases hm
+
+theorem arr_index_inv {α : Type} [Inhabited α] {n : Std.Usize} {v : Std.Array α n} {i : Std.Usize} {x : α}
+    (h : Std.Array.index_usize v i = ok x) : i.val < v.val.length ∧ x = v.val[i.val]! := by
+  unfold Std.Array.index_usize at h
+  split at h
+  · simp at h
+  · rename_i y hy
+    rw [ok.injEq] at h; subst h
+    change v.val[i.val]? = some y at hy
+    obtain ⟨hlt, he⟩ := List.getElem?_eq_some_iff.mp hy
+    exact ⟨hlt, by rw [gb _ _ hlt, he]⟩
+
+theorem arr_update_inv {α : Type} [Inhabited α] {n : Std.Usize} {v a : Std.Array α n} {i : Std.Usize} {x : α}
+    (h : Std.Array.update v i x = ok a) : i.val < v.val.length ∧ a = v.set i x := by
+  unfold Std.Array.update at h
+  split at h
+  · simp at h
+  · rename_i y hy
+    rw [ok.injEq] at h; subst h
+    change v.val[i.val]? = some y at hy
+    refine ⟨(List.getElem?_eq_some_iff.mp hy).1, ?_⟩
+    apply Std.Array.ext; simp [Std.Array.set_val_eq]
+
+theorem arr_index_mut_inv {α : Type} [Inhabited α] {n : Std.Usize} {v : Std.Array α n} {i : Std.Usize}
+    {p : α × (α → Std.Array α n)} (h : Std.Array.index_mut_usize v i = ok p) :
+    i.val < v.val.length ∧ p.1 = v.val[i.val]! ∧ p.2 = v.set i := by
+  unfold Std.Array.index_mut_usize at h
+  obtain ⟨x, hx, h⟩ := ok_bind_inv h
+  rw [ok.injEq] at h; subst h
+  exact ⟨(arr_index_inv hx).1, (arr_index_inv hx).2, rfl⟩
+
+theorem vec_index_mut_inv {α : Type} [Inhabited α] {v : alloc.vec.Vec α} {i : Std.Usize}
+    {p : α × (α → alloc.vec.Vec α)}
+    (h : alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice α) v i = ok p) :
+    i.val < v.val.length ∧ p.1 = v.val[i.val]! ∧ p.2 = v.set i := by
+  rw [alloc.vec.Vec.index_mut_slice_index] at h
+  unfold alloc.vec.Vec.index_mut_usize at h
+  obtain ⟨x, hx, h⟩ := ok_bind_inv h
+  rw [ok.injEq] at h; subst h
+  unfold alloc.vec.Vec.index_usize at hx
+  split at hx
+  · simp at hx
+  · rename_i y hy
+    rw [ok.injEq] at hx; subst hx
+    obtain ⟨hlt, he⟩ := List.getElem?_eq_some_iff.mp hy
+    exact ⟨hlt, by rw [gb _ _ hlt, he], rfl⟩
+
+theorem iadd_inv {a b c : Std.I32} (h : a + b = ok c) : c.val = a.val + b.val := by
+  have hs := Std.I32.add_spec (x := a) (y := b)
+  have : a + b = ok c := h
+  have e := IScalar.add_equiv a b
+  rw [this] at e
+  simp at e
+  exact e.2.2.1
+
+theorem isub_inv {a b c : Std.I32} (h : a - b = ok c) : c.val = a.val - b.val := by
+  have e := IScalar.sub_equiv a b
+  rw [h] at e
+  simp at e
+  exact e.2.2.1
+
+theorem neg_inv {a c : Std.I32} (h : (-. a) = ok c) : c.val = -a.val := by
+  change IScalar.tryMk _ (-a.val) = ok c at h
+  have e := IScalar.tryMk_eq IScalarTy.I32 (-a.val)
+  rw [h] at e
+  simp at e
+  exact e.1
+
+/-- An `i32` cast to `usize` that indexes a table of `131072` entries is non-negative. -/
+theorem hcast_idx_inv (x : Std.I32) (h : (IScalar.hcast UScalarTy.Usize x).val < 2147483648) :
+    0 ≤ x.val ∧ (IScalar.hcast UScalarTy.Usize x).val = x.val.toNat := by
+  have hb : (IScalar.hcast UScalarTy.Usize x).val =
+      (x.val % (2 ^ System.Platform.numBits : Int)).toNat := by
+    rw [IScalar.hcast_val_eq]; rfl
+  have h1 : (-2147483648 : Int) ≤ x.val := by scalar_tac
+  have h2 : x.val < 2147483648 := by scalar_tac
+  rcases System.Platform.numBits_eq with e | e <;> rw [e] at hb <;> omega
+
+
+theorem OFS_inv {i : Std.I32} (h : u2rs.search.OFS = ok i) : i.val = 60 := by
+  have hs : u2rs.search.OFS ⦃ r => r.val = 60 ⦄ := by
+    unfold u2rs.search.OFS u2rs.cfg.MAXN
+    step*
+  rw [h] at hs
+  simpa [WP.spec_ok] using hs
+
+theorem NONE_inv {i : Std.I32} (h : u2rs.cfg.NONE = ok i) : i.val = 1048576 := by
+  have hs : u2rs.cfg.NONE ⦃ r => r.val = 1048576 ⦄ := by
+    unfold u2rs.cfg.NONE
+    step*
+    all_goals (simp_all [Nat.shiftLeft_eq]; try scalar_tac)
+  rw [h] at hs
+  simpa [WP.spec_ok] using hs
+
+/-- The fields `step_push` does not write. -/
+def PushFrame (s s2 : u2rs.search.Search) : Prop :=
+  s2 = { s with occ := s2.occ, cinf := s2.cinf, pb := s2.pb, lb := s2.lb, nh := s2.nh, nt := s2.nt,
+                cnt := s2.cnt, fa := s2.fa, la := s2.la, hd := s2.hd, tl := s2.tl, code := s2.code }
+
+/-- What `step_push` saves. -/
+def SaveOk (s : u2rs.search.Search) (sv : u2rs.search.StepSave) : Prop :=
+  sv.nobs = s.nobs ∧ sv.svlo = s.nlo ∧ sv.svhi = s.nhi ∧ sv.svcd = s.cdef ∧ sv.szr4 = s.zr4 ∧ sv.sray = s.rayidx
+
+structure PushInv (s : u2rs.search.Search) (side d nx : Std.I32) (au : Std.Usize)
+    (r : u2rs.search.StepSave × u2rs.search.Search) : Prop where
+  au_lt : au.val < 3
+  nx_rng : 0 ≤ nx.val ∧ nx.val < 131072
+  frame : PushFrame s r.2
+  save : SaveOk s r.1
+  head : side = 0#i32 → PushPostA s d nx r ∧ PushPostB s au r ∧ 0 ≤ 60 + s.nh.val ∧
+    ∃ e, r.2.lb.val = s.lb.val.set (60 + s.nh.val).toNat e
+  tail : side ≠ 0#i32 → PushPostT s d nx au r ∧ 0 ≤ 60 - (s.nt.val + 1) ∧
+    ∃ e, r.2.lb.val = s.lb.val.set (60 - (s.nt.val + 1)).toNat e
+
+theorem push_inv (s : u2rs.search.Search) (side d t nx : Std.I32) (au : Std.Usize)
+    (hocc : s.occ.val.length = 131072) (hcinf : s.cinf.val.length = 131072)
+    {r : u2rs.search.StepSave × u2rs.search.Search}
+    (h : u2rs.search.Search.step_push s side d t nx au = ok r) : PushInv s side d nx au r := by
+  unfold u2rs.search.Search.step_push at h
+  obtain ⟨e, -, h⟩ := ok_bind_inv h
+  obtain ⟨ofa, hofa, h⟩ := ok_bind_inv h
+  obtain ⟨ola, hola, h⟩ := ok_bind_inv h
+  have hau : au.val < 3 := by have := (arr_index_inv hofa).1; simpa using this
+  have eofa := (arr_index_inv hofa).2
+  have eola := (arr_index_inv hola).2
+  have nxf : ∀ i : Std.Usize, lift (IScalar.hcast .Usize nx) = ok i → i.val < 131072 →
+      (0 ≤ nx.val ∧ nx.val < 131072) ∧ i.val = nx.val.toNat := by
+    intro i hi hlt
+    have hi' : IScalar.hcast .Usize nx = i := Aeneas.Std.Result.ok_injective hi
+    subst hi'
+    obtain ⟨h1, h2⟩ := hcast_idx_inv nx (by omega)
+    exact ⟨⟨h1, by omega⟩, h2⟩
+  have idxf : ∀ (x : Std.I32) (i : Std.Usize), lift (IScalar.hcast .Usize x) = ok i → i.val < 2147483648 →
+      0 ≤ x.val ∧ i.val = x.val.toNat := by
+    intro x i hi hlt
+    have hi' : IScalar.hcast .Usize x = i := Aeneas.Std.Result.ok_injective hi
+    subst hi'
+    exact hcast_idx_inv x hlt
+  by_cases hs : side = 0#i32
+  · rw [if_pos hs] at h
+    obtain ⟨i, hi, h⟩ := ok_bind_inv h
+    obtain ⟨i1, hi1, h⟩ := ok_bind_inv h
+    obtain ⟨i2, hi2, h⟩ := ok_bind_inv h
+    obtain ⟨p1, hp1, h⟩ := ok_bind_inv h
+    obtain ⟨i3, hi3, h⟩ := ok_bind_inv h
+    obtain ⟨i4, hi4, h⟩ := ok_bind_inv h
+    obtain ⟨i5, hi5, h⟩ := ok_bind_inv h
+    obtain ⟨p2, hp2, h⟩ := ok_bind_inv h
+    obtain ⟨li, hli, h⟩ := ok_bind_inv h
+    obtain ⟨p3, hp3, h⟩ := ok_bind_inv h
+    obtain ⟨i6, hi6, h⟩ := ok_bind_inv h
+    have hOFS := OFS_inv hi
+    have v1 := iadd_inv hi1
+    have v3 := iadd_inv hi3
+    have v4 := iadd_inv hi4
+    have vli := iadd_inv hli
+    have l1 := (arr_index_mut_inv hp1).1
+    have l2 := (arr_index_mut_inv hp2).1
+    have q1 := idxf i1 i2 hi2 (lt_trans l1 (by simp))
+    have q2 := idxf i4 i5 hi5 (lt_trans l2 (by simp))
+    have b1 := (arr_index_mut_inv hp1).2.2
+    have b2 := (arr_index_mut_inv hp2).2.2
+    have b3 := (arr_index_mut_inv hp3).2.2
+    have hN := NONE_inv hi6
+    have e1 : i2.val = (60 + s.nh.val).toNat := by rw [q1.2, v1, hOFS]
+    have e2 : i5.val = (60 + s.nh.val + 1).toNat := by rw [q2.2, v4, v3, hOFS]; simp
+    have hnh0 : 0 ≤ 60 + s.nh.val := by have := q1.1; omega
+    have vli' : li.val = s.nh.val + 1 := by rw [vli]; simp
+    by_cases hof : ofa = i6
+    all_goals (first | rw [if_pos hof] at h | rw [if_neg hof] at h)
+    · obtain ⟨a, ha, h⟩ := ok_bind_inv h
+      obtain ⟨i7, hi7, h⟩ := ok_bind_inv h
+      obtain ⟨i8, hi8, h⟩ := ok_bind_inv h
+      obtain ⟨a1, ha1, h⟩ := ok_bind_inv h
+      obtain ⟨i9, hi9, h⟩ := ok_bind_inv h
+      obtain ⟨p4, hp4, h⟩ := ok_bind_inv h
+      obtain ⟨i10, hi10, h⟩ := ok_bind_inv h
+      obtain ⟨p5, hp5, h⟩ := ok_bind_inv h
+      obtain ⟨i12, hi12, h⟩ := ok_bind_inv h
+      obtain ⟨i13, -, h⟩ := ok_bind_inv h
+      obtain ⟨a2, -, h⟩ := ok_bind_inv h
+      obtain ⟨i14, -, h⟩ := ok_bind_inv h
+      obtain ⟨i15, -, h⟩ := ok_bind_inv h
+      obtain ⟨i16, -, h⟩ := ok_bind_inv h
+      have h' := Aeneas.Std.Result.ok_injective h
+      subst h'
+      have vf := (arr_update_inv ha).2
+      have v8 := iadd_inv hi8
+      have va1 := (arr_update_inv ha1).2
+      obtain ⟨l4, -, b4⟩ := vec_index_mut_inv hp4
+      obtain ⟨l5, v5, b5⟩ := vec_index_mut_inv hp5
+      have n1 := nxf i9 hi9 (by omega)
+      have n2 := nxf i10 hi10 (by omega)
+      have e12 : i12 = p5.1 ||| 128#u8 := (Aeneas.Std.Result.ok_injective hi12).symm
+      have e7 := (arr_index_inv hi7).2
+      refine ⟨hau, n1.1, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => ?_, fun hh => absurd hs hh⟩
+      refine ⟨⟨?_, ?_, vli', rfl, rfl, ?_⟩, ⟨⟨i8, by rw [v8, e7]; simp, va1⟩, ?_, ?_, eofa, eola⟩, hnh0, e, ?_⟩
+      · simp only [b4, alloc.vec.Vec.set_val_eq, n1.2]
+      · simp only [b5, alloc.vec.Vec.set_val_eq, e12, v5, n2.2]
+      · simp only [b2, Std.Array.set_val_eq, e2]
+      · simp only [b3]
+      · have : (s.fa.val[au.val]!).val = 1048576 := by rw [← eofa, hof, hN]
+        simp only [if_pos this, vf]
+      · simp only [b1, Std.Array.set_val_eq, e1]
+    · obtain ⟨i7, hi7, h⟩ := ok_bind_inv h
+      obtain ⟨i8, hi8, h⟩ := ok_bind_inv h
+      obtain ⟨a1, ha1, h⟩ := ok_bind_inv h
+      obtain ⟨i9, hi9, h⟩ := ok_bind_inv h
+      obtain ⟨p4, hp4, h⟩ := ok_bind_inv h
+      obtain ⟨i10, hi10, h⟩ := ok_bind_inv h
+      obtain ⟨p5, hp5, h⟩ := ok_bind_inv h
+      obtain ⟨i12, hi12, h⟩ := ok_bind_inv h
+      obtain ⟨i13, -, h⟩ := ok_bind_inv h
+      obtain ⟨a2, -, h⟩ := ok_bind_inv h
+      obtain ⟨i14, -, h⟩ := ok_bind_inv h
+      obtain ⟨i15, -, h⟩ := ok_bind_inv h
+      obtain ⟨i16, -, h⟩ := ok_bind_inv h
+      have h' := Aeneas.Std.Result.ok_injective h
+      subst h'
+      have v8 := iadd_inv hi8
+      have va1 := (arr_update_inv ha1).2
+      obtain ⟨l4, -, b4⟩ := vec_index_mut_inv hp4
+      obtain ⟨l5, v5, b5⟩ := vec_index_mut_inv hp5
+      have n1 := nxf i9 hi9 (by omega)
+      have n2 := nxf i10 hi10 (by omega)
+      have e12 : i12 = p5.1 ||| 128#u8 := (Aeneas.Std.Result.ok_injective hi12).symm
+      have e7 := (arr_index_inv hi7).2
+      refine ⟨hau, n1.1, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => ?_, fun hh => absurd hs hh⟩
+      refine ⟨⟨?_, ?_, vli', rfl, rfl, ?_⟩, ⟨⟨i8, by rw [v8, e7]; simp, va1⟩, ?_, ?_, eofa, eola⟩, hnh0, e, ?_⟩
+      · simp only [b4, alloc.vec.Vec.set_val_eq, n1.2]
+      · simp only [b5, alloc.vec.Vec.set_val_eq, e12, v5, n2.2]
+      · simp only [b2, Std.Array.set_val_eq, e2]
+      · simp only [b3]
+      · have : (s.fa.val[au.val]!).val ≠ 1048576 := by
+          rw [← eofa]; intro hv; apply hof; apply IScalar.eq_of_val_eq; rw [hv, hN]
+        simp only [if_neg this]
+      · simp only [b1, Std.Array.set_val_eq, e1]
+  · rw [if_neg hs] at h
+    obtain ⟨i, hi, h⟩ := ok_bind_inv h
+    obtain ⟨li, hli, h⟩ := ok_bind_inv h
+    obtain ⟨i1, hi1, h⟩ := ok_bind_inv h
+    obtain ⟨i2, hi2, h⟩ := ok_bind_inv h
+    obtain ⟨i3, hi3, h⟩ := ok_bind_inv h
+    obtain ⟨p1, hp1, h⟩ := ok_bind_inv h
+    obtain ⟨i4, hi4, h⟩ := ok_bind_inv h
+    obtain ⟨i5, hi5, h⟩ := ok_bind_inv h
+    obtain ⟨p2, hp2, h⟩ := ok_bind_inv h
+    obtain ⟨p3, hp3, h⟩ := ok_bind_inv h
+    obtain ⟨i6, hi6, h⟩ := ok_bind_inv h
+    have vi := iadd_inv hi
+    have vli : li.val = -i.val := neg_inv hli
+    have hOFS := OFS_inv hi1
+    have v2 := iadd_inv hi2
+    have v4 := isub_inv hi4
+    have l1 := (arr_index_mut_inv hp1).1
+    have l2 := (arr_index_mut_inv hp2).1
+    have q1 := idxf i2 i3 hi3 (lt_trans l1 (by simp))
+    have q2 := idxf i4 i5 hi5 (lt_trans l2 (by simp))
+    have b1 := (arr_index_mut_inv hp1).2.2
+    have b2 := (arr_index_mut_inv hp2).2.2
+    have b3 := (arr_index_mut_inv hp3).2.2
+    have hN := NONE_inv hi6
+    have vi' : i.val = s.nt.val + 1 := by rw [vi]; simp
+    have vli' : li.val = -(s.nt.val + 1) := by rw [vli, vi']
+    have e1 : i3.val = (60 - (s.nt.val + 1)).toNat := by rw [q1.2, v2, hOFS, vli']; congr 1
+    have e2 : i5.val = (60 - (s.nt.val + 1)).toNat := by rw [q2.2, v4, hOFS, vi']
+    have hnt0 : 0 ≤ 60 - (s.nt.val + 1) := by have := q2.1; omega
+    by_cases hof : ola = i6
+    all_goals (first | rw [if_pos hof] at h | rw [if_neg hof] at h)
+    · obtain ⟨a, ha, h⟩ := ok_bind_inv h
+      obtain ⟨i7, hi7, h⟩ := ok_bind_inv h
+      obtain ⟨i8, hi8, h⟩ := ok_bind_inv h
+      obtain ⟨a1, ha1, h⟩ := ok_bind_inv h
+      obtain ⟨i9, hi9, h⟩ := ok_bind_inv h
+      obtain ⟨p4, hp4, h⟩ := ok_bind_inv h
+      obtain ⟨i10, hi10, h⟩ := ok_bind_inv h
+      obtain ⟨p5, hp5, h⟩ := ok_bind_inv h
+      obtain ⟨i12, hi12, h⟩ := ok_bind_inv h
+      obtain ⟨i13, -, h⟩ := ok_bind_inv h
+      obtain ⟨a2, -, h⟩ := ok_bind_inv h
+      obtain ⟨i14, -, h⟩ := ok_bind_inv h
+      obtain ⟨i16, -, h⟩ := ok_bind_inv h
+      have h' := Aeneas.Std.Result.ok_injective h
+      subst h'
+      have vf := (arr_update_inv ha).2
+      have v8 := iadd_inv hi8
+      have va1 := (arr_update_inv ha1).2
+      obtain ⟨l4, -, b4⟩ := vec_index_mut_inv hp4
+      obtain ⟨l5, v5, b5⟩ := vec_index_mut_inv hp5
+      have n1 := nxf i9 hi9 (by omega)
+      have n2 := nxf i10 hi10 (by omega)
+      have e12 : i12 = p5.1 ||| 128#u8 := (Aeneas.Std.Result.ok_injective hi12).symm
+      have e7 := (arr_index_inv hi7).2
+      refine ⟨hau, n1.1, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, fun hh => absurd hh hs, fun _ => ?_⟩
+      refine ⟨⟨?_, ?_, vi', rfl, vli', ?_, ⟨i8, by rw [v8, e7]; simp, va1⟩, ?_, ?_, eofa, eola⟩, hnt0, e, ?_⟩
+      · simp only [b4, alloc.vec.Vec.set_val_eq, n1.2]
+      · simp only [b5, alloc.vec.Vec.set_val_eq, e12, v5, n2.2]
+      · simp only [b2, Std.Array.set_val_eq, e2]
+      · simp only [b3]
+      · have : (s.la.val[au.val]!).val = 1048576 := by rw [← eola, hof, hN]
+        simp only [if_pos this, vf]
+      · simp only [b1, Std.Array.set_val_eq, e1]
+    · obtain ⟨i7, hi7, h⟩ := ok_bind_inv h
+      obtain ⟨i8, hi8, h⟩ := ok_bind_inv h
+      obtain ⟨a1, ha1, h⟩ := ok_bind_inv h
+      obtain ⟨i9, hi9, h⟩ := ok_bind_inv h
+      obtain ⟨p4, hp4, h⟩ := ok_bind_inv h
+      obtain ⟨i10, hi10, h⟩ := ok_bind_inv h
+      obtain ⟨p5, hp5, h⟩ := ok_bind_inv h
+      obtain ⟨i12, hi12, h⟩ := ok_bind_inv h
+      obtain ⟨i13, -, h⟩ := ok_bind_inv h
+      obtain ⟨a2, -, h⟩ := ok_bind_inv h
+      obtain ⟨i14, -, h⟩ := ok_bind_inv h
+      obtain ⟨i16, -, h⟩ := ok_bind_inv h
+      have h' := Aeneas.Std.Result.ok_injective h
+      subst h'
+      have v8 := iadd_inv hi8
+      have va1 := (arr_update_inv ha1).2
+      obtain ⟨l4, -, b4⟩ := vec_index_mut_inv hp4
+      obtain ⟨l5, v5, b5⟩ := vec_index_mut_inv hp5
+      have n1 := nxf i9 hi9 (by omega)
+      have n2 := nxf i10 hi10 (by omega)
+      have e12 : i12 = p5.1 ||| 128#u8 := (Aeneas.Std.Result.ok_injective hi12).symm
+      have e7 := (arr_index_inv hi7).2
+      refine ⟨hau, n1.1, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, fun hh => absurd hh hs, fun _ => ?_⟩
+      refine ⟨⟨?_, ?_, vi', rfl, vli', ?_, ⟨i8, by rw [v8, e7]; simp, va1⟩, ?_, ?_, eofa, eola⟩, hnt0, e, ?_⟩
+      · simp only [b4, alloc.vec.Vec.set_val_eq, n1.2]
+      · simp only [b5, alloc.vec.Vec.set_val_eq, e12, v5, n2.2]
+      · simp only [b2, Std.Array.set_val_eq, e2]
+      · simp only [b3]
+      · have : (s.la.val[au.val]!).val ≠ 1048576 := by
+          rw [← eola]; intro hv; apply hof; apply IScalar.eq_of_val_eq; rw [hv, hN]
+        simp only [if_neg this]
+      · simp only [b1, Std.Array.set_val_eq, e1]
+
+/-- The fields `step_pop` does not write. -/
+def PopFrame (s r : u2rs.search.Search) : Prop :=
+  r = { s with nlo := r.nlo, nhi := r.nhi, cdef := r.cdef, occ := r.occ, cinf := r.cinf, nh := r.nh, nt := r.nt,
+               cnt := r.cnt, fa := r.fa, la := r.la, nobs := r.nobs, zr4 := r.zr4, rayidx := r.rayidx }
+
+theorem pop_inv (s2 : u2rs.search.Search) (side : Std.I32) (au : Std.Usize) (nx : Std.I32)
+    (sv : u2rs.search.StepSave) (fchg : Bool)
+    (hocc : s2.occ.val.length = 131072) (hcinf : s2.cinf.val.length = 131072)
+    {r : u2rs.search.Search} (h : u2rs.search.Search.step_pop s2 side au nx sv fchg = ok r) :
+    PopPost s2 side au nx sv fchg r ∧ PopFrame s2 r := by
+  unfold u2rs.search.Search.step_pop at h
+  obtain ⟨⟨self1, sv1⟩, hl, h⟩ := ok_bind_inv h
+  have hloop := pop_loop_spec s2 sv
+  rw [hl] at hloop
+  simp only [WP.spec_ok] at hloop
+  obtain ⟨es1, es2⟩ := hloop
+  subst sv1
+  subst self1
+  obtain ⟨a, ha, h⟩ := ok_bind_inv h
+  obtain ⟨i, hi, h⟩ := ok_bind_inv h
+  obtain ⟨p1, hp1, h⟩ := ok_bind_inv h
+  obtain ⟨i1, hi1, h⟩ := ok_bind_inv h
+  obtain ⟨p2, hp2, h⟩ := ok_bind_inv h
+  obtain ⟨i3, hi3, h⟩ := ok_bind_inv h
+  obtain ⟨i4, hi4, h⟩ := ok_bind_inv h
+  obtain ⟨i5, hi5, h⟩ := ok_bind_inv h
+  obtain ⟨p3, hp3, h⟩ := ok_bind_inv h
+  obtain ⟨p4, hp4, h⟩ := ok_bind_inv h
+  obtain ⟨p5, hp5, h⟩ := ok_bind_inv h
+  obtain ⟨l1, -, b1⟩ := vec_index_mut_inv hp1
+  obtain ⟨l2, v2, b2⟩ := vec_index_mut_inv hp2
+  have b3 := (arr_index_mut_inv hp3).2.2
+  have b4 := (arr_index_mut_inv hp4).2.2
+  have b5 := (arr_index_mut_inv hp5).2.2
+  have n1 : i.val = nx.val.toNat := by
+    have hi' : IScalar.hcast .Usize nx = i := Aeneas.Std.Result.ok_injective hi
+    subst hi'
+    exact (hcast_idx_inv nx (by dsimp only at l1; omega)).2
+  have n2 : i1.val = nx.val.toNat := by
+    have hi' : IScalar.hcast .Usize nx = i1 := Aeneas.Std.Result.ok_injective hi1
+    subst hi'
+    exact (hcast_idx_inv nx (by dsimp only at l2; omega)).2
+  have e3 : i3 = p2.1 &&& 127#u8 := (Aeneas.Std.Result.ok_injective hi3).symm
+  have v5 : i5.val = (s2.cnt.val[au.val]!).val - 1 := by
+    have e4 := (arr_index_inv hi4).2
+    rw [isub_inv hi5, e4]; simp
+  have ea : a = (if fchg = true ∨ s2.zr4 ≠ sv.szr4 then sv.svcd else s2.cdef) := by
+    cases fchg with
+    | true => simp only [if_true, ok.injEq] at ha; simp [← ha]
+    | false =>
+      simp only [Bool.false_eq_true, if_false] at ha
+      by_cases hz : s2.zr4 = sv.szr4
+      · simp [hz] at ha; simp [hz, ← ha]
+      · simp [hz] at ha; simp [hz, ← ha]
+  obtain ⟨x1, f1⟩ := p1
+  obtain ⟨x2, f2⟩ := p2
+  obtain ⟨x3, f3⟩ := p3
+  obtain ⟨x4, f4⟩ := p4
+  obtain ⟨x5, f5⟩ := p5
+  dsimp only at b1 b2 b3 b4 b5 v2 e3
+  change (if side = 0#i32 then _ else _) = ok r at h
+  by_cases hs : side = 0#i32
+  · rw [if_pos hs] at h
+    obtain ⟨i6, hi6, h⟩ := ok_bind_inv h
+    have h' := Aeneas.Std.Result.ok_injective h
+    subst h'
+    have v6 := isub_inv hi6
+    refine ⟨⟨?_, ?_, ?_, ?_, ⟨i5, v5, b3 ▸ rfl⟩, b4 ▸ rfl, b5 ▸ rfl, rfl, rfl, rfl, rfl, rfl, ea⟩, rfl⟩
+    · simp only [b1, alloc.vec.Vec.set_val_eq, n1]
+    · simp only [b2, alloc.vec.Vec.set_val_eq, e3, v2, n2]
+    · rw [if_pos hs]; simpa using v6
+    · rw [if_pos hs]; simp
+  · rw [if_neg hs] at h
+    obtain ⟨i6, hi6, h⟩ := ok_bind_inv h
+    have h' := Aeneas.Std.Result.ok_injective h
+    subst h'
+    have v6 := isub_inv hi6
+    refine ⟨⟨?_, ?_, ?_, ?_, ⟨i5, v5, b3 ▸ rfl⟩, b4 ▸ rfl, b5 ▸ rfl, rfl, rfl, rfl, rfl, rfl, ea⟩, rfl⟩
+    · simp only [b1, alloc.vec.Vec.set_val_eq, n1]
+    · simp only [b2, alloc.vec.Vec.set_val_eq, e3, v2, n2]
+    · rw [if_neg hs]; simp
+    · rw [if_neg hs]; simpa using v6
+
 end U2rs
