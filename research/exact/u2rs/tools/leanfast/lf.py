@@ -8,7 +8,7 @@
   lf.py isolate FILE NAME [--from LINE] [-d N]
                                    find what blows up: each branch alone with its siblings `sorry`, down to the
                                    line; --from starts at the branch on LINE, -d stops after N levels
-  lf.py verify FILE...             real `lake build` of the module: errors, sorries, non-standard axioms
+  lf.py verify [--one] FILE...     real `lake build` of the module: errors, sorries, non-standard axioms
   lf.py reset                      delete all stubs and rebuild them
   lf.py health                     files never built, sorries, assumption bundles (static, instant)
 Options: --mem MB (default 9000; isolate 1500, so that a blow-up is cut short)  --timeout S (default 900)  --root DIR (the lean/ directory)
@@ -379,12 +379,13 @@ def health():
     return not orphans
 
 # ---------------------------------------------------------------- verify
-def verify(rels):
+def verify(rels, one=False):
+    """one: build one module at a time in one slot, next to the checks of other agents"""
     ok = True
-    lock(exclusive=True)
+    lock(exclusive=not one)
     for rel in rels:
         mod = rel[:-5].replace('/', '.')
-        st, rc, out, s, peak = run([bin_exe('lake'), 'build', mod], R, dict(os.environ, LEAN_NUM_THREADS='2'), MEM, max(TMO, 3600))
+        st, rc, out, s, peak = run([bin_exe('lake'), 'build', mod], R, dict(os.environ, LEAN_NUM_THREADS='1' if one else '2'), MEM, max(TMO, 3600))
         bad = re.findall(r'^error: .*(?:\n(?!error|warning|info|⚠|✖|✔|ℹ).*){0,6}', out, re.M)
         done = not st and rc == 0 and built(rel).exists() and built(rel).stat().st_mtime >= (R/rel).stat().st_mtime
         ax = ''
@@ -417,7 +418,7 @@ def main():
     if a[0] == 'health': return 0 if health() else 1
     init(); op = a[0]
     if op == 'reset': return 0 if reset() else 1
-    if op == 'verify': return 0 if verify([rel_of(f) for f in a[1:]]) else 1
+    if op == 'verify': return 0 if verify([rel_of(f) for f in a[1:] if f != '--one'], '--one' in a) else 1
     rel = rel_of(a[1])
     if op == 'file': return 0 if check_file(rel, full, max_errs) else 1
     cs = chunks((R/rel).read_text(encoding='utf-8'))
