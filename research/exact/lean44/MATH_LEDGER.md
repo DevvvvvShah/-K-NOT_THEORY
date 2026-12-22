@@ -11,7 +11,9 @@ Rust code. "Proved" means: in a file that `L42/LemmaM/check.sh` reports as OK, a
 | Per-plane travel and debt | `-aotc -aotp -aotm` | L42/SP/Aot.lean, Plane.lean | proved |
 | Two-crossed plane gives two runs | `-stair -onemax` | LemmaM/Runs.lean | proved |
 | Lemma M; onemax; outer stair | `-stair`, `-onemax` | LemmaM/Main.lean `lemma_M`, `onemax_bottom`, `onemax_top`, `outer_stair` | proved |
-| Lemma 3 (interior planes) for prime knots | `-prime` | MathPath `PlaneStmt` | in progress |
+| Lemma 3 (interior planes) for prime knots | `-prime`, `-aotp` | MathPath/Main.lean `prime_planes` | proved, for `PlanePrime` knots |
+| One shortest word passes all the rules at once | all | MathPath/Main.lean `one_word_all_rules` | proved, for `PlanePrime` knots |
+| Lower bound | | MathPath/Main.lean `lower_bound_main` | proved from the inputs below |
 | The tau ray met: z = 1/2 crossed 4 times | `-tauz` | LemmaM/Main.lean `tauz_crossings` | proved |
 | F2, all axes, both sides, cyclic | `-plane4`, `-cycleaf` | MathPath/Face2.lean `plane4`, `no_faceG_cyclic` | proved |
 | Crankshaft, jointly with the normal form | `-crank`, `-cycleaf` | MathPath/NormalFormMain.lean `joint_normal_form` | proved |
@@ -24,12 +26,15 @@ Flags of `--preset rcFull` with no row of their own: `-pre1` and `-tauax` are we
 bound (`-aot -aotm -aotc`); `-mstonly`, `-tourcap`, `-walkc`, `-w3*`, `-gwlim` choose which valid bound is evaluated;
 `-alt`, `-adapt`, `-split` choose the end that is extended (`search_complete` holds for every choice).
 
+Everything is built by `lake build L42.MathPath.Main`.  Not part of this ledger: that the Rust program implements these
+rules and visits every word that passes them (the u2rs proofs).  `CompCert2` is about the Lean search of L42/Search.lean.
+
 Facts that stay inputs, not lemmas of the algorithm:
 - *Each target knot is prime* (`PlanePrime P`), used only by `-prime`, `-stair` at interior planes, `-aotp` with debt 4, `-plane4`'s widening.
   This is knot-table data. The Lean notion is the textbook one (Lickorish, Ch. 2) restricted to planes.
 - *The campaign's computation* (`CompCert2`) and the reference colour counts (`refCheck`), which are finite computations.
 
-## Tasks (rules as in LEMMA_M_PLAN.md, "Working rules"; statements in L42/MathPath/Defs.lean)
+## Proof plans (all done; rules as in LEMMA_M_PLAN.md, "Working rules"; statements in L42/MathPath/Defs.lean)
 
 ### Prime.lean: `theorem plane (hS : SweepStmt) (hG : GeodesicStmt) (hR : RunsStmt) : PlaneStmt`
 1. `glue`: for l an arc X..Y (ArcSimple, points with h ≤ σ hz) and lo strictly on the other side with Y::lo++[X] ArcSimple, lo ≠ [],
