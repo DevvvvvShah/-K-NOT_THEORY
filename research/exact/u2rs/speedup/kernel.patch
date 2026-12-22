@@ -1,0 +1,255 @@
+--- a/src/driver.rs	2026-12-22 06:21:16.489384817 +0000
++++ b/src/driver.rs	2026-12-22 06:33:22.014849302 +0000
+@@ -437,6 +437,7 @@
+             "walk calls={} with_ray={} dead={} sitefull={} sitefull_by_ray={} limit={} limit_with_ray={} skip={} states={}\n",
+             total.w3calls, total.w3ray, total.w3dead, total.w3full, total.w3fullray, total.w3over, total.w3overray, 0, total.w3states
+         );
++        eprintln!("hist {}", (0..50).rev().filter(|&i| total.hist[i] > 0).map(|i| format!("{}:{}", i, total.hist[i])).collect::<Vec<_>>().join(" "));
+         let mut r = 0;
+         while r <= MAXN {
+             let w = &total.w3r[r];
+--- a/src/gw3.rs	2026-12-22 06:21:16.489412269 +0000
++++ b/src/gw3.rs	2026-12-22 06:45:26.421601487 +0000
+@@ -622,6 +622,18 @@
+     /// C++: w3_dfsc (depth-first walk search; 1 = walk found, 0 = none, -1 = state limit).
+     /// Control flow: no `continue`, `break` or `return` inside a loop (Aeneas cannot translate them);
+     /// the loop over the six directions stops through the flag `found`.
++    /// self-consistency: the corner (l1, k) made by the walk itself needs its psi site visited, too. Another visit of the
++    /// site by the walk is at least 5 steps away (3 steps would contain a U-turn).
++    fn self_ok(&mut self, q: i32, l1: i32, k: i32, r: i32, m2: u32, h: i32, d1: i32) -> bool {
++        if l1 >= 6 { return true; }
++        let s = psi_site(q - DELTA[l1 as usize], l1, k, r);
++        if s < 0 { return true; }
++        let ci = self.cinf[s as usize];
++        if ci & 0x80 != 0 { return self.occupied_pub(s); }
++        if mdist(self.hd, s) + 7 + h <= self.gw.w_r { return true; }
++        let hs = if crate::redlib::sc() >= 2 { self.w_hc(s, m2 | ci as u32) } else { mdist(s, self.tl) };
++        d1 + 5 + hs <= self.gw.w_r
++    }
+     fn w3_dfsc(&mut self, q: i32, mask: u32, d: usize, l1: i32, l2: i32, a: u32) -> i32 {
+         self.gw.w_states += 1;
+         if self.gw.w_states > self.c.gwlim || self.gw.w_cins > ((GHC * 3) >> 2) as i32 - 8 {
+@@ -631,6 +643,7 @@
+         if d == 0 {
+             self.gw.w_dead1 = 0;
+         }
++        let sc = crate::redlib::sc();
+         let mut nb = [0i32; 6];
+         let mut hv = [0i32; 6];
+         let mut kd = [0i32; 6];
+@@ -658,7 +671,7 @@
+                     if ci & 0x80 == 0 {
+                         let m2 = mask | ci as u32;
+                         let h = self.w_hc(r, m2);
+-                        if d as i32 + 1 + h <= self.gw.w_r {
++                        if d as i32 + 1 + h <= self.gw.w_r && (sc == 0 || self.self_ok(q, l1, k, r, m2, h, d as i32 + 1)) {
+                             let a2 = a + (1u32 << (5 * (k >> 1)));
+                             if self.wc_pass(r, m2, a2, d as i32 + 1) {
+                                 let lk = (if l1 < 6 { l1 } else { 0 }) * 6 + k;
+@@ -998,9 +1011,12 @@
+             }
+             a += 1;
+         }
+-        let mut a = 0;
+-        while a < nn && status == 0 {
++        let mut pass = 0; let mut a = 0;
++        while (a < nn || pass == 0) && status == 0 {
++            if a >= nn { pass = 1; a = 0; if nn == 0 { break; } }
+             let oi = self.pend[li][a] as usize;
++            if self.obs[oi].lib != (pass == 1) { a += 1; continue; }
++            if pass == 1 && (m + self.obs[oi].cnt > 64 || k + 1 >= 224) { a += 1; continue; }
+             let mut b = 0u64;
+             let mut u = 0;
+             while u < self.obs[oi].cnt && status == 0 {
+--- a/src/lib.rs	2026-12-22 06:21:16.489447647 +0000
++++ b/src/lib.rs	2026-12-22 06:29:38.753772145 +0000
+@@ -7,3 +7,5 @@
+ pub mod gw3;
+ pub mod reducer;
+ pub mod search;
++
++pub mod redlib;
+--- a/src/search.rs	2026-12-22 06:21:16.489489599 +0000
++++ b/src/search.rs	2026-12-22 06:45:26.422557456 +0000
+@@ -14,6 +14,7 @@
+ #[derive(Clone)]
+ pub struct Ob {
+     pub cnt: usize,
++    pub lib: bool,
+     pub c1: [i32; 3],
+     pub cm: [u64; 3],
+     pub site: [i32; MAXN],
+@@ -21,7 +22,7 @@
+ 
+ impl Ob {
+     pub fn new() -> Ob {
+-        Ob { cnt: 0, c1: [0; 3], cm: [0; 3], site: [0; MAXN] }
++        Ob { cnt: 0, lib: false, c1: [0; 3], cm: [0; 3], site: [0; MAXN] }
+     }
+ }
+ 
+@@ -65,6 +66,7 @@
+     pub w3states: u64,
+     pub w3ray: u64,
+     pub w3r: [[u64; 5]; MAXN + 1],
++    pub hist: [u64; 64],
+ }
+ 
+ impl Stats {
+@@ -72,7 +74,7 @@
+         Stats {
+             ntest: 0, nodes: 0, closed: 0, cand: 0, surv: 0, bfs_over: 0, giveup: 0, taudec: 0, tauob: 0,
+             tauleaf: 0, w3calls: 0, w3wit: 0, w3wit2: 0, w3d1: 0, w3dead: 0, w3full: 0, w3fullray: 0,
+-            w3over: 0, w3overray: 0, w3states: 0, w3ray: 0, w3r: [[0; 5]; MAXN + 1],
++            w3over: 0, w3overray: 0, w3states: 0, w3ray: 0, w3r: [[0; 5]; MAXN + 1], hist: [0; 64],
+         }
+     }
+     /// C++: Stats::add.
+@@ -96,7 +98,7 @@
+         self.w3fullray += o.w3fullray;
+         self.w3over += o.w3over;
+         self.w3overray += o.w3overray;
+-        self.w3states += o.w3states;
++        self.w3states += o.w3states; for i in 0..64 { self.hist[i] += o.hist[i]; }
+         self.w3ray += o.w3ray;
+         let mut r = 0;
+         while r <= MAXN {
+@@ -304,6 +306,7 @@
+         self.lb[(OFS + k) as usize]
+     }
+     #[inline(always)]
++    pub fn occupied_pub(&self, p: i32) -> bool { self.occ[p as usize] != 0 }
+     fn occupied(&self, p: i32) -> bool {
+         self.occ[p as usize] != 0
+     }
+@@ -316,6 +319,12 @@
+ 
+     /// C++: Search::owed.
+     pub fn owed(&self, a: usize) -> i32 {
++        if crate::redlib::om() {
++            let mn = imin(self.cmn[a], self.nlo[a]); let mx = imax(self.cmx[a], self.nhi[a]);
++            let mut best = 1 << 20;
++            for ch in 0..4 { let (pt, pb) = Self::om_ch(ch, mn, mx); let mut s = 0; let mut p = mn; while p < mx { s += self.owed_plane_c(a, p, mn, mx, pt, pb); p += 1; } if s < best { best = s; } if mx - mn < 2 { break; } }
++            return best;
++        }
+         let mut t = 0;
+         let mn = imin(self.cmn[a], self.nlo[a]);
+         let mx = imax(self.cmx[a], self.nhi[a]);
+@@ -770,6 +779,16 @@
+         (tq, lo, hi)
+     }
+ 
++    /// one-maximum rule (Lemma M): the plane chosen at the top and at the bottom to be crossed 4 times
++    fn om_ch(ch: i32, mn: i32, mx: i32) -> (i32, i32) { if mx - mn < 2 { (1000, 1000) } else { (mx - 1 - (ch & 1), mn + (ch >> 1)) } }
++    #[inline(always)]
++    fn owed_plane_c(&self, a: usize, p: i32, mn: i32, mx: i32, pt: i32, pb: i32) -> i32 {
++        if p < mn || p >= mx { return 0; }
++        let c = self.crs[a][(p + 32) as usize]; let bl = self.badl[a][(mn + 32) as usize] != 0; let bh = self.badl[a][(mx + 32) as usize] != 0;
++        let req = if p == pt || p == pb || (p == mn && bl) || (p == mx - 1 && bh) || (a == 2 && self.zr4 != 0 && p == 0) { 4 } else { 2 };
++        if c >= req { c & 1 } else { req - c }
++    }
++
+     /// C++: owed_plane.
+     #[inline(always)]
+     fn owed_plane(&self, a: usize, p: i32, mn: i32, mx: i32) -> i32 {
+@@ -809,6 +828,15 @@
+         let mx = imax(self.cmx[q], self.nhi[q]);
+         let a = imin(l, mn);
+         let b = imax(h, mx);
++        if crate::redlib::om() {
++            let mut best = 1 << 20;
++            for ch in 0..4 { let (pt, pb) = Self::om_ch(ch, mn, mx); let mut t0 = 0; let mut t1 = 0; let mut p = a;
++                while p < b { let ow = self.owed_plane_c(q, p, mn, mx, pt, pb);
++                    let s0 = c0 <= p; let sl = l <= p; let sh = h <= p; let st_ = ct <= p;
++                    t0 += imax((s0 != sl) as i32 + (sl != sh) as i32 + (sh != st_) as i32, ow); t1 += imax((s0 != sh) as i32 + (sh != sl) as i32 + (sl != st_) as i32, ow); p += 1; }
++                best = imin(best, imin(t0, t1)); if mx - mn < 2 { break; } }
++            return best;
++        }
+         let mut tot0 = 0;
+         let mut tot1 = 0;
+         let mut p = a;
+@@ -1596,6 +1624,7 @@
+             }
+             a += 1;
+         }
++        let no0 = nn;
+         let e = self.lt(li);
+         let (ok, nn1) = self.upd_curtain(side, li, ofa, ola, t, nn, e);
+         if !ok {
+@@ -1613,6 +1642,37 @@
+         if !ok {
+             return false;
+         }
++        let mut nn = nn;
++        {
++            let mut a = no0; while a < nn { let o = self.pend[t][a] as usize; self.obs[o].lib = false; a += 1; }
++        }
++        let l = crate::redlib::lib();
++        if l.m > 0 && !self.collect_on {
++            let mut code = 0usize; let mut pw = 1usize; let mut m = 1usize;
++            loop {
++                if m > l.m { break; }
++                let j = if side == 0 { li - m as i32 + 1 } else { li + m as i32 - 1 };
++                if j < -self.nt || j > self.nh - 1 { break; }
++                let x = self.lt(j) as usize;
++                if side == 0 { code += x * pw; pw *= 6; } else { code = code * 6 + x; }
++                if m >= 2 {
++                    let ix = l.idx[m][code] as usize;
++                    if ix != 0 {
++                        let base = if side == 0 { self.pp(j) } else { self.pp(li) };
++                        for s in &l.lists[ix] {
++                            if self.nobs + 4 >= PW { break; }
++                            let oi = self.nobs; let mut c = 0; let mut hit = false;
++                            for q in s { let p = base + q; if self.occupied(p) { hit = true; break; } if self.is_allowed(p) { self.obs[oi].site[c] = p; c += 1; } }
++                            if hit { continue; }
++                            if c == 0 { self.st.taudec += 1; return false; }
++                            self.obs[oi].cnt = c; self.obs[oi].lib = true; ob_masks(&mut self.obs[oi]);
++                            self.pend[t][nn] = oi as i32; nn += 1; self.nobs += 1;
++                        }
++                    }
++                }
++                m += 1;
++            }
++        }
+         self.npend[t] = nn;
+         // reach and two free neighbours for every pending obligation
+         if !self.obs_fine_from(t, 0, nn, r1) {
+@@ -1895,6 +1955,14 @@
+         if self.c.cycleaf && !self.cyc_ok() {
+             return;
+         }
++        {
++            let l = crate::redlib::lib(); let n = self.c.n as usize; let mut m = 2;
++            while m <= l.m { let mut i = 0; while i < n {
++                let mut code = 0usize; let mut j = 0; while j < m { code = code * 6 + self.dirs[(i + j) % n] as usize; j += 1; }
++                let ix = l.idx[m][code] as usize;
++                if ix != 0 { let b = self.pos[i]; for s in &l.lists[ix] { if !s.iter().any(|q| self.occupied(b + q)) { return; } } }
++                i += 1; } m += 1; }
++        }
+         if self.c.tau != 0 && self.c.tauleaf && self.tau_leaf_cut() {
+             self.st.tauleaf += 1;
+             return;
+@@ -2310,6 +2378,7 @@
+             return;
+         }
+         if t >= self.replay_len {
++            self.st.hist[(r - 1) as usize] += 1;
+             self.st.nodes += 1;
+         }
+         let sv = self.step_push(side, d, t, nx, au);
+@@ -2410,12 +2479,14 @@
+ 
+     /// C++: collect_prefixes. The prefixes are left in self.collected.
+     pub fn collect_prefixes(&mut self, depth: i32) {
++        // research: the task list is always that of rcMain, so that samples are comparable
++        let keep = self.c.clone(); self.c.prime = false; self.c.stair = false; self.c.face = false; self.c.plane4 = false; self.c.crank = false; self.c.tau = 0; self.c.pre1 = false; self.c.ax1d = false;
+         self.start();
+         self.split_depth = depth;
+         self.collect_on = true;
+         self.collected.clear();
+         self.dfs();
+-        self.collect_on = false;
++        self.collect_on = false; self.c = keep;
+         self.split_depth = -1;
+     }
+ }

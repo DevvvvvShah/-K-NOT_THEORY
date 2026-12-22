@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Per-declaration checking of the u2rs Lean proofs.  One capped lean process per check.
+
+  lf.py ls FILE                    declarations: line, name
+  lf.py check FILE NAME [-g]       check one declaration, everything before it stubbed (-g: full messages)
+  lf.py checkall FILE [FROM]       check every proof of FILE in turn (from declaration FROM on)
+  lf.py isolate FILE NAME [--from LINE] [-d N]
+                                   find what blows up: each branch alone with its siblings `sorry`, down to the
+                                   line; --from starts at the branch on LINE, -d stops after N levels
+  lf.py verify FILE...             real `lake build` of the module: errors, sorries, non-standard axioms
+  lf.py reset                      delete all stubs and rebuild them
+Options: --mem MB (default 9000; isolate 1500, so that a blow-up is cut short)  --timeout S (default 900)  --root DIR (the lean/ directory)
+FILE is relative to lean/ (U2rs/Proofs/X.lean), or just X or WalkDfs/X.
+A check is OK only if lean exits 0, the marker after the declaration was reached, and it has no sorry.
+Every other end (ERROR SORRY MEMORY TIMEOUT CRASH) prints the reason and exits 1.
+OK still trusts the earlier declarations and the imports: finish a file with `verify`.
+"""
+import fcntl, hashlib, json, os, pathlib, re, signal, subprocess, sys, threading, time
+S = pathlib.Path(__file__).resolve().parent
+R = pathlib.Path(os.environ.get('LF_ROOT', S.parents[1]/'lean'))
+TOOLCHAIN = (S.parents[1]/'lean/lean-toolchain').read_text().strip().replace('/', '--').replace(':', '---')
+BIN = os.path.expanduser(f'~/.elan/toolchains/{TOOLCHAIN}/bin/')
+MEM, TMO = 9000, 900
+DONE = 'LF_REACHED_END'
+STD = 'propext Classical.choice Quot.sound'.split()
+
+def work(): return S/'work'/hashlib.md5(str(R).encode()).hexdigest()[:6]
+def ov(): return work()/'ov'
+def built(rel): return R/'.lake/build/lib/lean'/(rel[:-5] + '.olean')
+def rel_of(f):
+    f = f[:-5] if f.endswith('.lean') else f
+    for c in (f, 'U2rs/Proofs/' + f):
+        if (R/(c + '.lean')).exists(): return c + '.lean'
+    sys.exit(f'no such file: {f}')
+
+# ---------------------------------------------------------------- running lean
+def others(me=()):
+    out = []
+    for p in pathlib.Path('/proc').iterdir():
+        if not p.name.isdigit(): continue
+        try:
+            a = (p/'cmdline').read_bytes().split(b'\0'); st = (p/'stat').read_text().rsplit(')', 1)[1].split()[0]
+        except OSError: continue
+        if st != 'Z' and a and a[0].rsplit(b'/', 1)[-1] in (b'lean', b'lake'): out.append(int(p.name))
+    return out
+
+_lock = None
+def lock():
+    """One lean at a time: take our lock, then wait until no other lean/lake runs."""
+    global _lock
+    if _lock: return
+    f = open(S/'lock', 'w'); told = False
+    while True:
+        try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+        except OSError:
+            if not told: print('waiting for another lf.py ...', flush=True); told = True
+            time.sleep(1)
+    _lock = f; told = False
+    while (o := others()):
+        if not told: print(f'waiting for running lean/lake {o} ...', flush=True); told = True
+        time.sleep(1)
+
+def tree_rss(root):
+    """anonymous memory (MB) of the process tree; mapped .olean files are not counted"""
+    kids = {}
+    for p in pathlib.Path('/proc').iterdir():
+        if p.name.isdigit():
+            try: kids.setdefault(int((p/'stat').read_text().rsplit(')', 1)[1].split()[1]), []).append(int(p.name))
+            except OSError: pass
+    tot = 0; todo = [root]
+    while todo:
+        x = todo.pop(); todo += kids.get(x, [])
+        try: tot += int(re.search(r'RssAnon:\s+(\d+)', pathlib.Path(f'/proc/{x}/status').read_text())[1])
+        except (OSError, TypeError): pass
+    return tot // 1024
+
+def run(cmd, cwd, env, mem, tmo):
+    """(status, exit code, output, seconds, peak MB); status is '' MEMORY or TIMEOUT"""
+    lock(); t = time.time(); peak = 0; status = ''
+    log = work()/'out.txt'
+    with open(log, 'wb') as f:
+        p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            while p.poll() is None:
+                peak = max(peak, tree_rss(p.pid))
+                if peak > mem: status = 'MEMORY'
+                elif time.time() - t > tmo: status = 'TIMEOUT'
+                if status: break
+                time.sleep(.1)
+        finally:
+            if p.poll() is None:
+                try: os.killpg(p.pid, signal.SIGKILL)
+                except OSError: pass
+            p.wait()
+    return status, p.returncode, log.read_bytes().decode('utf-8', 'replace'), time.time() - t, peak
+
+def env():
+    pf = work()/'leanpath'
+    if not pf.exists():
+        r = subprocess.run([BIN + 'lake', 'env', 'printenv', 'LEAN_PATH'], cwd=R, capture_output=True, text=True)
+        if r.returncode: sys.exit('lake env failed: ' + r.stderr[-500:])
+        pf.write_text(r.stdout.strip())
+    own = str(R/'.lake/build')
+    return dict(os.environ, LEAN_PATH=':'.join([str(ov())] + [x for x in pf.read_text().split(':') if not x.startswith(own)]))
+
+def lean(args, mem, tmo):
+    st, rc, out, s, peak = run([BIN + 'lean', '--json', f'-M{mem + 6000}'] + args, work()/'src', env(), mem, tmo)
+    msgs, junk = [], []
+    for l in out.split('\n'):
+        try: msgs.append(json.loads(l)) if l.startswith('{') else l.strip() and junk.append(l)
+        except ValueError: junk.append(l)
+    txt = ' '.join(junk + [m['data'] for m in msgs if m['severity'] == 'error'])
+    if not st and 'excessive memory consumption' in txt: st = 'MEMORY'
+    if not st and rc not in (0, 1): st = 'CRASH'
+    return st, rc, msgs, junk, s, peak
+
+# ---------------------------------------------------------------- sources
+KW = r'(?:(?:private|protected|noncomputable|scoped|local|unsafe|partial)\s+)*(?:theorem|lemma|def|abbrev|instance|structure|inductive|class|example)\b'
+def chunks(text):
+    """[[first line, name or None, text]]: the top-level commands"""
+    L = text.split('\n'); out = []; cur = []; start = 1; depth = 0; pend = False
+    for i, l in enumerate(L, 1):
+        top = depth == 0 and l[:1] not in ('', ' ', '\t', '|', ')', '}', ']') and not l.startswith('--') \
+            and not re.match(r'(termination_by|decreasing_by|where|deriving)\b', l)
+        if top and not pend:
+            if cur: out.append([start, None, '\n'.join(cur)])
+            cur = []; start = i
+        cur.append(l); depth += l.count('/-') - l.count('-/')
+        if top or pend:
+            s = '\n'.join(cur); s2 = re.sub(r'/-.*?-/', '', s, flags=re.S)
+            pend = depth > 0 or '/-!' not in s and bool(re.fullmatch(r'\s*(@\[[^\]]*\]|set_option [^\n]* in|\s)*\s*', s2))
+    if cur: out.append([start, None, '\n'.join(cur)])
+    for c in out:
+        m = re.match(r'\s*(?:@\[[^\]]*\]\s*|set_option [^\n]* in\s*)*' + KW + r'\s+([^\s({\[:]+)', re.sub(r'/-.*?-/', '', c[2], flags=re.S))
+        c[1] = m.group(1) if m else None
+    return out
+
+def imports(rel): return [m.replace('.', '/') + '.lean' for m in re.findall(r'^(?:public )?(?:meta )?import (?:all )?(U2rs\S*)', (R/rel).read_text(), re.M)]
+
+# ---------------------------------------------------------------- stubs
+def link(rel):
+    for f in built(rel).parent.glob(built(rel).stem + '.*'):
+        if '.olean' in f.name or f.suffix == '.ir':
+            d = ov()/f.relative_to(R/'.lake/build/lib/lean'); d.parent.mkdir(parents=True, exist_ok=True)
+            if d.is_symlink() or d.exists(): d.unlink()
+            d.symlink_to(f)
+
+_key = {}
+def ready(rel):
+    """Make the import `rel` available in the overlay: the real olean if it is newer than its source, else a stub."""
+    if rel in _key: return _key[rel]
+    deps = [ready(d) for d in imports(rel)]
+    src = R/rel; b = built(rel); o = ov()/(rel[:-5] + '.olean'); kf = ov()/(rel[:-5] + '.key')
+    if 'Proofs' not in rel or b.exists() and b.stat().st_mtime >= src.stat().st_mtime and not any(d.startswith('stub') for d in deps):
+        if not b.exists(): sys.exit(f'{b} missing: build it with lake first')
+        k = f'real {b.stat().st_mtime_ns}'
+        if not (kf.exists() and kf.read_text() == k and o.exists()): link(rel); kf.write_text(k)
+    else:
+        text = src.read_text(); k = 'stub ' + hashlib.md5((text + '|'.join(deps)).encode()).hexdigest()
+        if not (kf.exists() and kf.read_text() == k and o.exists()):
+            c = work()/'src'/rel; c.parent.mkdir(parents=True, exist_ok=True); c.write_text(text)
+            tmp = work()/'stub.olean'; tmp.unlink(missing_ok=True); kf.unlink(missing_ok=True)
+            st, rc, msgs, junk, s, peak = lean(['-R', str(work()/'src'), '-Ddebug.byAsSorry=true', '-o', str(tmp), str(c)], 9000, 600)
+            errs = [m for m in msgs if m['severity'] == 'error']
+            if st or rc or not tmp.exists():
+                print(f'FAIL cannot stub {rel}: {st or "ERROR"} (fix these syntax/statement errors first)')
+                for m in errs[:10]: print(f"-- {rel}:{m['pos']['line']}: {m['data'][:300]}")
+                for l in junk[-3:]: print('--', l[:300])
+                sys.exit(1)
+            if o.is_symlink() or o.exists(): o.unlink()
+            o.parent.mkdir(parents=True, exist_ok=True); os.replace(tmp, o); kf.write_text(k)
+            print(f'stub {rel} {s:.0f}s {peak} MB', flush=True)
+    _key[rel] = k
+    return k
+
+def reset():
+    import shutil
+    shutil.rmtree(work(), ignore_errors=True); init(); t = time.time()
+    bad = []
+    for f in sorted((R/'U2rs/Proofs').rglob('*.lean')):
+        try: ready(str(f.relative_to(R)))
+        except SystemExit: bad.append(str(f.relative_to(R)))
+    print(f'ready: {len(_key)} modules, {sum(k.startswith("stub") for k in _key.values())} stubs, {time.time()-t:.0f}s' + (f'; NOT ready: {bad}' if bad else ''))
+    return not bad
+
+def init():
+    for d in ('ov', 'src'): (work()/d).mkdir(parents=True, exist_ok=True)
+
+# ---------------------------------------------------------------- check
+def attempt(rel, name, body=None, mem=None, tmo=None):
+    """dict(status, errs, secs, peak, junk); body replaces the text of the declaration"""
+    for d in imports(rel): ready(d)
+    cs = chunks((R/rel).read_text()); k = next((i for i, c in enumerate(cs) if c[1] == name), None)
+    if k is None: sys.exit(f'no declaration {name} in {rel}; see: lf.py ls {rel}')
+    pre = '\n'.join(c[2] for c in cs[:k]); imp = re.findall(r'^import .*$', pre, re.M)
+    pre = re.sub(r'^import .*$', '', pre, flags=re.M)
+    # options sit on one line with the first command so that line numbers stay those of FILE
+    head = '\n'.join(imp) + ('\n' + 'set_option debug.byAsSorry true' + pre[len(imp) - 1:] if imp else pre)
+    head = head + '\nset_option debug.byAsSorry false\n'
+    f = work()/'src'/'Check.lean'
+    f.write_text(head + (body or cs[k][2]) + f'\nrun_cmd Lean.logInfo "{DONE}"\n')
+    first = head.count('\n') + 1; off = cs[k][0] - first
+    st, rc, msgs, junk, s, peak = lean([str(f)], mem or MEM, tmo or TMO)
+    errs = [m for m in msgs if m['severity'] == 'error']
+    if not st:
+        if errs: st = 'ERROR'
+        elif rc or not any(m['data'].strip() == DONE for m in msgs): st = 'CRASH'      # never a pass without the marker
+        # the declaration's own text: lean's warning also fires for sorries inherited from stubbed statements
+        elif re.search(r'\b(sorry|sorryAx|admit|stop)\b', re.sub(r'/-.*?-/|--[^\n]*', '', body or cs[k][2], flags=re.S)): st = 'SORRY'
+        else: st = 'OK'
+    E = [(m['pos']['line'] + off if m['pos']['line'] >= first else f"PREFIX {m['pos']['line']}", m['pos']['column'], m['data']) for m in errs]
+    return dict(status=st, errs=E, secs=s, peak=peak, junk=junk, rc=rc)
+
+def line(name, r): return f"{r['status']:8}{name}  {len(r['errs'])} errors  {r['secs']:.1f}s  {r['peak']} MB"
+
+def check(rel, name, full=False, brief=False):
+    r = attempt(rel, name); print(line(name, r), flush=True)
+    if r['status'] in ('CRASH', 'MEMORY', 'TIMEOUT'): print(f"-- NOT CHECKED: {r['status']}, lean exit code {r['rc']}", *r['junk'][-3:], sep='\n-- ')
+    if not brief:
+        for l, c, d in r['errs']: print(f'-- line {l}:{c}: ' + (d if full else d[:700]))
+    return r['status'] == 'OK'
+
+# ---------------------------------------------------------------- isolate
+def arms(L, lo, hi):
+    """outermost branches in lines [lo, hi): (first, last+1, kind, column). A branch is a `·`, `| p =>` or `.. by` block."""
+    out = []; i = lo
+    while i < hi:
+        l = L[i]; ind = len(l) - len(l.lstrip()); m = re.match(r'\s*(·|\|)\s', l)
+        k = '·' if m and m[1] == '·' else '|' if m and '=>' in l else 'by' if re.search(r'(:= by|\bfrom by)$', l) else None
+        j = i + 1
+        while j < hi and (not L[j].strip() or len(L[j]) - len(L[j].lstrip()) > ind): j += 1
+        if k and sum(bool(x.strip()) for x in L[i:j]) >= 4: out.append((i, j, k)); i = j
+        else: i += 1
+    return out
+
+def stubbed(L, a):
+    i, j, k = a; l = L[i]
+    h = l[:l.index('·') + 1] if k == '·' else l[:l.index('=>') + 2] if k == '|' else l
+    return [h + ' sorry'] + [''] * (j - i - 1)
+
+def isolate(rel, name, depth, at=None):
+    c = next((c for c in chunks((R/rel).read_text()) if c[1] == name), None)
+    if not c: sys.exit(f'no declaration {name}')
+    L = c[2].split('\n'); off = c[0]
+    p0 = next((i for i, l in enumerate(L) if re.search(r':= by\s*$', l) and not re.match(r'\s*(have|obtain|let|suffices)\b', l)), 0)
+    def cut(lo, hi, base, ind):
+        """no branches left: bisect for the first tactic whose prefix `t1 .. ti; sorry` blows up"""
+        T = [i for i in range(lo, hi) if L[i].strip()]
+        col = min(len(L[i]) - len(L[i].lstrip()) for i in T); T = [i for i in T if len(L[i]) - len(L[i].lstrip()) == col]
+        def bad(n):                      # keep the first n tactics
+            e = T[n] if n < len(T) else hi
+            r = attempt(rel, name, '\n'.join(base[:e] + ([' ' * col + 'sorry'] if n < len(T) else []) + [''] * (hi - e) + base[hi:]))
+            print(f"{ind}{r['status']:8}{r['secs']:6.1f}s {r['peak']:6} MB  first {n} of {len(T)} tactics (to line {e+off-1})", flush=True)
+            return r['status'] in ('MEMORY', 'TIMEOUT', 'CRASH')
+        if not bad(len(T)): print(ind + 'no blow-up here'); return
+        a, b = 0, len(T)
+        while b - a > 1:
+            m = (a + b) // 2
+            if bad(m): b = m
+            else: a = m
+        print(f'{ind}-> blow-up starts with line {T[b-1]+off}: {L[T[b-1]].strip()[:100]}')
+    def go(lo, hi, d, base):
+        A = arms(L, lo, hi)
+        if not A: return cut(lo, hi, base, '   ' * (depth - d))
+        ind = '   ' * (depth - d); res = []
+        def live(keep):
+            M = list(base)
+            for a in A:
+                if a != keep: M[a[0]:a[1]] = stubbed(L, a)
+            return M
+        r = attempt(rel, name, '\n'.join(live(None)))
+        print(f"{ind}{r['status']:8}{r['secs']:6.1f}s {r['peak']:6} MB  all {len(A)} branches in {lo+off}-{hi+off-1} stubbed", flush=True)
+        if r['status'] in ('MEMORY', 'TIMEOUT', 'CRASH'):       # blows up without any branch: look at the plain lines
+            return cut(lo, hi, live(None), ind)
+        for a in sorted(A, key=lambda a: a[1] - a[0]):
+            if d > 1 and len(res) == len(A) - 1 and not any(x[0] for x in res):   # the rest are fine: blame the last, unrun
+                res.append((True, 0, 0, a)); break
+            r = attempt(rel, name, '\n'.join(live(a))); res.append((r['status'] in ('MEMORY', 'TIMEOUT', 'CRASH'), r['peak'], r['secs'], a))
+            print(f"{ind}{r['status']:8}{r['secs']:6.1f}s {r['peak']:6} MB  only {a[0]+off}-{a[1]+off-1}: {L[a[0]].strip()[:70]}", flush=True)
+            if r['status'] == 'ERROR': print(f"{ind}        line {r['errs'][0][0]}: {r['errs'][0][2][:120]!r}")
+        if d > 1:
+            w = max(res)[3]; M = live(w); print(f'{ind}-> next: {w[0]+off}-{w[1]+off-1}: {L[w[0]].strip()[:70]}', flush=True)
+            go(w[0] + 1, w[1], d - 1, M)
+    lo, hi, base = p0 + 1, len(L), list(L)
+    while at:                               # --from LINE: go down to the innermost branch that starts at or before LINE
+        A = arms(L, lo, hi); w = next((a for a in A if a[0] <= at - off < a[1]), None)
+        if not w: break
+        for a in A:
+            if a != w: base[a[0]:a[1]] = stubbed(L, a)
+        lo, hi = w[0] + 1, w[1]
+        if w[0] == at - off: break
+    go(lo, hi, depth, base)
+
+# ---------------------------------------------------------------- verify
+def verify(rels):
+    ok = True
+    for rel in rels:
+        mod = rel[:-5].replace('/', '.')
+        st, rc, out, s, peak = run([BIN + 'lake', 'build', mod], R, dict(os.environ, LEAN_NUM_THREADS='2'), MEM, max(TMO, 3600))
+        bad = re.findall(r'^error: .*(?:\n(?!error|warning|info|⚠|✖|✔|ℹ).*){0,6}', out, re.M)
+        done = not st and rc == 0 and built(rel).exists() and built(rel).stat().st_mtime >= (R/rel).stat().st_mtime
+        ax = ''
+        if done:
+            f = work()/'src'/'Ax.lean'
+            f.write_text(f'import {mod}\nopen Lean in\nrun_cmd do\n  let env ← getEnv\n  let some m := env.getModuleIdx? `{mod} | throwError "no module"\n  let mut n : Nat := 0\n'
+                '  for c in (env.header.moduleData[m.toNat]!).constNames do\n    if let some (.thmInfo _) := env.find? c then\n      n := n + 1\n'
+                f'      let bad := (← Elab.Command.liftCoreM (collectAxioms c)).filter (fun a => a ∉ [{", ".join("`" + a for a in STD)}])\n'
+                '      if bad.size > 0 then logError m!"{c} uses {bad.toList}"\n' f'  logInfo m!"{DONE} {{n}}"\n')
+            p = (work()/'leanpath'); e = env(); e['LEAN_PATH'] = p.read_text()
+            st2, rc2, o2, s2, pk = run([BIN + 'lean', '--json', str(f)], R, e, MEM, 600)
+            m = [json.loads(l) for l in o2.split('\n') if l.startswith('{')]
+            bad = [x['data'] for x in m if x['severity'] == 'error']; n = [x['data'] for x in m if DONE in x['data']]
+            if st2 or not n: done = False; bad.append(f'axiom check did not finish: {st2} {rc2} {o2[-300:]}')
+            else: ax = f"  {n[0].split()[-1]} theorems, axioms standard" if not bad else ''
+        good = done and not bad; ok &= good
+        print(f"{'VERIFIED' if good else 'FAILED'} {mod}  {s:.0f}s  peak {peak} MB{ax}" + ('' if good else f'  {st or "exit code " + str(rc)}'), flush=True)
+        for b in bad[:20]: print('-- ' + b[:900])
+        if not good and not bad: print(out[-800:])
+    return ok
+
+def main():
+    global MEM, TMO, R
+    a = sys.argv[1:]; full = '-g' in a; a = [x for x in a if x != '-g']; d = 2
+    def opt(n, f):
+        nonlocal a
+        if n in a: i = a.index(n); v = f(a[i + 1]); a = a[:i] + a[i + 2:]; return v
+    MEM = opt('--mem', int) or (1500 if a[:1] == ['isolate'] else MEM); TMO = opt('--timeout', int) or TMO; R = opt('--root', pathlib.Path) or R; d = opt('-d', int) or 99; at = opt('--from', int)
+    if not a or a[0] not in ('ls', 'check', 'checkall', 'isolate', 'verify', 'reset'): print(__doc__); return 2
+    init(); op = a[0]
+    if op == 'reset': return 0 if reset() else 1
+    if op == 'verify': return 0 if verify([rel_of(f) for f in a[1:]]) else 1
+    rel = rel_of(a[1]); cs = chunks((R/rel).read_text())
+    if op == 'ls': [print(l, n) for l, n, t in cs if n]; return 0
+    if op == 'check': return 0 if check(rel, a[2], full) else 1
+    if op == 'isolate': isolate(rel, a[2], d, at); return 0
+    names = [n for l, n, t in cs if n and re.search(r'^[^/\n]*\b(theorem|lemma)\b', re.sub(r'/-.*?-/', '', t, flags=re.S), re.M) and 'by' in t]
+    if len(a) > 2: names = names[names.index(a[2]):]
+    bad = [n for n in names if not check(rel, n, full, brief=not full)]
+    print(f'{len(names)} checked, {len(names)-len(bad)} OK, {len(bad)} not OK' + (': ' + ' '.join(bad) if bad else '')); return 1 if bad else 0
+
+if __name__ == '__main__': sys.exit(main())

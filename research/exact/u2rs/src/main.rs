@@ -40,6 +40,7 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
             // the run configurations of L42/Targets.lean, with the flags vol-run.yml gives them;
             // later options override. rcAotp and rcPlaneAotp have no u2rs counterpart.
             "--preset" => {
+                let mut full = false;
                 i += 1;
                 if i >= args.len() {
                     return Err("missing option value".to_string());
@@ -47,7 +48,10 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
                 match args[i].as_str() {
                     "rcMain" => {}
                     "rcPlane" => c.prime = true,
-                    other => return Err(format!("unknown --preset {:?} (rcMain or rcPlane)", other)),
+                    // every prune of the C++ production runs, plus the composed-move library (-lib). Soundness:
+                    // -prime/-stair/-plane4/-aotp assume the knot is prime (Lemma 3, PlaneHyp); see speedup/README.md.
+                    "rcFull" => full = true,
+                    other => return Err(format!("unknown --preset {:?} (rcMain, rcPlane or rcFull)", other)),
                 }
                 c.mstonly = true;
                 c.reduce = false;
@@ -73,6 +77,26 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
                 w3nb = 4;
                 c.w3inc = 2;
                 c.gwlim = 100000;
+                if full {
+                    c.prime = true;
+                    c.stair = true;
+                    c.aotc = true;
+                    c.aotp = true;
+                    c.face = true;
+                    c.plane4 = true;
+                    c.crank = true;
+                    c.cycleaf = true;
+                    c.tau = 1;
+                    c.tauz = true;
+                    c.tauax = true;
+                    c.ax1d = true;
+                    c.hkk = 5;
+                    c.hkw = true;
+                    c.pre1 = true;
+                    c.tour = true;
+                    c.reduce = true;
+                    c.lib = true;
+                }
             }
             "-alt" => c.alt = arg_i(args, &mut i)? as i32,
             "-aot" => c.aot = true,
@@ -158,6 +182,7 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
             "-w3ent" => w3ent = arg_i(args, &mut i)?,
             "-w3inc" => c.w3inc = arg_i(args, &mut i)? as i32,
             "-pre1" => c.pre1 = true,
+            "-lib" => c.lib = true,
             "-walkc" => walkc = arg_i(args, &mut i)?,
             "-gwv" => gwv = arg_i(args, &mut i)?,
             "-gwlim" => c.gwlim = arg_i(args, &mut i)? as u64,

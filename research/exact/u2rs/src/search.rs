@@ -3,6 +3,7 @@
 //! bound is in gw3.rs).
 
 use crate::cfg::*;
+use crate::libtab::*;
 use crate::reducer::Reducer;
 
 /// Extends the interval [lo, hi] to contain c.
@@ -1578,6 +1579,168 @@ impl Search {
         (true, nn)
     }
 
+    // ---------------- composed-move library (-lib) ----------------
+
+    /// The first index i with LIB_KEY[i] >= key (binary search; LIB_N if none).
+    fn lib_find(key: i32) -> usize {
+        let mut lo = 0usize;
+        let mut hi = LIB_N;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if LIB_KEY[mid] < key {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+
+    /// The obligation of library entry i for the arc whose first vertex is base: fills obs[oi] with the free allowed
+    /// cells. Returns 1 satisfied (a cell is a vertex), -1 impossible (no cell left), 0 pending. As crank_row.
+    fn lib_row(&mut self, base: i32, i: usize, oi: usize) -> i32 {
+        self.obs[oi].cnt = 0;
+        let nc = LIB_NC[i] as usize;
+        let mut res = 0;
+        let mut k = 0;
+        while k < nc && res == 0 {
+            let s = base + LIB_C[4 * i + k];
+            if self.occupied(s) {
+                res = 1;
+            } else if self.is_allowed(s) {
+                let c = self.obs[oi].cnt;
+                self.obs[oi].site[c] = s;
+                self.obs[oi].cnt = c + 1;
+            }
+            k += 1;
+        }
+        if res == 0 {
+            if self.obs[oi].cnt > 0 {
+                ob_masks(&mut self.obs[oi]);
+            } else {
+                res = -1;
+            }
+        }
+        res
+    }
+
+    /// The entries i, i+1, ... with key `key`, for the arc whose first vertex is base: their obligations are added
+    /// to the list t. Returns (false, _) if one is impossible. A tail recursion (Aeneas: early exit). When the
+    /// obligation arrays are full an entry is skipped, which only weakens the pruning.
+    fn lib_obs_from(&mut self, i: usize, key: i32, base: i32, t: usize, nn: usize) -> (bool, usize) {
+        if i >= LIB_N || LIB_KEY[i] != key {
+            (true, nn)
+        } else if self.nobs + 1 >= PW || nn + 1 >= PW {
+            (true, nn)
+        } else {
+            let r = self.lib_row(base, i, self.nobs);
+            if r == -1 {
+                (false, nn)
+            } else if r == 0 {
+                self.pend[t][nn] = self.nobs as i32;
+                self.nobs += 1;
+                self.lib_obs_from(i + 1, key, base, t, nn + 1)
+            } else {
+                self.lib_obs_from(i + 1, key, base, t, nn)
+            }
+        }
+    }
+
+    /// The library obligations of the arcs of 3 .. LIB_MAXM letters that end with the new letter li (side 0) or begin
+    /// with it (side 1). Returns (false, _) if the node is cut, else (true, the new number of pending obligations).
+    /// Part of update2, split out for Aeneas.
+    fn upd_lib(&mut self, side: i32, li: i32, t: usize, nn: usize) -> (bool, usize) {
+        let mut ok = true;
+        let mut nn = nn;
+        if self.c.lib {
+            let mut code = 0i32;
+            let mut pw = 1i32;
+            let mut m = 1i32;
+            let mut go = true;
+            while ok && go && m <= LIB_MAXM {
+                let j = if side == 0 { li - m + 1 } else { li + m - 1 };
+                if j < -self.nt || j > self.nh - 1 {
+                    go = false;
+                } else {
+                    let x = self.lt(j);
+                    if side == 0 {
+                        code += x * pw;
+                        pw *= 6;
+                    } else {
+                        code = code * 6 + x;
+                    }
+                    if m >= 3 {
+                        let key = m * 46656 + code;
+                        let base = if side == 0 { self.pp(j) } else { self.pp(li) };
+                        let (o, n2) = self.lib_obs_from(Self::lib_find(key), key, base, t, nn);
+                        ok = o;
+                        nn = n2;
+                    }
+                    m += 1;
+                }
+            }
+        }
+        (ok, nn)
+    }
+
+    /// Does entry i, with the arc starting at the vertex base, have all its cells free? (leaf test)
+    fn lib_free(&self, base: i32, i: usize) -> bool {
+        let nc = LIB_NC[i] as usize;
+        let mut free = true;
+        let mut k = 0;
+        while k < nc && free {
+            if self.occupied(base + LIB_C[4 * i + k]) {
+                free = false;
+            }
+            k += 1;
+        }
+        free
+    }
+
+    /// Is some entry i, i+1, ... with key `key` violated (all cells free) for the arc starting at base? Tail recursion.
+    fn lib_bad_from(&self, i: usize, key: i32, base: i32) -> bool {
+        if i >= LIB_N || LIB_KEY[i] != key {
+            false
+        } else if self.lib_free(base, i) {
+            true
+        } else {
+            self.lib_bad_from(i + 1, key, base)
+        }
+    }
+
+    /// The arcs of the finished word (dirs, pos) that start at letter i: is one of them violated?
+    fn lib_bad_at(&self, i: usize) -> bool {
+        let n = self.c.n as usize;
+        let mut code = 0i32;
+        let mut bad = false;
+        let mut m = 1i32;
+        while m <= LIB_MAXM && !bad {
+            code = code * 6 + self.dirs[(i + m as usize - 1) % n];
+            if m >= 3 {
+                let key = m * 46656 + code;
+                bad = self.lib_bad_from(Self::lib_find(key), key, self.pos[i]);
+            }
+            m += 1;
+        }
+        bad
+    }
+
+    /// Leaf form of -lib, on the cyclic word (the search sees only the arcs inside the head and the tail).
+    fn lib_leaf_ok(&self) -> bool {
+        let n = self.c.n as usize;
+        let mut ok = true;
+        if self.c.lib {
+            let mut i = 0;
+            while i < n && ok {
+                if self.lib_bad_at(i) {
+                    ok = false;
+                }
+                i += 1;
+            }
+        }
+        ok
+    }
+
     fn update2(&mut self, side: i32, li: i32, nx: i32, ofa: i32, ola: i32, r1: i32) -> bool {
         let t = (self.nh + self.nt) as usize;
         self.gw.wi_ok[t] = false;
@@ -1609,7 +1772,11 @@ impl Search {
         if !ok {
             return false;
         }
-        let (ok, nn) = self.upd_tau(t, r1, nn3);
+        let (ok, nn4) = self.upd_tau(t, r1, nn3);
+        if !ok {
+            return false;
+        }
+        let (ok, nn) = self.upd_lib(side, li, t, nn4);
         if !ok {
             return false;
         }
@@ -1893,6 +2060,9 @@ impl Search {
             return;
         }
         if self.c.cycleaf && !self.cyc_ok() {
+            return;
+        }
+        if !self.lib_leaf_ok() {
             return;
         }
         if self.c.tau != 0 && self.c.tauleaf && self.tau_leaf_cut() {

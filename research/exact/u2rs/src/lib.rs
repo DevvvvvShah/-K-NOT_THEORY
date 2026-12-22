@@ -5,5 +5,6 @@
 
 pub mod cfg;
 pub mod gw3;
+pub mod libtab;
 pub mod reducer;
 pub mod search;

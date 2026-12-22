@@ -74,7 +74,7 @@ theorem mv_5 (p : Nat) : mv p 5 = p - 4096 := by simp [mv]
   absd (a % 64) (b % 64) + absd ((a / 64) % 64) ((b / 64) % 64) + absd (a / 4096) (b / 4096)
 
 /-- the points a vertex other than the origin may occupy: greater than the origin in (z, y, x) order and
-    inside the box |x|, |y| <= 24, z <= 24 (every vertex of a polygon of length <= 48 through the origin
+    inside the box |x|, |y| <= 24, z <= 24 (every vertex of a polygon of length <= 50 through the origin
     lies in it) -/
 def allowedB (p : Nat) : Bool :=
   decide (p < NS) &&

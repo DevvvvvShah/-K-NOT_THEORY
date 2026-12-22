@@ -184,7 +184,7 @@ x-mirror of w.
   the 19 removed words at n = 24 are x-mirrors of kept ones).
 
 **29 Nov 2026, the final theorem and the paper.** `L42.no_short2` (file `L42/Final.lean`): for a knot class T and
-a target t (bound L <= 48, quandles with the colouring counts of the knot), `TopHypQ T t` (colouring counts are
+a target t (bound L <= 52, quandles with the colouring counts of the knot), `TopHypQ T t` (colouring counts are
 invariant; paper Theorem 5.2, proved there from the Wirtinger presentation, not in Lean) and `CompCert2 t rcMain`
 (the computation) imply that every word of T has >= L letters. Axioms: propext, Classical.choice, Quot.sound.
 * `L42/Col/Diagram.lean`: the diagram of the 5_2 proof with crossing signs; linear quandles ((Z/p)^k, T);

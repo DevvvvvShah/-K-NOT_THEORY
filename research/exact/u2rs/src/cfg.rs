@@ -192,6 +192,9 @@ pub struct Cfg {
     pub gwlim: u64,
     pub pre1: bool,
     pub w3inc: i32,
+    /// -lib: the composed-move obligations of libtab.rs (a least polygon visits a cell of every set of the arcs
+    /// it contains; speedup/Reduce.lean).
+    pub lib: bool,
 }
 
 impl Cfg {
@@ -231,6 +234,7 @@ impl Cfg {
             gwlim: 100000,
             pre1: false,
             w3inc: 0,
+            lib: false,
         }
     }
 }
