@@ -56,7 +56,7 @@ def rewrite(t):
     return t, n
 w = '-w' in sys.argv
 for p in [a for a in sys.argv[1:] if a != '-w']:
-    a = open(p).read(); b, n = rewrite(a)
-    if w: open(p, 'w').write(b)
+    a = open(p, encoding='utf-8').read(); b, n = rewrite(a)
+    if w: open(p, 'w', encoding='utf-8', newline='\n').write(b)
     else: print('\n'.join(difflib.unified_diff(a.split('\n'), b.split('\n'), p, p, lineterm='', n=0)))
     print(('changed ' if w else 'would change ') + p, {k: v for k, v in n.items() if v}, file=sys.stderr)
