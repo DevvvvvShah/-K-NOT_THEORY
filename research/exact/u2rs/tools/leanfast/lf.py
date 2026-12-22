@@ -241,6 +241,13 @@ def attempt(rel, name, body=None, mem=None, tmo=None):
     E = [(m['pos']['line'] + off if m['pos']['line'] >= first else f"PREFIX {m['pos']['line']}", m['pos']['column'], m['data']) for m in errs]
     return dict(status=st, errs=E, secs=s, peak=peak, junk=junk, rc=rc)
 
+def clip(d, n):
+    """the message cut to about n chars, keeping what matters: the start and the goal (`⊢ ...`), not the context"""
+    if len(d) <= n: return d
+    g = d.rfind('\n⊢')
+    if g < 0: return d[:n*2//3] + ' ...\n   ... ' + d[-n//3:]
+    return d[:n//3] + ' ...\n   ...' + d[g:g+n]
+
 def line(name, r): return f"{r['status']:8}{name}  {len(r['errs'])} errors  {r['secs']:.1f}s  {r['peak']} MB"
 
 def check(rel, name, full=False, brief=False):
@@ -250,7 +257,7 @@ def check(rel, name, full=False, brief=False):
         src_lines = (R/rel).read_text(encoding='utf-8').splitlines()
         for l, c, d in r['errs']:
             ctx = f"  | {src_lines[l-1].rstrip()}" if isinstance(l, int) and 1 <= l <= len(src_lines) else ''
-            print(f'-- line {l}:{c}:{ctx}\n   ' + (d if full else d[:700]))
+            print(f'-- line {l}:{c}:{ctx}\n   ' + (d if full else clip(d, 700)))
     return r['status'] == 'OK'
 
 def check_file(rel, full=False, max_errs=25):
@@ -274,7 +281,7 @@ def check_file(rel, full=False, max_errs=25):
     for m in errs[:max_errs]:
         l, c, d = m['pos']['line'], m['pos']['column'], m['data']
         ctx = f"  | {src_lines[l-1].rstrip()}" if 1 <= l <= len(src_lines) else ''
-        print(f'-- {rel}:{l}:{c}:{ctx}\n   ' + (d if full else d[:500]))
+        print(f'-- {rel}:{l}:{c}:{ctx}\n   ' + (d if full else clip(d, 500)))
     if len(errs) > max_errs:
         print(f'-- ... ({len(errs) - max_errs} more errors suppressed; pass --max N to show more)')
     return st == 'OK'
@@ -372,7 +379,11 @@ def health():
 # ---------------------------------------------------------------- verify
 def verify(rels):
     ok = True
-    lock(exclusive=True)
+    pf = work()/'peaks.json'
+    peaks = json.loads(pf.read_text(encoding='utf-8')) if pf.exists() else {}
+    fresh = lambda r: built(r).exists() and built(r).stat().st_mtime >= (R/r).stat().st_mtime and all(map(fresh, imports(r)))
+    # a small module over built imports needs one slot; everything else (unknown peak, stale imports) takes all
+    lock(exclusive=not all(peaks.get(r, 1 << 30) < 3000 and all(d in rels or fresh(d) for d in imports(r)) for r in rels))
     for rel in rels:
         mod = rel[:-5].replace('/', '.')
         st, rc, out, s, peak = run([bin_exe('lake'), 'build', mod], R, dict(os.environ, LEAN_NUM_THREADS='2'), MEM, max(TMO, 3600))
@@ -381,7 +392,7 @@ def verify(rels):
         ax = ''
         if done:
             f = work()/'src'/'Ax.lean'
-            f.write_text(f'import {mod}\nopen Lean in\nrun_cmd do\n  let env ← getEnv\n  let some m := env.getModuleIdx? `{mod} | throwError "no module"\n  let mut n : Nat := 0\n'
+            f.write_text(f'import {mod}\nimport Lean.Elab.Command\nopen Lean in\nrun_cmd do\n  let env ← getEnv\n  let some m := env.getModuleIdx? `{mod} | throwError "no module"\n  let mut n : Nat := 0\n'
                 '  for c in (env.header.moduleData[m.toNat]!).constNames do\n    if let some (.thmInfo _) := env.find? c then\n      n := n + 1\n'
                 f'      let bad := (← Elab.Command.liftCoreM (collectAxioms c)).filter (fun a => a ∉ [{", ".join("`" + a for a in STD)}])\n'
                 '      if bad.size > 0 then logError m!"{c} uses {bad.toList}"\n' f'  logInfo m!"{DONE} {{n}}"\n', encoding='utf-8', newline='\n')
@@ -392,6 +403,7 @@ def verify(rels):
             if st2 or not n: done = False; bad.append(f'axiom check did not finish: {st2} {rc2} {o2[-300:]}')
             else: ax = f"  {n[0].split()[-1]} theorems, axioms standard" if not bad else ''
         good = done and not bad; ok &= good
+        if good and peak: peaks[rel] = max(peak, peaks.get(rel, 0)); pf.write_text(json.dumps(peaks), encoding='utf-8')
         print(f"{'VERIFIED' if good else 'FAILED'} {mod}  {s:.0f}s  peak {peak} MB{ax}" + ('' if good else f'  {st or "exit code " + str(rc)}'), flush=True)
         for b in bad[:20]: print('-- ' + b[:900])
         if not good and not bad: print(out[-800:])

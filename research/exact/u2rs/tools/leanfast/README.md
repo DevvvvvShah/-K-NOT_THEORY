@@ -10,3 +10,7 @@ memory-capped `lean` process with everything before it stubbed. See the top of `
 An `OK` from `check` trusts the earlier declarations and the imports: always finish with `verify`.
 The imports must already be built. Supports both Linux (/proc + fcntl) and Windows (Lean `-M` cap + hardlink/copy overlay).
 `rules.py` rewrites proof idioms from older Aeneas versions; review its diff before `-w`.
+
+- `verify` takes every slot only when it may be heavy: a module whose recorded peak is under 3 GB and whose
+  imports are built takes one slot (peaks are recorded in `work/*/peaks.json`).
+- Long error messages are cut to the start and the goal (`⊢ ...`); `-g` prints them whole.
