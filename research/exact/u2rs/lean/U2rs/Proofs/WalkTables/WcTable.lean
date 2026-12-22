@@ -64,8 +64,7 @@ theorem wc_prep_spec (s : Srch)
     (hloop0 : WcPrepLoop0Spec s)
     (hloop1 : ∀ s2, WcPrepLoop1Spec s2)
     {s' : Srch} (hok : u2rs.gw3.Search.wc_prep s = ok s') :
-    s' = { s with gw := { s.gw with wc_l := s'.gw.wc_l, wc_h := s'.gw.wc_h,
-             wc_bmn := s'.gw.wc_bmn, wc_bmx := s'.gw.wc_bmx } } ∧
+    s' = { s with gw := { s.gw with wc_l := s'.gw.wc_l, wc_h := s'.gw.wc_h, wc_bmn := s'.gw.wc_bmn, wc_bmx := s'.gw.wc_bmx } } ∧
     WcTableOk s' := by
   unfold u2rs.gw3.Search.wc_prep at hok
   obtain ⟨res0, hl0, hok⟩ := bind_eq_ok hok
@@ -90,11 +89,15 @@ theorem wc_prep_spec (s : Srch)
       Array.index_mut_usize arr idx = ok (a_in, fb) →
       fb a_out = arr.set idx a_out := by
     intro arr idx hidx a_in a_out fb h
-    exact (ok_of_spec (by step; all_goals simp; omega : Array.index_mut_usize arr idx ⦃ p => p.2 a_out = arr.set idx a_out ⦄) h :)
+    unfold Array.index_mut_usize at h
+    obtain ⟨x, _, h⟩ := bind_eq_ok h
+    replace h := Aeneas.Std.Result.ok_injective h
+    rw [Prod.mk.injEq] at h
+    rw [← h.2]
   have hupd0 : ∀ (arr : Array Std.I32 64#usize) (v : Std.I32) (arr' : Array Std.I32 64#usize),
       Array.update arr 0#usize v = ok arr' → (arr'.val[0]!).val = v.val := by
     intro arr v arr' h
-    have heq := (ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : Array.update arr 0#usize v ⦃ r => r = arr.set 0#usize v ⦄) h :)
+    have heq := (ok_of_spec (Aeneas.Std.Array.update_spec arr 0#usize v (by simp)) h :)
     rw [heq, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp)]
     simp
   have h0l : (a50.val[0]!).val = 100 := by rw [hupd0 a49 100#i32 a50 ha50]; rfl
@@ -113,12 +116,15 @@ theorem wc_prep_spec (s : Srch)
     intro q hq
     rw [hfb4e, hfb5e, hfb2e, hfb3e, hfb0e, hfb1e]
     rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
-    · simp only [Std.Array.set_val_eq, gsetv _ _ _ _ (by simp)]
-      exact ⟨h0l, h0h⟩
-    · simp only [Std.Array.set_val_eq, gsetv _ _ _ _ (by simp)]
-      exact ⟨h1l, h1h⟩
-    · simp only [Std.Array.set_val_eq, gsetv _ _ _ _ (by simp)]
-      exact ⟨h2l, h2h⟩
+    · refine ⟨?_, ?_⟩ <;> simp only [Std.Array.set_val_eq]
+      all_goals (iterate 3 (try rw [gsetv _ _ _ _ (by simp)]))
+      all_goals (split_ifs <;> first | exact h0l | exact h0h | exact absurd rfl (by assumption) | omega | (rename_i h; exact absurd h (by decide)))
+    · refine ⟨?_, ?_⟩ <;> simp only [Std.Array.set_val_eq]
+      all_goals (iterate 3 (try rw [gsetv _ _ _ _ (by simp)]))
+      all_goals (split_ifs <;> first | exact h1l | exact h1h | exact absurd rfl (by assumption) | omega | (rename_i h; exact absurd h (by decide)))
+    · refine ⟨?_, ?_⟩ <;> simp only [Std.Array.set_val_eq]
+      all_goals (iterate 3 (try rw [gsetv _ _ _ _ (by simp)]))
+      all_goals (split_ifs <;> first | exact h2l | exact h2h | exact absurd rfl (by assumption) | omega | (rename_i h; exact absurd h (by decide)))
   let s2 : Srch := { s1 with gw := { s1.gw with wc_l := fb4 a61, wc_h := fb5 a64 } }
   have hbox2 : WcBoxOk s2 := hbox1
   obtain ⟨s3, hpack3, hs3_eq, hwc3⟩ := hloop1 s2 hbox2 hinit0 hl1
@@ -164,6 +170,7 @@ private theorem trav_eq_ok {c0 ct l h r : Std.I32}
     step*; all_goals omega
   exact (ok_of_spec hs hok :)
 
+set_option maxHeartbeats 2000000 in
 /-- `wc_pass` returns `true` whenever the clamped per-axis `trav` estimates and `aot_l` bounds
 are all dominated by valid DMON5 final counts `(F0, F1, F2)` with `F0 + F1 + F2 - sum(cnt) ≤ w_r`
 and `F0 + F1 + F2 ≤ s.c.n`. -/
@@ -263,7 +270,7 @@ theorem wc_pass_spec (s : Srch) (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32)
   obtain ⟨i44, hi44, hok⟩ := bind_eq_ok hok
   obtain ⟨i45, hi45, hok⟩ := bind_eq_ok hok
   obtain ⟨fut, hfut, hok⟩ := bind_eq_ok hok
-  obtain ⟨i46, hi46, hok⟩ := bind_eq_ok hok
+  obtain ⟨i46, hi46, hfin⟩ := bind_eq_ok hok
   have i32_add_ok : ∀ (p q u : Std.I32), p + q = ok u → u.val = p.val + q.val := by
     intro p q u hadd
     by_cases hb : IScalar.inBounds .I32 (p.val + q.val)
@@ -291,17 +298,23 @@ theorem wc_pass_spec (s : Srch) (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32)
     exact Nat.mod_eq_of_lt (lt_of_le_of_lt (U2rs.WalkHK.rest_le _ _) hfull)
   have hrem_lt : rem_u.val < 64 := by rw [hrem_v]; exact lt_of_le_of_lt (U2rs.WalkHK.rest_le _ _) hfull
   have hcnt0 : i8 = s.cnt.val[0]! := by
-    rw [ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : Array.index_usize s.cnt 0#usize ⦃ y => y = s.cnt.val[0]'(by simp) ⦄) hi8, ← gb _ _ (by simp)]
+    rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec s.cnt 0#usize (by simp)) hi8, ← gb _ _ (by simp)]
+    rfl
   have hcnt1 : i18 = s.cnt.val[1]! := by
-    rw [ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : Array.index_usize s.cnt 1#usize ⦃ y => y = s.cnt.val[1]'(by simp) ⦄) hi18, ← gb _ _ (by simp)]
+    rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec s.cnt 1#usize (by simp)) hi18, ← gb _ _ (by simp)]
+    rfl
   have hcnt2 : i28 = s.cnt.val[2]! := by
-    rw [ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : Array.index_usize s.cnt 2#usize ⦃ y => y = s.cnt.val[2]'(by simp) ⦄) hi28, ← gb _ _ (by simp)]
+    rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec s.cnt 2#usize (by simp)) hi28, ← gb _ _ (by simp)]
+    rfl
   have haot0 : i38 = s.aot_l.val[0]! := by
-    rw [ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : Array.index_usize s.aot_l 0#usize ⦃ y => y = s.aot_l.val[0]'(by simp) ⦄) hi38, ← gb _ _ (by simp)]
+    rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec s.aot_l 0#usize (by simp)) hi38, ← gb _ _ (by simp)]
+    rfl
   have haot1 : i39 = s.aot_l.val[1]! := by
-    rw [ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : Array.index_usize s.aot_l 1#usize ⦃ y => y = s.aot_l.val[1]'(by simp) ⦄) hi39, ← gb _ _ (by simp)]
+    rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec s.aot_l 1#usize (by simp)) hi39, ← gb _ _ (by simp)]
+    rfl
   have haot2 : i40 = s.aot_l.val[2]! := by
-    rw [ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : Array.index_usize s.aot_l 2#usize ⦃ y => y = s.aot_l.val[2]'(by simp) ⦄) hi40, ← gb _ _ (by simp)]
+    rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec s.aot_l 2#usize (by simp)) hi40, ← gb _ _ (by simp)]
+    rfl
   have hwc_read : ∀ (tbl : Array (Array Std.I32 64#usize) 3#usize) (q : Std.Usize) (hq : q.val < 3)
       (row : Array Std.I32 64#usize) (val : Std.I32),
       Array.index_usize tbl q = ok row → Array.index_usize row rem_u = ok val →
@@ -317,9 +330,21 @@ theorem wc_pass_spec (s : Srch) (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32)
   have hi25e := hwc_read s.gw.wc_h 1#usize (by decide) a4 i25 ha4 hi25
   have hi32e := hwc_read s.gw.wc_l 2#usize (by decide) a5 i32 ha5 hi32
   have hi35e := hwc_read s.gw.wc_h 2#usize (by decide) a6 i35 ha6 hi35
-  have hi10v : i10.val = L42.cx r.val.toNat := ok_of_spec (Geometry.cx_spec r hr.1) hi10
-  have hi20v : i20.val = L42.cy r.val.toNat := ok_of_spec (Geometry.cy_spec r hr.1) hi20
-  have hi30v : i30.val = L42.cz r.val.toNat := ok_of_spec (Geometry.cz_spec r hr.1 hr.2) hi30
+  have e0 : (0#usize : Std.Usize).val = 0 := rfl
+  have e1 : (1#usize : Std.Usize).val = 1 := rfl
+  have e2 : (2#usize : Std.Usize).val = 2 := rfl
+  rw [e0] at hi12e hi15e
+  rw [e1] at hi22e hi25e
+  rw [e2] at hi32e hi35e
+  have hi10v : i10.val = L42.cx r.val.toNat := by
+    have h := ok_of_spec (Geometry.cx_spec r hr.1) hi10
+    exact h.1
+  have hi20v : i20.val = L42.cy r.val.toNat := by
+    have h := ok_of_spec (Geometry.cy_spec r hr.1) hi20
+    exact h.1
+  have hi30v : i30.val = L42.cz r.val.toNat := by
+    have h := ok_of_spec (Geometry.cz_spec r hr.1 hr.2) hi30
+    exact h.1
   have hcx_b : -100 ≤ i10.val ∧ i10.val ≤ 100 := by rw [hi10v]; try unfold L42.cx; omega
   have hcy_b : -100 ≤ i20.val ∧ i20.val ≤ 100 := by rw [hi20v]; try unfold L42.cy; omega
   have hcz_b : -100 ≤ i30.val ∧ i30.val ≤ 100 := by rw [hi30v]; try unfold L42.cz; omega
@@ -346,16 +371,16 @@ theorem wc_pass_spec (s : Srch) (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32)
     exact hF2.1
   have hfx1_le : fx1.val ≤ F0 := by
     by_cases h : fx < i38
-    · simp only [h, ite_true, ok.injEq] at hfx1; subst hfx1; rw [haot0]; exact hF0.2
-    · simp only [h, Bool.false_eq_true, ite_false, ok.injEq] at hfx1; subst hfx1; exact hfx_le
+    · simp only [h, ite_true] at hfx1; replace hfx1 := Aeneas.Std.Result.ok_injective hfx1; subst hfx1; rw [haot0]; exact hF0.2
+    · simp only [h, Bool.false_eq_true, ite_false] at hfx1; replace hfx1 := Aeneas.Std.Result.ok_injective hfx1; subst hfx1; exact hfx_le
   have hfy1_le : fy1.val ≤ F1 := by
     by_cases h : fy < i39
-    · simp only [h, ite_true, ok.injEq] at hfy1; subst hfy1; rw [haot1]; exact hF1.2
-    · simp only [h, Bool.false_eq_true, ite_false, ok.injEq] at hfy1; subst hfy1; exact hfy_le
+    · simp only [h, ite_true] at hfy1; replace hfy1 := Aeneas.Std.Result.ok_injective hfy1; subst hfy1; rw [haot1]; exact hF1.2
+    · simp only [h, Bool.false_eq_true, ite_false] at hfy1; replace hfy1 := Aeneas.Std.Result.ok_injective hfy1; subst hfy1; exact hfy_le
   have hfz1_le : fz1.val ≤ F2 := by
     by_cases h : fz < i40
-    · simp only [h, ite_true, ok.injEq] at hfz1; subst hfz1; rw [haot2]; exact hF2.2
-    · simp only [h, Bool.false_eq_true, ite_false, ok.injEq] at hfz1; subst hfz1; exact hfz_le
+    · simp only [h, ite_true] at hfz1; replace hfz1 := Aeneas.Std.Result.ok_injective hfz1; subst hfz1; rw [haot2]; exact hF2.2
+    · simp only [h, Bool.false_eq_true, ite_false] at hfz1; replace hfz1 := Aeneas.Std.Result.ok_injective hfz1; subst hfz1; exact hfz_le
   have hi46v : i46.val = fx1.val + fy1.val + fz1.val - (s.cnt.val[0]!).val - (s.cnt.val[1]!).val - (s.cnt.val[2]!).val := by
     rw [i32_add_ok _ _ _ hi46, i32_sub_ok _ _ _ hfut, i32_sub_ok _ _ _ hi45, i32_sub_ok _ _ _ hi44,
       i32_sub_ok _ _ _ hi43, i32_add_ok _ _ _ hi42, i32_add_ok _ _ _ hi41, hcnt0, hcnt1, hcnt2]
@@ -363,12 +388,12 @@ theorem wc_pass_spec (s : Srch) (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32)
   have hnot_gt : ¬ (i46 > s.gw.w_r) := by
     have : i46.val ≤ s.gw.w_r.val := by omega
     scalar_tac
-  try simp only [hnot_gt, ite_false] at hok
-  obtain ⟨y, hy, hok⟩ := bind_eq_ok hok
-  obtain ⟨x, hx, hok⟩ := bind_eq_ok hok
-  obtain ⟨i47, hi47, hok⟩ := bind_eq_ok hok
-  obtain ⟨i48, hi48, hok⟩ := bind_eq_ok hok
-  first | (okinj hok) | (have h' := ok.injEq.mp hok; subst h')
+  try simp only [hnot_gt, ite_false] at hfin
+  obtain ⟨y, hy, hfin⟩ := bind_eq_ok hfin
+  obtain ⟨x, hx, hfin⟩ := bind_eq_ok hfin
+  obtain ⟨i47, hi47, hfin⟩ := bind_eq_ok hfin
+  obtain ⟨i48, hi48, hfin⟩ := bind_eq_ok hfin
+  first | (okinj hfin) | (have h' := ok.injEq.mp hfin; subst h')
   have hyv := imax_eq_ok hy
   have hxv := imax_eq_ok hx
   have hi48v : i48.val = x.val + y.val + fz1.val := by

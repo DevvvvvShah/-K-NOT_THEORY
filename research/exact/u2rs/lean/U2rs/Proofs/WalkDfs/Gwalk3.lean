@@ -75,13 +75,14 @@ theorem gwalk3_loop_spec (cinf0 : alloc.vec.Vec Std.U8) (s1 : Srch)
         ∃ t, i.val ≤ t ∧ t < s1.gw.w_ncl.val ∧ (s1.gw.w_cl.val[t]!).val = (p : Int)))
     (fun r => r = packNoNcl { s1 with cinf := cinf0 })
     ?_ (s1, 0#usize) res
-    ⟨by simp, rfl, hlen0, hbit7_0, fun p hp hne => let ⟨t, ht, htp⟩ := hrec0 p hp hne; ⟨t, by simp, ht, htp⟩⟩ hok
+    ⟨Nat.zero_le _, rfl, hlen0, hbit7_0, fun p hp hne => let ⟨t, ht, htp⟩ := hrec0 p hp hne; ⟨t, Nat.zero_le _, ht, htp⟩⟩ hok
   rintro ⟨sc, i⟩ cf ⟨hile, hsc_eq, hlen, hbit7, hrem⟩ hbody
   try dsimp only at *
   unfold u2rs.gw3.Search.gwalk3_loop.body at hbody
   by_cases hilt : i < sc.gw.w_ncl
   · simp only [hilt, ite_true] at hbody
-    have hilt' : i.val < s1.gw.w_ncl.val := by rw [hsc_eq] at hilt; scalar_tac
+    have hw : sc.gw = s1.gw := by rw [hsc_eq]
+    have hilt' : i.val < s1.gw.w_ncl.val := by rw [← hw]; exact hilt
     obtain ⟨c_i32, hc_i32, hbody⟩ := bind_eq_ok hbody
     try simp only [lift, bind_ok] at hbody
     obtain ⟨⟨b8, fb⟩, hfb, hbody⟩ := bind_eq_ok hbody
@@ -100,9 +101,10 @@ theorem gwalk3_loop_spec (cinf0 : alloc.vec.Vec Std.U8) (s1 : Srch)
           (IScalar.hcast .Usize c_i32)
           ⦃ p => p.1 = sc.cinf.val[(IScalar.hcast .Usize c_i32).val]'hcl ∧
                  p.2 (p.1 &&& 128#u8) = sc.cinf.set (IScalar.hcast .Usize c_i32) (p.1 &&& 128#u8) ⦄ := by
-        step; all_goals simp only [alloc.vec.Vec.length]; exact hcl
+        step; all_goals (try simp only [alloc.vec.Vec.length]); all_goals (first | exact hcl | omega | exact ⟨p_post, by rw [p_post1]⟩)
       obtain ⟨h1, h2⟩ := (ok_of_spec hs hfb :)
-      exact ⟨by rw [h1, ← gb _ _ hcl, hcu_v], by rw [← h1] at h2; exact h2⟩
+      dsimp only at h1 h2
+      exact ⟨by rw [h1, ← gb _ _ hcl, hcu_v], h2⟩
     have hi4v : i4.val = i.val + 1 := (ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : i + 1#usize ⦃ y => y.val = i.val + 1 ⦄) hi4 :)
     have hrestored : b8 &&& 128#u8 = cinf0.val[c_i32.val.toNat]! := by
       rw [hfb_spec.1]
@@ -112,14 +114,16 @@ theorem gwalk3_loop_spec (cinf0 : alloc.vec.Vec Std.U8) (s1 : Srch)
       intro p
       rw [hfb_spec.2, alloc.vec.Vec.set_val_eq, gsetv _ _ _ _ (by omega), hcu_v, hrestored]
     try dsimp only
-    refine ⟨by omega, by dsimp only; rw [hsc_eq],
-      by dsimp only; rw [hfb_spec.2, alloc.vec.Vec.set_val_eq, List.length_set, hlen],
+    refine ⟨by omega, by (try dsimp only); rw [hsc_eq],
+      by (try dsimp only); rw [hfb_spec.2, alloc.vec.Vec.set_val_eq, List.length_set, hlen],
       fun p hp => ?_, fun p hp hne => ?_⟩
-    · dsimp only; rw [hget_new]
+    · try dsimp only
+      rw [hget_new]
       by_cases hpc : p = c_i32.val.toNat
       · subst hpc; rw [if_pos rfl]
       · rw [if_neg hpc]; exact hbit7 p hp
-    · dsimp only at hne; rw [hget_new] at hne
+    · try dsimp only at hne
+      rw [hget_new] at hne
       by_cases hpc : p = c_i32.val.toNat
       · subst hpc; rw [if_pos rfl] at hne; exact absurd rfl hne
       · rw [if_neg hpc] at hne
@@ -127,7 +131,11 @@ theorem gwalk3_loop_spec (cinf0 : alloc.vec.Vec Std.U8) (s1 : Srch)
         have hti : t ≠ i.val := by intro he; subst he; rw [← hc_eq] at htp; omega
         exact ⟨t, by omega, ht2, htp⟩
   · simp only [hilt, Bool.false_eq_true, ite_false, ok.injEq] at hbody; subst hbody
-    have hieq : i.val = s1.gw.w_ncl.val := by rw [hsc_eq] at hilt; scalar_tac
+    have hieq : i.val = s1.gw.w_ncl.val := by
+      have hw : sc.gw = s1.gw := by rw [hsc_eq]
+      rw [hw] at hilt
+      have : ¬ i.val < s1.gw.w_ncl.val := hilt
+      omega
     have hcinf_eq : sc.cinf = cinf0 := by
       apply alloc.vec.Vec.ext
       apply list_ext_bang hlen
@@ -192,8 +200,7 @@ theorem gwalk3_pipeline_spec (s0 s_in : Srch) (r1 : Std.I32) (li nn tt : Std.Usi
         let i9 ← u2rs.cfg.cz self2.tl
         let used ← used_loop self2.gw.keep kk 0#u64 0#usize
         let (b1, self3) ← u2rs.gw3.Search.gw_entries
-          { self2 with gw := { self2.gw with gh_ep := i4, ghh := v2, w_k := kk, w_r := r1,
-            w_tx := i7, w_ty := i8, w_tz := i9, w_full := i6, w_ncl := 0#usize } }
+          { self2 with gw := { self2.gw with gh_ep := i4, ghh := v2, w_k := kk, w_r := r1, w_tx := i7, w_ty := i8, w_tz := i9, w_full := i6, w_ncl := 0#usize } }
         if b1 then ok (true, self3)
         else
           let self4 ← u2rs.gw3.Search.gw_sites self3 m kk used
@@ -204,12 +211,17 @@ theorem gwalk3_pipeline_spec (s0 s_in : Srch) (r1 : Std.I32) (li nn tt : Std.Usi
   have hF01 := hF_in.trans hF1
   have hc01 : self1.cinf = s0.cinf := hc1.trans hcinf_in
   by_cases hs1 : status = 1#i32
-  · simp only [hs1, ite_true, ok.injEq, Prod.mk.injEq] at hok
-    rcases hok with ⟨rfl, rfl⟩
+  · change (if status = 1#i32 then _ else _) = _ at hok
+    simp only [hs1, ite_true] at hok
+    replace hok := Aeneas.Std.Result.ok_injective hok
+    rw [Prod.mk.injEq] at hok
+    obtain ⟨rfl, rfl⟩ := hok
     refine ⟨rfl, hF01, ?_⟩
+    dsimp only [CinfTracked]
     rw [hc01, hncl1, hncl_in]
     exact ⟨rfl, by simp, fun _ h => by simp at h, fun _ _ => rfl, fun _ _ h => absurd rfl h⟩
-  · simp only [hs1, ite_false, hne2] at hok
+  · change (if status = 1#i32 then _ else _) = _ at hok
+    simp only [hs1, ite_false, hne2] at hok
     obtain ⟨⟨kk, self2⟩, hdom, hok⟩ := bind_eq_ok hok
     obtain ⟨hF2, hc2⟩ := hHyps.dominate self1 k kk self2 hF01 hc01 hdom
     have hF02 := hF01.trans hF2
@@ -224,8 +236,7 @@ theorem gwalk3_pipeline_spec (s0 s_in : Srch) (r1 : Std.I32) (li nn tt : Std.Usi
     obtain ⟨i9, _, hok⟩ := bind_eq_ok hok
     obtain ⟨used, _, hok⟩ := bind_eq_ok hok
     obtain ⟨⟨b1, self3⟩, hent, hok⟩ := bind_eq_ok hok
-    let self2' : Srch := { self2 with gw := { self2.gw with gh_ep := i4, ghh := v2, w_k := kk,
-      w_r := r1, w_tx := i7, w_ty := i8, w_tz := i9, w_full := i6, w_ncl := 0#usize } }
+    let self2' : Srch := { self2 with gw := { self2.gw with gh_ep := i4, ghh := v2, w_k := kk, w_r := r1, w_tx := i7, w_ty := i8, w_tz := i9, w_full := i6, w_ncl := 0#usize } }
     have hF02' : Gwalk3BodyFrame s0 self2' := hF02.trans (show Gwalk3BodyFrame self2 self2' from rfl)
     obtain ⟨hb1_f, hF3, hc3, hncl3⟩ := hHyps.entries self2' b1 self3 hF02' hc02 rfl hent
     subst hb1_f
@@ -256,17 +267,19 @@ theorem gwalk3_body_not_dead (s : Srch) (r1 : Std.I32) (li nn : Std.Usize)
     by_cases haot : s.c.aot = true
     · simp only [haot, ite_true, lift, bind_ok] at hok
       by_cases hct : s.gw.cand_t = UScalar.hcast .I32 (IScalar.hcast .Usize i1)
-      · simp only [hct, ite_true] at hok
+      · simp only [if_pos hct] at hok
         obtain ⟨⟨b1, self1⟩, hwit, hok⟩ := bind_eq_ok hok
         obtain ⟨hFw, hcw, hnclw⟩ := hHyps.wit_frame s_base s.gw.cand_row s.gw.cand_off s.gw.cand_len b1 self1
           hF_base rfl hwit
+        change (if b1 = true then _ else _) = _ at hok
         cases b1 with
         | true =>
           try simp only [ite_true] at hok
           obtain ⟨i3, _, hok⟩ := bind_eq_ok hok
           obtain ⟨self2, hcp, hok⟩ := bind_eq_ok hok
-          simp only [ok.injEq, Prod.mk.injEq] at hok
-          rcases hok with ⟨rfl, rfl⟩
+          replace hok := Aeneas.Std.Result.ok_injective hok
+          rw [Prod.mk.injEq] at hok
+          obtain ⟨rfl, rfl⟩ := hok
           let self1' : Srch := { self1 with st := { self1.st with w3wit2 := i3 } }
           have hF1' : Gwalk3BodyFrame s self1' := (hF_base.trans hFw).trans (show Gwalk3BodyFrame self1 self1' from rfl)
           obtain ⟨hFcp, hccp, hnclcp⟩ := hHyps.copy_frame self1' _ self2 hF1' hcw hcp
@@ -276,17 +289,21 @@ theorem gwalk3_body_not_dead (s : Srch) (r1 : Std.I32) (li nn : Std.Usize)
           exact ⟨rfl, by simp, fun _ h => by simp at h, fun _ _ => rfl, fun _ _ h => absurd rfl h⟩
         | false =>
           try simp only [Bool.false_eq_true, ite_false] at hok
-          exact gwalk3_pipeline_spec s self1 r1 li nn _ u2rs.gw3.Search.gwalk3_body_loop0
-            hHyps (hF_base.trans hFw) hcw (hnclw.trans hncl0) hok
-      · simp only [hct, ite_false] at hok
-        exact gwalk3_pipeline_spec s s_base r1 li nn _ u2rs.gw3.Search.gwalk3_body_loop1
-          hHyps hF_base rfl hncl0 hok
-    · simp only [haot, ite_false] at hok
-      exact gwalk3_pipeline_spec s s_base r1 li nn _ u2rs.gw3.Search.gwalk3_body_loop2
-        hHyps hF_base rfl hncl0 hok
-  · simp only [hw3, ite_false] at hok
-    exact gwalk3_pipeline_spec s s_base r1 li nn _ u2rs.gw3.Search.gwalk3_body_loop3
-      hHyps hF_base rfl hncl0 hok
+          refine gwalk3_pipeline_spec s self1 r1 li nn (IScalar.hcast .Usize i1) u2rs.gw3.Search.gwalk3_body_loop0
+            hHyps (hF_base.trans hFw) hcw (hnclw.trans hncl0) ?_
+          simpa only [lift, bind_ok] using hok
+      · simp only [if_neg hct] at hok
+        refine gwalk3_pipeline_spec s s_base r1 li nn (IScalar.hcast .Usize i1) u2rs.gw3.Search.gwalk3_body_loop1
+          hHyps hF_base rfl hncl0 ?_
+        simpa only [lift, bind_ok] using hok
+    · simp only [haot, Bool.false_eq_true, ite_false] at hok
+      refine gwalk3_pipeline_spec s s_base r1 li nn (IScalar.hcast .Usize i1) u2rs.gw3.Search.gwalk3_body_loop2
+        hHyps hF_base rfl hncl0 ?_
+      simpa only [lift, bind_ok] using hok
+  · simp only [hw3, Bool.false_eq_true, ite_false] at hok
+    refine gwalk3_pipeline_spec s s_base r1 li nn (IScalar.hcast .Usize i1) u2rs.gw3.Search.gwalk3_body_loop3
+      hHyps hF_base rfl hncl0 ?_
+    simpa only [lift, bind_ok] using hok
 
 /-- Goal 4 (`gwalk3_frame`): `gwalk3` restores `cinf` identically (`st'.cinf = st.cinf`, hence
 `CinfClean st'`), resets `w_ncl = 0`, and changes no field outside `gw` and `st`. -/
@@ -304,8 +321,9 @@ theorem gwalk3_frame (st : Srch) (r1 : Std.I32) (li nn : Std.Usize)
   have hpack := gwalk3_loop_spec st.cinf s1 hC htr hl
   rw [hpack] at hok
   dsimp only [packNoNcl] at hok
-  simp only [ok.injEq, Prod.mk.injEq] at hok
-  rcases hok with ⟨rfl, rfl⟩
+  replace hok := Aeneas.Std.Result.ok_injective hok
+  rw [Prod.mk.injEq] at hok
+  obtain ⟨rfl, rfl⟩ := hok
   refine ⟨?_, rfl, ?_, rfl⟩
   · unfold Gwalk3Frame
     dsimp only
@@ -318,7 +336,7 @@ At any node `(s, occ)` of a `Survive` word `w` (`w.length ≤ 48`), whenever Rus
 (`st'.cinf = st.cinf`), and changes only `gw` and `st` (`Gwalk3Frame st st'`). -/
 theorem gwalk3_not_dead {w : List Nat} {occ : _root_.Array Bool} {s : L42.St} {st st' : Srch}
     {r1 : Std.I32} {li nn : Std.Usize} {dead : Bool}
-    (hS : L42.SP.Survive w) (hN : w.length ≤ 48) (hG : L42.SP.Good w occ s)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 48) (hG : L42.SP.Good w occ s)
     (hR : Rel st occ s w.length)
     (hC : CinfClean st)
     (hW : st.c.walk_hi.val ≤ 31)
@@ -327,7 +345,6 @@ theorem gwalk3_not_dead {w : List Nat} {occ : _root_.Array Bool} {s : L42.St} {s
     (hHyps : Gwalk3PipelineHyps st r1 li nn)
     (h : u2rs.gw3.Search.gwalk3 st r1 li nn = ok (dead, st')) :
     dead = false ∧ Gwalk3Frame st st' ∧ st'.cinf = st.cinf ∧ CinfClean st' := by
-  have _ := (hS, hN, hG, hR, hW, hr)
   unfold u2rs.gw3.Search.gwalk3 at h
   obtain ⟨⟨r, s1⟩, hb, h⟩ := bind_eq_ok h
   obtain ⟨res, hl, h⟩ := bind_eq_ok h
@@ -335,8 +352,9 @@ theorem gwalk3_not_dead {w : List Nat} {occ : _root_.Array Bool} {s : L42.St} {s
   have hpack := gwalk3_loop_spec st.cinf s1 hC htr hl
   rw [hpack] at h
   dsimp only [packNoNcl] at h
-  simp only [ok.injEq, Prod.mk.injEq] at h
-  rcases h with ⟨rfl, rfl⟩
+  replace h := Aeneas.Std.Result.ok_injective h
+  rw [Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
   refine ⟨hr_f, ?_, rfl, ?_⟩
   · unfold Gwalk3Frame; dsimp only; rw [hFb]
   · unfold CinfClean; exact hC

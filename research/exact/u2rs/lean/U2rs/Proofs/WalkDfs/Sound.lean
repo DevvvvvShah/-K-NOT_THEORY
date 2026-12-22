@@ -348,6 +348,103 @@ private theorem u32_shl6_ok {x y : Std.U32} (h : x <<< 6#i32 = ok y) :
     step; simp [*, Nat.shiftLeft_eq, U32.size, U32.numBits]
   exact (ok_of_spec hs h :)
 
+/-- The insertion of the new child `Y` at its sorted position (memo-miss arm of `w3_dfsc_loop0`). -/
+private theorem w3_dfsc_insert
+    (nb hv kd : Array Std.I32 6#usize) (nm na : Array Std.U32 6#usize) (h b2 : Std.I32)
+    (cc : Std.Usize) (hcc : cc.val < 6)
+    (hb2 : (UScalar.hcast IScalarTy.I32 cc) - 1#i32 = ok b2)
+    {nb2 hv2 kd2 : Array Std.I32 6#usize} {nm2 na2 : Array Std.U32 6#usize} {b3 i23 : Std.I32}
+    (hshift : u2rs.gw3.Search.w3_dfsc_loop0_loop0 nb hv kd nm na h b2 = ok (nb2, hv2, kd2, nm2, na2, b3))
+    (hi23 : b3 + 1#i32 = ok i23)
+    {a1' a5' : Array Std.I32 6#usize} {a4' a6' : Array Std.U32 6#usize} {r k : Std.I32} {m2 a2 : Std.U32}
+    (ha1' : Array.update nb2 (IScalar.hcast .Usize i23) r = ok a1')
+    (ha4' : Array.update nm2 (IScalar.hcast .Usize i23) m2 = ok a4')
+    (ha5' : Array.update kd2 (IScalar.hcast .Usize i23) k = ok a5')
+    (ha6' : Array.update na2 (IScalar.hcast .Usize i23) a2 = ok a6')
+    (l1 : Nat) (Y : DfsState) (hq : r.val = (Y.q : Int)) (hm : m2.val = Y.mask)
+    (hl : k.val = (Y.l1 : Int)) (hl2 : Y.l2 = l1) (ha : a2.val = Y.packA)
+    (hu : Y.packA % 32 = Y.ax ∧ Y.packA / 32 % 32 = Y.ay ∧ Y.packA / 1024 % 32 = Y.az) :
+    (∀ X, X ∈ childrenFrom a1' a4' a5' a6' l1 (cc.val + 1) 0 ↔
+      X = Y ∨ X ∈ childrenFrom nb nm kd na l1 cc.val 0) ∧
+    ((∀ j < cc.val,
+        (nb.val[j]!).val = ((slotState nb nm kd na l1 j).q : Int) ∧
+        (nm.val[j]!).val = (slotState nb nm kd na l1 j).mask ∧
+        (kd.val[j]!).val = ((slotState nb nm kd na l1 j).l1 : Int) ∧
+        (na.val[j]!).val = (slotState nb nm kd na l1 j).packA) →
+     ∀ j < cc.val + 1,
+        (a1'.val[j]!).val = ((slotState a1' a4' a5' a6' l1 j).q : Int) ∧
+        (a4'.val[j]!).val = (slotState a1' a4' a5' a6' l1 j).mask ∧
+        (a5'.val[j]!).val = ((slotState a1' a4' a5' a6' l1 j).l1 : Int) ∧
+        (a6'.val[j]!).val = (slotState a1' a4' a5' a6' l1 j).packA) := by
+  have hb2v : b2.val = (cc.val : Int) - 1 := by
+    have hv := usize_hcast_i32_val cc (by omega)
+    rw [isub_ok hb2, hv]; rfl
+  obtain ⟨hb3lo, hb3hi, hsh_fwd, hsh_bwd⟩ :=
+    w3_dfsc_loop0_loop0_spec nb hv kd nm na h b2 cc.val hcc hb2v hshift
+  have hi23v : i23.val = b3.val + 1 := (iadd_ok hi23 :)
+  have hbuv : (IScalar.hcast UScalarTy.Usize i23).val = (b3.val + 1).toNat := by
+    rw [i32_hcast_usize_val i23 (by omega), hi23v]
+  have hupd : ∀ {α} [Inhabited α] (arr arr' : Array α 6#usize) (v : α),
+      Array.update arr (IScalar.hcast .Usize i23) v = ok arr' →
+      ∀ t, arr'.val[t]! = if t = (b3.val + 1).toNat then v else arr.val[t]! := by
+    intro α _ arr arr' v hup t
+    rw [ok_of_spec (Aeneas.Std.Array.update_spec arr (IScalar.hcast .Usize i23) v (by rw [hbuv]; simp; omega)) hup,
+      Std.Array.set_val_eq, gsetv _ _ _ _ (by rw [hbuv]; simp; omega), hbuv]
+  have ha1e := hupd nb2 a1' r ha1'
+  have ha4e := hupd nm2 a4' m2 ha4'
+  have ha5e := hupd kd2 a5' k ha5'
+  have ha6e := hupd na2 a6' a2 ha6'
+  have hslot_new : slotState a1' a4' a5' a6' l1 (b3.val + 1).toNat = Y := by
+    unfold slotState
+    rw [ha1e, ha4e, ha5e, ha6e, if_pos rfl, if_pos rfl, if_pos rfl, if_pos rfl, ha]
+    dsimp only
+    rw [hu.1, hu.2.1, hu.2.2]
+    obtain ⟨yq, ym, yl1, yl2, yax, yay, yaz⟩ := Y
+    dsimp only at hq hm hl hl2 ⊢
+    rw [DfsState.mk.injEq]
+    exact ⟨by omega, hm, by omega, hl2.symm, rfl, rfl, rfl⟩
+  have hslot_old : ∀ j j', j' ≠ (b3.val + 1).toNat → nb2.val[j']! = nb.val[j]! → nm2.val[j']! = nm.val[j]! →
+      kd2.val[j']! = kd.val[j]! → na2.val[j']! = na.val[j]! →
+      a1'.val[j']! = nb.val[j]! ∧ a4'.val[j']! = nm.val[j]! ∧ a5'.val[j']! = kd.val[j]! ∧
+      a6'.val[j']! = na.val[j]! ∧ slotState a1' a4' a5' a6' l1 j' = slotState nb nm kd na l1 j := by
+    intro j j' hne e1 e2 e3 e4
+    have f1 : a1'.val[j']! = nb.val[j]! := by rw [ha1e, if_neg hne, e1]
+    have f2 : a4'.val[j']! = nm.val[j]! := by rw [ha4e, if_neg hne, e2]
+    have f3 : a5'.val[j']! = kd.val[j]! := by rw [ha5e, if_neg hne, e3]
+    have f4 : a6'.val[j']! = na.val[j]! := by rw [ha6e, if_neg hne, e4]
+    refine ⟨f1, f2, f3, f4, ?_⟩
+    unfold slotState
+    rw [f1, f2, f3, f4]
+  constructor
+  · intro X
+    constructor
+    · intro hX
+      rw [mem_childrenFrom_iff] at hX
+      obtain ⟨j', _, hj'lt, rfl⟩ := hX
+      by_cases hjb : j' = (b3.val + 1).toNat
+      · subst hjb; exact Or.inl hslot_new
+      · obtain ⟨j, hjc, e1, e2, e3, e4⟩ := hsh_bwd j' (by omega) hjb
+        right
+        rw [(hslot_old j j' hjb e1 e2 e3 e4).2.2.2.2]
+        exact mem_childrenFrom_iff.mpr ⟨j, by omega, hjc, rfl⟩
+    · intro hX
+      rw [mem_childrenFrom_iff]
+      rcases hX with rfl | hX
+      · exact ⟨(b3.val + 1).toNat, by omega, by omega, hslot_new.symm⟩
+      · rw [mem_childrenFrom_iff] at hX
+        obtain ⟨j, _, hjc, rfl⟩ := hX
+        obtain ⟨j', hj'lt, hj'ne, e1, e2, e3, e4⟩ := hsh_fwd j hjc
+        exact ⟨j', by omega, by omega, (hslot_old j j' hj'ne e1 e2 e3 e4).2.2.2.2.symm⟩
+  · intro hSlots j' hj'
+    by_cases hjb : j' = (b3.val + 1).toNat
+    · subst hjb
+      rw [hslot_new, ha1e, ha4e, ha5e, ha6e, if_pos rfl, if_pos rfl, if_pos rfl, if_pos rfl]
+      exact ⟨hq, hm, hl, ha⟩
+    · obtain ⟨j, hjc, e1, e2, e3, e4⟩ := hsh_bwd j' (by omega) hjb
+      obtain ⟨f1, f2, f3, f4, heq⟩ := hslot_old j j' hjb e1 e2 e3 e4
+      rw [heq, f1, f2, f3, f4]
+      exact hSlots j hjc
+
 set_option maxHeartbeats 4000000 in
 /-- Full specification of the direction-scanning loop `w3_dfsc_loop0` at valid node `P`. -/
 theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
@@ -735,7 +832,13 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                       rw [uadd_ok hi20, hi19v]; rfl
                     have hi21v : i21.val = i20.val * 64 := by
                       have h' := u32_shl6_ok hi21
-                      have hlt32 : i20.val * 64 < 2 ^ 32 := by rw [hi20v]; split <;> omega
+                      have hlt32 : i20.val * 64 < 2 ^ 32 := by
+                        have hl6 : (if P.l1 < 6 then P.l1 else 0) < 6 := by
+                          split
+                          · assumption
+                          · decide
+                        rw [hi20v]; generalize (if P.l1 < 6 then P.l1 else 0) = z at hl6 ⊢
+                        clear * - hl6 hr_rng hk0 hk_lt; omega
                       rw [show (2 ^ 6 : Nat) = 64 by norm_num, Nat.mod_eq_of_lt hlt32] at h'
                       exact h'
                     show (i21 ||| m2_u).bv.toNat = Y.memoKey
@@ -772,85 +875,40 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                     obtain ⟨c1, hc1, hbody⟩ := bind_eq_ok hbody
                     obtain ⟨k1, hk1, hbody⟩ := bind_eq_ok hbody
                     first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
-                    have hb2v : b2.val = (cc.val : Int) - 1 := by
-                      have hv := usize_hcast_i32_val cc (by omega)
-                      rw [isub_ok hb2, hv]; rfl
-                    obtain ⟨hb3lo, hb3hi, hsh_fwd, hsh_bwd⟩ := w3_dfsc_loop0_loop0_spec nb' hv' kd' nm' na' h b2 cc.val (by omega) hb2v hshift
-                    have hi23v : i23.val = b3.val + 1 := (iadd_ok hi23 :)
-                    have hbuv : (IScalar.hcast UScalarTy.Usize i23).val = (b3.val + 1).toNat := by
-                      rw [i32_hcast_usize_val i23 (by omega), hi23v]
                     have hc1v : c1.val = cc.val + 1 := (uadd_ok hc1 :)
                     have hk1v : k1.val = k.val + 1 := (iadd_ok hk1 :)
-                    have hupd : ∀ {α} [Inhabited α] (arr arr' : Array α 6#usize) (v : α),
-                        Array.update arr (IScalar.hcast .Usize i23) v = ok arr' →
-                        ∀ t, arr'.val[t]! = if t = (b3.val + 1).toNat then v else arr.val[t]! := by
-                      intro α _ arr arr' v hup t
-                      rw [ok_of_spec (Aeneas.Std.Array.update_spec arr (IScalar.hcast .Usize i23) v (by rw [hbuv]; simp; omega)) hup,
-                        Std.Array.set_val_eq, gsetv _ _ _ _ (by rw [hbuv]; simp; omega), hbuv]
-                    have ha1e := hupd nb2 a1' r ha1'
-                    have ha4e := hupd nm2 a4' m2_u ha4'
-                    have ha5e := hupd kd2 a5' k ha5'
-                    have ha6e := hupd na2 a6' a2 ha6'
-                    have hslot_new : slotState a1' a4' a5' a6' P.l1 (b3.val + 1).toNat = Y := by
-                      unfold slotState
-                      rw [ha1e, ha4e, ha5e, ha6e, if_pos rfl, if_pos rfl, if_pos rfl, if_pos rfl,
-                        ha2_v]
-                      try dsimp only
-                      rw [hYu.1, hYu.2.1, hYu.2.2]
-                    have hC_sub : ∀ X ∈ Y :: childrenFrom nb' nm' kd' na' P.l1 cc.val 0,
-                        X ∈ childrenFrom a1' a4' a5' a6' P.l1 c1.val 0 := by
-                      intro X hX
-                      rw [mem_childrenFrom_iff]
-                      rcases List.mem_cons.mp hX with rfl | hX
-                      · exact ⟨(b3.val + 1).toNat, by omega, by omega, hslot_new.symm⟩
-                      · rw [mem_childrenFrom_iff] at hX
-                        obtain ⟨j, _, hjc, rfl⟩ := hX
-                        obtain ⟨j', hj'lt, hj'ne, e1, e2, e3, e4⟩ := hsh_fwd j hjc
-                        refine ⟨j', by omega, by omega, ?_⟩
-                        unfold slotState
-                        rw [ha1e, ha4e, ha5e, ha6e, if_neg hj'ne, if_neg hj'ne, if_neg hj'ne, if_neg hj'ne,
-                          e1, e2, e3, e4]
+                    obtain ⟨hmem, hSlots'⟩ := w3_dfsc_insert nb' hv' kd' nm' na' h b2 cc
+                      (by clear * - hccle hk0 hk_lt; omega)
+                      hb2 hshift hi23 ha1' ha4' ha5' ha6' P.l1 Y
+                      (by show r.val = (r.val.toNat : Int); clear * - hr_rng; omega) rfl
+                      (by show k.val = (k.val.toNat : Int); clear * - hk0; omega) rfl ha2_v ⟨hYu.1, hYu.2.1, hYu.2.2⟩
                     have hB_sub : ∀ X ∈ Y :: (childrenFrom nb' nm' kd' na' P.l1 cc.val 0 ++ P :: B),
                         X ∈ childrenFrom a1' a4' a5' a6' P.l1 c1.val 0 ++ P :: B := by
                       intro X hX
+                      rw [hc1v]
                       rcases List.mem_cons.mp hX with rfl | hX
-                      · exact List.mem_append_left _ (hC_sub Y List.mem_cons_self)
+                      · exact List.mem_append_left _ ((hmem _).mpr (Or.inl rfl))
                       · rcases List.mem_append.mp hX with hC | hPB
-                        · exact List.mem_append_left _ (hC_sub X (List.mem_cons_of_mem _ hC))
+                        · exact List.mem_append_left _ ((hmem _).mpr (Or.inr hC))
                         · exact List.mem_append_right _ hPB
                     try dsimp only
-                    refine ⟨by omega, by omega, by omega, hF.trans (hF_hc.trans hF_m), fun _ =>
+                    refine ⟨by clear * - hk1v hk0; omega, by clear * - hk1v hk_lt; omega, by clear * - hk1v hc1v hccle hk0; omega, hF.trans (hF_hc.trans hF_m), fun _ =>
                       ⟨fun dir hdir => ?_, (hmemo_t rfl).mono hB_sub, fun X hX => ?_, fun j' hj' => ?_, fun dir hdir Y' hst L hw => ?_⟩⟩
                     · by_cases hd : dir = k.val.toNat
                       · subst hd; exact hncl_k
-                      · exact hncl dir (by omega)
-                    · rw [mem_childrenFrom_iff] at hX
-                      obtain ⟨j', _, hj'lt, rfl⟩ := hX
-                      by_cases hjb : j' = (b3.val + 1).toNat
-                      · subst hjb; rw [hslot_new]; exact ⟨hY_node, hY_d, rfl⟩
-                      · obtain ⟨j, hjc, e1, e2, e3, e4⟩ := hsh_bwd j' (by omega) hjb
-                        have heq : slotState a1' a4' a5' a6' P.l1 j' = slotState nb' nm' kd' na' P.l1 j := by
-                          unfold slotState
-                          rw [ha1e, ha4e, ha5e, ha6e, if_neg hjb, if_neg hjb, if_neg hjb, if_neg hjb, e1, e2, e3, e4]
-                        rw [heq]; exact hCv _ (mem_childrenFrom_iff.mpr ⟨j, by omega, hjc, rfl⟩)
-                    · by_cases hjb : j' = (b3.val + 1).toNat
-                      · subst hjb
-                        rw [hslot_new, ha1e, ha4e, ha5e, ha6e, if_pos rfl, if_pos rfl, if_pos rfl, if_pos rfl, ha2_v]
-                        try dsimp only
-                        exact ⟨by show r.val = (r.val.toNat : Int); omega, rfl, by show k.val = (k.val.toNat : Int); omega, rfl⟩
-                      · obtain ⟨j, hjc, e1, e2, e3, e4⟩ := hsh_bwd j' (by omega) hjb
-                        have heq : slotState a1' a4' a5' a6' P.l1 j' = slotState nb' nm' kd' na' P.l1 j := by
-                          unfold slotState
-                          rw [ha1e, ha4e, ha5e, ha6e, if_neg hjb, if_neg hjb, if_neg hjb, if_neg hjb, e1, e2, e3, e4]
-                        rw [heq, ha1e, ha4e, ha5e, ha6e, if_neg hjb, if_neg hjb, if_neg hjb, if_neg hjb, e1, e2, e3, e4]
-                        exact hSlots j hjc
+                      · exact hncl dir (by clear * - hdir hd hk1v hk0; omega)
+                    · rw [hc1v, hmem] at hX
+                      rcases hX with rfl | hX
+                      · exact ⟨hY_node, hY_d, rfl⟩
+                      · exact hCv _ hX
+                    · exact hSlots' hSlots j' (by clear * - hj' hc1v; omega)
                     · by_cases hd : dir = k.val.toNat
                       · subst hd
                         have hYe := hY_unique Y' hst; subst hYe
-                        exact ⟨Y, List.mem_cons_self, Y, List.mem_append_left _ (hC_sub Y List.mem_cons_self),
-                          (dfsSys env).dom_refl Y⟩
+                        exact ⟨Y, List.mem_cons_self, Y,
+                          hB_sub Y List.mem_cons_self, (dfsSys env).dom_refl Y⟩
                       · exact WalkAbs.hit_mono (dfsSys env) (fun X hX => hB_sub X (List.mem_cons_of_mem _ hX))
-                          (hSteps dir (by omega) Y' hst L hw)
+                          (hSteps dir (by clear * - hdir hd hk1v hk0; omega) Y' hst L hw)
               · simp only [hH_ok, ite_false] at hbody
                 obtain ⟨k1, hk1, hbody⟩ := bind_eq_ok hbody
                 first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
@@ -1012,16 +1070,21 @@ theorem w3_dfsc_sound (env : DfsEnv) (hCle : CleSpec) :
     MotiveDfsc env u2rs.gw3.Search.w3_dfsc ∧
     MotiveRoot env u2rs.gw3.Search.w3_root_children ∧
     MotiveChild env u2rs.gw3.Search.w3_children := by
-  refine u2rs.gw3.Search.w3_dfsc.fixpoint_induct
-    (MotiveDfsc env) (MotiveRoot env) (MotiveChild env)
-    (admissible_motiveDfsc env) (admissible_motiveRoot env) (admissible_motiveChild env)
+  suffices h : MotiveDfsc env u2rs.gw3.Search.w3_dfsc ∧
+      MotiveChild env u2rs.gw3.Search.w3_children ∧
+      MotiveRoot env u2rs.gw3.Search.w3_root_children from ⟨h.1, h.2.2, h.2.1⟩
+  refine u2rs.gw3.Search.w3_dfsc.mutual_fixpoint_induct
+    (MotiveDfsc env) (MotiveChild env) (MotiveRoot env)
+    (admissible_motiveDfsc env) (admissible_motiveChild env) (admissible_motiveRoot env)
     ?_ ?_ ?_
   · -- Step 1: `w3_dfsc`
-    intro f1 f2 f3 _ ihRoot ihChild s q mask d l1 l2 a r s' hok P B hE hV hM hPq hPm hPd hPl1 hPl2 hPa
+    intro f_children f_root ihChild ihRoot s q mask d l1 l2 a r s' hok P B hE hV hM hPq hPm hPd hPl1 hPl2 hPa
     obtain ⟨wst, _, hok⟩ := bind_eq_ok hok
     by_cases hlim : wst > s.c.gwlim
-    · simp only [hlim, ite_true, ok.injEq, Prod.mk.injEq] at hok
-      rcases hok with ⟨rfl, rfl⟩
+    · simp only [hlim, ite_true] at hok
+      replace hok := Aeneas.Std.Result.ok_injective hok
+      rw [Prod.mk.injEq] at hok
+      obtain ⟨rfl, rfl⟩ := hok
       exact ⟨rfl, fun h => by exfalso; exact absurd h (by decide)⟩
     · simp only [hlim, ite_false] at hok
       obtain ⟨_, _, hok⟩ := bind_eq_ok hok
@@ -1030,8 +1093,10 @@ theorem w3_dfsc_sound (env : DfsEnv) (hCle : CleSpec) :
       try simp only [lift, bind_ok] at hok
       obtain ⟨i5, _, hok⟩ := bind_eq_ok hok
       by_cases hcins : s.gw.w_cins > i5
-      · simp only [hcins, ite_true, ok.injEq, Prod.mk.injEq] at hok
-        rcases hok with ⟨rfl, rfl⟩
+      · simp only [hcins, ite_true] at hok
+        replace hok := Aeneas.Std.Result.ok_injective hok
+        rw [Prod.mk.injEq] at hok
+        obtain ⟨rfl, rfl⟩ := hok
         exact ⟨rfl, fun h => by exfalso; exact absurd h (by decide)⟩
       · simp only [hcins, ite_false] at hok
         obtain ⟨a1, _, hok⟩ := bind_eq_ok hok
@@ -1045,8 +1110,10 @@ theorem w3_dfsc_sound (env : DfsEnv) (hCle : CleSpec) :
           hE0 hM0 hV hPq hPm hPd hPl1 hPl2 hPa hloop0
         cases found with
         | true =>
-          try simp only [ite_true, ok.injEq, Prod.mk.injEq] at hok
-          rcases hok with ⟨rfl, rfl⟩
+          try simp only [ite_true] at hok
+          replace hok := Aeneas.Std.Result.ok_injective hok
+          rw [Prod.mk.injEq] at hok
+          obtain ⟨rfl, rfl⟩ := hok
           exact ⟨hF0.trans hF1, fun h => by exfalso; exact absurd h (by decide)⟩
         | false =>
           try simp only [Bool.false_eq_true, ite_false] at hok
@@ -1092,66 +1159,13 @@ theorem w3_dfsc_sound (env : DfsEnv) (hCle : CleSpec) :
               (hSteps Y hst)
           have hP_dead := WalkAbs.node_dead (dfsSys env) hncl hY_all
           exact ⟨hM_PB.pop hP_dead, hP_dead⟩
-  · -- Step 2: `w3_root_children`
-    intro f1 f2 f3 ihDfsc ihRoot _ s nb nm kd na c i l1 r s' hok B hE hc6 hic hl1 hSlots hM
+  · -- Step 2: `w3_children`
+    intro f_dfsc f_children ihDfsc ihChild s nb nm kd na c i d l1 r s' hok B l1_par hE hc6 hic hl1 hSlots hM
     by_cases hge : i >= c
-    · simp only [hge, ite_true, ok.injEq, Prod.mk.injEq] at hok
-      rcases hok with ⟨rfl, rfl⟩
-      have hci : c.val ≤ i.val := by scalar_tac
-      rw [childrenFrom_nil hci, List.nil_append] at hM
-      exact ⟨DfsFrame.refl s, fun _ => ⟨hM, fun _ h => by simp [childrenFrom_nil hci] at h⟩⟩
-    · simp only [hge, ite_false] at hok
-      have hilt : i.val < c.val := by scalar_tac
-      obtain ⟨i1, hi1, hok⟩ := bind_eq_ok hok
-      obtain ⟨i2, hi2, hok⟩ := bind_eq_ok hok
-      obtain ⟨i3, hi3, hok⟩ := bind_eq_ok hok
-      obtain ⟨i4, hi4, hok⟩ := bind_eq_ok hok
-      obtain ⟨⟨v, s1⟩, hdfsc, hok⟩ := bind_eq_ok hok
-      have hi1e : i1 = nb.val[i.val]! := by
-        rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize nb i ⦃ y => y = nb.val[i.val]'(by simp; omega) ⦄) hi1, ← gb _ _ (by simp; omega)]
-      have hi2e : i2 = nm.val[i.val]! := by
-        rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize nm i ⦃ y => y = nm.val[i.val]'(by simp; omega) ⦄) hi2, ← gb _ _ (by simp; omega)]
-      have hi3e : i3 = kd.val[i.val]! := by
-        rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize kd i ⦃ y => y = kd.val[i.val]'(by simp; omega) ⦄) hi3, ← gb _ _ (by simp; omega)]
-      have hi4e : i4 = na.val[i.val]! := by
-        rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize na i ⦃ y => y = na.val[i.val]'(by simp; omega) ⦄) hi4, ← gb _ _ (by simp; omega)]
-      set Yi := slotState nb nm kd na env.l1_root i.val
-      obtain ⟨hYi_v, hYi_d, hYi_l2, hYi_q, hYi_m, hYi_l1, hYi_a⟩ := hSlots i.val (le_refl _) hilt
-      rw [childrenFrom_cons hilt, List.cons_append] at hM
-      obtain ⟨hF1, hDfsc0⟩ := ihDfsc s i1 i2 1#usize i3 l1 i4 v s1 hdfsc Yi
-        (childrenFrom nb nm kd na env.l1_root c.val (i.val + 1) ++ B)
-        hE hYi_v hM (by rw [hi1e]; exact hYi_q) (by rw [hi2e]; exact hYi_m) (by rw [hYi_d]; rfl)
-        (by rw [hi3e]; exact hYi_l1) (by rw [hl1, hYi_l2]) (by rw [hi4e]; exact hYi_a)
-      by_cases hnz : v != 0#i32
-      · simp only [hnz, ite_true, ok.injEq, Prod.mk.injEq] at hok
-        rcases hok with ⟨rfl, rfl⟩
-        exact ⟨hF1, fun hr0 => absurd hr0 (bne_iff_ne.mp hnz)⟩
-      · simp only [hnz, ite_false] at hok
-        have hv0 : v = 0#i32 := by by_contra hc; exact hnz (bne_iff_ne.mpr hc)
-        obtain ⟨hM1, hYi_hit⟩ := hDfsc0 hv0
-        obtain ⟨i5, _, hok⟩ := bind_eq_ok hok
-        try simp only [lift, bind_ok] at hok
-        obtain ⟨i7, hi7, hok⟩ := bind_eq_ok hok
-        have hi7v : i7.val = i.val + 1 := (ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : i + 1#usize ⦃ y => y.val = i.val + 1 ⦄) hi7 :)
-        let s1' : Srch := { s1 with gw := { s1.gw with w_dead1 := s1.gw.w_dead1 ||| i5 } }
-        have hF1' : DfsFrame s1 s1' := rfl
-        obtain ⟨hF2, hRest0⟩ := ihRoot s1' nb nm kd na c i7 l1 r s' hok B
-          ((hE.of_frame hF1).of_frame hF1') hc6 (by omega) hl1
-          (fun j h1 h2 => hSlots j (by omega) h2) (by rw [hi7v]; exact hM1)
-        refine ⟨(hF1.trans hF1').trans hF2, fun hr0 => ?_⟩
-        obtain ⟨hM_out, hRest_hit⟩ := hRest0 hr0
-        rw [hi7v] at hRest_hit
-        refine ⟨hM_out, fun Y hY => ?_⟩
-        rw [childrenFrom_cons hilt] at hY
-        rcases List.mem_cons.mp hY with rfl | hY_rest
-        · exact pop_list (dfsSys env) (childrenFrom nb nm kd na env.l1_root c.val (i.val + 1)) B
-            hRest_hit (fun L hw => WalkAbs.hit_cons (dfsSys env) (hYi_hit L hw))
-        · exact hRest_hit Y hY_rest
-  · -- Step 3: `w3_children`
-    intro f1 f2 f3 ihDfsc _ ihChild s nb nm kd na c i d l1 r s' hok B l1_par hE hc6 hic hl1 hSlots hM
-    by_cases hge : i >= c
-    · simp only [hge, ite_true, ok.injEq, Prod.mk.injEq] at hok
-      rcases hok with ⟨rfl, rfl⟩
+    · simp only [hge, ite_true] at hok
+      replace hok := Aeneas.Std.Result.ok_injective hok
+      rw [Prod.mk.injEq] at hok
+      obtain ⟨rfl, rfl⟩ := hok
       have hci : c.val ≤ i.val := by scalar_tac
       rw [childrenFrom_nil hci, List.nil_append] at hM
       exact ⟨DfsFrame.refl s, fun _ => ⟨hM, fun _ h => by simp [childrenFrom_nil hci] at h⟩⟩
@@ -1179,11 +1193,14 @@ theorem w3_dfsc_sound (env : DfsEnv) (hCle : CleSpec) :
       rw [childrenFrom_cons hilt, List.cons_append] at hM
       obtain ⟨hF1, hDfsc0⟩ := ihDfsc s i1 i2 i3 i4 l1 i5 v s1 hdfsc Yi
         (childrenFrom nb nm kd na l1_par c.val (i.val + 1) ++ B)
-        hE hYi_v hM (by rw [hi1e]; exact hYi_q) (by rw [hi2e]; exact hYi_m) (by omega)
+        hE hYi_v hM (by rw [hi1e]; exact hYi_q) (by rw [hi2e]; exact hYi_m) (by rw [hi3v, hYi_d])
         (by rw [hi4e]; exact hYi_l1) (by rw [hl1, hYi_l2]) (by rw [hi5e]; exact hYi_a)
+      change (if (v != 0#i32) = true then _ else _) = _ at hok
       by_cases hnz : v != 0#i32
-      · simp only [hnz, ite_true, ok.injEq, Prod.mk.injEq] at hok
-        rcases hok with ⟨rfl, rfl⟩
+      · simp only [hnz, ite_true] at hok
+        replace hok := Aeneas.Std.Result.ok_injective hok
+        rw [Prod.mk.injEq] at hok
+        obtain ⟨rfl, rfl⟩ := hok
         exact ⟨hF1, fun hr0 => absurd hr0 (bne_iff_ne.mp hnz)⟩
       · simp only [hnz, ite_false] at hok
         have hv0 : v = 0#i32 := by by_contra hc; exact hnz (bne_iff_ne.mpr hc)
@@ -1200,6 +1217,66 @@ theorem w3_dfsc_sound (env : DfsEnv) (hCle : CleSpec) :
         rw [childrenFrom_cons hilt] at hY
         rcases List.mem_cons.mp hY with rfl | hY_rest
         · exact pop_list (dfsSys env) (childrenFrom nb nm kd na l1_par c.val (i.val + 1)) B
+            hRest_hit (fun L hw => WalkAbs.hit_cons (dfsSys env) (hYi_hit L hw))
+        · exact hRest_hit Y hY_rest
+  · -- Step 3: `w3_root_children`
+    intro f_dfsc f_root ihDfsc ihRoot s nb nm kd na c i l1 r s' hok B hE hc6 hic hl1 hSlots hM
+    by_cases hge : i >= c
+    · simp only [hge, ite_true] at hok
+      replace hok := Aeneas.Std.Result.ok_injective hok
+      rw [Prod.mk.injEq] at hok
+      obtain ⟨rfl, rfl⟩ := hok
+      have hci : c.val ≤ i.val := by scalar_tac
+      rw [childrenFrom_nil hci, List.nil_append] at hM
+      exact ⟨DfsFrame.refl s, fun _ => ⟨hM, fun _ h => by simp [childrenFrom_nil hci] at h⟩⟩
+    · simp only [hge, ite_false] at hok
+      have hilt : i.val < c.val := by scalar_tac
+      obtain ⟨i1, hi1, hok⟩ := bind_eq_ok hok
+      obtain ⟨i2, hi2, hok⟩ := bind_eq_ok hok
+      obtain ⟨i3, hi3, hok⟩ := bind_eq_ok hok
+      obtain ⟨i4, hi4, hok⟩ := bind_eq_ok hok
+      obtain ⟨⟨v, s1⟩, hdfsc, hok⟩ := bind_eq_ok hok
+      have hi1e : i1 = nb.val[i.val]! := by
+        rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize nb i ⦃ y => y = nb.val[i.val]'(by simp; omega) ⦄) hi1, ← gb _ _ (by simp; omega)]
+      have hi2e : i2 = nm.val[i.val]! := by
+        rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize nm i ⦃ y => y = nm.val[i.val]'(by simp; omega) ⦄) hi2, ← gb _ _ (by simp; omega)]
+      have hi3e : i3 = kd.val[i.val]! := by
+        rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize kd i ⦃ y => y = kd.val[i.val]'(by simp; omega) ⦄) hi3, ← gb _ _ (by simp; omega)]
+      have hi4e : i4 = na.val[i.val]! := by
+        rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize na i ⦃ y => y = na.val[i.val]'(by simp; omega) ⦄) hi4, ← gb _ _ (by simp; omega)]
+      set Yi := slotState nb nm kd na env.l1_root i.val
+      obtain ⟨hYi_v, hYi_d, hYi_l2, hYi_q, hYi_m, hYi_l1, hYi_a⟩ := hSlots i.val (le_refl _) hilt
+      rw [childrenFrom_cons hilt, List.cons_append] at hM
+      obtain ⟨hF1, hDfsc0⟩ := ihDfsc s i1 i2 1#usize i3 l1 i4 v s1 hdfsc Yi
+        (childrenFrom nb nm kd na env.l1_root c.val (i.val + 1) ++ B)
+        hE hYi_v hM (by rw [hi1e]; exact hYi_q) (by rw [hi2e]; exact hYi_m) (by rw [hYi_d]; rfl)
+        (by rw [hi3e]; exact hYi_l1) (by rw [hl1, hYi_l2]) (by rw [hi4e]; exact hYi_a)
+      change (if (v != 0#i32) = true then _ else _) = _ at hok
+      by_cases hnz : v != 0#i32
+      · simp only [hnz, ite_true] at hok
+        replace hok := Aeneas.Std.Result.ok_injective hok
+        rw [Prod.mk.injEq] at hok
+        obtain ⟨rfl, rfl⟩ := hok
+        exact ⟨hF1, fun hr0 => absurd hr0 (bne_iff_ne.mp hnz)⟩
+      · simp only [hnz, ite_false] at hok
+        have hv0 : v = 0#i32 := by by_contra hc; exact hnz (bne_iff_ne.mpr hc)
+        obtain ⟨hM1, hYi_hit⟩ := hDfsc0 hv0
+        obtain ⟨i5, _, hok⟩ := bind_eq_ok hok
+        try simp only [lift, bind_ok] at hok
+        obtain ⟨i7, hi7, hok⟩ := bind_eq_ok hok
+        have hi7v : i7.val = i.val + 1 := (ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : i + 1#usize ⦃ y => y.val = i.val + 1 ⦄) hi7 :)
+        let s1' : Srch := { s1 with gw := { s1.gw with w_dead1 := s1.gw.w_dead1 ||| i5 } }
+        have hF1' : DfsFrame s1 s1' := rfl
+        obtain ⟨hF2, hRest0⟩ := ihRoot s1' nb nm kd na c i7 l1 r s' hok B
+          ((hE.of_frame hF1).of_frame hF1') hc6 (by omega) hl1
+          (fun j h1 h2 => hSlots j (by omega) h2) (by rw [hi7v]; exact hM1)
+        refine ⟨(hF1.trans hF1').trans hF2, fun hr0 => ?_⟩
+        obtain ⟨hM_out, hRest_hit⟩ := hRest0 hr0
+        rw [hi7v] at hRest_hit
+        refine ⟨hM_out, fun Y hY => ?_⟩
+        rw [childrenFrom_cons hilt] at hY
+        rcases List.mem_cons.mp hY with rfl | hY_rest
+        · exact pop_list (dfsSys env) (childrenFrom nb nm kd na env.l1_root c.val (i.val + 1)) B
             hRest_hit (fun L hw => WalkAbs.hit_cons (dfsSys env) (hYi_hit L hw))
         · exact hRest_hit Y hY_rest
 
