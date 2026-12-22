@@ -85,10 +85,16 @@ structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.S
 structure WalkFacts : Prop where
   frame : ∀ s r1 li nn b s', GwReach s.gw → CinfClean s →
     u2rs.gw3.Search.gwalk3 s r1 li nn = ok (b, s') → s' = { s with st := s'.st, gw := s'.gw }
-  rows : ∀ s r1 li nn b s', GwReach s.gw → CinfClean s →
+  rows : ∀ s r1 li nn b s', 0 ≤ s.nh.val → 0 ≤ s.nt.val →
     u2rs.gw3.Search.gwalk3 s r1 li nn = ok (b, s') →
     ∀ j : Nat, j < 58 → (j : Int) ≠ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j
   alive : ∀ w s occ st r1 li nn b s', AtWalk w s occ st r1 li nn →
+    u2rs.gw3.Search.gwalk3 s r1 li nn = ok (b, s') → b = false ∧ WiOk w st.H (st.H + st.T) s'.gw
+
+/-- the third field alone: `frame` and `rows` are proved (`Rows2.gwalk3_rows`, `CleanSites.gwalk3_frame`), so this is
+the only fact about the walk search that is still assumed -/
+def WalkAlive : Prop :=
+  ∀ w s occ st r1 li nn b s', AtWalk w s occ st r1 li nn →
     u2rs.gw3.Search.gwalk3 s r1 li nn = ok (b, s') → b = false ∧ WiOk w st.H (st.H + st.T) s'.gw
 
 /-- The node invariant. -/

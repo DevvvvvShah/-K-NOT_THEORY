@@ -15,6 +15,7 @@ scr""".split()
 CONFIGS = {
   'Rows': ('nh nt gw.wi_ok gw.wi_dead'.split(), ['gw3.Search.gwalk3'], r'(copy_walk_from_cand|gw_finish|gwalk3_body|gwalk3)$'),
   'Only': ([f for f in ALL if f not in ('st', 'gw', 'cinf')], ['gw3.Search.gwalk3'], r'$^'),
+  'Clean': ('cinf gw.w_cl gw.w_ncl'.split(), ['gw3.Search.gwalk3'], r'(gw_sites|gwalk3_body|gwalk3|gwalk3_loop)(_loop\d*)*(\.body)?$'),
   'Pre': ([f for f in ALL if f not in ('obs', 'nobs', 'pend', 'aot_l', 'scr')],
           ['search.Search.upd_curtain', 'search.Search.upd_psi', 'search.Search.aot_ok'], r'$^'),
 }

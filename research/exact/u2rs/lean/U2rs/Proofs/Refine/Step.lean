@@ -290,7 +290,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       low := hlow }
     obtain ⟨hb, hwi⟩ := W.alive w s5 _ st1 r1 t nn4 _ s3 hAW hw
     have hfr := W.frame s5 r1 t nn4 _ s3 hgw4 hcl4 hw
-    have hrows := W.rows s5 r1 t nn4 _ s3 hgw4 hcl4 hw
+    have hrows := W.rows s5 r1 t nn4 _ s3 hI4.nh_rng hI4.nt_rng hw
     refine ⟨by simpa using hb, ?_, ?_, ?_⟩
     · have hg3 : GwReach s3.gw := GwReach.walk (s := s5) hgw4 hcl4 hw
       exact mk s3 hfr hg3 hwi
