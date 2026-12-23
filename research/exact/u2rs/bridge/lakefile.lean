@@ -42,4 +42,5 @@ lean_lib MathPathX where
   globs := #[.one `L42.LemmaM.Assembly, .one `L42.LemmaM.Defs, .one `L42.LemmaM.Geodesic, .one `L42.LemmaM.Main, .one `L42.LemmaM.Reduce, .one `L42.LemmaM.Rules, .one `L42.LemmaM.Runs, .one `L42.LemmaM.Sweep, .one `L42.LemmaM.Tauz, .one `L42.LemmaM.TiltEquiv, .one `L42.LemmaM.TiltSimple, .one `L42.MathPath.Capstone, .one `L42.MathPath.ColourDefs, .one `L42.MathPath.ColourMain, .one `L42.MathPath.Crank, .one `L42.MathPath.CrankDefs, .one `L42.MathPath.Cuts, .one `L42.MathPath.Defs, .one `L42.MathPath.Face2, .one `L42.MathPath.Joint, .one `L42.MathPath.Main, .one `L42.MathPath.NormalFormMain, .one `L42.MathPath.Prime, .one `L42.MathPath.Pruned, .one `L42.MathPath.RcFast, .one `L42.MathPath.StepTests, .one `L42.MathPath.Travel, .one `L42.MathPath.Walk]
 
 @[default_target]
-lean_lib Bridge
+lean_lib Bridge where
+  globs := #[.andSubmodules `Bridge]
