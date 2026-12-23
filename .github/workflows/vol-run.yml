@@ -50,6 +50,7 @@ jobs:
       total_tasks: ${{ steps.camp.outputs.total_tasks }}
       perm: ${{ steps.camp.outputs.perm }}
       preset: ${{ steps.camp.outputs.preset }}
+      claim_mode: ${{ steps.built_notify.outputs.claim_mode }}
     steps:
       # Inputs are text from the caller. They are checked here and reach the shell only through env.
       - name: check the inputs
@@ -276,18 +277,25 @@ jobs:
           if-no-files-found: error
 
       - name: tell the controller that the build is done
+        id: built_notify
         env:
           ASSIGNMENT: ${{ steps.check.outputs.assignment }}
           CONTROLLER: ${{ steps.check.outputs.controller }}
+          MODE: ${{ steps.camp.outputs.mode }}
         run: |
+          claim_mode=0
           post() {
             jq -nc --arg a "$ASSIGNMENT" --arg e "$1" '{assignment: $a, event: $e}' > body.json || return 0
             tok=$(curl -sS --max-time 10 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=knot-controller" | jq -r .value) || return 0
             curl -sS --max-time 10 -X POST -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
-              --data @body.json "$CONTROLLER/progress" > /dev/null || true
+              --data @body.json "$CONTROLLER/progress" > built_resp.json || true
+            if [ "${MODE:-wu}" = "range" ] && jq -e '.claim_v1 == true' built_resp.json > /dev/null 2>&1; then
+              claim_mode=1
+            fi
           }
           post built || true
+          echo "claim_mode=$claim_mode" >> "$GITHUB_OUTPUT"
 
   # One job per bin of parts. The parts of a bin run side by side, at most one per core.
   part:
@@ -317,15 +325,20 @@ jobs:
           TOTAL_TASKS: ${{ needs.build.outputs.total_tasks }}
           PERM: ${{ needs.build.outputs.perm }}
           PRESET: ${{ needs.build.outputs.preset }}
+          CLAIM_MODE: ${{ needs.build.outputs.claim_mode }}
           SKIP_STARTED: ${{ needs.build.outputs.skip_started }}
           PARTS: ${{ join(matrix.bin, ' ') }}
         run: |
           set +e
           set -uo pipefail
+          REP_TASKS=0
+          REP_NODES=0
+          REP_SECS=0
           post_bin() {  # send ONE batched progress report for this matrix VM; never fails the job
             if [ "${MODE:-wu}" = "range" ]; then
+              REP_TASKS="${REP_TASKS:-0}" REP_NODES="${REP_NODES:-0}" REP_SECS="${REP_SECS:-0}" \
               python3 -I - "$ASSIGNMENT" > work/bin_body.json <<'PY' || return 0
-          import glob, json, sys
+          import glob, json, os, sys
           asg = sys.argv[1]
           tasks = nodes = secs = failed_chunks = 0
           for p in sorted(glob.glob("out/range-*.json")):
@@ -339,7 +352,10 @@ jobs:
                       failed_chunks += 1
               except Exception:
                   failed_chunks += 1
-          json.dump({"assignment": asg, "event": "vm_done", "tasks": tasks, "nodes": nodes, "secs": secs, "failed_chunks": failed_chunks}, sys.stdout)
+          rem_tasks = max(0, tasks - int(os.environ.get("REP_TASKS") or 0))
+          rem_nodes = max(0, nodes - int(os.environ.get("REP_NODES") or 0))
+          rem_secs = max(0, secs - int(os.environ.get("REP_SECS") or 0))
+          json.dump({"assignment": asg, "event": "vm_done", "tasks": rem_tasks, "nodes": rem_nodes, "secs": rem_secs, "failed_chunks": failed_chunks}, sys.stdout)
           PY
             else
               python3 -I - "$ASSIGNMENT" "$1" > work/bin_body.json <<'PY' || return 0
@@ -368,6 +384,7 @@ jobs:
             curl -sS --max-time 10 -X POST -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
               --data @work/bin_body.json "$CONTROLLER/progress" > /dev/null || true
           }
+          mkdir -p work out
           if [ "${MODE:-wu}" = "range" ]; then
             [[ $PARTS =~ ^[0-9]+:[0-9]+(\ [0-9]+:[0-9]+)*$ ]] || { echo "bad ranges list" >&2; exit 1; }
           else
@@ -449,7 +466,17 @@ jobs:
             elif [ "$N" -eq 40 ]; then split=11; fi
             hi=$(( N / 2 + 2 ))
             perm_mode="${PERM:-identity}"
-            for tok in $PARTS; do
+            LAST_TASKS=0
+            LAST_NODES=0
+            LAST_SECS=0
+            TOT_TASKS=0
+            TOT_WALL=0
+            CLAIMED_RANGES=""
+            FATAL_ERR=0
+            BATCH_PROG=0
+            FAIL_STREAK=0
+            run_range_token() {
+              local tok="$1" cur_lo hi_t rem chunk_lim d uargs rc done_hi u2rs_total nodes elapsed_s words_sha gw_calls gw_dead gw_states t0 dt
               cur_lo=${tok%%:*}
               hi_t=${tok#*:}
               while [ "$cur_lo" -lt "$hi_t" ]; do
@@ -465,10 +492,12 @@ jobs:
                   uargs=("$N" -mstonly -noreduce -notour -tau 0 -threads "$cores" -perm "$perm_mode" -aot -aotm -alt 4 -adapt 1 -split "$split" -walk 8 "$hi" -gwv 1 -walkc 2 -w3ent 2 -w3nb 4 -w3inc 2 -gwlim 100000 -range "$cur_lo" "$hi_t" -max-secs "$chunk_lim")
                   if [ "$P" = 1 ]; then uargs+=(-prime); fi
                 fi
+                t0=$(date +%s)
                 ./bin/u2rs "${uargs[@]}" > "$d/u2rs.out" 2> "$d/u2rs.err"
                 rc=$?
                 if [ "$rc" != 0 ]; then
                   echo "u2rs exited with $rc on [$cur_lo, $hi_t)" >&2
+                  FATAL_ERR=1
                   break
                 fi
                 done_hi=$(grep -Eo 'RANGE lo=[0-9]+ hi=[0-9]+' "$d/u2rs.err" | tail -n1 | sed -E 's/.*hi=([0-9]+)/\1/' || true)
@@ -489,6 +518,8 @@ jobs:
                 gw_states=$(grep -Eo 'states=[0-9]+' "$d/u2rs.err" | head -n1 | cut -d= -f2 || true); gw_states=${gw_states:-0}
                 ./bin/check42 --sep-range "$N" "$cur_lo" "$done_hi" "$u2rs_total" "$P" "$nodes" "$gw_calls" "$gw_dead" "$gw_states" < "$d/u2rs.out" > "$d/stdout" 2> "$d/stderr"
                 echo $? > "$d/exit"
+                dt=$(( $(date +%s) - t0 ))
+                [ "$dt" -lt 1 ] && dt=1
                 D="$d" LO="$cur_lo" HI="$done_hi" NODES="$nodes" ELAPSED="$elapsed_s" WSHA="$words_sha" python3 -I - <<'PY'
           import json, os, re
           d = os.environ["D"]
@@ -521,10 +552,86 @@ jobs:
               rec["words"] = raw_words
           json.dump(rec, open("out/range-%d-%d.json" % (rec["lo"], rec["hi"]), "w", encoding="utf-8"))
           PY
+                if [ "$(cat "$d/exit")" = "0" ]; then
+                  LAST_TASKS=$(( LAST_TASKS + done_hi - cur_lo ))
+                  LAST_NODES=$(( LAST_NODES + nodes ))
+                  LAST_SECS=$(( LAST_SECS + elapsed_s ))
+                  TOT_TASKS=$(( TOT_TASKS + done_hi - cur_lo ))
+                  TOT_WALL=$(( TOT_WALL + dt ))
+                  BATCH_PROG=1
+                fi
                 rm -f "$d/u2rs.out" "$d/stdout"
                 cur_lo=$done_hi
               done
-            done
+            }
+            claim_work() {
+              local rem want attempt tok code done_flag
+              CLAIMED_RANGES=""
+              rem=$(( SOFT_LIMIT - $(date +%s) ))
+              [ "$rem" -gt 10 ] || return 1
+              want=0
+              if [ "$TOT_TASKS" -gt 0 ] && [ "$TOT_WALL" -gt 0 ]; then
+                want=$(TOT_TASKS="$TOT_TASKS" TOT_WALL="$TOT_WALL" REM="$rem" python3 -I -c 'import os; t=int(os.environ["TOT_TASKS"]); w=int(os.environ["TOT_WALL"]); r=min(1800, max(60, int(os.environ["REM"]))); print(max(1, min(20000, int(round((t / w) * r)))))' 2>/dev/null || echo 0)
+              fi
+              jq -nc --arg a "$ASSIGNMENT" --argjson w "${want:-0}" --argjson dt "$LAST_TASKS" --argjson dn "$LAST_NODES" --argjson ds "$LAST_SECS" \
+                '{assignment: $a, want: $w, done_tasks: $dt, done_nodes: $dn, done_secs: $ds}' > work/claim_req.json || return 1
+              for attempt in 1 2 3 4 5 6 7 8; do
+                tok=$(curl -sS --max-time 10 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=knot-controller" | jq -r .value 2>/dev/null) || tok=""
+                if [ -n "$tok" ] && [ "$tok" != "null" ]; then
+                  code=$(curl -sS --max-time 15 -o work/claim_resp.json -w '%{http_code}' -X POST \
+                    -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
+                    --data @work/claim_req.json "$CONTROLLER/claim" 2>/dev/null || echo "000")
+                  if [ "$code" = "200" ] && jq -e '.ok == true' work/claim_resp.json > /dev/null 2>&1; then
+                    REP_TASKS=$(( REP_TASKS + LAST_TASKS ))
+                    REP_NODES=$(( REP_NODES + LAST_NODES ))
+                    REP_SECS=$(( REP_SECS + LAST_SECS ))
+                    LAST_TASKS=0; LAST_NODES=0; LAST_SECS=0
+                    done_flag=$(jq -r '.done // false' work/claim_resp.json 2>/dev/null || echo "true")
+                    CLAIMED_RANGES=$(jq -r '(.ranges // []) | join(" ")' work/claim_resp.json 2>/dev/null || echo "")
+                    if [ "$done_flag" = "true" ] || [ -z "$CLAIMED_RANGES" ]; then
+                      return 1
+                    fi
+                    return 0
+                  fi
+                  case "$code" in
+                    400|403|404|409) return 1 ;;
+                  esac
+                fi
+                sleep $(( attempt * 2 + (RANDOM % 4) ))
+              done
+              return 1
+            }
+            if [ "${CLAIM_MODE:-0}" = "1" ]; then
+              echo "range mode: dynamic POST /claim work-stealing enabled" >&2
+              sleep $(( RANDOM % 6 ))
+              while claim_work; do
+                BATCH_PROG=0
+                for tok in $CLAIMED_RANGES; do
+                  run_range_token "$tok"
+                  [ "$FATAL_ERR" = "0" ] || break
+                  [ $(( SOFT_LIMIT - $(date +%s) )) -gt 10 ] || break
+                done
+                if [ "$FATAL_ERR" != "0" ]; then
+                  echo "stopping claim loop after u2rs error to avoid draining remaining work" >&2
+                  break
+                fi
+                if [ "$BATCH_PROG" = "0" ]; then
+                  FAIL_STREAK=$(( FAIL_STREAK + 1 ))
+                  if [ "$FAIL_STREAK" -ge 2 ]; then
+                    echo "stopping claim loop after $FAIL_STREAK zero-progress batches" >&2
+                    break
+                  fi
+                else
+                  FAIL_STREAK=0
+                fi
+                [ $(( SOFT_LIMIT - $(date +%s) )) -gt 10 ] || break
+              done
+            else
+              for tok in $PARTS; do
+                run_range_token "$tok"
+              done
+            fi
           else
             running=0
             for R in $PARTS; do

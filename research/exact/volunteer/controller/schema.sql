@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS assignments (
   vms_done INTEGER DEFAULT 0,          -- range-mode atomic counter: completed VMs
   tasks_done INTEGER DEFAULT 0,        -- range-mode atomic counter: completed tasks
   nodes_done INTEGER DEFAULT 0,        -- range-mode atomic counter: total nodes
-  cpu_secs INTEGER DEFAULT 0           -- range-mode atomic counter: total elapsed seconds
+  cpu_secs INTEGER DEFAULT 0,          -- range-mode atomic counter: total elapsed seconds
+  claim_cursor INTEGER DEFAULT 0       -- range-mode work-stealing cursor in flattened wus space
 );
 
 -- A fork has at most one live assignment. The database enforces it, so that two cron runs

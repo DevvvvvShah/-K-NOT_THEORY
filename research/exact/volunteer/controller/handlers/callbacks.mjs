@@ -1,7 +1,7 @@
-// POST /progress (OIDC from fork VMs) and POST /collected (bearer token from vol-collect) (Layer 3).
+// POST /progress, POST /claim (OIDC from fork VMs), and POST /collected (bearer token from vol-collect) (Layer 3).
 
 import { ID_RE, iso, json, now, sameSecret } from '../lib/util.mjs';
-import { parseRanges } from '../lib/intervals.mjs';
+import { parseRanges, rangeLen, sliceRangesByOffset } from '../lib/intervals.mjs';
 import { updateForkVelocity } from '../lib/velocity.mjs';
 import { LIVE, alert, exec, finish, getSettings, log, one, q, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH } from '../infra/github.mjs';
@@ -9,35 +9,118 @@ import { verifyOidc } from '../infra/auth.mjs';
 import { drainCollectQueue, schedule } from './scheduler.mjs';
 
 const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
+const CLAIM_CAS_RETRIES = 16;
 
-export async function progress(request, env) {
+const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(x)) : 0);
+
+async function verifyVmRequest(request, env, allowedStates = LIVE) {
   const m = /^Bearer (\S+)$/.exec(request.headers.get('Authorization') || '');
-  if (!m) return json({ error: 'no token' }, 401);
+  if (!m) return { err: json({ error: 'no token' }, 401) };
   let claims = null;
   try { claims = await verifyOidc(env, m[1]); } catch { claims = null; }
-  if (!claims) return json({ error: 'bad token' }, 401);
+  if (!claims) return { err: json({ error: 'bad token' }, 401) };
   const text = await request.text();
-  if (text.length > 65536) return json({ error: 'too large' }, 413);
+  if (text.length > 65536) return { err: json({ error: 'too large' }, 413) };
   let b;
-  try { b = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400); }
-  if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
+  try { b = JSON.parse(text); } catch { return { err: json({ error: 'bad json' }, 400) }; }
+  if (!b || !ID_RE.test(String(b.assignment))) return { err: json({ error: 'bad assignment' }, 400) };
   const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
-  if (!a) return json({ error: 'unknown assignment' }, 404);
+  if (!a) return { err: json({ error: 'unknown assignment' }, 404) };
   const repo = String(claims.repository || '').toLowerCase();
   const ref = String(claims.workflow_ref || '').toLowerCase();
-  if (repo !== String(a.repo).toLowerCase()) return json({ error: 'wrong repository' }, 403);
-  if (!ref.startsWith(`${repo}/${WORKFLOW_PATH}@`)) return json({ error: 'wrong workflow' }, 403);
-  if (claims.runner_environment !== 'github-hosted') return json({ error: 'runner is not github-hosted' }, 403);
-  if (!LIVE.includes(a.state)) return json({ error: 'assignment is not live' }, 409);
+  if (repo !== String(a.repo).toLowerCase()) return { err: json({ error: 'wrong repository' }, 403) };
+  if (!ref.startsWith(`${repo}/${WORKFLOW_PATH}@`)) return { err: json({ error: 'wrong workflow' }, 403) };
+  if (claims.runner_environment !== 'github-hosted') return { err: json({ error: 'runner is not github-hosted' }, 403) };
+  if (!allowedStates.includes(a.state)) return { err: json({ error: 'assignment is not live' }, 409) };
+  return { a, b };
+}
+
+export async function claim(request, env) {
+  const auth = await verifyVmRequest(request, env, ['dispatched', 'running']);
+  if (auth.err) return auth.err;
+  const { a, b } = auth;
+  let assigned;
+  try { assigned = parseRanges(JSON.parse(a.wus || '[]')); } catch { assigned = []; }
+  const total = rangeLen(assigned);
+  if (total <= 0) return json({ error: 'not a range assignment' }, 400);
+
+  const doneTasks = int0(b.done_tasks);
+  const doneNodes = int0(b.done_nodes);
+  const doneSecs = int0(b.done_secs);
+  const want = int0(b.want);
+  const defaultChunk = Math.max(1, Math.ceil(total / 160));
+  const maxClaim = Math.max(1, Math.ceil(total / 10));
+  const reqTasks = want > 0 ? Math.max(1, Math.min(want, maxClaim)) : defaultChunk;
+
+  let row = a;
+  for (let attempt = 0; attempt < CLAIM_CAS_RETRIES; attempt++) {
+    if (attempt > 0) {
+      row = await one(env, 'SELECT state, claim_cursor, requests FROM assignments WHERE id = ?', a.id);
+    }
+    if (!row || (row.state !== 'dispatched' && row.state !== 'running')) {
+      return json({ error: 'assignment is not live' }, 409);
+    }
+    if ((Number(row.requests) || 0) >= MAX_REQUESTS_PER_ASSIGNMENT) {
+      return json({ error: 'rate limit' }, 429);
+    }
+    const cur = Math.max(0, Math.floor(Number(row.claim_cursor) || 0));
+    if (cur >= total) {
+      const upd = await exec(env, `UPDATE assignments SET
+          tasks_done = COALESCE(tasks_done, 0) + ?,
+          nodes_done = COALESCE(nodes_done, 0) + ?,
+          cpu_secs = COALESCE(cpu_secs, 0) + ?,
+          requests = requests + 1
+        WHERE id = ? AND state IN ('dispatched', 'running') AND requests < ?`,
+        doneTasks, doneNodes, doneSecs, a.id, MAX_REQUESTS_PER_ASSIGNMENT);
+      if (!upd.meta?.changes) {
+        const curRow = await one(env, 'SELECT state, requests FROM assignments WHERE id = ?', a.id);
+        if (!curRow || (curRow.state !== 'dispatched' && curRow.state !== 'running')) {
+          return json({ error: 'assignment is not live' }, 409);
+        }
+        return json({ error: 'rate limit' }, 429);
+      }
+      return json({ ok: true, ranges: [], tasks: 0, remaining: 0, done: true });
+    }
+    const next = Math.min(total, cur + reqTasks);
+    const used = await exec(env, `UPDATE assignments SET
+        claim_cursor = ?,
+        state = CASE WHEN state = 'dispatched' THEN 'running' ELSE state END,
+        tasks_done = COALESCE(tasks_done, 0) + ?,
+        nodes_done = COALESCE(nodes_done, 0) + ?,
+        cpu_secs = COALESCE(cpu_secs, 0) + ?,
+        requests = requests + 1
+      WHERE id = ?
+        AND state IN ('dispatched', 'running')
+        AND COALESCE(claim_cursor, 0) = ?
+        AND requests < ?`,
+      next, doneTasks, doneNodes, doneSecs, a.id, cur, MAX_REQUESTS_PER_ASSIGNMENT);
+    if (used.meta?.changes) {
+      const slice = sliceRangesByOffset(assigned, cur, next);
+      return json({
+        ok: true,
+        ranges: slice.map(([lo, hi]) => `${lo}:${hi}`),
+        tasks: next - cur,
+        remaining: total - next,
+        done: false,
+      });
+    }
+  }
+  return json({ error: 'contended, retry' }, 503, { 'Retry-After': '1' });
+}
+
+export async function progress(request, env) {
+  const auth = await verifyVmRequest(request, env, LIVE);
+  if (auth.err) return auth.err;
+  const { a, b } = auth;
   const used = await exec(env, 'UPDATE assignments SET requests = requests + 1 WHERE id = ? AND requests < ?', a.id, MAX_REQUESTS_PER_ASSIGNMENT);
   if (!used.meta?.changes) return json({ error: 'rate limit' }, 429);
 
   const t = iso(now(env));
   const R = b.R;
-  const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
-  const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
   if (b.event === 'built') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
+    return json({ ok: true, claim_v1: true });
   } else if (b.event === 'vm_done') {
     await exec(env, `UPDATE assignments SET
         vms_done = COALESCE(vms_done, 0) + 1,

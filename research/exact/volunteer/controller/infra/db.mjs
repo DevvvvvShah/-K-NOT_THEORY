@@ -52,6 +52,7 @@ export async function ensureIndexes(env) {
     'tasks_done INTEGER DEFAULT 0',
     'nodes_done INTEGER DEFAULT 0',
     'cpu_secs INTEGER DEFAULT 0',
+    'claim_cursor INTEGER DEFAULT 0',
   ]) {
     try { await exec(env, `ALTER TABLE assignments ADD COLUMN ${col}`); }
     catch (e) {
