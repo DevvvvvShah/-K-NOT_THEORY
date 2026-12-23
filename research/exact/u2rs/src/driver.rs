@@ -457,6 +457,17 @@ pub fn run(cfg: &Cfg, opts: &RunOpts) {
             r += 1;
         }
     }
+    if cfg.walk {
+        let mut kh = String::from("KHIST");
+        let mut q = 0;
+        while q < 22 {
+            let lab = if q == 21 { ">20".to_string() } else { q.to_string() };
+            kh += &format!(" {}={}", lab, total.kh[q]);
+            q += 1;
+        }
+        err += &kh;
+        err += "\n";
+    }
     if cfg.w3inc != 0 {
         err += &format!(
             "w3inc witness_reused={} deadfirst_pruned={} w3fast_big_reruns=0 witness_before_setup={} repaired=0\n",

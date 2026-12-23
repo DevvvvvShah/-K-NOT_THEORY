@@ -80,7 +80,11 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
                 c.walk_hi = c.n / 2 + 2;
                 if fast {
                     c.walk_hi = c.n / 2 + 6;
-                    c.gwk = 7;
+                    c.gwk = match c.n {
+                        n if n >= 52 => 9,
+                        n if n >= 50 => 8,
+                        _ => 7,
+                    };
                     c.gwsel = 2;
                 }
                 gwv = 1;
@@ -195,7 +199,7 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
             "-w3inc" => c.w3inc = arg_i(args, &mut i)? as i32,
             "-pre1" => c.pre1 = true,
             "-lib" => c.lib = true,
-            "-selfc" => c.selfc = true,
+            "-nolib" => c.lib = false,
             "-walkc" => walkc = arg_i(args, &mut i)?,
             "-gwv" => gwv = arg_i(args, &mut i)?,
             "-gwlim" => c.gwlim = arg_i(args, &mut i)? as u64,

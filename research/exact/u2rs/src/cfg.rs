@@ -203,8 +203,6 @@ pub struct Cfg {
     /// -lib: the composed-move obligations of libtab.rs (a least polygon visits a cell of every set of the arcs
     /// it contains; speedup/Reduce.lean).
     pub lib: bool,
-    /// -selfc: the walk bound also asks the psi site of every corner the walk makes to be a vertex (Lemma S).
-    pub selfc: bool,
 }
 
 impl Cfg {
@@ -247,7 +245,6 @@ impl Cfg {
             pre1: false,
             w3inc: 0,
             lib: false,
-            selfc: false,
         }
     }
 }

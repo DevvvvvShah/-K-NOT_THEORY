@@ -66,6 +66,8 @@ pub struct Stats {
     pub w3states: u64,
     pub w3ray: u64,
     pub w3r: [[u64; 5]; MAXN + 1],
+    /// KHIST: histogram of the non-dominated obligation count before the cap (0..=20, 21 = more).
+    pub kh: [u64; 22],
 }
 
 impl Stats {
@@ -73,7 +75,7 @@ impl Stats {
         Stats {
             ntest: 0, nodes: 0, closed: 0, cand: 0, surv: 0, bfs_over: 0, giveup: 0, taudec: 0, tauob: 0,
             tauleaf: 0, w3calls: 0, w3wit: 0, w3wit2: 0, w3d1: 0, w3dead: 0, w3full: 0, w3fullray: 0,
-            w3over: 0, w3overray: 0, w3states: 0, w3ray: 0, w3r: [[0; 5]; MAXN + 1],
+            w3over: 0, w3overray: 0, w3states: 0, w3ray: 0, w3r: [[0; 5]; MAXN + 1], kh: [0; 22],
         }
     }
     /// C++: Stats::add.
@@ -99,6 +101,11 @@ impl Stats {
         self.w3overray += o.w3overray;
         self.w3states += o.w3states;
         self.w3ray += o.w3ray;
+        let mut q0 = 0;
+        while q0 < 22 {
+            self.kh[q0] += o.kh[q0];
+            q0 += 1;
+        }
         let mut r = 0;
         while r <= MAXN {
             let mut q = 0;
@@ -233,7 +240,7 @@ impl Search {
             let y = cy(p as i32);
             let z = cz(p as i32);
             let lexgt = z > 0 || (z == 0 && (y > 0 || (y == 0 && x > 0)));
-            let inbox = x.abs() <= 27 && y.abs() <= 27 && z <= 26;
+            let inbox = x.abs() <= 27 && y.abs() <= 27 && z <= 24;
             allowed[p] = if lexgt && inbox { 1 } else { 0 };
             cinf[p] = if allowed[p] != 0 { 0 } else { 0x80 };
             p += 1;
