@@ -11,12 +11,12 @@ namespace U2rs.Refine
 open U2rs U2rs.Main
 
 /-- the placed letters and vertices, read from the Rust arrays -/
-theorem node_reads {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (hN : w.length = 48)
+theorem node_reads {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St}
     (h : NodeInv w s occ st) :
     (∀ j < st.H, (s.lb.val[60 + j]!).val = (Lean42.Spec.dir w j : Int)) ∧
-    (∀ k < st.T, (s.lb.val[60 - st.T + k]!).val = (Lean42.Spec.dir w (48 - st.T + k) : Int)) ∧
+    (∀ k < st.T, (s.lb.val[60 - st.T + k]!).val = (Lean42.Spec.dir w (w.length - st.T + k) : Int)) ∧
     (∀ j ≤ st.H, (s.pb.val[60 + j]!).val = (Pv w j : Int)) ∧
-    (∀ k < st.T, (s.pb.val[60 - st.T + k]!).val = (Pv w (48 - st.T + k) : Int)) := by
+    (∀ k < st.T, (s.pb.val[60 - st.T + k]!).val = (Pv w (w.length - st.T + k) : Int)) := by
   have hR := h.rel
   have hG := h.good
   have hHT := hR.hHT
@@ -35,20 +35,20 @@ theorem node_reads {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42
 
 /-- the output loop writes the letters through `DC` -/
 theorem out_loop {n : Std.I32} {a : Std.Array Std.I32 57#usize} {w1 : alloc.vec.Vec Std.U8} {w : List Nat}
-    {w0 : alloc.vec.Vec Std.U8} (h0 : w0.val = []) (hn : n = 48#i32) (hN : w.length = 48) (h6 : ∀ d ∈ w, d < 6)
-    (ha : ∀ j < 48, (a.val[j]!).val = (Lean42.Spec.dir w j : Int))
+    {w0 : alloc.vec.Vec Std.U8} (h0 : w0.val = []) (hn : n.val = w.length) (hN : w.length ≤ 50) (h6 : ∀ d ∈ w, d < 6)
+    (ha : ∀ j < w.length, (a.val[j]!).val = (Lean42.Spec.dir w j : Int))
     (h : u2rs.search.Search.leaf_loop21 n a w0 0#usize = ok w1) : w1.val = encodeWord w := by
   unfold u2rs.search.Search.leaf_loop21 at h
-  refine loop_ok_inv _ (fun x => x.2.val ≤ 48 ∧ x.1.val = encodeWord (w.take x.2.val))
+  refine loop_ok_inv _ (fun x => x.2.val ≤ w.length ∧ x.1.val = encodeWord (w.take x.2.val))
     (fun r => r.val = encodeWord w) ?_ _ w1 ⟨by simp, by simp [h0, encodeWord]⟩ h
   rintro ⟨v, i⟩ cf ⟨hi, hv⟩ hb
   dsimp only at hi hv hb
   unfold u2rs.search.Search.leaf_loop21.body at hb
   obtain ⟨i2, h2, hb⟩ := ok_bind_inv hb
-  have v2 : i2.val = 48 := by rw [hcast_nat h2 (by rw [hn]; decide), hn]; rfl
+  have v2 : i2.val = w.length := by rw [hcast_nat h2 (by omega)]; omega
   by_cases hlt : i < i2
   · rw [if_pos hlt] at hb
-    have hiv : i.val < 48 := by scalar_tac
+    have hiv : i.val < w.length := by scalar_tac
     obtain ⟨i3, h3, hb⟩ := ok_bind_inv hb
     obtain ⟨i4, h4, hb⟩ := ok_bind_inv hb
     obtain ⟨i5, h5, hb⟩ := ok_bind_inv hb
@@ -78,20 +78,20 @@ theorem out_loop {n : Std.I32} {a : Std.Array Std.I32 57#usize} {w1 : alloc.vec.
     rw [hv, List.take_of_length_le (by scalar_tac)]
 
 /-- `leaf` copies the vertices, shifted, into the array the reducer reads -/
-theorem shift_loop {n shift : Std.I32} {a : Std.Array Std.I32 58#usize} {v0 v1 : Std.Array Std.I32 56#usize}
-    (hn : n = 48#i32) (h : u2rs.search.Search.leaf_loop4 n a v0 shift 0#usize = ok v1) :
-    ∀ j < 48, (v1.val[j]!).val = (a.val[j]!).val + shift.val := by
+theorem shift_loop {N : Nat} {n shift : Std.I32} {a : Std.Array Std.I32 58#usize} {v0 v1 : Std.Array Std.I32 56#usize}
+    (hn : n.val = N) (hN : N ≤ 50) (h : u2rs.search.Search.leaf_loop4 n a v0 shift 0#usize = ok v1) :
+    ∀ j < N, (v1.val[j]!).val = (a.val[j]!).val + shift.val := by
   unfold u2rs.search.Search.leaf_loop4 at h
-  refine loop_ok_inv _ (fun x => x.2.val ≤ 48 ∧ ∀ j < x.2.val, (x.1.val[j]!).val = (a.val[j]!).val + shift.val)
-    (fun r => ∀ j < 48, (r.val[j]!).val = (a.val[j]!).val + shift.val) ?_ _ v1 ⟨by simp, by simp⟩ h
+  refine loop_ok_inv _ (fun x => x.2.val ≤ N ∧ ∀ j < x.2.val, (x.1.val[j]!).val = (a.val[j]!).val + shift.val)
+    (fun r => ∀ j < N, (r.val[j]!).val = (a.val[j]!).val + shift.val) ?_ _ v1 ⟨by simp, by simp⟩ h
   rintro ⟨v, i⟩ cf ⟨hi, hv⟩ hb
   dsimp only at hi hv hb
   unfold u2rs.search.Search.leaf_loop4.body at hb
   obtain ⟨i2, h2, hb⟩ := ok_bind_inv hb
-  have v2 : i2.val = 48 := by rw [hcast_nat h2 (by rw [hn]; decide), hn]; rfl
+  have v2 : i2.val = N := by rw [hcast_nat h2 (by omega)]; omega
   by_cases hlt : i < i2
   · rw [if_pos hlt] at hb
-    have hiv : i.val < 48 := by scalar_tac
+    have hiv : i.val < N := by scalar_tac
     obtain ⟨i3, h3, hb⟩ := ok_bind_inv hb
     obtain ⟨i4, h4, hb⟩ := ok_bind_inv hb
     obtain ⟨v', h6, hb⟩ := ok_bind_inv hb
@@ -107,16 +107,17 @@ theorem shift_loop {n shift : Std.I32} {a : Std.Array Std.I32 58#usize} {v0 v1 :
     · exact hv j (by omega)
   · rw [if_neg hlt] at hb
     rw [← Aeneas.Std.Result.ok_injective hb]
-    have : 48 ≤ i.val := by scalar_tac
+    have : N ≤ i.val := by scalar_tac
     exact fun j hj => hv j (by omega)
 
 set_option maxHeartbeats 2000000 in
 /-- `leaf` with the last letter of `w` outputs `w` -/
 theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : L42.St} {c : Std.I32}
-    (hS : Survive w) (hN : w.length = 48) (h : NodeInv w s occ st) (hlen : st.H + st.T + 1 = 48)
+    (hS : Survive w) (hN : w.length ≤ 50) (h : NodeInv w s occ st) (hlen : st.H + st.T + 1 = w.length)
     (hc : c.val = (Lean42.Spec.dir w st.H : Int)) (hok : u2rs.search.Search.leaf s c = ok s') : wordInOut w s' := by
-  obtain ⟨rl1, rl2, rp1, rp2⟩ := node_reads hN h
+  obtain ⟨rl1, rl2, rp1, rp2⟩ := node_reads h
   have hcf := h.cfg
+  have hcn : s.c.n.val = w.length := h.rel.hN
   have hH := h.rel.hH
   have hT := h.rel.hT
   unfold u2rs.search.Search.leaf at hok
@@ -134,7 +135,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
   obtain ⟨b, hb, hok⟩ := ok_bind_inv hok
   have o1 : (1#i32 : Std.I32).val = 1 := rfl
   have v1 : i1.val = st.H := by rw [hcast_nat hi1 (by omega), hH]; simp
-  have v3 : i3.val = 48 := by rw [hcast_nat hi3 (by rw [hcf.n]; decide), hcf.n]; rfl
+  have v3 : i3.val = w.length := by rw [hcast_nat hi3 (by omega)]; omega
   have e1 := (arr_update_inv ha1).2
   have e3 := (arr_update_inv ha3).2
   have e6 := (arr_update_inv ha6).2
@@ -176,12 +177,12 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
     by_cases hjH : j = i1.val
     · rw [if_pos hjH, hc, hjH, v1]
     · rw [if_neg hjH]; exact f0 j (by omega)
-  have f2 : ∀ j < 48, (a2.val[j]!).val = (Lean42.Spec.dir w j : Int) := by
+  have f2 : ∀ j < w.length, (a2.val[j]!).val = (Lean42.Spec.dir w j : Int) := by
     unfold u2rs.search.Search.leaf_loop1 at ha2
     refine loop_ok_inv _
       (fun x => 0 ≤ x.2.val ∧ x.2.val ≤ (st.T : Int) ∧
         ∀ j : Nat, (j : Int) < st.H + 1 + x.2.val → (x.1.val[j]!).val = (Lean42.Spec.dir w j : Int))
-      (fun r => ∀ j < 48, (r.val[j]!).val = (Lean42.Spec.dir w j : Int)) ?_ _ a2
+      (fun r => ∀ j < w.length, (r.val[j]!).val = (Lean42.Spec.dir w j : Int)) ?_ _ a2
       ⟨(show (0 : Int) ≤ (0#i32 : Std.I32).val by decide), by show (0 : Int) ≤ _; omega, fun j hj => by
         change (j : Int) < st.H + 1 + 0 at hj; exact f1 j (by omega)⟩ ha2
     rintro ⟨y, k⟩ cf ⟨k0, k1, hinv⟩ hb
@@ -224,7 +225,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
     have := ok_post hs hi2
     rw [this]; decide
   have hP0 : Pv w 0 = L42.ORG := by unfold Pv; rw [L42.SP.vtx_zero, ORG_eq]
-  have hPN : Pv w 48 = L42.ORG := by rw [← hN]; unfold Pv; rw [hS.1.2.2.1, ORG_eq]
+  have hPN : Pv w w.length = L42.ORG := by unfold Pv; rw [hS.1.2.2.1, ORG_eq]
   have g3 : (a3.val[0]!).val = (Pv w 0 : Int) := by
     rw [e3, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp), if_pos (by rfl), horg, hP0]
   have g4 : ∀ j ≤ st.H, (a4.val[j]!).val = (Pv w j : Int) := by
@@ -260,12 +261,12 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
       dsimp only
       have hkv : ¬ k.val ≤ s.nh.val := hlt
       exact fun j hj => hinv j (by omega)
-  have g5 : ∀ j < 48, (a5.val[j]!).val = (Pv w j : Int) := by
+  have g5 : ∀ j < w.length, (a5.val[j]!).val = (Pv w j : Int) := by
     unfold u2rs.search.Search.leaf_loop3 at ha5
     refine loop_ok_inv _
       (fun x => 0 ≤ x.2.val ∧ x.2.val ≤ (st.T : Int) ∧
         ∀ j : Nat, (j : Int) < st.H + 1 + x.2.val → (x.1.val[j]!).val = (Pv w j : Int))
-      (fun r => ∀ j < 48, (r.val[j]!).val = (Pv w j : Int)) ?_ _ a5
+      (fun r => ∀ j < w.length, (r.val[j]!).val = (Pv w j : Int)) ?_ _ a5
       ⟨(show (0 : Int) ≤ (0#i32 : Std.I32).val by decide), by show (0 : Int) ≤ _; omega, fun j hj => by
         change (j : Int) < st.H + 1 + 0 at hj; exact g4 j (by omega)⟩ ha5
     rintro ⟨y, k⟩ cf ⟨k0, k1, hinv⟩ hb
@@ -303,13 +304,13 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
       have hkv : ¬ k.val < s.nt.val := hlt
       exact fun j hj => hinv j (by omega)
   have hA : Arr w { s with st := { s.st with closed := i }, dirs := a2, pos := a6 } := {
-    n := hcf.n
+    n := hcn
     dirs := f2
     pos := by
       intro j hj
       show (a6.val[j]!).val = _
       rw [e6, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega), v3]
-      by_cases hj48 : j = 48
+      by_cases hj48 : j = w.length
       · rw [if_pos hj48, horg, hj48, hPN]
       · rw [if_neg hj48]; exact g5 j (by omega)
     occ_len := h.inv.occ_len
@@ -324,7 +325,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
   have htau : s.c.tau = 0#i32 := hcf.tau
   simp only [ite_true, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
   have hfull : U2rs.Face.FullNode { s with st := { s.st with closed := i }, dirs := a2, pos := a6 } w :=
-    { hn := by show s.c.n.val = w.length; rw [hcf.n, hN]; rfl
+    { hn := by show s.c.n.val = w.length; exact hcn
       pos := fun j hj => hA.pos j (by omega)
       dirs := fun j hj => hA.dirs j (by omega)
       occ_len := hA.occ_len
@@ -362,7 +363,8 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
     obtain ⟨⟨rr, red'⟩, hred, hok⟩ := ok_bind_inv hok
     have hne : rr ≠ 1#i32 := by
       obtain ⟨hpoly, hirr⟩ := h.word.reduce hr
-      have n6v : n6.val = 48 := by rw [hcast_nat hn6 (by rw [hcf.n]; decide), hcf.n]; rfl
+      have n6v : n6.val = w.length := by rw [hcast_nat hn6 (by omega)]; omega
+      have h6 := hcf.n.1
       have shv : sh.val = 118784 := by
         have a5 : i5.val = 29 := by
           have hs : (32#i32 - 3#i32 : Result Std.I32) ⦃ r => r.val = 29 ⦄ := by step*
@@ -375,8 +377,8 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
         rw [← e]; simp
       refine U2rs.Red.reducible_representative w hpoly hirr n6 (by omega) (by omega) (by omega) sl
         (fun j hj => ?_) s.red s.c.bfs_limit hred
-      have hj48 : j < 48 := by omega
-      rw [slv, shift_loop hcf.n hv1 j hj48, shv]
+      have hj48 : j < w.length := by omega
+      rw [slv, shift_loop hcn hN hv1 j hj48, shv]
       have e := hA.pos j (by omega)
       change (a6.val[j]!).val = _ at e
       rw [e]
@@ -392,7 +394,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
     obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
     obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
     rw [← Aeneas.Std.Result.ok_injective hok]
-    refine ⟨w1, ?_, out_loop rfl hcf.n hN hS.1.2.1 f2 hw1⟩
+    refine ⟨w1, ?_, out_loop rfl hcn hN hS.1.2.1 f2 hw1⟩
     show w1 ∈ v.val
     rw [push_ok_val hv]; simp
     obtain ⟨_, -, hok⟩ := ok_bind_inv hok
@@ -400,7 +402,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
     obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
     obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
     rw [← Aeneas.Std.Result.ok_injective hok]
-    refine ⟨w1, ?_, out_loop rfl hcf.n hN hS.1.2.1 f2 hw1⟩
+    refine ⟨w1, ?_, out_loop rfl hcn hN hS.1.2.1 f2 hw1⟩
     show w1 ∈ v.val
     rw [push_ok_val hv]; simp
 
@@ -408,7 +410,7 @@ theorem leaf_c {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok
   (leaf_restore s c (by rw [hc.tau]; rfl) h).c
 
 /-- the last letter of `w` is the only step from the head end to the tail end -/
-theorem close_letter {w : List Nat} (hS : Survive w) (hN : w.length = 48) {m d : Nat} (hm : m < 48) (hd : d < 6)
+theorem close_letter {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50) {m d : Nat} (hm : m < w.length) (hd : d < 6)
     (h : L42.mv (Pv w m) d = Pv w (m + 1)) : d = Lean42.Spec.dir w m := by
   have h6 := hS.1.2.1
   rw [← mv_Pv hS (by omega) (by omega)] at h
@@ -420,12 +422,13 @@ theorem close_letter {w : List Nat} (hS : Survive w) (hN : w.length = 48) {m d :
 
 set_option maxHeartbeats 1000000 in
 /-- `closing` at the last node of `w` outputs `w` -/
-theorem closing_finds {w : List Nat} (hS : Survive w) (hN : w.length = 48) : ClosingFinds w := by
+theorem closing_finds {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50) : ClosingFinds w := by
   intro s occ st s' h hlen hok
   have hcf := h.cfg
   have hH := h.rel.hH
   have hT := h.rel.hT
   have hG := h.good
+  have h6' := h.cfg.n.1; have hcn := h.rel.hN
   obtain ⟨hH1, hT1⟩ := h.ends (by omega)
   have hN' : w.length ≤ 52 := by omega
   have o1 : (1#i32 : Std.I32).val = 1 := rfl
@@ -507,23 +510,23 @@ theorem closing_finds {w : List Nat} (hS : Survive w) (hN : w.length = 48) : Clo
       have hdv : ¬ d.val < 6 := hlt
       exact hinv (by omega)
   -- the letter is not the reverse of one of the two letters before it
-  have hbl : st.backL.length = 47 := by have : st.backL.length = st.H + st.T := lside_len h.rel 0; omega
-  have hback : ∀ m < 47, st.backL[m]! = Lean42.Spec.dir w ((st.H + 48 - 1 - m) % 48) := by
+  have hbl : st.backL.length = (w.length - 1) := by have : st.backL.length = st.H + st.T := lside_len h.rel 0; omega
+  have hback : ∀ m < (w.length - 1), st.backL[m]! = Lean42.Spec.dir w ((st.H + w.length - 1 - m) % w.length) := by
     intro m hm
-    rw [backL_eq hG, List.getElem!_eq_getElem?_getD, gm, if_pos (by omega), hN]; rfl
+    rw [backL_eq hG, List.getElem!_eq_getElem?_getD, gm, if_pos (by omega)]; rfl
   have b0 : Lean42.Spec.dir w st.H ≠ L42.rv (st.backL[0]!) := by
     rw [hback 0 (by omega)]
-    have := noU1 hS hN' (j := (st.H + 48 - 1 - 0) % 48) (by omega)
-    rw [hN, Nat.mod_add_mod, show st.H + 48 - 1 - 0 + 1 = st.H + 48 by omega, Nat.add_mod_right,
+    have := noU1 hS hN' (j := (st.H + w.length - 1 - 0) % w.length) (Nat.mod_lt _ (by omega))
+    rw [Nat.mod_add_mod, show st.H + w.length - 1 - 0 + 1 = st.H + w.length by omega, Nat.add_mod_right,
       Nat.mod_eq_of_lt (by omega)] at this
     exact this
   have b1 : Lean42.Spec.dir w st.H ≠ L42.rv (st.backL[1]!) := by
     rw [hback 1 (by omega)]
-    have := noU2 hS hN' (i := (st.H + 48 - 1 - 1) % 48) (by omega)
-    rw [hN, Nat.mod_add_mod, show st.H + 48 - 1 - 1 + 2 = st.H + 48 by omega, Nat.add_mod_right,
+    have := noU2 hS hN' (i := (st.H + w.length - 1 - 1) % w.length) (Nat.mod_lt _ (by omega))
+    rw [Nat.mod_add_mod, show st.H + w.length - 1 - 1 + 2 = st.H + w.length by omega, Nat.add_mod_right,
       Nat.mod_eq_of_lt (by omega)] at this
     exact this
-  have rej : ∀ (k x y : Std.I32) (m : Nat), m < 47 → (60 + k.val).toNat = 60 + st.H - 1 - m →
+  have rej : ∀ (k x y : Std.I32) (m : Nat), m < (w.length - 1) → (60 + k.val).toNat = 60 + st.H - 1 - m →
       u2rs.search.Search.lt s k = ok x → lift (x ^^^ 1#i32) = ok y → Lean42.Spec.dir w st.H ≠ L42.rv (st.backL[m]!) →
       ¬ c = y := by
     intro k x y m hm hk hx hy hne he
