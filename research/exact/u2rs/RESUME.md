@@ -7,7 +7,7 @@ All work is on `srinjoysom11/-K-NOT_THEORY`. Start from `claude/issues` (= `clau
 | branch | task | folder |
 |---|---|---|
 | claude/uproof-travel | -aotc -aotp -pre1 -ax1d -tour -hk code proofs | Proofs/Travel |
-| claude/uproof-red | -gwsel/-gwk selection, then the -reduce leaf reducer | Proofs/Select, Proofs/Red |
+| claude/uproof-wire | connect the proved rules to the top theorem, one option at a time | Proofs (existing files) |
 Merge each into `claude/ship-fast` after `lake build` and `#print axioms` on its top theorems.
 
 ## Merged and checked
