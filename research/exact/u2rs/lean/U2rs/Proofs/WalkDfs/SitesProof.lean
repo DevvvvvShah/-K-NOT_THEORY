@@ -402,7 +402,9 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
               ((s.gw.w_fy.val[z / 16]!).val[z % 16]!).val = L42.cy c2 ∧
               ((s.gw.w_fz.val[z / 16]!).val[z % 16]!).val = L42.cz c2 ∧
               (L42.mdist (a3.val[wm]!).val.toNat c2 + 2 : Int) ≤ (R_rem : Int))) →
-        (a4.val[wm]!).val ≤ (R_rem : Int)) := by
+        (a4.val[wm]!).val ≤ (R_rem : Int)) ∧
+    (∀ p < s.cobl.val.length, (∀ j < m.val, used.bv.getLsbD j = true → (s.gw.cell_c.val[j]!).val.toNat ≠ p) →
+      v.val[p]! = s.cobl.val[p]!) := by
   let SInv := fun (st : alloc.vec.Vec Std.U16 × Std.Usize × Array (Array Std.I16 16#usize) 4#usize ×
       Array (Array Std.I16 16#usize) 4#usize × Array (Array Std.I16 16#usize) 4#usize ×
       Array Std.I32 64#usize × Array Std.I32 64#usize × Array Std.U16 64#usize ×
@@ -410,7 +412,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
     let (vc, wm, wx, wy, wz, wc, wst, wcov, wcl, ncl, mp, idx) := st
     idx.val ≤ m.val ∧ wm.val ≤ idx.val ∧ ncl.val = s.gw.w_ncl.val + wm.val ∧ ncl.val ≤ 64 ∧
     vc.val.length = s.cobl.val.length ∧
-    (∀ p < s.cobl.val.length, (∀ j < idx.val, (s.gw.cell_c.val[j]!).val.toNat ≠ p) →
+    (∀ p < s.cobl.val.length, (∀ j < idx.val, used.bv.getLsbD j = true → (s.gw.cell_c.val[j]!).val.toNat ≠ p) →
       vc.val[p]! = s.cobl.val[p]!) ∧
     (∀ t < s.gw.w_ncl.val, wcl.val[t]! = s.gw.w_cl.val[t]!) ∧
     (∀ p < s.cobl.val.length, vc.val[p]! ≠ s.cobl.val[p]! →
@@ -472,7 +474,9 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
                 ((s.gw.w_fy.val[z / 16]!).val[z % 16]!).val = L42.cy c2 ∧
                 ((s.gw.w_fz.val[z / 16]!).val[z % 16]!).val = L42.cz c2 ∧
                 (L42.mdist (wc.val[w]!).val.toNat c2 + 2 : Int) ≤ (R_rem : Int))) →
-          (wst.val[w]!).val ≤ (R_rem : Int)))
+          (wst.val[w]!).val ≤ (R_rem : Int)) ∧
+      (∀ p < s.cobl.val.length, (∀ j < m.val, used.bv.getLsbD j = true → (s.gw.cell_c.val[j]!).val.toNat ≠ p) →
+        vc.val[p]! = s.cobl.val[p]!))
     ?_
     (s.cobl, 0#usize, s.gw.w_x, s.gw.w_y, s.gw.w_z, s.gw.w_cell, s.gw.w_st, s.gw.w_cov, s.gw.w_cl, s.gw.w_ncl,
       Array.repeat 64#usize 0#usize, 0#usize)
@@ -571,7 +575,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
         exact ⟨by rw [h1, ← U2rs.gb _ _ hlt_s2, hcu_v], congrFun h2 _⟩
       have hi53_eq_cobl : i53 = s.cobl.val[s2.val.toNat]! := by
         rw [hfb3p.1]
-        exact hvc_unt s2.val.toNat (by omega) (fun j hj he =>
+        exact hvc_unt s2.val.toNat (by omega) (fun j hj _ he =>
           hnodup j idx.val (by omega) hlt' (by omega) (IScalar.eq_of_val_eq (by
             have hjr := hcell_rng j (by omega)
             rw [hs2e] at he hs2r; omega)))
@@ -626,9 +630,10 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
       refine ⟨⟨by omega, by omega, by omega, by omega, hv_new_len, ?_, ?_, ?_, ?_, ?_, ?_⟩, by omega⟩
       · intro p hp hall
         rw [hv_new_get]
-        have hps : p ≠ s2.val.toNat := fun he => hall idx.val (by omega) (by rw [← hs2e]; exact he.symm)
+        have hps : p ≠ s2.val.toNat := fun he =>
+          hall idx.val (by omega) hused_t (by rw [← hs2e]; exact he.symm)
         rw [if_neg hps]
-        exact hvc_unt p hp (fun j hj => hall j (by omega))
+        exact hvc_unt p hp (fun j hj hu => hall j (by omega) hu)
       · intro t ht
         rw [ha62e, Std.Array.set_val_eq, gs_ne _ _ _ _ (by omega)]
         exact hwcl_old t ht
@@ -718,7 +723,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
         · exfalso; exact absurd (hbit_iff.mpr hb) hnz
       dsimp (config := {zetaDelta := true}) only [SInv]
       refine ⟨⟨by omega, by omega, hncl_eq, hncl_64, hvc_len,
-        fun p hp hall => hvc_unt p hp (fun j hj => hall j (by omega)),
+        fun p hp hall => hvc_unt p hp (fun j hj hu => hall j (by omega) hu),
         hwcl_old, hvc_rec,
         fun j hj hju => ?_,
         fun w hw => ?_, hst_ok⟩, by omega⟩
@@ -731,6 +736,6 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
     replace hbody := Aeneas.Std.Result.ok_injective hbody
     subst hbody
     have hieq : idx.val = m.val := by scalar_tac
-    rw [hieq] at hwm_le hmp_fwd hmp_bwd
-    exact ⟨hwm_le, hncl_eq, hncl_64, hvc_len, hwcl_old, hvc_rec, hmp_fwd, hmp_bwd, hst_ok⟩
+    rw [hieq] at hwm_le hmp_fwd hmp_bwd hvc_unt
+    exact ⟨hwm_le, hncl_eq, hncl_64, hvc_len, hwcl_old, hvc_rec, hmp_fwd, hmp_bwd, hst_ok, hvc_unt⟩
 

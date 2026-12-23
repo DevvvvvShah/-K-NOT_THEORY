@@ -24,6 +24,9 @@ CONFIGS = {
   # the lengths of the Held-Karp vectors: the four functions that write them have their own lemmas
   'Ln': ('gw.w_d.val.length gw.w_bv.val.length gw.w_br.val.length'.split(), ['gw3.Search.gwalk3'],
          r'(prep_d_loop\.body|prep_b0_loop(\.body)?|w_prep_bv_loop0\.body|w_brow_loop(\.body)?|gwalk3_body|gwalk3)$'),
+  # what `gw_entries` keeps: the sizes and tables that `gwalk3_body` set before it
+  'En': ('cobl gw.w_k gw.w_r gw.w_tx gw.w_ty gw.w_tz gw.w_full gw.cell_c gw.w_ncl gw.keep gw.msk'.split(),
+         ['gw3.Search.gw_entries'], r'$^'),
   'AotK': ([f for f in ALL if f not in ('aot_l', 'scr')], ['search.Search.aot_ok'], r'$^'),
   'Pre': ([f for f in ALL if f not in ('obs', 'nobs', 'pend', 'aot_l', 'scr')],
           ['search.Search.upd_curtain', 'search.Search.upd_psi', 'search.Search.aot_ok'], r'$^'),
