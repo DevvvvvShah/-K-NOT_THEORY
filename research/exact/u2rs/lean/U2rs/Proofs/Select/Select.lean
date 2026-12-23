@@ -16,16 +16,18 @@ namespace U2rs.Select
 
 theorem and63_range (p : Std.I32) : lift (p &&& 63#i32) ⦃ r => 0 ≤ r.val ∧ r.val ≤ 63 ⦄ := by
   step*
-  have hv : r.val = r.bv.toInt := rfl
-  have h63 : (p.bv &&& 63#i32.bv).toNat ≤ 63 := by
-    rw [BitVec.toNat_and]; exact Nat.and_le_right
-  rw [hv, r_post1, BitVec.toInt_eq_toNat_of_lt (by simp only [IScalarTy.numBits]; omega)]
+  have h63 : r.bv.toNat ≤ 63 := by
+    refine (congrArg BitVec.toNat r_post1).trans_le ?_
+    rw [BitVec.toNat_and]; exact le_trans Nat.and_le_right (le_of_eq (by rfl))
+  show 0 ≤ r.bv.toInt ∧ r.bv.toInt ≤ 63
+  rw [BitVec.toInt_eq_toNat_of_lt (by show 2 * r.bv.toNat < 2 ^ 32; omega)]
   omega
 
 theorem cx_range (p : Std.I32) : u2rs.cfg.cx p ⦃ r => -32 ≤ r.val ∧ r.val ≤ 31 ⦄ := by
   unfold u2rs.cfg.cx
   apply WP.spec_bind (and63_range p); intro i hi
   step*
+  all_goals omega
 
 theorem cy_range (p : Std.I32) : u2rs.cfg.cy p ⦃ r => -32 ≤ r.val ∧ r.val ≤ 31 ⦄ := by
   unfold u2rs.cfg.cy
@@ -33,6 +35,7 @@ theorem cy_range (p : Std.I32) : u2rs.cfg.cy p ⦃ r => -32 ≤ r.val ∧ r.val 
   apply WP.spec_bind h6; intro i _
   apply WP.spec_bind (and63_range i); intro j hj
   step*
+  all_goals omega
 
 theorem cz_range (p : Std.I32) : u2rs.cfg.cz p ⦃ r => -600000 ≤ r.val ∧ r.val ≤ 600000 ⦄ := by
   unfold u2rs.cfg.cz
@@ -42,6 +45,7 @@ theorem cz_range (p : Std.I32) : u2rs.cfg.cz p ⦃ r => -600000 ≤ r.val ∧ r.
     rw [r_post, Int.shiftRight_eq_div_pow]; omega
   apply WP.spec_bind h12; intro i hi
   step*
+  all_goals omega
 
 theorem mdist_total (a b : Std.I32) :
     u2rs.cfg.mdist a b ⦃ r => 0 ≤ r.val ∧ r.val ≤ 3000000 ⦄ := by
@@ -50,16 +54,30 @@ theorem mdist_total (a b : Std.I32) :
   apply WP.spec_bind (cx_range b); intro x2 h2
   step as ⟨i2, hi2⟩
   step as ⟨i3, hi3⟩
+  have b3 : 0 ≤ i3.val ∧ i3.val ≤ 63 := by
+    rw [hi3]; exact ⟨abs_nonneg _, abs_le.mpr (by omega)⟩
   apply WP.spec_bind (cy_range a); intro y1 h3
   apply WP.spec_bind (cy_range b); intro y2 h4
   step as ⟨i6, hi6⟩
   step as ⟨i7, hi7⟩
-  step as ⟨i8, hi8⟩
+  have b7 : 0 ≤ i7.val ∧ i7.val ≤ 63 := by
+    rw [hi7]; exact ⟨abs_nonneg _, abs_le.mpr (by omega)⟩
+  have h8 : i3 + i7 ⦃ r => r.val = i3.val + i7.val ⦄ := by
+    apply I32.add_spec <;> scalar_tac
+  apply WP.spec_bind h8; intro i8 hi8
   apply WP.spec_bind (cz_range a); intro z1 h5
   apply WP.spec_bind (cz_range b); intro z2 h6
-  step as ⟨i11, hi11⟩
+  have h11 : z1 - z2 ⦃ r => r.val = z1.val - z2.val ⦄ := by
+    apply I32.sub_spec <;> scalar_tac
+  apply WP.spec_bind h11; intro i11 hi11
   step as ⟨i12, hi12⟩
-  step*
+  have b12 : 0 ≤ i12.val ∧ i12.val ≤ 1200000 := by
+    rw [hi12]; exact ⟨abs_nonneg _, abs_le.mpr (by omega)⟩
+  have hr : i8 + i12 ⦃ r => r.val = i8.val + i12.val ⦄ := by
+    apply I32.add_spec <;> scalar_tac
+  apply WP.spec_mono hr
+  intro r hr
+  omega
 
 /-! ## The invariant: `keep[0..n)` are input masks with distinct indices -/
 
@@ -122,13 +140,13 @@ theorem keep_shift_total (msk : Nat → Std.U64) (k n : Nat) (hn : n ≤ 224) :
     have hiv : i.val = 0 := by omega
     have hi1v : (IScalar.hcast UScalarTy.Usize i).val = 0 := by
       rw [i32_hcast_usize_val i (by omega), hiv]; rfl
-    simp only [lift, bind_tc_ok]
+    simp only [lift, bind_ok]
     step as ⟨a, ha⟩
     step as ⟨a1, ha1⟩
     refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
     refine hinv.congr (fun t ht => ?_)
-    dsimp only
+    try dsimp only
     rw [ha, get_set _ _ _ _ (by rw [hi1v]; simp), hi1v, hm]
   | succ m ih =>
     intro s b x y hm hlo hlt hinv
@@ -137,12 +155,16 @@ theorem keep_shift_total (msk : Nat → Std.U64) (k n : Nat) (hn : n ≤ 224) :
     have hge : b >= 0#i32 := by scalar_tac
     have hbv : (IScalar.hcast UScalarTy.Usize b).val = b.val.toNat := i32_hcast_usize_val b hb0
     have hbn : b.val.toNat < 224 := by omega
-    simp only [hge, ite_true, lift, bind_tc_ok]
+    simp only [hge, ite_true, lift, bind_ok]
+    generalize hj : IScalar.hcast UScalarTy.Usize b = j at hbv ⊢
+    have hlk : s.gw.keep.length = 224 := by simp
+    have hls : s.gw.ksz.length = 224 := by simp
     step as ⟨i1, hi1⟩
     by_cases hgt : i1 > y
     · simp only [hgt, ite_true]
       step as ⟨i3, hi3⟩
       step as ⟨i5, hi5⟩
+      have hb5 : i5.val < s.gw.keep.length := by omega
       step as ⟨a, ha⟩
       step as ⟨i7, hi7⟩
       step as ⟨i9, hi9⟩
@@ -179,7 +201,7 @@ theorem keep_shift_total (msk : Nat → Std.U64) (k n : Nat) (hn : n ≤ 224) :
       refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
       refine hinv.congr (fun t ht => ?_)
-      dsimp only
+      try dsimp only
       rw [ha, get_set _ _ _ _ (by rw [hi3v]; simp; omega), hi3v]
 
 theorem gw_insert_keep_total (msk : Nat → Std.U64) (k n : Nat) (hn : n ≤ 224)
@@ -193,7 +215,7 @@ theorem gw_insert_keep_total (msk : Nat → Std.U64) (k n : Nat) (hn : n ≤ 224
   step as ⟨x, hx⟩
   step as ⟨y, hy⟩
   have hiv : (UScalar.hcast IScalarTy.I32 a).val = (a.val : Int) := usize_hcast_i32_val a (by omega)
-  simp only [lift, bind_tc_ok]
+  simp only [lift, bind_ok]
   step as ⟨i1, hi1⟩
   have hx' : x = s.gw.keep.val[a.val]! := by rw [hx, ← gb _ _ (by simp; omega)]
   have hm : (i1.val + 1).toNat = a.val := by omega
@@ -259,7 +281,7 @@ theorem gw_site_c_total (s : Srch) (b : Std.U64) :
   have h20 : 1#i32 <<< 20#i32 ⦃ _ => True ⦄ := by step*
   apply WP.spec_bind h20; intro best _
   unfold u2rs.gw3.Search.gw_site_c_loop
-  apply loop.spec_decr_nat (fun p => p.1.val) (fun _ => True) _ _ _ _ _ trivial
+  apply loop.spec_decr_nat (fun p => p.1.val) (fun _ => True) (fun _ => True) _ _ ?_ trivial
   rintro ⟨x, best1, bs⟩ -
   unfold u2rs.gw3.Search.gw_site_c_loop.body
   by_cases hx : x != 0#u64
@@ -269,12 +291,13 @@ theorem gw_site_c_total (s : Srch) (b : Std.U64) :
       have : x = 0#u64 := UScalar.eq_of_val_eq h
       simp [this] at hx
     have htz : core.num.U64.trailing_zeros x ⦃ i => i.val < 64 ⦄ := by
-      step*
+      obtain ⟨n, hn, h1, _⟩ := U2rs.StdSpecs.u64_trailing_zeros_spec x
+      rw [hn]; simp only [WP.spec_ok]; exact (h1 hx0).1
     apply WP.spec_bind htz; intro i hi
     have hi1 : (UScalar.cast UScalarTy.Usize i).val < 64 := by
       rw [UScalar.cast_val_eq]
       exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) hi
-    simp only [lift, bind_tc_ok]
+    simp only [lift, bind_ok]
     step as ⟨i2, hi2⟩
     step as ⟨s0, hs0⟩
     apply WP.spec_bind (mdist_total _ _); intro i3 h3
@@ -287,7 +310,7 @@ theorem gw_site_c_total (s : Srch) (b : Std.U64) :
           rw [UScalar.bv_and, BitVec.toNat_and]
         rw [this]; exact Nat.and_le_right
       omega
-    split_ifs <;> (simp only [WP.spec_ok]; exact ⟨trivial, hlt⟩)
+    split_ifs <;> (simp only [WP.spec_ok]; exact hlt)
   · simp only [hx, Bool.false_eq_true, ite_false, WP.spec_ok]
 
 theorem gw_keysel_total (msk : Nat → Std.U64) (k : Nat) (kk : Std.Usize) (hkk : kk.val ≤ 224)
@@ -390,11 +413,10 @@ theorem gw_swap_total (msk : Nat → Std.U64) (k : Nat) (kk : Std.Usize) (hkk : 
     rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, ?_⟩
   have hkeep : (back sl1).val = sl1.val := by
     subst h2
-    simp only [Array.from_slice]
     have : sl1.val.length = 224 := by
       have := ‹sl1.length = sl.length›
       simp only [Slice.length] at this; rw [this, h1]; simp
-    rw [dif_pos (by simpa using this)]
+    exact Array.from_slice_val _ _ (by simpa using this)
   refine Sub.swap a.val b.val hinv ha hb (fun t _ => ?_)
   dsimp only
   rw [hkeep]
@@ -411,7 +433,7 @@ theorem gw_dm_upd_total (msk : Nat → Std.U64) (k : Nat) (kk : Std.Usize) (hkk 
   step as ⟨st, hst⟩
   have hloop : u2rs.gw3.Search.gw_dm_upd_loop s.gw.kns s.gw.kdm kk st frm ⦃ _ => True ⦄ := by
     unfold u2rs.gw3.Search.gw_dm_upd_loop
-    apply loop.spec_decr_nat (fun p => kk.val - p.2.val) (fun _ => True) _ _ _ _ _ trivial
+    apply loop.spec_decr_nat (fun p => kk.val - p.2.val) (fun _ => True) (fun _ => True) _ _ ?_ trivial
     rintro ⟨a1, j⟩ -
     unfold u2rs.gw3.Search.gw_dm_upd_loop.body
     by_cases hj : j < kk
@@ -445,6 +467,17 @@ private abbrev tup (s : Srch) :=
     s.red, s.out, s.hd, s.tl, s.tst, s.zr4, s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo,
     s.nhi, s.badl, s.runm, s.aot_l, s.occ_clean, s.dirs, s.pos, s.code, s.split_depth,
     s.replay_len, s.replay, s.collect_on, s.collected, s.gw, s.scr)
+
+private abbrev tupP (s : Srch) (p : Std.Usize) :=
+  (s.c.n, s.c.alt, s.c.split, s.c.part_r, s.c.part_m, s.c.threads, s.c.bfs_limit, s.c.reduce,
+    s.c.tauleaf, s.c.tour, s.c.aot, s.c.aotm, s.c.aotc, s.c.aotp, s.c.prime, s.c.stair, s.c.face,
+    s.c.plane4, s.c.crank, s.c.cycleaf, s.c.adapt, s.c.tau, s.c.tauz, s.c.tauax, s.c.ax1d, s.c.hkw,
+    s.c.hkk, s.c.mstonly, s.c.walk, s.c.walk_lo, s.c.walk_hi, s.c.gwlim, s.c.gwk, s.c.gwsel,
+    s.c.pre1, s.c.w3inc, s.c.lib, s.c.selfc, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh,
+    s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs, s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st,
+    s.red, s.out, s.hd, s.tl, s.tst, s.zr4, s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo,
+    s.nhi, s.badl, s.runm, s.aot_l, s.occ_clean, s.dirs, s.pos, s.code, s.split_depth,
+    s.replay_len, s.replay, s.collect_on, s.collected, s.gw, s.scr, p)
 
 theorem gw_select_loop_total (msk : Nat → Std.U64) (k : Nat) (kk : Std.Usize) (hkk : kk.val ≤ 224)
     (sel : Std.I32) (s : Srch) (pos : Std.Usize) (hgwk : s.c.gwk.val < kk.val)
@@ -482,24 +515,22 @@ theorem gw_select_total (msk : Nat → Std.U64) (k : Nat) (kk : Std.Usize) (hkk 
     u2rs.gw3.Search.gw_select s kk ⦃ s' => Keeps msk k kk.val s s' ⦄ := by
   unfold u2rs.gw3.Search.gw_select
   apply WP.spec_bind (gw_keysel_total msk k kk hkk s hinv); intro s1 h1
-  have hpre : ∀ (s2 : Srch) (p : Std.Usize), Keeps msk k kk.val s s2 → ∀ (f : _ → Result Srch),
-      (∀ s3, Keeps msk k kk.val s s3 → f (tup s3) = ok s3) →
-      (u2rs.gw3.Search.gw_select_loop s2 kk s1.c.gwsel p >>= f) ⦃ s' => Keeps msk k kk.val s s' ⦄ := by
-    intro s2 p h2 f hf
-    apply WP.spec_bind (gw_select_loop_total msk k kk hkk s1.c.gwsel s2 p (by rw [h2.1.c]; exact hgwk) h2.2.2)
-    rintro y ⟨s3, h3, rfl⟩
-    rw [hf s3 (h2.trans h3), WP.spec_ok]
-    exact h2.trans h3
-  by_cases h3 : s1.c.gwsel = 3#i32
-  · simp only [if_pos h3, bind_assoc_eq]
-    apply WP.spec_bind (gw_sort_ksz_total msk k kk hkk s1 h1.2.2); intro s2 h2
-    have h2' := h1.trans h2
-    have hdiv : s2.c.gwk / 2#usize ⦃ _ => True ⦄ := by step*
-    apply WP.spec_bind hdiv; intro p _
-    simp only [bind_tc_ok]
-    exact hpre s2 p h2' _ (fun s3 _ => rfl)
-  · simp only [if_neg h3, bind_tc_ok]
-    exact hpre s1 0#usize h1 _ (fun s3 _ => rfl)
+  apply WP.spec_bind (Pₘ := fun t => ∃ s2 p, Keeps msk k kk.val s s2 ∧ t = tupP s2 p)
+  · split
+    · apply WP.spec_bind (gw_sort_ksz_total msk k kk hkk s1 h1.2.2); intro s2 h2
+      have h2' := h1.trans h2
+      have hdiv : s2.c.gwk / 2#usize ⦃ _ => True ⦄ := by step*
+      apply WP.spec_bind hdiv; intro p _
+      simp only [WP.spec_ok]
+      exact ⟨s2, p, h2', rfl⟩
+    · simp only [WP.spec_ok]
+      exact ⟨s1, 0#usize, h1, rfl⟩
+  rintro t ⟨s2, p, h2, rfl⟩
+  try dsimp only
+  apply WP.spec_bind (gw_select_loop_total msk k kk hkk s1.c.gwsel s2 p (by rw [h2.1.c]; exact hgwk) h2.2.2)
+  rintro y ⟨s3, h3, rfl⟩
+  simp only [tup, uncurry_apply_pair, WP.spec_ok]
+  exact h2.trans h3
 
 /-! ## `gw_dominate` -/
 
@@ -508,7 +539,7 @@ theorem gw_dominated_total (s : Srch) (j k : Std.Usize) (hj : j.val < 224) (hk :
   unfold u2rs.gw3.Search.gw_dominated
   step as ⟨b, hb⟩
   unfold u2rs.gw3.Search.gw_dominated_loop
-  apply loop.spec_decr_nat (fun p => k.val - p.2.val) (fun _ => True) _ _ _ _ _ trivial
+  apply loop.spec_decr_nat (fun p => k.val - p.2.val) (fun _ => True) (fun _ => True) _ _ ?_ trivial
   rintro ⟨d, i⟩ -
   unfold u2rs.gw3.Search.gw_dominated_loop.body
   by_cases hi : i < k
@@ -531,11 +562,12 @@ theorem gw_dominated_total (s : Srch) (j k : Std.Usize) (hj : j.val < 224) (hk :
                 else ok false
             else ok false
           else ok false) ⦃ _ => True ⦄ := by
-        split_ifs
+        split
         · step as ⟨a, ha⟩
-          simp only [lift, bind_tc_ok]
-          split_ifs <;> simp
-        · simp
+          simp only [lift, bind_ok]
+          repeat' split
+          all_goals simp only [WP.spec_ok]
+        · simp only [WP.spec_ok]
       apply WP.spec_bind hd; intro d2 _
       step as ⟨i2, hi2⟩
       omega
@@ -564,16 +596,17 @@ theorem gw_dominate_loop0_total (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224) 
         rw [hb, ← gb _ _ (by simp; omega), hgw]
       cases dom with
       | true =>
-        simp only [ite_true, bind_tc_ok]
+        simp only [ite_true, bind_ok]
         step as ⟨j1, hj1⟩
         refine ⟨by omega, by omega, hF, hgw, ⟨σ, fun t ht => ⟨?_, (h1 t ht).2⟩, h2⟩, by omega⟩
         have := (h1 t ht).1; omega
       | false =>
         simp only [Bool.false_eq_true, ite_false, bind_assoc_eq]
         step as ⟨a, ha⟩
-        have hco : core.num.U64.count_ones b ⦃ _ => True ⦄ := by step*
+        have hco : core.num.U64.count_ones b ⦃ _ => True ⦄ := by
+          simp [core.num.U64.count_ones]
         apply WP.spec_bind hco; intro c _
-        simp only [lift, bind_tc_ok]
+        simp only [lift, bind_ok]
         step as ⟨a1, ha1⟩
         step as ⟨kk1, hkk1⟩
         step as ⟨j1, hj1⟩
@@ -632,6 +665,7 @@ theorem gw_dominate_total (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224) :
     rw [hc2]
     exact ⟨by omega, le_refl _, h.1, h.2.1, h.2.2.mono (by omega)⟩
   dsimp only
+  simp only [uncurry_apply_pair]
   by_cases hgt : kk0 > s1.c.gwk
   · have hgt' : s.c.gwk.val < kk0.val := by rw [← hc]; exact hgt
     simp only [if_pos hgt]
@@ -669,7 +703,10 @@ theorem gw_dominate_spec_gen (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224)
 /-- termination and no panic -/
 theorem gw_dominate_returns (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224) :
     ∃ kk s', u2rs.gw3.Search.gw_dominate s k = ok (kk, s') := by
-  obtain ⟨⟨kk, s'⟩, h, _⟩ := WP.spec_imp_exists (gw_dominate_total s k hk)
-  exact ⟨kk, s', h⟩
+  have h := gw_dominate_total s k hk
+  cases hr : u2rs.gw3.Search.gw_dominate s k with
+  | ret a => exact ⟨a.1, a.2, rfl⟩
+  | vis e c => rw [hr] at h; simp at h
+  | div => rw [hr] at h; simp at h
 
 end U2rs.Select
