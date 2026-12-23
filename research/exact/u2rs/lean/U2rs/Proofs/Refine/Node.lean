@@ -33,7 +33,8 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   selfc : c.selfc = false
   /-- `-gwk K` at most `GWKMAX = 10`; any `-gwsel` -/
   gwk : c.gwk.val ≤ 10
-  tour : c.tour = false
+  /-- `-hk K` with `K <= 8` when `-tour` is on (`main.rs` rejects a larger one) -/
+  hkk : c.tour = true → c.hkk.val ≤ 8
   ax1d : c.ax1d = false
   pre1 : c.pre1 = false
   w3inc : c.w3inc = 2#i32
@@ -50,6 +51,7 @@ structure Campaign (c : u2rs.cfg.Cfg) : Prop extends Opts c where
   gwk6 : c.gwk = u2rs.cfg.GWKU
   gwsel : c.gwsel = 0#i32
   walk_hi26 : c.walk_hi = 26#i32
+  tour : c.tour = false
 
 /-- the hypotheses on the representative word, one per option of `rcFast` that needs one; each is asked for only when
 the option is on -/
@@ -147,6 +149,8 @@ structure NodeInv (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.
   word : WordHyps s.c w
   clean : CinfClean s
   obs_len : s.obs.val.length = 224
+  /-- the witness rows of `-hkw` -/
+  wsl : s.ws.val.length = 58
   pend_len : s.pend.val.length = 58
   /-- a step adds at most two obligations -/
   nobs : s.nobs.val ≤ 2 * (st.H + st.T)

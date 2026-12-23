@@ -212,7 +212,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     (hol : s2.obs.val.length = 224) (hpl : s2.pend.val.length = 58)
     (hhd : s2.hd.val = (st1.hdE : Int)) (htl : s2.tl.val = (st1.tlE : Int)) (hray : s2.rayidx.val = -1)
     (hgw : GwReach s2.gw) (hends : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T)
-    (ht : t.val = st1.H + st1.T) (hge : st1.H + st1.T ≤ 47)
+    (ht : t.val = st1.H + st1.T) (hge : st1.H + st1.T ≤ 47) (h1le : 1 ≤ st1.H + st1.T) (hws2 : s2.ws.val.length = 58)
     (hI4 : Inv s4) (hF : Update2Frame s2 s4 t.val) (hPR : PendRel s4.obs s4.pend t.val nn4.val P2)
     (hLt : PendLtNobs s4.pend t.val nn4.val s4.nobs.val) (hnn : nn4.val ≤ 2 * (st1.H + st1.T))
     (hnobs : s4.nobs.val ≤ 2 * (st1.H + st1.T))
@@ -264,10 +264,14 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     rw [Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega)]
   have hwd4 : s4.gw.wi_dead = s2.gw.wi_dead := by rw [he]
   -- the node invariant of any state that differs from `s5` in `st` and `gw`
-  let s5 : Srch := { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize }
-  have mk : ∀ s' : Srch, s' = { s5 with st := s'.st, gw := s'.gw } → GwReach s'.gw →
+  have hws4 : s4.ws.val.length = 58 := by rw [he]; exact hws2
+  have mk : ∀ (n : Std.Array Std.Usize 58#usize) (ws : alloc.vec.Vec (Std.Array Std.I32 224#usize))
+      (scr : u2rs.search.Scr) (g : Std.U64), ws.val.length = 58 → ∀ s5 : Srch,
+      s5 = { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := n, ws := ws, scr := scr, tour_giveup := g } →
+      ∀ s' : Srch, s' = { s5 with st := s'.st, gw := s'.gw } → GwReach s'.gw →
       WiOk w st1.H (st1.H + st1.T) s'.gw → NodeInv w s' (occ0.set! nx true) st1 := by
-    intro s' e' hg hwg
+    intro n wsv scr tg hwsv s5 e5 s' e' hg hwg
+    subst e5
     generalize s'.st = x at e'
     generalize s'.gw = g at e' hg hwg
     subst e'
@@ -282,7 +286,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       cfg := hc4
       word := by show WordHyps s4.c w; rw [hF.c]; exact hwd
       clean := hcl4.congr rfl rfl
-      obs_len := hol4, pend_len := hpl4
+      obs_len := hol4, pend_len := hpl4, wsl := hwsv
       nobs := hnobs
       npend := by show ((s4.npend.set t nn4).val[st1.H + st1.T]!).val ≤ _; rw [ent]; exact hnn
       pend := by
@@ -297,9 +301,57 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       wi := hwg
       ends := hends }
   have kp : Keep s2 s4 := by rw [he]; rfl
-  rcases upd2Tail_ok s4 t nn4 r1 l1 ht58 hc4.aot hc4.tour hc4.walk hf haok h with ⟨-, hb, hs3⟩ | ⟨⟨hlo, hhi⟩, hw⟩
+  -- `-tour` accepts
+  have htour : s4.c.tour = true → 2 ≤ nn4.val → ∀ r,
+      u2rs.search.Search.tour_ok { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize }
+        t s4.hd t nn4 r1 = ok r →
+      U2rs.Travel.TourPost { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize } t.val r := by
+    intro hton _ r hr
+    have hhdv : st1.hdE = L42.SP.Pv w st1.H := by
+      unfold L42.St.hdE; rw [hG.hp]; simp [L42.SP.hpW, List.range_succ]
+    have htlv : st1.tlE = L42.SP.Pv w (w.length - st1.T) := by
+      unfold L42.St.tlE; rw [hG.tp]; simp [L42.SP.tpW, List.range_succ_eq_map]
+    have hN' : U2rs.Travel.TNode { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize }
+        w st1.H st1.T :=
+      { surv := hS, len48 := by omega, gap := hG.gap
+        hn := by show s4.c.n.val = _; rw [hc4.n, hN]; rfl
+        hhd := by show s4.hd.val = _; rw [hF.hd, hhd, hhdv]
+        htl := by show s4.tl.val = _; rw [hF.tl, htl, htlv]
+        hcnt := by
+          intro q hq
+          show (s4.cnt.val[q]!).val = _
+          rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
+          · rw [hR4.cx, hG.c]; rfl
+          · rw [hR4.cy, hG.c]; rfl
+          · rw [hR4.cz, hG.c]; rfl }
+    have hT' : U2rs.Travel.TourOK { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize }
+        w st1.H st1.T t nn4 := by
+      have ent : ∀ k, ((s4.pend.val[t.val]!).val[k]!).val = pent s4.pend t.val k := fun _ => rfl
+      refine ⟨by show t.val < s4.pend.val.length; omega, by omega, fun k hk => ?_, fun k hk => ?_, fun k hk h1 => ?_⟩
+      · exact (hPR1 k hk).1
+      · exact (hPR1 k hk).2.1
+      · obtain ⟨h0, hl, hwf, ob, hob, hs⟩ := hPR1 k hk
+        obtain ⟨x, hx, p, hp1, hp2, hxp⟩ := hG.pend ob hob
+        obtain ⟨u, hu, e⟩ := hs x hx
+        have eob : s4.obs.val[((s4.pend.val[t.val]!).val[k]!).val.toNat]! =
+            s4.obs.val[(pent s4.pend t.val k).toNat]'hl := by
+          rw [List.getElem!_eq_getElem?_getD, ent, List.getElem?_eq_getElem hl]; rfl
+        change (s4.obs.val[((s4.pend.val[t.val]!).val[k]!).val.toNat]!).cnt.val = 1 at h1
+        rw [eob] at h1
+        have hu0 : u = 0 := by omega
+        subst hu0
+        refine ⟨p, by omega, by omega, ?_⟩
+        show ((s4.obs.val[((s4.pend.val[t.val]!).val[k]!).val.toNat]!).site.val[0]!).val = _
+        rw [eob, e, hxp]
+    exact U2rs.Travel.tour_ok_spec _ w st1.H st1.T hN' t t nn4 s4.hd r1 hT'
+      (by rw [hF.hd, hhd, hhdv]) (by omega) (hc4.hkk hton) (by omega) ht58
+      (by show t.val < s4.ws.val.length; omega) r hr
+  obtain ⟨n, wsv, scr, tg, hwsv, hcase⟩ := upd2Tail_ok s4 t nn4 r1 l1 ht58 hc4.aot hc4.walk htour hf haok h
+  have hwsv58 : wsv.val.length = 58 := by rw [hwsv]; exact hws4
+  set s5 : Srch := { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := n, ws := wsv, scr := scr, tour_giveup := tg } with hs5
+  rcases hcase with ⟨-, hb, hs3⟩ | ⟨⟨hlo, hhi⟩, hw⟩
   · subst hs3
-    refine ⟨hb, mk s5 rfl hgw4 ?_, kp, ?_⟩
+    refine ⟨hb, mk n wsv scr tg hwsv58 s5 rfl s5 rfl hgw4 ?_, kp, ?_⟩
     · intro hx; rw [hwi4 _ (by omega), if_pos ht.symm] at hx; exact absurd hx (by decide)
     · intro j hj hne
       show wiRow s4.gw j = _
@@ -331,7 +383,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     have hrows := W.rows s5 r1 t nn4 _ s3 hI4.nh_rng hI4.nt_rng hw
     refine ⟨by simpa using hb, ?_, ?_, ?_⟩
     · have hg3 : GwReach s3.gw := GwReach.walk (s := s5) hgw4 (hcl4.congr rfl rfl) hw
-      exact mk s3 hfr hg3 hwi
+      exact mk n wsv scr tg hwsv58 s5 rfl s3 hfr hg3 hwi
     · refine kp.trans ?_
       have k5 : Keep s5 s3 := by
         generalize s3.st = x at hfr

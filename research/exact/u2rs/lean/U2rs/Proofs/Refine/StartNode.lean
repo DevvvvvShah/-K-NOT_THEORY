@@ -18,6 +18,7 @@ def Tables (allowed cinf : alloc.vec.Vec Std.U8) (n : Nat) : Prop :=
     (cinf.val[p]!).val = (if allowedR p = true then 0 else 128)
 
 structure Ready (s : Srch) : Prop where
+  wsl : s.ws.val.length = 58
   cfg : Opts s.c
   occ_len : s.occ.val.length = 131072
   allowed_len : s.allowed.val.length = 131072
@@ -205,7 +206,7 @@ theorem ready_new {c : u2rs.cfg.Cfg} {s : Srch} (hc : Opts c) (h : u2rs.search.S
   obtain ⟨v1, hv1, h⟩ := ok_bind_inv h
   obtain ⟨i2, hi2, h⟩ := ok_bind_inv h
   obtain ⟨v2, hv2, h⟩ := ok_bind_inv h
-  obtain ⟨v3, -, h⟩ := ok_bind_inv h
+  obtain ⟨v3, hv3, h⟩ := ok_bind_inv h
   obtain ⟨st, -, h⟩ := ok_bind_inv h
   obtain ⟨r, -, h⟩ := ok_bind_inv h
   obtain ⟨g, hg, h⟩ := ok_bind_inv h
@@ -233,6 +234,7 @@ theorem ready_new {c : u2rs.cfg.Cfg} {s : Srch} (hc : Opts c) (h : u2rs.search.S
   rw [← h']
   refine ⟨?_, hcc⟩
   exact {
+    wsl := by show v3.val.length = _; rw [fe_len _ _ _ _ (arr_clone _) hv3, hi2v]
     cfg := by show Opts c1; rw [hcc]; exact hc
     occ_len := by show v.val.length = _; rw [fe_len _ _ _ _ rfl hv, hnv]
     allowed_len := by show al1.val.length = _; omega
@@ -471,6 +473,7 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
       intro A hA; left
       rw [f8]; exact ⟨(hl' A hA).2.1, fun p hp => by simp at hp⟩
     cfg := by rw [f1]; exact hr.cfg
+    wsl := by rw [show s'.ws = s.ws by rw [← h']]; exact hr.wsl
     word := by rw [f1]; exact hw
     clean := by
       refine ⟨by rw [f3]; exact hr.cinf_len, fun p hp => ?_, by rw [fc]; exact hr.cobl_len,

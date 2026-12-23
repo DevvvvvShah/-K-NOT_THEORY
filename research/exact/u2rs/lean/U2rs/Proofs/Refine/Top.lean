@@ -94,12 +94,12 @@ def IsTask (w : List Nat) (k : Nat) (v : List Std.I32) : Prop := v.length = k �
 /-! ## Between two tasks -/
 
 theorem ready_out {s : Srch} (h : Ready s) (o) : Ready { s with out := o } := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := h
-  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := h
+  exact ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩
 
 /-- a run from the root leaves a state that `start` can use again -/
 theorem ready_after {w : List Nat} {s0 s' s1 s2 : Srch} (hr : Ready s0) (h0 : u2rs.search.Search.start s0 = ok s')
-    (hf : s1.allowed = s'.allowed ∧ s1.cinf = s'.cinf ∧ s1.gw = s'.gw) (hI : NodeInv w s1 rootOcc rootSt) (hK : Kept s1 s2) : Ready s2 := by
+    (hf : s1.allowed = s'.allowed ∧ s1.cinf = s'.cinf ∧ s1.gw = s'.gw) (hI : NodeInv w s1 rootOcc rootSt) (hK : Kept s1 s2) (hws : s2.ws.val.length = 58) : Ready s2 := by
   have keep : s1.allowed = s0.allowed ∧ s1.cinf = s0.cinf ∧ s1.gw = s0.gw := by
     rw [hf.1, hf.2.1, hf.2.2]
     unfold u2rs.search.Search.start at h0
@@ -123,6 +123,7 @@ theorem ready_after {w : List Nat} {s0 s' s1 s2 : Srch} (hr : Ready s0) (h0 : u2
   have wi1 : s1.gw.wi_ok.val[0]! = false := by rw [keep.2.2]; exact hr.wi
   have org : L42.ORG = 14368 := by decide
   exact {
+    wsl := hws
     cfg := by rw [hR.c]; exact hI.cfg
     occ_len := by rw [hR.occ]; exact hI.inv.occ_len
     allowed_len := by rw [hR.allowed, keep.1]; exact hr.allowed_len
@@ -286,7 +287,7 @@ theorem NodeInv.flags {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : 
     good := h.good
     rel := rel_congr h.rel rfl
     inv := inv_congr h.inv rfl h.inv.nobs_rng
-    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, clean := h.clean.congr rfl rfl, obs_len := h.obs_len
+    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, wsl := h.wsl, clean := h.clean.congr rfl rfl, obs_len := h.obs_len
     pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray
     gw := h.gw, wi := h.wi, ends := h.ends }
 
@@ -369,7 +370,7 @@ theorem Worker.ready {c : u2rs.cfg.Cfg} (hc : Opts c) {w : List Nat} (hS : Lean4
       obtain ⟨⟨_, _⟩, -, h⟩ := ok_bind_inv h
       obtain ⟨_, -, h⟩ := ok_bind_inv h
       rw [← Aeneas.Std.Result.ok_injective h]
-    exact ⟨ready_after ih hs (by exact ⟨rfl, rfl, rfl⟩) hI' hK, by rw [hK.res.c]; show s1.c = c; rw [hsc]; exact ihc⟩
+    exact ⟨ready_after ih hs (by exact ⟨rfl, rfl, rfl⟩) hI' hK (by rw [U2rs.Ws.dfs_len hrun]; exact hI'.wsl), by rw [hK.res.c]; show s1.c = c; rw [hsc]; exact ihc⟩
 
 /-- **The campaign misses no surviving word.** `collect_prefixes 12` on a new search lists a task `v` such that every
 completed run of `v`, on a worker that has completed any tasks before, outputs `w`. -/
@@ -393,9 +394,11 @@ theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
       gwlim := 100000#u64 } := by
   unfold u2rs.cfg.Cfg.new at h
   rw [← Aeneas.Std.Result.ok_injective h]
-  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   constructor <;> first
     | rfl
+    | (intro h; rw [show (false = true) = False by simp] at h; exact h.elim)
+    | (intro h; simp at h)
     | (show u2rs.cfg.GWKU.val ≤ 10
        unfold u2rs.cfg.GWKU
        decide)
@@ -405,13 +408,14 @@ theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
 /-- `Opts` with every covered `rcFast` addition on can be met: it does not make the theorem empty -/
 theorem campaign_options_fast {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
     Opts { c with
-      n := 48#i32, mstonly := true, reduce := true, tour := false, tau := 0#i32, aot := true, aotm := true,
+      n := 48#i32, mstonly := true, reduce := true, tour := true, hkk := 5#i32, hkw := true, tau := 0#i32, aot := true, aotm := true,
       alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true, walk_lo := 8#i32, walk_hi := 30#i32, w3inc := 2#i32,
       gwlim := 100000#u64, face := true, cycleaf := true, gwk := 7#usize, gwsel := 2#i32 } := by
   unfold u2rs.cfg.Cfg.new at h
   rw [← Aeneas.Std.Result.ok_injective h]
   constructor <;> first
     | rfl
+    | (intro _; show (5 : Int) ≤ 8; decide)
     | (show (7 : Nat) ≤ 10
        decide)
     | (show (30 : Int) ≤ 30

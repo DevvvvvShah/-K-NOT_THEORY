@@ -1,4 +1,5 @@
 import U2rs.Proofs.Update2
+import U2rs.Proofs.Travel.Tour
 
 /-! # `update2` up to its tail (surface A, partial-correctness form)
 
@@ -453,16 +454,22 @@ theorem step_ok {α β : Type} {x : Result α} {f : α → Result β} {P : α �
 /-- The tail of `update2` on the call that is made: if the obligations are fine and `aot_ok` accepts, an `ok` run
 either skips the walk and accepts, or it is the negated answer of `gwalk3` on the state `s5`. -/
 theorem upd2Tail_ok (s4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32) (l1 : Std.Array Std.I32 3#usize)
-    (ht : t.val < 58) (haot : s4.c.aot = true) (htour : s4.c.tour = false) (hwalk : s4.c.walk = true)
+    (ht : t.val < 58) (haot : s4.c.aot = true) (hwalk : s4.c.walk = true)
+    (htour : s4.c.tour = true → 2 ≤ nn4.val → ∀ r,
+      u2rs.search.Search.tour_ok { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize }
+        t s4.hd t nn4 r1 = ok r →
+      U2rs.Travel.TourPost { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize } t.val r)
     (hfine : ∀ y, u2rs.search.Search.obs_fine_from { s4 with npend := s4.npend.set t nn4 } t 0#usize nn4 r1 = ok y → y = true)
     (haok : u2rs.search.Search.aot_ok { s4 with npend := s4.npend.set t nn4 } t nn4 =
       ok (true, { s4 with npend := s4.npend.set t nn4, aot_l := l1 }))
     {b : Bool} {s' : Srch} (h : upd2Tail0 s4 t nn4 r1 = ok (b, s')) :
-    (¬ (s4.c.walk_lo.val ≤ r1.val ∧ r1.val ≤ s4.c.walk_hi.val) ∧ b = true ∧
-      s' = { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize }) ∨
+    ∃ n ws scr g, ws.val.length = s4.ws.val.length ∧
+    ((¬ (s4.c.walk_lo.val ≤ r1.val ∧ r1.val ≤ s4.c.walk_hi.val) ∧ b = true ∧
+      s' = { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := n, ws := ws, scr := scr, tour_giveup := g }) ∨
     ((s4.c.walk_lo.val ≤ r1.val ∧ r1.val ≤ s4.c.walk_hi.val) ∧
       u2rs.gw3.Search.gwalk3
-        { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize } r1 t nn4 = ok (!b, s')) := by
+        { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := n, ws := ws, scr := scr, tour_giveup := g }
+        r1 t nn4 = ok (!b, s'))) := by
   unfold upd2Tail0 at h
   obtain ⟨a1, -, ha1, h⟩ := step_ok (Std.Array.update_spec s4.npend t nn4 (by simp; omega)) h
   subst ha1
@@ -477,30 +484,71 @@ theorem upd2Tail_ok (s4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32) (l1 : Std.Arr
   change (if true = true then _ else _) = _ at h
   rw [if_pos rfl] at h
   obtain ⟨⟨x, back⟩, -, hback, h⟩ := step_ok (Array.index_mut_usize_spec s4.nwit t (by simp; omega)) h
-  simp only [htour, hwalk, ite_true, Bool.false_eq_true, ite_false] at h
   have hb2 : back = s4.nwit.set t := hback.2
   subst hb2
-  by_cases hlo : r1 ≥ s4.c.walk_lo
-  · have hlo' : s4.c.walk_lo.val ≤ r1.val := by scalar_tac
-    by_cases hhi : r1 ≤ s4.c.walk_hi
-    · have hhi' : r1.val ≤ s4.c.walk_hi.val := by scalar_tac
-      right
-      refine ⟨⟨hlo', hhi'⟩, ?_⟩
-      simp only [hlo, hhi, ite_true] at h
-      obtain ⟨⟨b2, s6⟩, hg, h⟩ := ok_bind_inv h
-      rw [hg]
-      cases b2 <;> simp at h <;> obtain ⟨rfl, rfl⟩ := h <;> rfl
-    · have hhi' : ¬ r1.val ≤ s4.c.walk_hi.val := by scalar_tac
+  set sN : Srch := { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize } with hsN
+  -- the walk on any state that differs from `sN` in the witness rows, the scratch and the counter
+  have walk : ∀ (n : Std.Array Std.Usize 58#usize) (ws : alloc.vec.Vec (Std.Array Std.I32 224#usize))
+      (scr : u2rs.search.Scr) (g : Std.U64), ws.val.length = s4.ws.val.length →
+      ∀ sT : Srch, sT = { sN with nwit := n, ws := ws, scr := scr, tour_giveup := g } →
+      (if sT.c.walk = true then (if r1 >= sT.c.walk_lo then (if r1 <= sT.c.walk_hi then (do
+          let (b3, s8) ← u2rs.gw3.Search.gwalk3 sT r1 t nn4
+          if b3 then ok (false, s8) else ok (true, s8)) else ok (true, sT)) else ok (true, sT))
+        else ok (true, sT)) = ok (b, s') →
+      ∃ n ws scr g, ws.val.length = s4.ws.val.length ∧
+      ((¬ (s4.c.walk_lo.val ≤ r1.val ∧ r1.val ≤ s4.c.walk_hi.val) ∧ b = true ∧
+        s' = { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := n, ws := ws, scr := scr, tour_giveup := g }) ∨
+      ((s4.c.walk_lo.val ≤ r1.val ∧ r1.val ≤ s4.c.walk_hi.val) ∧
+        u2rs.gw3.Search.gwalk3
+          { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := n, ws := ws, scr := scr, tour_giveup := g }
+          r1 t nn4 = ok (!b, s'))) := by
+    intro n ws scr g hl sT hsT h
+    have hc : sT.c = s4.c := by rw [hsT]
+    rw [hc, if_pos hwalk] at h
+    refine ⟨n, ws, scr, g, hl, ?_⟩
+    have e : ({ s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := n, ws := ws, scr := scr, tour_giveup := g } : Srch) = sT := by rw [hsT]
+    rw [e]
+    by_cases hlo : r1 ≥ s4.c.walk_lo
+    · have hlo' : s4.c.walk_lo.val ≤ r1.val := by scalar_tac
+      by_cases hhi : r1 ≤ s4.c.walk_hi
+      · have hhi' : r1.val ≤ s4.c.walk_hi.val := by scalar_tac
+        right
+        refine ⟨⟨hlo', hhi'⟩, ?_⟩
+        rw [if_pos hlo, if_pos hhi] at h
+        obtain ⟨⟨b2, s6⟩, hg, h⟩ := ok_bind_inv h
+        rw [hg]
+        cases b2 <;> simp at h <;> obtain ⟨rfl, rfl⟩ := h <;> rfl
+      · have hhi' : ¬ r1.val ≤ s4.c.walk_hi.val := by scalar_tac
+        left
+        rw [if_pos hlo, if_neg hhi] at h
+        have h' := Aeneas.Std.Result.ok_injective h
+        rw [Prod.mk.injEq] at h'
+        exact ⟨fun hc => hhi' hc.2, h'.1.symm, h'.2.symm⟩
+    · have hlo' : ¬ s4.c.walk_lo.val ≤ r1.val := by scalar_tac
       left
-      simp only [hlo, hhi, ite_true, ite_false] at h
+      rw [if_neg hlo] at h
       have h' := Aeneas.Std.Result.ok_injective h
       rw [Prod.mk.injEq] at h'
-      exact ⟨fun hc => hhi' hc.2, h'.1.symm, h'.2.symm⟩
-  · have hlo' : ¬ s4.c.walk_lo.val ≤ r1.val := by scalar_tac
-    left
-    simp only [hlo, ite_false] at h
-    have h' := Aeneas.Std.Result.ok_injective h
-    rw [Prod.mk.injEq] at h'
-    exact ⟨fun hc => hlo' hc.1, h'.1.symm, h'.2.symm⟩
+      exact ⟨fun hc => hlo' hc.1, h'.1.symm, h'.2.symm⟩
+  have direct := walk sN.nwit sN.ws sN.scr sN.tour_giveup rfl sN rfl
+  change (if s4.c.tour = true then _ else _) = _ at h
+  by_cases ht2 : s4.c.tour = true
+  · rw [if_pos ht2] at h
+    by_cases h2 : nn4 >= 2#usize
+    · rw [if_pos h2] at h
+      have h2' : 2 ≤ nn4.val := by scalar_tac
+      obtain ⟨⟨b2, s7⟩, hg, h⟩ := ok_bind_inv h
+      have post := htour ht2 h2' _ hg
+      obtain ⟨hb2t, n, ws, scr, g, hs7, -, -, hl⟩ := post
+      change b2 = true at hb2t
+      change s7 = _ at hs7
+      subst hb2t
+      change (if true = true then _ else _) = _ at h
+      rw [if_pos rfl] at h
+      exact walk n ws scr g hl s7 hs7 h
+    · rw [if_neg h2] at h
+      exact direct h
+  · rw [if_neg ht2] at h
+    exact direct h
 
 end U2rs
