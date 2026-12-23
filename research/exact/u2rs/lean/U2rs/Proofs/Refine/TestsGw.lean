@@ -109,8 +109,16 @@ theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
   | true =>
     rw [if_pos rfl] at hx3
     obtain ⟨b4, hx4, hx3⟩ := ok_bind_inv hx3
-    rw [if_neg (by rw [hc3, hc.pre1]; decide)] at hx4
-    rw [← Aeneas.Std.Result.ok_injective hx4] at hx3
+    cases b4 with
+    | false =>
+      rw [← Aeneas.Std.Result.ok_injective hx3] at hh
+      change (if false = true then _ else ok ((false, ch), s3)) = ok ((b, fchg), s') at hh
+      rw [if_neg (by decide)] at hh
+      have h' := Aeneas.Std.Result.ok_injective hh
+      simp only [Prod.mk.injEq] at h'
+      obtain ⟨⟨h1, _⟩, h3⟩ := h'
+      exact ⟨nlo, nhi, q, o, l, u, x, s3, e3, Or.inl ⟨h1.symm, h3.symm⟩⟩
+    | true =>
     rw [← Aeneas.Std.Result.ok_injective hx3] at hh
     change (if true = true then _ else ok ((true, ch), s3)) = ok ((b, fchg), s') at hh
     rw [if_pos rfl] at hh

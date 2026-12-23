@@ -77,6 +77,7 @@ theorem NodeInv.restore {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {
     good := h.good
     word := by rw [hR.c]; exact h.word
     wsl := by rw [hws]; exact h.wsl
+    cdef0 := by rw [hR.cdef]; exact h.cdef0
     rel := hR.preserves_rel h.rel
     inv := {
       occ_len := by rw [hR.occ]; exact h.inv.occ_len

@@ -253,6 +253,45 @@ theorem ready_new {c : u2rs.cfg.Cfg} {s : Srch} (hc : Opts c) (h : u2rs.search.S
     gw := GwReach.new hg
     wi := by show g.wi_ok.val[0]! = false; exact gw_new_wi hg }
 
+/-- the loop of `start` clears `cdef` -/
+theorem start_loop_cdef {a a1 a2 : Std.Array Std.I32 3#usize} {a3 a4 a5 a6 a7 a8 a9 r}
+    (h : u2rs.search.Search.start_loop a a1 a2 a3 a4 a5 a6 a7 a8 a9 0#usize = ok r) :
+    ∀ j < 3, (r.2.2.2.2.2.2.1.val[j]!).val = 0 := by
+  unfold u2rs.search.Search.start_loop at h
+  refine loop_ok_inv _
+    (fun s => s.2.2.2.2.2.2.2.2.2.2.val ≤ 3 ∧ ∀ j < s.2.2.2.2.2.2.2.2.2.2.val, (s.2.2.2.2.2.2.1.val[j]!).val = 0)
+    (fun r => ∀ j < 3, (r.2.2.2.2.2.2.1.val[j]!).val = 0) ?_ _ r ⟨by simp, fun j hj => by simp at hj⟩ h
+  rintro ⟨b, b1, b2, b3, b4, b5, b6, b7, b8, b9, i⟩ cf ⟨hi, hinv⟩ hb
+  dsimp only at hi hinv hb
+  unfold u2rs.search.Search.start_loop.body at hb
+  by_cases hlt : i < 3#usize
+  · rw [if_pos hlt] at hb
+    have hiv : i.val < 3 := by scalar_tac
+    obtain ⟨c0, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨n, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨c1, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨c2, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨c3, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨c4, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨c5, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨c6, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨d6, h6, hb⟩ := ok_bind_inv hb
+    obtain ⟨c8, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨c9, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨i', hi', hb⟩ := ok_bind_inv hb
+    rw [← Aeneas.Std.Result.ok_injective hb]
+    dsimp only
+    have v : i'.val = i.val + 1 := usucc_inv hi' (by omega)
+    refine ⟨by omega, fun j hj => ?_⟩
+    rw [(arr_update_inv h6).2, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega)]
+    split
+    · rfl
+    · exact hinv j (by omega)
+  · rw [if_neg hlt] at hb
+    rw [← Aeneas.Std.Result.ok_injective hb]
+    have : 3 ≤ i.val := by scalar_tac
+    exact fun j hj => hinv j (by omega)
+
 /-- the loop of `start` clears `cnt` and sets `fa`, `la` to `NONE` -/
 theorem start_loop_spec {a a1 a2 : Std.Array Std.I32 3#usize} {a3 a4 a5 a6 a7 a8 a9 r}
     (h : u2rs.search.Search.start_loop a a1 a2 a3 a4 a5 a6 a7 a8 a9 0#usize = ok r) :
@@ -474,6 +513,10 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
       rw [f8]; exact ⟨(hl' A hA).2.1, fun p hp => by simp at hp⟩
     cfg := by rw [f1]; exact hr.cfg
     wsl := by rw [show s'.ws = s.ws by rw [← h']]; exact hr.wsl
+    cdef0 := by
+      intro q hq
+      rw [show s'.cdef = a9 by rw [← h']]
+      exact le_of_eq (start_loop_cdef hl q hq)
     word := by rw [f1]; exact hw
     clean := by
       refine ⟨by rw [f3]; exact hr.cinf_len, fun p hp => ?_, by rw [fc]; exact hr.cobl_len,

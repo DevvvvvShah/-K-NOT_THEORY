@@ -733,7 +733,7 @@ theorem aot_ok_full_spec (li nn : Std.Usize) (hp : PreOK s w H T li nn) (hm : Mu
     (hcdef : s.c.aotc = true → ∀ q < 3, (s.cdef.val[q]!).val ≤ gq w H T q)
     (hplane : s.c.aotp = true → s.c.prime = true → ∀ q < 3, PlaneState s w H T q) :
     u2rs.search.Search.aot_ok s li nn ⦃ r => r.1 = true ∧
-      ∃ d l, r.2 = { s with scr := d, aot_l := l } ⦄ :=
+      ∃ d l, r.2 = { s with scr := d, aot_l := l } ∧ ∀ j < 3, (l.val[j]!).val ≤ (countAxis j w : Int) ⦄ :=
   aot_ok_of_need3 hN li nn (need3_gap_spec hN li nn hp hm
     (fun _ c0 ct l h tq box htq => need3_ax1d_spec hN li nn hp hm c0 ct l h tq box htq)) hcdef hplane
 

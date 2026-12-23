@@ -454,14 +454,16 @@ theorem step_ok {α β : Type} {x : Result α} {f : α → Result β} {P : α �
 /-- The tail of `update2` on the call that is made: if the obligations are fine and `aot_ok` accepts, an `ok` run
 either skips the walk and accepts, or it is the negated answer of `gwalk3` on the state `s5`. -/
 theorem upd2Tail_ok (s4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32) (l1 : Std.Array Std.I32 3#usize)
-    (ht : t.val < 58) (haot : s4.c.aot = true) (hwalk : s4.c.walk = true)
+    (d : u2rs.search.Scr) (ht : t.val < 58) (haot : s4.c.aot = true) (hwalk : s4.c.walk = true)
     (htour : s4.c.tour = true → 2 ≤ nn4.val → ∀ r,
-      u2rs.search.Search.tour_ok { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize }
+      u2rs.search.Search.tour_ok
+        { s4 with npend := s4.npend.set t nn4, scr := d, aot_l := l1, nwit := s4.nwit.set t 0#usize }
         t s4.hd t nn4 r1 = ok r →
-      U2rs.Travel.TourPost { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize } t.val r)
+      U2rs.Travel.TourPost
+        { s4 with npend := s4.npend.set t nn4, scr := d, aot_l := l1, nwit := s4.nwit.set t 0#usize } t.val r)
     (hfine : ∀ y, u2rs.search.Search.obs_fine_from { s4 with npend := s4.npend.set t nn4 } t 0#usize nn4 r1 = ok y → y = true)
     (haok : u2rs.search.Search.aot_ok { s4 with npend := s4.npend.set t nn4 } t nn4 =
-      ok (true, { s4 with npend := s4.npend.set t nn4, aot_l := l1 }))
+      ok (true, { s4 with npend := s4.npend.set t nn4, scr := d, aot_l := l1 }))
     {b : Bool} {s' : Srch} (h : upd2Tail0 s4 t nn4 r1 = ok (b, s')) :
     ∃ n ws scr g, ws.val.length = s4.ws.val.length ∧
     ((¬ (s4.c.walk_lo.val ≤ r1.val ∧ r1.val ≤ s4.c.walk_hi.val) ∧ b = true ∧
@@ -486,7 +488,7 @@ theorem upd2Tail_ok (s4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32) (l1 : Std.Arr
   obtain ⟨⟨x, back⟩, -, hback, h⟩ := step_ok (Array.index_mut_usize_spec s4.nwit t (by simp; omega)) h
   have hb2 : back = s4.nwit.set t := hback.2
   subst hb2
-  set sN : Srch := { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize } with hsN
+  set sN : Srch := { s4 with npend := s4.npend.set t nn4, scr := d, aot_l := l1, nwit := s4.nwit.set t 0#usize } with hsN
   -- the walk on any state that differs from `sN` in the witness rows, the scratch and the counter
   have walk : ∀ (n : Std.Array Std.Usize 58#usize) (ws : alloc.vec.Vec (Std.Array Std.I32 224#usize))
       (scr : u2rs.search.Scr) (g : Std.U64), ws.val.length = s4.ws.val.length →
