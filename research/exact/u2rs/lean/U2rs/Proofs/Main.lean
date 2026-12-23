@@ -585,7 +585,7 @@ theorem leaf_sound (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N cn : Na
 /-! ## 4. Goal 1: `step_body` restoration (`dfs_restore_sound`) and `step_body_head` / `step_body_tail` -/
 
 /-- The options of the in-scope run that the restoration proof uses: `-tau 0`, `-cycleaf` off, `-noreduce`. -/
-def InScope (c : u2rs.cfg.Cfg) : Prop := c.tau.val = 0 ∧ c.lib = false
+def InScope (c : u2rs.cfg.Cfg) : Prop := c.tau.val = 0
 
 /-- What `step_push` / `step_pop` need of a node in order to undo each other: a free allowed cell has
 bit 7 of `cinf` clear (part of `Rel.cinfR`), the counters are non-negative, and the options are in scope. -/
