@@ -12,7 +12,7 @@ Axioms: propext, Classical.choice, Quot.sound.
 | -reduce (any -bfs) | `IsPolygon w`, `Irred w` | yes |
 | -face, only without -prime | `FaceWord w` | as above |
 | -gwk K <= 10, any -gwsel | none | |
-| -walk 8 hi, hi <= 30 (N/2+6) | none | |
+| -walk 8 hi, hi <= 31 (rcFull N48: 26; rcFast N50: 31; bound of `WalkDfs.gwalk3_not_dead`) | none | |
 | -tour, -hk K <= 8, -hkw | none | |
 | -pre1, -ax1d | none | |
 | -aotc, -aotp, only without -prime | none | no-ops there: `cdef` stays 0 and -aotp needs prime |
