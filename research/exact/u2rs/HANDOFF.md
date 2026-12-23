@@ -94,7 +94,7 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 |---|---|---|---|---|---|
 | A. any even N <= 50 | - | `01_any_N.md` | `Refine`, `WalkFinish`, `bridge` | - | done |
 | B. tau phase 2 | [`B_tau_plane.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/B_tau_plane.md) | `03_tau.md` s.4 | new `Proofs/Tau/Plane.lean` | - | done |
-| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | **taken** (`claude/uproof-src`): `lake build U2rs` passes; bridge and axioms being checked |
+| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | **taken** (`claude/uproof-src`): done on `claude/uproof-src`; both builds and axioms pass; to merge into `claude/issues` |
 | D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | free |
 | F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | free |
 | E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | free |
@@ -128,6 +128,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item C done on `claude/uproof-src`: source `a5a24329`, L42 box (27, 27, 24). Checked: `check_generated.sh`, `lake build U2rs`, bridge `lake build` and `MathPathX`, `ci` `L42`; the three standard axioms on `campaign_misses_nothing_opts` and the bridge lower-bound theorems; no `selfc` in `Types`/`Funs`. Changed statements: `Opts.selfc` gone; `Select.gw_dominate_total` now starts from a returned value (checked counter); two unused theorems about `gw_dominate` removed.
 - Item C: `lake build U2rs` passes on `claude/uproof-src` (`a5a24329` source). Bridge build and axiom check next.
 - Item C (unbuilt): `PROOF_STATUS.md`, `plan/SPEC.md`, `Refine/PROGRESS.md` name `a5a24329` as the source. Sweep still running; no proof errors listed so far.
 - Item C step 3 (unbuilt): proofs edited for `selfc` removal, `Stats.kh`, the unified box (`geo_core`, `box_arith`, `allowedB_of_R` gone) and partial `gw_dominate`; the two unused `gw_dominate` totality statements are removed. Sweep running.
