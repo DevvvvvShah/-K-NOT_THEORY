@@ -1,0 +1,14 @@
+import L42.Targets
+import L42.MathPath.Defs
+open L42 L42.Col
+def ent (q : LQ) (i j : Nat) : Int := (q.T.getD i []).getD j 0
+def cands (k p : Nat) : List (List Nat) := (List.range (p^(k*k))).map fun c => (List.range (k*k)).map fun i => c / p^i % p
+def inv? (q : LQ) : Bool := (cands q.k q.p).any fun s =>
+  (List.range q.k).all fun i => (List.range q.k).all fun j =>
+    let d : Int := if i = j then 1 else 0
+    let a : Int := (List.range q.k).foldl (fun x l => x + ent q i l * (s.getD (l*q.k+j) 0 : Int)) 0
+    let b : Int := (List.range q.k).foldl (fun x l => x + (s.getD (i*q.k+l) 0 : Int) * ent q l j) 0
+    (a - d) % q.p == 0 && (b - d) % q.p == 0
+#eval (targets.map fun t => t.qs.length).sum
+#eval (targets.flatMap fun t => t.qs.filterMap fun qa =>
+  if inv? qa.1 && qa.1.p ≥ 2 && (qa.2.all fun v => decide (qa.1.p ^ qa.1.k < v)) then none else some (t.name, qa.1.p, qa.1.k, qa.2))

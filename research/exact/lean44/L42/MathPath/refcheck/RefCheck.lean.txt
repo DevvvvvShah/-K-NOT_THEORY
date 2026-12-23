@@ -1,0 +1,22 @@
+import L42.MathPath.Defs
+import L42.WitnessData
+open Lean42 Lean42.Spec Lean42.MathPath L42 L42.Col
+def cnt (q : LQ) (al : List Nat) (w0 : List Nat) : Nat × Nat × Nat := Id.run do
+  let mut irr := 0; let mut bad := 0; let mut ok := 0
+  for D in colDirs do
+    for s in List.range 48 do
+      for w in [w0.map (Certs.symF s), revWord (w0.map (Certs.symF s))] do
+        match diagram D w with
+        | none => irr := irr + 1
+        | some cs => match countCert q cs with
+          | some v => if al.contains v then ok := ok + 1 else bad := bad + 1
+          | none => bad := bad + 1
+  return (irr, bad, ok)
+def go : IO Unit := do
+  for (t, w?) in (targets.zip witnesses) do
+   if let some w := w? then
+    for qa in t.qs do
+      let r := cnt qa.1 qa.2 w.word
+      let h ← IO.FS.Handle.mk "refcheck.txt" .append
+      h.putStrLn s!"{t.name} q={qa.1.p},{qa.1.k} irregular={r.1} bad={r.2.1} ok={r.2.2}"
+#eval go
