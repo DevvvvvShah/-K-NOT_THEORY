@@ -29,7 +29,7 @@ theorem FullNode.dir_at {s : Srch} {w : List Nat} (h : FullNode s w) (i : Nat) (
 theorem pos_index {s : Srch} {w : List Nat} (hw : FaceWord w) (h : FullNode s w) (i : Std.Usize)
     (hi : i.val < w.length) :
     Array.index_usize s.pos i ⦃ r => r.val = (Pv w i.val : Int) ⦄ := by
-  have h48 := hw.len48
+  have h48 := hw.len50
   have hl : i.val < s.pos.val.length := by
     have : s.pos.val.length = 58 := by have := s.pos.property; simpa using this
     omega
@@ -40,7 +40,7 @@ theorem pos_index {s : Srch} {w : List Nat} (hw : FaceWord w) (h : FullNode s w)
 theorem dirs_index {s : Srch} {w : List Nat} (hw : FaceWord w) (h : FullNode s w) (i : Std.Usize)
     (hi : i.val < w.length) :
     Array.index_usize s.dirs i ⦃ r => r.val = (dir w i.val : Int) ⦄ := by
-  have h48 := hw.len48
+  have h48 := hw.len50
   have hl : i.val < s.dirs.val.length := by
     have : s.dirs.val.length = 57 := by have := s.dirs.property; simpa using this
     omega
@@ -63,7 +63,7 @@ def Within (w : List Nat) (A : Nat) (lo hi : Int) : Prop :=
 theorem cyc_range_spec {s : Srch} {w : List Nat} (hw : FaceWord w) (hN : FullNode s w) (a : Std.I32)
     (ha : 0 ≤ a.val) (ha3 : a.val < 3) :
     u2rs.search.Search.cyc_range s a ⦃ p => Within w a.val.toNat p.1.val p.2.val ⦄ := by
-  have h48 := hw.len48
+  have h48 := hw.len50
   unfold u2rs.search.Search.cyc_range
   refine WP.spec_bind (nu_spec hw hN) ?_
   intro nu hnu
@@ -122,7 +122,7 @@ theorem cyc_run_spec {s : Srch} {w : List Nat} (hw : FaceWord w) (hN : FullNode 
     (i : Std.Usize) (lo hi : Std.I32) (ha : 0 ≤ a.val) (ha3 : a.val < 3) (hi0 : i.val < w.length)
     (hwi : Within w a.val.toNat lo.val hi.val) :
     u2rs.search.Search.cyc_run s a i lo hi ⦃ r => r = true ⦄ := by
-  have h48 := hw.len48
+  have h48 := hw.len50
   have h4 := hw.len4
   have hN0 : 0 < w.length := by omega
   have hA : a.val.toNat < 3 := by omega
@@ -250,7 +250,7 @@ theorem cyc_faces_loop {s : Srch} {w : List Nat} (hw : FaceWord w) (hN : FullNod
     (nu : Std.Usize) (lo hi : Std.I32) (ha : 0 ≤ a.val) (ha3 : a.val < 3) (hnu : nu.val = w.length)
     (hwi : Within w a.val.toNat lo.val hi.val) :
     u2rs.search.Search.cyc_faces_axis_loop s.c.n s.c.alt s.c.split s.c.part_r s.c.part_m s.c.threads s.c.bfs_limit s.c.reduce s.c.tauleaf s.c.tour s.c.aot s.c.aotm s.c.aotc s.c.aotp s.c.prime s.c.stair s.c.face s.c.plane4 s.c.crank s.c.cycleaf s.c.adapt s.c.tau s.c.tauz s.c.tauax s.c.ax1d s.c.hkw s.c.hkk s.c.mstonly s.c.walk s.c.walk_lo s.c.walk_hi s.c.gwlim s.c.gwk s.c.gwsel s.c.pre1 s.c.w3inc s.c.lib s.c.selfc s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr a nu lo hi true 0#usize ⦃ r => r = true ⦄ := by
-  have h48 := hw.len48
+  have h48 := hw.len50
   unfold u2rs.search.Search.cyc_faces_axis_loop
   apply loop.spec_decr_nat (fun q : Bool × Std.Usize => w.length - q.2.val)
     (fun q => q.1 = true ∧ q.2.val ≤ w.length)
@@ -287,7 +287,7 @@ theorem crank_hit_spec {s : Srch} {w : List Nat} (hw : FaceWord w) (hN : FullNod
     (b c : Std.I32) (h : Hat w i.val k.val b.val.toNat) (hb0 : 0 ≤ b.val) (hc0 : 0 ≤ c.val) (hc : c.val < 4)
     (hcb : axis c.val.toNat ≠ axis b.val.toNat) :
     u2rs.search.Search.crank_hit s i b c k ⦃ r => r = true ⦄ := by
-  have h48 := hw.len48
+  have h48 := hw.len50
   have hkN := h.hk2
   have hb4 := h.hb
   have hc4 : c.val.toNat < 4 := by omega
@@ -336,7 +336,7 @@ theorem crank_hit_spec {s : Srch} {w : List Nat} (hw : FaceWord w) (hN : FullNod
       have : c.val.toNat = 0 ∨ c.val.toNat = 1 ∨ c.val.toNat = 2 ∨ c.val.toNat = 3 := by omega
       rcases this with e | e | e | e <;> rw [e] <;> decide
     have hmul : -4000 ≤ i2.val * i4.val ∧ i2.val * i4.val ≤ 4000 := by
-      have h1 : i2.val ≤ 46 := by omega
+      have h1 : i2.val ≤ 48 := by omega
       have h0 : 0 ≤ i2.val := by omega
       rw [hi4']
       constructor <;> nlinarith [hdb.1, hdb.2]
@@ -415,7 +415,7 @@ theorem cyc_crank_loop {s : Srch} {w : List Nat} (hw : FaceWord w) (hN : FullNod
 set_option maxHeartbeats 1000000 in
 theorem cyc_crank_at_spec {s : Srch} {w : List Nat} (hw : FaceWord w) (hN : FullNode s w) (i : Std.Usize)
     (hi0 : i.val < w.length) : u2rs.search.Search.cyc_crank_at s i ⦃ r => r = true ⦄ := by
-  have h48 := hw.len48
+  have h48 := hw.len50
   have h4 := hw.len4
   have hN0 : 0 < w.length := by omega
   unfold u2rs.search.Search.cyc_crank_at
@@ -539,7 +539,7 @@ theorem ok_loop0 {s : Srch} {w : List Nat} (hw : FaceWord w) (hN : FullNode s w)
 theorem ok_loop1 {s : Srch} {w : List Nat} (hw : FaceWord w) (hN : FullNode s w) (nu : Std.Usize)
     (hnu : nu.val = w.length) :
     u2rs.search.Search.cyc_ok_loop1 s.c.n s.c.alt s.c.split s.c.part_r s.c.part_m s.c.threads s.c.bfs_limit s.c.reduce s.c.tauleaf s.c.tour s.c.aot s.c.aotm s.c.aotc s.c.aotp s.c.prime s.c.stair s.c.face s.c.plane4 s.c.crank s.c.cycleaf s.c.adapt s.c.tau s.c.tauz s.c.tauax s.c.ax1d s.c.hkw s.c.hkk s.c.mstonly s.c.walk s.c.walk_lo s.c.walk_hi s.c.gwlim s.c.gwk s.c.gwsel s.c.pre1 s.c.w3inc s.c.lib s.c.selfc s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr nu true 0#usize ⦃ r => r = true ⦄ := by
-  have h48 := hw.len48
+  have h48 := hw.len50
   unfold u2rs.search.Search.cyc_ok_loop1
   apply loop.spec_decr_nat (fun q : Bool × Std.Usize => w.length - q.2.val)
     (fun q => q.1 = true ∧ q.2.val ≤ w.length)

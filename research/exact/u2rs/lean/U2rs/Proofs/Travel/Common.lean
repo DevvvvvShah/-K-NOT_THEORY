@@ -15,7 +15,7 @@ namespace U2rs.Travel
 /-- the state `s` is at the node `(H, T)` of the word `w` (the fields the travel tests read) -/
 structure TNode (s : Srch) (w : List Nat) (H T : Nat) : Prop where
   surv : Survive w
-  len48 : w.length ≤ 48
+  len50 : w.length ≤ 50
   gap : H + T < w.length
   hn : s.c.n.val = w.length
   hhd : s.hd.val = (Pv w H : Int)
@@ -29,7 +29,7 @@ section
 variable {s : Srch} {w : List Nat} {H T : Nat} (hN : TNode s w H T)
 include hN
 
-theorem TNode.len52 : w.length ≤ 52 := by have := hN.len48; omega
+theorem TNode.len52 : w.length ≤ 52 := by have := hN.len50; omega
 
 theorem TNode.inB {m : Nat} (hm : m ≤ w.length) : InB (vtx w m) := vtx_inB hN.surv hN.len52 hm
 

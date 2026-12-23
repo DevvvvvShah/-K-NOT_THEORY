@@ -12,7 +12,7 @@ Axioms: propext, Classical.choice, Quot.sound.
 | -reduce (any -bfs) | `IsPolygon w`, `Irred w` | yes |
 | -face, only without -prime | `FaceWord w` | as above |
 | -gwk K <= 10, any -gwsel | none | |
-| -walk 8 hi, hi <= 30 (N/2+6) | none | |
+| -walk 8 hi, hi <= 31 (rcFull N48: 26; rcFast N50: 31; bound of `WalkDfs.gwalk3_not_dead`) | none | |
 | -tour, -hk K <= 8, -hkw | none | |
 | -pre1, -ax1d | none | |
 | -aotc, -aotp, only without -prime | none | no-ops there: `cdef` stays 0 and -aotp needs prime |
@@ -27,7 +27,7 @@ Axioms: propext, Classical.choice, Quot.sound.
 | option | word hypothesis (`WordHyps`) |
 |---|---|
 | -crank | `FaceWord w` |
-| -lib (update and leaf test) | `Lib.LibWord w` (Survive, some `KnotClass T` with `T w`, `Irred w`, 8 <= length <= 48) |
+| -lib (update and leaf test) | `Lib.LibWord w` (Survive, some `KnotClass T` with `T w`, `Irred w`, 8 <= length <= 50) |
 
 As before, no Lean theorem links these hypotheses to `rcFast_survivor` (`L42.MathPath` is not built here).
 
@@ -43,6 +43,23 @@ How it works (for the options still to come, e.g. tau, which also adds obligatio
 ## Not covered: still pinned off, so the theorem does NOT cover the rcFast preset
 prime, stair, plane4, face together with prime (the preset), tau 1 (tauz, tauax), aotc and aotp together with
 prime, N other than 48.
+
+## N = 50 (claude/uproof-wire3)
+Done: the word hypotheses `LibWord`, `FaceWord`, `Travel.TNode` and the Tau lemmas allow length <= 50 (before,
+`-lib` and the face options were unsatisfiable at N = 50).  All Face, Travel, Tau, Plane, Lib modules build.
+Left: `Opts.n = 48`, `w.length = 48` and the literals 48/47 in Refine and WalkFinish (replace by `N`, 48 <= N <= 50).
+
+## Next concrete lemma for prime (claude/uproof-wire3)
+Done: `Plane.closing_step` (Proofs/Plane/Closing.lean): at the node of `w` with one letter missing, `plane_step` with the
+closing letter leaves `cdef` zero and `plane_undo` gives the state back (hypotheses `Book`, `Rep`, chain of `w`).
+Next, in order:
+1. `closing` with prime: lift `closing_step` + `leaf` (leaf keeps crs, cmn, cmx, cdef) to `ClosingFinds` in
+   Refine/LeafNode.lean.
+2. `Main.DfsRestore` lacks crs, cmn, cmx, badl, runm: add them (with prime on they are restored by `step_prime_out`
+   via `RestoresS`), which needs `Book` in the invariant of `Refine.kept_sound`.
+3. `NodeInv`: replace `cdef0` by `prime = true → Book ∧ StairB ∧ StairW ∧ Reach` (else `cdef0`); add `zr4 = 0` while tau
+   is off.  `WordHyps.prime`: `IsPolygon`, `PlaneOK`, `OuterRulesP`, `Plane4OK`, all z >= 0.
+4. body_head/body_tail: `prime_sound_stair` in place of `prime_in_off`; tests: `face_sound` in place of `face_frame`.
 
 ## What blocks each
 - aotc, aotp with prime: `cdef <= gq` (from `owed_spec`) must replace `NodeInv.cdef0`, and `PlaneState` must be

@@ -8,7 +8,7 @@ import L42.Face.Arc
 `FaceWord w` lists the hypotheses on the representative word.  `FaceArcG` and `CrankOK` are verbatim copies of
 `Lean42.MathPath.FaceArcG` (MathPath/Face2.lean) and `Lean42.MathPath.CrankOK` (MathPath/Defs.lean): the Lake
 package of this project (`l42ci`) does not build `L42.MathPath`, so they cannot be imported here.  `FaceWord` is
-made of components of `Lean42.MathPath.AllRules w` (MathPath/Pruned.lean) and of `w.length <= 48`. -/
+made of components of `Lean42.MathPath.AllRules w` (MathPath/Pruned.lean) and of `w.length <= 50`. -/
 
 set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result Lean42.Spec L42 L42.SP
@@ -34,14 +34,14 @@ structure FaceWord (w : List Nat) : Prop where
   surv : Survive w
   crank : CrankOK w
   faces : ∀ (A : ℕ) (σ : ℤ), A < 3 → (σ = 1 ∨ σ = -1) → ∀ a i j, ¬ FaceArcG (rotate1^[a] w) A σ i j
-  len48 : w.length ≤ 48
+  len50 : w.length ≤ 50
 
 theorem FaceWord.len4 {w : List Nat} (hw : FaceWord w) : 4 ≤ w.length := hw.surv.1.1
 
 theorem FaceWord.closed {w : List Nat} (hw : FaceWord w) : vtx w w.length = 0 := hw.surv.1.2.2.1
 
 theorem FaceWord.vb {w : List Nat} (hw : FaceWord w) {i : Nat} (hi : i ≤ w.length) : VB (vtx w i) :=
-  vtx_VB hw.surv (by have := hw.len48; omega) hi
+  vtx_VB hw.surv (by have := hw.len50; omega) hi
 
 theorem FaceWord.inB {w : List Nat} (hw : FaceWord w) {i : Nat} (hi : i ≤ w.length) : InB (vtx w i) :=
   (hw.vb hi).inB

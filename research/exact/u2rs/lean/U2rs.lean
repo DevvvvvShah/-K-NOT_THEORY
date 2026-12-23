@@ -59,6 +59,7 @@ import U2rs.Proofs.Lib.Table
 import U2rs.Proofs.Partition
 import U2rs.Proofs.PartitionFrame
 import U2rs.Proofs.Plane.Book
+import U2rs.Proofs.Plane.Closing
 import U2rs.Proofs.Plane.Face
 import U2rs.Proofs.Plane.FaceStep
 import U2rs.Proofs.Plane.Math

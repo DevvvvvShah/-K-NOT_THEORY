@@ -23,7 +23,7 @@ structure LibWord (w : List Nat) : Prop where
   knot : ∃ T : List Nat → Prop, KnotClass T ∧ T w
   irred : Irred w
   len8 : 8 ≤ w.length
-  len48 : w.length ≤ 48
+  len50 : w.length ≤ 50
 
 /-- index of the signed position `j` of the node (head `j >= 0`, tail `j < 0`) in the cyclic word -/
 def idx (w : List Nat) (j : Int) : Nat := (j % (w.length : Int)).toNat
@@ -119,7 +119,7 @@ theorem libNode_of_rel {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} {w 
 theorem cell_range {w : List Nat} (hw : LibWord w) {i : Nat} (hi : i ≤ w.length) (s : V3)
     (hs : -3 ≤ s.x ∧ s.x ≤ 3 ∧ -3 ≤ s.y ∧ s.y ≤ 3 ∧ -2 ≤ s.z ∧ s.z ≤ 3) :
     0 ≤ (Pv w i : Int) + off s ∧ (Pv w i : Int) + off s < 131072 := by
-  have hv := vtx_VB hw.surv (by have := hw.len48; omega) hi
+  have hv := vtx_VB hw.surv (by have := hw.len50; omega) hi
   unfold VB at hv
   unfold Pv pk off
   omega
@@ -136,8 +136,8 @@ theorem lib_witness {w : List Nat} (hw : LibWord w) {e : List Nat × List V3} {i
   refine ⟨k, hk, p, hp, ?_⟩
   have hb : e.2[k]! = e.2[k] := by simp [hk]
   have b := h6 _ (List.getElem_mem hk)
-  have vi := vtx_VB hw.surv (by have := hw.len48; omega) (Nat.le_of_lt hi)
-  have vp := vtx_VB hw.surv (by have := hw.len48; omega) (Nat.le_of_lt hp)
+  have vi := vtx_VB hw.surv (by have := hw.len50; omega) (Nat.le_of_lt hi)
+  have vp := vtx_VB hw.surv (by have := hw.len50; omega) (Nat.le_of_lt hp)
   unfold VB at vi vp
   rw [hb]
   unfold Pv pk off
@@ -421,7 +421,7 @@ theorem lib_row_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : LibWord w) (hL 
           · apply Nat.lt_of_not_le; intro h; exact hn ⟨p0, Or.inr h, by omega, rfl⟩
         have hal : allowedR (Pv w p0) = true := by
           apply allowedR_of_B
-          have h := allowed_vtx hw.surv (by have := hw.len48; omega) (m := p0) (by omega) hp0
+          have h := allowed_vtx hw.surv (by have := hw.len50; omega) (m := p0) (by omega) hp0
           have h' : L42.allowed (Pv w p0) = true := h
           rwa [U2rs.Geometry.allowed_eq _ (by rw [show L42.NS = 131072 by decide]; exact hlt)] at h'
         obtain ⟨u, hu, hue⟩ := hsite ((hL.alw _ hlt).2 hal)
@@ -708,7 +708,7 @@ theorem upd_lib_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : LibWord w) (hL 
     u2rs.search.Search.upd_lib s side li t nn ⦃ p =>
       p.1.1 = true ∧ Added w H T s p.2 t.val nn.val p.1.2.val ⦄ := by
   have hgap := hL.gap
-  have h48 := hw.len48
+  have h50 := hw.len50
   have h8 := hw.len8
   unfold u2rs.search.Search.upd_lib
   by_cases hc : s.c.lib = true

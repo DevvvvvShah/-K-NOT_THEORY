@@ -75,7 +75,7 @@ theorem tnode_of {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {w : List Na
   have htlv : st.tlE = Pv w (w.length - st.T) := by
     unfold L42.St.tlE; rw [hG.tp]; simp [L42.SP.tpW, List.range_succ_eq_map]
   exact
-    { surv := hS, len48 := by omega, gap := hG.gap
+    { surv := hS, len50 := by omega, gap := hG.gap
       hn := by rw [hN]; exact hR.hN
       hhd := by rw [hhd, hhdv]
       htl := by rw [htl, htlv]
