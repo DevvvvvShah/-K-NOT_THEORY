@@ -238,7 +238,7 @@ def attempt(rel, name, body=None, mem=None, tmo=None):
     head = '\n'.join(imp) + ('\n' + 'set_option debug.byAsSorry true' + pre[len(imp) - 1:] if imp else pre)
     head = head + '\nset_option debug.byAsSorry false\n'
     f = work()/'src'/f'Check{os.getpid()}.lean'; _tmp.append(f)
-    f.write_text(head + (body or cs[k][2]) + f'\nrun_cmd Lean.logInfo "{DONE}"\n', encoding='utf-8', newline='\n')
+    f.write_text(head + (body or cs[k][2]) + f'\n#print "{DONE}"\n', encoding='utf-8', newline='\n')
     first = head.count('\n') + 1; off = cs[k][0] - first
     st, rc, msgs, junk, s, peak = lean([str(f)], mem or MEM, tmo or TMO)
     errs = [m for m in msgs if m['severity'] == 'error']
@@ -270,7 +270,7 @@ def check_file(rel, full=False, max_errs=25):
     src_lines = src.splitlines()
     f = work()/'src'/rel
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(src + f'\nrun_cmd Lean.logInfo "{DONE}"\n', encoding='utf-8', newline='\n')
+    f.write_text(src + f'\n#print "{DONE}"\n', encoding='utf-8', newline='\n')
     st, rc, msgs, junk, s, peak = lean(['-R', str(work()/'src'), str(f)], MEM, TMO)
     errs = [m for m in msgs if m['severity'] == 'error']
     if not st:
