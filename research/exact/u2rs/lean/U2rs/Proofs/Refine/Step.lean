@@ -228,22 +228,22 @@ set_option maxHeartbeats 1000000 in
 /-- The tail of `update2` at a node of `w`: it accepts, and leaves a node of `w`. -/
 theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root_.Array Bool} {nx : Nat}
     {st1 : L42.St} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} {P2 : List (List Nat)}
-    (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hnx : nx < occ0.size)
-    (hG : L42.SP.Good w (occ0.set! nx true) st1) (hR2 : Rel s2 (occ0.set! nx true) st1 48)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hnx : nx < occ0.size)
+    (hG : L42.SP.Good w (occ0.set! nx true) st1) (hR2 : Rel s2 (occ0.set! nx true) st1 w.length)
     (hT : L42.TreeL42.TInv st1) (hO : U2rsLeaf.OInv (occ0.set! nx true) st1) (hnd : U2rsLeaf.PendNodup st1.pend)
     (hla : LaOk s2 st1) (hfa : FaOk s2 st1) (hc : Opts s2.c) (hwd : WordHyps s2.c w) (hcl : CinfClean s2)
     (hol : s2.obs.val.length = 224) (hpl : s2.pend.val.length = 58)
     (hhd : s2.hd.val = (st1.hdE : Int)) (htl : s2.tl.val = (st1.tlE : Int)) (hray : s2.rayidx.val = -1)
     (hgw : GwReach s2.gw) (hends : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T)
-    (ht : t.val = st1.H + st1.T) (hge : st1.H + st1.T ≤ 47) (h1le : 1 ≤ st1.H + st1.T) (hws2 : s2.ws.val.length = 58) (hcd2 : ∀ q < 3, (s2.cdef.val[q]!).val ≤ 0)
+    (ht : t.val = st1.H + st1.T) (hge : st1.H + st1.T + 1 ≤ w.length) (h1le : 1 ≤ st1.H + st1.T) (hws2 : s2.ws.val.length = 58) (hcd2 : ∀ q < 3, (s2.cdef.val[q]!).val ≤ 0)
     (hI4 : Inv s4) (hF : Update2Frame s2 s4 t.val) (hPR : PendRel s4.obs s4.pend t.val nn4.val P2)
     (hLt : PendLtNobs s4.pend t.val nn4.val s4.nobs.val) (hnn : nn4.val ≤ 224)
     (hnobs : s4.nobs.val ≤ 224)
     (he : s4 = { s2 with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s2.gw with wi_ok := s2.gw.wi_ok.set t false } })
     (hP2 : ∀ ob ∈ P2, ob ∈ st1.pend)
-    (hfine : st1.pend.all (L42.fine occ0 nx st1.hdE st1.tlE (48 - st1.H - st1.T)) = true)
-    (haot : L42.aotOk 48 st1.c st1.hdE st1.tlE st1.pend = true)
-    (hr1 : r1.val = (48 - st1.H - st1.T : Int)) (h : upd2Tail0 s4 t nn4 r1 = ok (b, s3)) :
+    (hfine : st1.pend.all (L42.fine occ0 nx st1.hdE st1.tlE (w.length - st1.H - st1.T)) = true)
+    (haot : L42.aotOk w.length st1.c st1.hdE st1.tlE st1.pend = true)
+    (hr1 : r1.val = (w.length - st1.H - st1.T : Int)) (h : upd2Tail0 s4 t nn4 r1 = ok (b, s3)) :
     b = true ∧ NodeInv w s3 (occ0.set! nx true) st1 ∧ Keep s2 s3 ∧
       ∀ j : Nat, j < 58 → j ≠ t.val → wiRow s3.gw j = wiRow s2.gw j := by
   have hc4 : Opts s4.c := by rw [hF.c]; exact hc
@@ -251,7 +251,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
   have hol4 : s4.obs.val.length = 224 := by rw [hF.obs_len]; exact hol
   have hpl4 : s4.pend.val.length = 58 := by rw [hF.pend_len]; exact hpl
   have hPR1 := pendRel_mono hPR hP2
-  have hR4 : Rel s4 (occ0.set! nx true) st1 48 := hF.preserves_rel hR2
+  have hR4 : Rel s4 (occ0.set! nx true) st1 w.length := hF.preserves_rel hR2
   have lnp : s4.npend.val.length = 58 := by simp
   have hnpv : ∀ j, (s4.npend.set t nn4).val[j]! = if j = t.val then nn4 else s4.npend.val[j]! := by
     intro j; rw [Std.Array.set_val_eq, gsetv _ _ _ _ (by omega)]
@@ -266,9 +266,9 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     rw [hR4.hT, show (60 + -(st1.T : Int)).toNat = 60 - st1.T by omega, e] at this
     omega
   let s_np : Srch := { s4 with npend := s4.npend.set t nn4 }
-  have hR_np : Rel s_np (occ0.set! nx true) st1 48 := rel_congr hR4 rfl
+  have hR_np : Rel s_np (occ0.set! nx true) st1 w.length := rel_congr hR4 rfl
   have hI_np : Inv s_np := inv_congr hI4 rfl hI4.nobs_rng
-  have hf := fine_run (s := s_np) (a := st1.hdE) (b := st1.tlE) (R := 48 - st1.H - st1.T) (t := t) (nn := nn4)
+  have hf := fine_run (s := s_np) (a := st1.hdE) (b := st1.tlE) (R := w.length - st1.H - st1.T) (t := t) (nn := nn4)
     (r1 := r1) hnx hR_np hI_np hol4 (by show s4.hd.val = _; rw [hF.hd]; exact hhd)
     (by show s4.tl.val = _; rw [hF.tl]; exact htl) hdlt tllt (by omega)
     (by show t.val < s4.pend.val.length; omega) (by omega) hPR1 hfine
@@ -408,7 +408,11 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       tl := by show s4.tl.val = _; rw [hF.tl]; exact htl
       ray := by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray
       hli := ht, hr1 := hr1, range := ⟨hlo', hhi'⟩
-      ends := hends (by omega)
+      ends := hends (by
+        have a : r1.val ≤ s5.c.walk_hi.val := hhi
+        have b := hc4.walk_hi_n
+        have e := hR4.hN
+        omega)
       pend := aot_pendRel (by show t.val < s4.pend.val.length; omega) (by omega) hnd
         (by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray) hPR1
       wi := by show s4.gw.wi_ok.val[_]! = false; rw [hwi4 _ (by omega), if_pos ht.symm]
