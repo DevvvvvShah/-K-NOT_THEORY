@@ -285,6 +285,7 @@ theorem gw_insert_keep_spec (P : Std.U64 → Prop) (s : Srch) (a kk : Std.Usize)
 every kept mask `keep[t]` (`t < kk`) equals some input mask `msk[j]` (`j < k`), and preserves
 `GwPrepFrame` (and hence `CinfClean`). -/
 theorem gw_dominate_spec (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224)
+    (hgwk : s.c.gwk = u2rs.cfg.GWKU) (hsel : s.c.gwsel = 0#i32)   -- the default walk selection
     {kk : Std.Usize} {s' : Srch}
     (hok : u2rs.gw3.Search.gw_dominate s k = ok (kk, s')) :
     kk.val ≤ k.val ∧ kk.val ≤ 6 ∧
@@ -366,7 +367,18 @@ theorem gw_dominate_spec (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224)
       try dsimp only
       exact ⟨by omega, hF, hgw, hinv⟩
   obtain ⟨hkk0_le, hF1, hgw1, hP1⟩ := h0
-  change (if kk0 > u2rs.cfg.GWKU then _ else _) = _ at hok
+  have hc1 : s1.c = s.c := hF1.c
+  change (if kk0 > s1.c.gwk then
+    (if s1.c.gwsel = 0#i32 then do
+      let self2 ← u2rs.gw3.Search.gw_dominate_loop1 s1 kk0 1#usize
+      ok (self2.c.gwk, self2)
+    else do
+      let self2 ← u2rs.gw3.Search.gw_select s1 kk0
+      ok (self2.c.gwk, self2))
+    else ok (kk0, s1)) = ok (kk, s') at hok
+  rw [show s1.c.gwk = u2rs.cfg.GWKU by rw [hc1]; exact hgwk,
+    show s1.c.gwsel = 0#i32 by rw [hc1]; exact hsel] at hok
+  simp only [↓reduceIte] at hok
   by_cases hgt : kk0 > u2rs.cfg.GWKU
   · simp only [hgt, ite_true] at hok
     have hgt' : 6 < kk0.val := by
@@ -376,7 +388,6 @@ theorem gw_dominate_spec (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224)
     simp only [ok.injEq] at hok
     simp only [Prod.mk.injEq] at hok
     obtain ⟨hk1', hk2'⟩ := hok
-    subst kk s'
     have h1 : GwPrepFrame s1 s2 ∧ s2.gw = { s1.gw with keep := s2.gw.keep, ksz := s2.gw.ksz } ∧
         (∀ t < kk0.val, P (s2.gw.keep.val[t]!)) := by
       unfold u2rs.gw3.Search.gw_dominate_loop1 at hloop1
@@ -407,6 +418,9 @@ theorem gw_dominate_spec (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224)
       · simp only [halt, Bool.false_eq_true, ite_false, ok.injEq] at hbody; subst hbody
         exact ⟨hFc, hgwc, hPc⟩
     obtain ⟨hF2, hgw2, hP2⟩ := h1
+    have hgwk2 : s2.c.gwk = u2rs.cfg.GWKU := by rw [hF2.c, hc1]; exact hgwk
+    rw [hgwk2] at hk1'
+    subst kk s'
     refine ⟨by rw [cfg_GWKU_val]; omega, by rw [cfg_GWKU_val], hF1.trans hF2, by rw [hgw2, hgw1],
       fun t ht => hP2 t (by rw [cfg_GWKU_val] at ht; omega)⟩
   · simp only [hgt, Bool.false_eq_true, ite_false, ok.injEq] at hok
