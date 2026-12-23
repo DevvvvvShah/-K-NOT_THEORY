@@ -869,3 +869,12 @@ theorem closing_keeps {s s' : Srch} (htau : s.c.tau.val = 0) (h : u2rs.search.Se
   exact key s' h
 
 end U2rs.Plane
+
+namespace U2rs.Plane
+
+theorem PlaneKeep.refl (s : Srch) : PlaneKeep s s := ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem PlaneKeep.trans {a b c : Srch} (h1 : PlaneKeep a b) (h2 : PlaneKeep b c) : PlaneKeep a c :=
+  ⟨h2.crs.trans h1.crs, h2.cmn.trans h1.cmn, h2.cmx.trans h1.cmx, h2.badl.trans h1.badl, h2.runm.trans h1.runm⟩
+
+end U2rs.Plane
