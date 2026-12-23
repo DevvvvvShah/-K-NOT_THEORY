@@ -85,7 +85,7 @@ theorem upd2Pre_spec (s : Srch) (H T nx : Nat) (P0 P_filt : List (List Nat)) (nx
     (hnx : nxr.val = nx) (hnx_lt : nx < 131072) (hnht : s.nh.val + s.nt.val = H + T + 1) (hnh0 : 0 ≤ s.nh.val)
     (hnt0 : 0 ≤ s.nt.val) (hHT : H + T ≤ 47)
     (hpl : H + T + 1 < s.pend.val.length)
-    (hno_room : (s.npend.val[H + T]!).val + 2 ≤ 224)
+    (hno_room : (s.npend.val[H + T]!).val ≤ 224)
     (hP0 : PendRel s.obs s.pend (H + T) (s.npend.val[H + T]!).val P0)
     (hLt0 : PendLtNobs s.pend (H + T) (s.npend.val[H + T]!).val s.nobs.val)
     (hfilt : ∀ ob ∈ P0, nx ∉ ob → ob ∈ P_filt) :
@@ -168,9 +168,6 @@ theorem upd2Pre_spec (s : Srch) (H T nx : Nat) (P0 P_filt : List (List Nat)) (nx
   have hfilt' : ∀ ob ∈ P0, nxr.val.toNat ∉ ob → ob ∈ P_filt := by
     rw [show nxr.val.toNat = nx by omega]; exact hfilt
   obtain ⟨hPR_mid, hLt_mid⟩ := pendRel_of_u2loop hnx0 hP0' hLt0' hfilt' hkeep
-  have hnn_room : nn.val + 2 ≤ 224 := by
-    have hno_r : no.val + 2 ≤ 224 := by rw [hno_eq]; exact hno_room
-    exact Nat.le_trans (Nat.add_le_add_right hnn_le 2) hno_r
   change ok _ ⦃ _ ⦄
   rw [WP.spec_ok]
   exact ⟨htv, ha, hv_len, hv_old, by rw [← hno_eq]; exact hnn_le, hPR_mid, hLt_mid⟩
