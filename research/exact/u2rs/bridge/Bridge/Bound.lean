@@ -27,9 +27,9 @@ theorem square_diagram {w : List Nat} (hw : IsPolygon w) (h4 : w.length = 4) :
   obtain ⟨a, b, c, d, rfl⟩ : ∃ a b c d, w = [a, b, c, d] := by
     match w, h4 with
     | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
-  have key : ∀ a < 6, ∀ b < 6, ∀ c < 6, ∀ d < 6, vtx [a, b, c, d] 4 = 0 → (vset [a, b, c, d]).Nodup →
-      (diagram ⟨7, 13, 31⟩ [a, b, c, d]).map List.length = some 0 := by decide
-  exact key a (hw.2.1 a (by simp)) b (hw.2.1 b (by simp)) c (hw.2.1 c (by simp)) d (hw.2.1 d (by simp))
+  have key : ∀ a b c d : Fin 6, vtx [a.1, b.1, c.1, d.1] 4 = 0 → (vset [a.1, b.1, c.1, d.1]).Nodup →
+      (diagram ⟨7, 13, 31⟩ [a.1, b.1, c.1, d.1]).map List.length = some 0 := by decide +kernel
+  exact key ⟨a, hw.2.1 a (by simp)⟩ ⟨b, hw.2.1 b (by simp)⟩ ⟨c, hw.2.1 c (by simp)⟩ ⟨d, hw.2.1 d (by simp)⟩
     hw.2.2.1 hw.2.2.2
 
 theorem sep_square {t : Target} {w0 w : List Nat} (href : RefOK t w0) (hq : t.qs ≠ []) (hw : IsPolygon w)
@@ -99,5 +99,12 @@ theorem lower_bound_of_campaign48 {c : u2rs.cfg.Cfg} (hc : Opts c) (t : Target) 
   · exact hshort n h6 hn h he w hw hall hl
   have hn48 : n = 48 := by omega
   exact sep_of_finished48 hc (h48 (by omega)) hall (by omega)
+
+#print axioms campaign_finds_prime_knot
+#print axioms lower_bound_of_lengths
+#print axioms lower_bound_of_campaign48
+#print axioms plane4OK_of_allRules
+#print axioms outerRulesP_iff
+#print axioms routeStmt_iff
 
 end U2rsBridge
