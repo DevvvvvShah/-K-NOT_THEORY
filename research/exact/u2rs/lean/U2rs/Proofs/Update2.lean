@@ -14,10 +14,8 @@ This file completes Surface A (`SPRINT.md`):
    needed by `Rel`, `Inv`, `LaOk`, `FaOk`, and `step_pop` unchanged (modifying only `obs` at
    slots `≥ s.nobs`, `nobs`, `pend` at row `t`, `npend` at index `t`, `nwit`, `aot_l`, `gw`, `st`,
    and never touching `cdef` or `zr4`).
-3. `update2_head_spec` / `update2_tail_spec` and `update2_head` / `update2_tail`: thread state
-   through `u2loop_spec` -> `lt_spec` -> `upd_curtain_head/tail` -> `upd_psi_head/tail` ->
-   `upd_crank_off` -> `upd_tau_off` -> `upd2Tail_spec` (`obs_fine_from`, Surface B `aot_ok`,
-   Surface D `gwalk3`) via `Update2Split.update2_eq_split2`.
+3. Facts about `AddPost` and the tail (`upd2Tail_spec`).  The statements about a whole run of `update2` are in
+   `Refine/Upd2.lean` (runs that return).
 -/
 
 set_option maxRecDepth 20000
