@@ -1,7 +1,8 @@
 # Wiring the rcFast options into the top theorem (branch claude/uproof-wire)
 
 Top theorem: `U2rs.Refine.campaign_misses_nothing_opts` (also `search_misses_nothing_opts`), WalkFinish/GapWalk.lean.
-Hypotheses: `Opts c` (Refine/Node.lean), `WordHyps c w`, `Survive w`, `w.length = 48`, `TauOK w`; runs that return.
+Hypotheses: `Opts c` (Refine/Node.lean), `WordHyps c w`, `Survive w`, `(w.length : Int) = c.n.val`, `TauOK w`, any split from 1 to n-1; runs that return.
+Every length from 6 to 50, with `Opts.walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (see ../../../../PROOF_STATUS.md).
 The old `campaign_misses_nothing_final` (`Campaign c`, everything off) is now a corollary.
 Axioms: propext, Classical.choice, Quot.sound.
 
@@ -42,12 +43,13 @@ How it works (for the options still to come, e.g. tau, which also adds obligatio
 
 ## Not covered: still pinned off, so the theorem does NOT cover the rcFast preset
 prime, stair, plane4, face together with prime (the preset), tau 1 (tauz, tauax), aotc and aotp together with
-prime, N other than 48.
+prime, N = 52.
 
 ## N = 50 (claude/uproof-wire3)
 Done: the word hypotheses `LibWord`, `FaceWord`, `Travel.TNode` and the Tau lemmas allow length <= 50 (before,
 `-lib` and the face options were unsatisfiable at N = 50).  All Face, Travel, Tau, Plane, Lib modules build.
-Left: `Opts.n = 48`, `w.length = 48` and the literals 48/47 in Refine and WalkFinish (replace by `N`, 48 <= N <= 50).
+Done (claude/uproof-anyN): Refine, WalkFinish and bridge use `w.length` everywhere; `opts_any_n` and five examples
+(Refine/Top.lean) show `Opts` is satisfiable.
 
 ## Next concrete lemma for prime (claude/uproof-wire3)
 Done: `Plane.closing_step` (Proofs/Plane/Closing.lean): at the node of `w` with one letter missing, `plane_step` with the

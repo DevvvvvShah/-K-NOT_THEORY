@@ -1,7 +1,7 @@
 import U2rs.Proofs.Refine.Restore
 import U2rs.Proofs.Refine.StartNode
 
-/-! # The Rust search of the N = 48 campaign misses no surviving word
+/-! # The Rust search misses no surviving word, for every length from 6 to 50
 
 The only assumption is `WalkAlive` (the walk search, surface D).
 

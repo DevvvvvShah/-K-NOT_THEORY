@@ -2,7 +2,7 @@ import U2rs.Proofs.Refine.Tree
 
 /-! # `full_ok` accepts a surviving word
 
-`Arr w s`: the arrays `dirs`, `pos` of the Rust state hold the letters and the vertices of `w` (with `pos[48]` the
+`Arr w s`: the arrays `dirs`, `pos` of the Rust state hold the letters and the vertices of `w` (with `pos[w.length]` the
 origin again), and `occ` holds its vertices. Then every test of `full_ok` passes. `Main.LeafHyps` does not say that
 `pos[N]` is the origin, and its `loop21` allows any initial word: both fields are false as stated, so it is not used. -/
 

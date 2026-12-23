@@ -91,7 +91,7 @@ theorem sep_of_finished {c : u2rs.cfg.Cfg} (hc : Opts c) {split : Std.I32} (hs1 
 /-- **What finished campaigns prove.**  If for every even length `6 ≤ n < t.L` there is a finished `u2rs` campaign
 (options `Opts`, a split from 1 to `n - 1`, with `-lib` only when `8 ≤ n`), the knot type has no word shorter than
 `t.L`. Nothing else is assumed about the lengths. -/
-theorem lower_bound_of_campaigns (t : Target) (w0 : List Nat) (hw0 : IsPolygon w0) (hP : PlanePrime (wpoly w0))
+theorem lower_bound_of_finished (t : Target) (w0 : List Nat) (hw0 : IsPolygon w0) (hP : PlanePrime (wpoly w0))
     (href : RefOK t w0) (hq : t.qs ≠ [])
     (H : ∀ n : Nat, 6 ≤ n → n < t.L → n % 2 = 0 → ∃ (c : u2rs.cfg.Cfg) (split : Std.I32), Opts c ∧
       c.n.val = (n : Int) ∧ (c.lib = true → 8 ≤ n) ∧ 1 ≤ split.val ∧ split.val + 1 ≤ n ∧ Finished c split t) :
@@ -103,7 +103,7 @@ theorem lower_bound_of_campaigns (t : Target) (w0 : List Nat) (hw0 : IsPolygon w
 
 #print axioms campaign_finds_prime_knot
 #print axioms lower_bound_of_lengths
-#print axioms lower_bound_of_campaigns
+#print axioms lower_bound_of_finished
 #print axioms plane4OK_of_allRules
 #print axioms outerRulesP_iff
 #print axioms routeStmt_iff
