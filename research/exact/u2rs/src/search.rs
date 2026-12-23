@@ -66,6 +66,8 @@ pub struct Stats {
     pub w3states: u64,
     pub w3ray: u64,
     pub w3r: [[u64; 5]; MAXN + 1],
+    /// KHIST: histogram of the non-dominated obligation count before the cap (0..=20, 21 = more).
+    pub kh: [u64; 22],
 }
 
 impl Stats {
@@ -73,7 +75,7 @@ impl Stats {
         Stats {
             ntest: 0, nodes: 0, closed: 0, cand: 0, surv: 0, bfs_over: 0, giveup: 0, taudec: 0, tauob: 0,
             tauleaf: 0, w3calls: 0, w3wit: 0, w3wit2: 0, w3d1: 0, w3dead: 0, w3full: 0, w3fullray: 0,
-            w3over: 0, w3overray: 0, w3states: 0, w3ray: 0, w3r: [[0; 5]; MAXN + 1],
+            w3over: 0, w3overray: 0, w3states: 0, w3ray: 0, w3r: [[0; 5]; MAXN + 1], kh: [0; 22],
         }
     }
     /// C++: Stats::add.
@@ -99,6 +101,11 @@ impl Stats {
         self.w3overray += o.w3overray;
         self.w3states += o.w3states;
         self.w3ray += o.w3ray;
+        let mut q0 = 0;
+        while q0 < 22 {
+            self.kh[q0] += o.kh[q0];
+            q0 += 1;
+        }
         let mut r = 0;
         while r <= MAXN {
             let mut q = 0;
@@ -118,7 +125,7 @@ pub const XN: usize = MAXN + 2;
 #[derive(Clone, Copy)]
 pub struct XE {
     pub ep: u32,
-    pub key: u32,
+    pub key: u64,
     pub dm: u32,
 }
 
@@ -127,6 +134,8 @@ pub struct Search {
     pub allowed: Vec<u8>,
     pub occ: Vec<u8>,
     pub cinf: Vec<u8>,
+    /// Per cell: the GW3 obligations (bit j) that the cell covers (set by gw_sites, cleared by gwalk3).
+    pub cobl: Vec<u16>,
     pub pb: [i32; 2 * MAXN + 10],
     pub lb: [i32; 2 * MAXN + 10],
     pub nh: i32, // H: head steps
@@ -241,6 +250,7 @@ impl Search {
             allowed,
             occ: vec![0u8; NS],
             cinf,
+            cobl: vec![0u16; NS],
             pb: [0; 2 * MAXN + 10],
             lb: [0; 2 * MAXN + 10],
             nh: 0,

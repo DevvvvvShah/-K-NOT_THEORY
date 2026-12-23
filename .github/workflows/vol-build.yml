@@ -306,7 +306,7 @@ jobs:
           touched = []
 
           def count_tasks(N, P, preset=""):
-              if preset in ("rcMain", "rcPlane", "rcFull"):
+              if preset in ("rcMain", "rcPlane", "rcFull", "rcFast"):
                   cmd = [os.environ["U2RS_BIN"], str(N), "--preset", preset, "-threads", "1", "-count-tasks"]
               else:
                   split = 8 if N <= 34 else (9 if N == 36 else (10 if N == 38 else (11 if N == 40 else 12)))
@@ -339,7 +339,7 @@ jobs:
               if mode is not None:
                   assert mode in ("wu", "range"), "bad mode"
               preset = spec.get("preset") or ""
-              assert preset in ("", "rcMain", "rcPlane", "rcFull"), "bad preset"
+              assert preset in ("", "rcMain", "rcPlane", "rcFull", "rcFast"), "bad preset"
               cpath = f"{camp_dir}/{cid}/campaign.json"
               if not os.path.exists(cpath):
                   for k in ("N", "wu_size"):
