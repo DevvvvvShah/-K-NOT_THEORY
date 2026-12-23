@@ -1,3 +1,4 @@
+import U2rs.Proofs.WalkFinish.WhNonneg
 import U2rs.Proofs.WalkTablesPrep
 import U2rs.Proofs.WalkTables.EntDist
 import U2rs.Proofs.Geometry
@@ -342,7 +343,7 @@ private theorem i32_cast_i16_val_sp (x : Std.I32) (hlo : -32768 ≤ x.val) (hhi 
 set_option maxHeartbeats 2000000 in
 /-- Full unconditional specification of `gw_sites_loop0`: builds `w_cell`, `w_x/y/z`, `w_st`,
 `w_cov`, `map`, updates `cobl[s] |= c1` (recording every modified cell in
-`w_cl[w_ncl]`), and bounds `w_st[wm] ≤ R_rem` via `ent_dist_le` whenever `hR_of_idx` holds. -/
+`w_cl[w_ncl]`), and bounds `w_st[wm] ≤ R_rem` via `ent_dist_le`. -/
 theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (used : Std.U64)
     (hm : m.val ≤ 64) (hkk : kk.val ≤ 10)
     (hcobl_len : s.cobl.val.length = 131072)
@@ -351,17 +352,6 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
     (hcell_rng : ∀ idx < m.val, 0 ≤ (s.gw.cell_c.val[idx]!).val ∧ (s.gw.cell_c.val[idx]!).val < 131072)
     (hwinf : 0 ≤ u2rs.gw3.WINF.val)
     (hnodup : ∀ i j, i < m.val → j < m.val → i ≠ j → s.gw.cell_c.val[i]! ≠ s.gw.cell_c.val[j]!)
-    (hR_of_idx : ∀ idx < m.val, used.bv.getLsbD idx = true →
-      ∃ R_rem : Nat, 1 ≤ R_rem ∧
-        ((∃ l < (16 : Nat), ((s.gw.w_ex.val[l]!) : Std.I16).val = L42.cx (s.gw.cell_c.val[idx]!).val.toNat ∧
-            ((s.gw.w_ey.val[l]!) : Std.I16).val = L42.cy (s.gw.cell_c.val[idx]!).val.toNat ∧
-            ((s.gw.w_ez.val[l]!) : Std.I16).val = L42.cz (s.gw.cell_c.val[idx]!).val.toNat) ∨
-         (0 < s.gw.w_ne2.val ∧ s.gw.w_ne2.val ≤ 32 ∧
-            ∃ z < s.gw.w_ne2.val, ∃ c2 < 131072,
-              ((s.gw.w_fx.val[z / 16]!).val[z % 16]!).val = L42.cx c2 ∧
-              ((s.gw.w_fy.val[z / 16]!).val[z % 16]!).val = L42.cy c2 ∧
-              ((s.gw.w_fz.val[z / 16]!).val[z % 16]!).val = L42.cz c2 ∧
-              (L42.mdist (s.gw.cell_c.val[idx]!).val.toNat c2 + 2 : Int) ≤ (R_rem : Int))))
     {v i a a1 a2 a3 a4 a5 a6 i1 map1}
     (hok : u2rs.gw3.Search.gw_sites_loop0 s.c s.allowed s.occ s.cinf
       s.cobl
@@ -631,11 +621,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
       -- Note: `ent_dist` only reads `s.gw.{w_ex, w_ey, w_ez, w_ne2, w_fx, w_fy, w_fz}`
       have hed_nn : 0 ≤ i48.val := by
         -- `ent_dist` returns either `1` or a min starting at `WINF` of sums of absolute values
-        obtain ⟨R0, hR0, hE0⟩ := hR_of_idx idx.val hlt' hused_t
-        rw [← hs2e] at hE0
-        refine (U2rs.WalkTables.ent_dist_le _ i38 i42 i45 s2.val.toNat R0 (by omega)
-          hi38v hi42v hi45v hwinf hR0 ?_ hi48).1
-        exact hE0
+        exact U2rs.WalkFinish.ent_dist_nonneg _ _ _ _ hi48
       dsimp (config := {zetaDelta := true}) only [SInv]
       refine ⟨⟨by omega, by omega, by omega, by omega, hv_new_len, ?_, ?_, ?_, ?_, ?_, ?_⟩, by omega⟩
       · intro p hp hall
