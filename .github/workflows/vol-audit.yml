@@ -79,15 +79,20 @@ jobs:
               print(f"range audit {c['id']}: skipped (no pinned u2rs)")
               raise SystemExit(0)
           rows = [json.loads(ln) for ln in open(ranges_path, encoding="utf-8") if ln.strip()]
-          rows = [r for r in rows if re.fullmatch(r"[0-9a-f]{64}", r.get("words_sha256") or "")]
+          rows = [
+              r for r in rows
+              if re.fullmatch(r"[0-9a-f]{64}", r.get("words_sha256") or "")
+              and (not r.get("u2rs_sha256") or r.get("u2rs_sha256") == upin["sha256"])
+          ]
           if not rows:
-              print(f"range audit {c['id']}: no chunks with words_sha256 yet")
+              print(f"range audit {c['id']}: no chunks with words_sha256 matching pinned u2rs yet")
               raise SystemExit(0)
           k = max(1, min(len(rows), max(1, int(round(len(rows) * 0.02)))))
           sample = random.Random().sample(rows, k)
           N, P = int(c["N"]), int(c["P"])
-          split = 8 if N <= 34 else (9 if N == 36 else (10 if N == 38 else (11 if N == 40 else 12)))
-          hi_w = N // 2 + 2
+          preset = (c.get("runner") or {}).get("preset") or ("rcPlane" if P == 1 else "rcMain")
+          if preset not in ("rcMain", "rcPlane", "rcFull", "rcFast"):
+              raise SystemExit(f"range audit {c['id']}: unsupported preset {preset!r}")
           with tempfile.TemporaryDirectory() as td:
               ubin = os.path.join(td, "u2rs")
               urllib.request.urlretrieve(upin["url"], ubin)
@@ -99,19 +104,14 @@ jobs:
               for r in sample:
                   lo, hi = int(r["lo"]), int(r["hi"])
                   perm = r.get("perm") or "identity"
-                  cmd = [ubin, str(N), "-mstonly", "-noreduce", "-notour", "-tau", "0", "-threads", "4",
-                         "-perm", perm, "-aot", "-aotm", "-alt", "4", "-adapt", "1", "-split", str(split),
-                         "-walk", "8", str(hi_w), "-gwv", "1", "-walkc", "2", "-w3ent", "2", "-w3nb", "4",
-                         "-w3inc", "2", "-gwlim", "100000", "-range", str(lo), str(hi)]
-                  if P == 1:
-                      cmd.append("-prime")
+                  cmd = [ubin, str(N), "--preset", preset, "-threads", "4", "-perm", perm, "-range", str(lo), str(hi)]
                   proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=True)
                   m = re.search(r"words_sha256=([0-9a-f]{64})", proc.stderr)
                   if not m:
                       raise SystemExit(f"range audit {c['id']} [{lo},{hi}): missing words_sha256 in u2rs stderr")
                   if m.group(1) != r["words_sha256"]:
                       raise SystemExit(f"range audit MISMATCH {c['id']} [{lo},{hi}): got {m.group(1)} != ledger {r['words_sha256']}")
-                  print(f"range audit OK {c['id']} [{lo},{hi}) perm={perm} words_sha256={m.group(1)}")
+                  print(f"range audit OK {c['id']} [{lo},{hi}) preset={preset} perm={perm} words_sha256={m.group(1)}")
           PY
               continue
             fi
