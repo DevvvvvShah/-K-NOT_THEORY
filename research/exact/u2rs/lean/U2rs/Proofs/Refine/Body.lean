@@ -106,7 +106,7 @@ theorem childOf {s s2 sc : Srch} {side d t : Std.I32} (P : PushFrame s s2) (X : 
   exact ⟨k3.trans kl, k4.trans kr, k5.trans kc, k6.trans ks, k7.trans kd, k2.trans ko, k8.trans X.code⟩
 
 /-- the results after the undo steps are those of the subtree -/
-theorem body_rest {s4 s_out s5 : Srch} {side : Std.I32} (hc : Campaign s4.c)
+theorem body_rest {s4 s_out s5 : Srch} {side : Std.I32} (hc : Opts s4.c)
     (hpop : ∃ au nx sv fchg, u2rs.search.Search.step_pop s4 side au nx sv fchg = ok s5)
     (hout : ∃ au pv, u2rs.search.Search.step_prime_out s5 side au pv = ok s_out) :
     s_out.out = s4.out ∧ s_out.collected = s4.collected := by

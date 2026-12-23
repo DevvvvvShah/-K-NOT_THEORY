@@ -553,21 +553,40 @@ end U2rs.WalkFinish
 namespace U2rs.Refine
 open U2rs U2rs.Main
 
-/-- **The campaign misses no surviving word of length 48.** `collect_prefixes 12` lists a task such that every run of
+/-- **The campaign with `rcFast` additions.** The options of `Opts`, and `WordHyps` for the word. `collect_prefixes 12` lists a task such that every run of
 it that returns, on a worker that has run any tasks before, outputs `w`. No assumption about the walk search. -/
+theorem campaign_misses_nothing_opts {c : u2rs.cfg.Cfg} (hc : Opts c)
+    {s0 s_col : Srch} (h0 : u2rs.search.Search.new c = ok s0)
+    (hcol : u2rs.search.Search.collect_prefixes s0 12#i32 = ok s_col)
+    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w)
+    (hW : WordHyps c w) : ∃ v ∈ s_col.collected.val, ∀ s_w pre s_run, Worker c s_w → pre.val = v.val →
+      u2rs.search.Search.run_prefix s_w pre = ok s_run → wordInOut w s_run :=
+  campaign_misses_nothing_of_walk_tables U2rs.WalkFinish.tableHyps hc h0 hcol hS hN hτ hW
+
+/-- one unsplit run (`new`, `start`, `dfs`) that returns outputs every surviving word of length 48 -/
+theorem search_misses_nothing_opts {c : u2rs.cfg.Cfg} {s s1 s2 : Srch} (hc : Opts c)
+    (h0 : u2rs.search.Search.new c = ok s) (h1 : u2rs.search.Search.start s = ok s1)
+    (h2 : u2rs.search.Search.dfs s1 = ok s2) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48)
+    (hτ : Lean42.Spec.TauOK w)
+    (hW : WordHyps c w) : wordInOut w s2 :=
+  search_misses_nothing (walkFinish_of_tables (finishHyps_of_tables U2rs.WalkFinish.tableHyps)) hc h0 h1 h2 hS hN hτ hW
+
+/-- **The campaign misses no surviving word of length 48** (every `rcFast` addition off). `collect_prefixes 12` lists a
+task such that every run of it that returns, on a worker that has run any tasks before, outputs `w`. No assumption about
+the walk search. -/
 theorem campaign_misses_nothing_final {c : u2rs.cfg.Cfg} (hc : Campaign c)
     {s0 s_col : Srch} (h0 : u2rs.search.Search.new c = ok s0)
     (hcol : u2rs.search.Search.collect_prefixes s0 12#i32 = ok s_col)
     {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w) :
     ∃ v ∈ s_col.collected.val, ∀ s_w pre s_run, Worker c s_w → pre.val = v.val →
       u2rs.search.Search.run_prefix s_w pre = ok s_run → wordInOut w s_run :=
-  campaign_misses_nothing_of_walk_tables U2rs.WalkFinish.tableHyps hc h0 hcol hS hN hτ
+  campaign_misses_nothing_opts hc.toOpts h0 hcol hS hN hτ (hc.wordHyps w)
 
 /-- one unsplit run (`new`, `start`, `dfs`) that returns outputs every surviving word of length 48 -/
 theorem search_misses_nothing_final {c : u2rs.cfg.Cfg} {s s1 s2 : Srch} (hc : Campaign c)
     (h0 : u2rs.search.Search.new c = ok s) (h1 : u2rs.search.Search.start s = ok s1)
     (h2 : u2rs.search.Search.dfs s1 = ok s2) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48)
     (hτ : Lean42.Spec.TauOK w) : wordInOut w s2 :=
-  search_misses_nothing (walkFinish_of_tables (finishHyps_of_tables U2rs.WalkFinish.tableHyps)) hc h0 h1 h2 hS hN hτ
+  search_misses_nothing_opts hc.toOpts h0 h1 h2 hS hN hτ (hc.wordHyps w)
 
 end U2rs.Refine

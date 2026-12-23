@@ -126,7 +126,7 @@ theorem w3inc_ok {s : Srch} {side d t nx : Std.I32} {n T : Nat} {b : Bool} {s' :
 
 /-- `step_tests` of the campaign: the face test and `pre1` are off, `step_w3inc` accepts, and the rest is `update2` -/
 theorem tests_inv {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave} {n T : Nat}
-    {b fchg : Bool} {s' : Srch} (hc : Campaign s.c) (ht : t.val = (T : Int))
+    {b fchg : Bool} {s' : Srch} (hc : Opts s.c) (ht : t.val = (T : Int))
     (hd : d.val = (n : Int)) (hT : T < 58)
     (hw : side = 0#i32 → s.gw.wi_ok.val[T]! = true → (s.gw.wi_dead.val[T]!).val.testBit n = false)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
@@ -177,7 +177,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hnx : nx < occ0.size)
     (hG : L42.SP.Good w (occ0.set! nx true) st1) (hR2 : Rel s2 (occ0.set! nx true) st1 48)
     (hT : L42.TreeL42.TInv st1) (hO : U2rsLeaf.OInv (occ0.set! nx true) st1) (hnd : U2rsLeaf.PendNodup st1.pend)
-    (hla : LaOk s2 st1) (hfa : FaOk s2 st1) (hc : Campaign s2.c) (hcl : CinfClean s2)
+    (hla : LaOk s2 st1) (hfa : FaOk s2 st1) (hc : Opts s2.c) (hwd : WordHyps s2.c w) (hcl : CinfClean s2)
     (hol : s2.obs.val.length = 224) (hpl : s2.pend.val.length = 58)
     (hhd : s2.hd.val = (st1.hdE : Int)) (htl : s2.tl.val = (st1.tlE : Int)) (hray : s2.rayidx.val = -1)
     (hgw : GwReach s2.gw) (hends : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T)
@@ -192,7 +192,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     (hr1 : r1.val = (48 - st1.H - st1.T : Int)) (h : upd2Tail0 s4 t nn4 r1 = ok (b, s3)) :
     b = true ∧ NodeInv w s3 (occ0.set! nx true) st1 ∧ Keep s2 s3 ∧
       ∀ j : Nat, j < 58 → j ≠ t.val → wiRow s3.gw j = wiRow s2.gw j := by
-  have hc4 : Campaign s4.c := by rw [hF.c]; exact hc
+  have hc4 : Opts s4.c := by rw [hF.c]; exact hc
   have ht58 : t.val < 58 := by omega
   have hol4 : s4.obs.val.length = 224 := by rw [hF.obs_len]; exact hol
   have hpl4 : s4.pend.val.length = 58 := by rw [hF.pend_len]; exact hpl
@@ -249,6 +249,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       la := hF.preserves_laOk hla
       fa := hF.preserves_faOk hfa
       cfg := hc4
+      word := by show WordHyps s4.c w; rw [hF.c]; exact hwd
       clean := hcl4.congr rfl rfl
       obs_len := hol4, pend_len := hpl4
       nobs := hnobs
@@ -281,7 +282,8 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       surv := hS, len := hN, good := hG
       rel := rel_congr hR4 rfl
       inv := inv_congr hI4 rfl hI4.nobs_rng
-      cfg := hc4, clean := hcl4.congr rfl rfl, gw := hgw4
+      cfg := hc4
+      clean := hcl4.congr rfl rfl, gw := hgw4
       hd := by show s4.hd.val = _; rw [hF.hd]; exact hhd
       tl := by show s4.tl.val = _; rw [hF.tl]; exact htl
       ray := by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray

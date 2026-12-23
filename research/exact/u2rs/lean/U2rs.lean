@@ -48,3 +48,5 @@ import U2rs.Proofs.WalkFinish.Cells
 import U2rs.Proofs.WalkFinish.GapSite
 import U2rs.Proofs.WalkFinish.TablesProof
 import U2rs.Proofs.WalkFinish.GapWalk
+import U2rs.Proofs.Face.FaceCheck
+import U2rs.Proofs.Lib.Leaf

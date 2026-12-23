@@ -146,11 +146,11 @@ theorem ready_after {w : List Nat} {s0 s' s1 s2 : Srch} (hr : Ready s0) (h0 : u2
 /-! ## One run without a split -/
 
 /-- **The unsplit run outputs every surviving word.** -/
-theorem search_finds (W : WalkAlive) {c : u2rs.cfg.Cfg} {s s1 s2 : Srch} (hc : Campaign c)
+theorem search_finds (W : WalkAlive) {c : u2rs.cfg.Cfg} {s s1 s2 : Srch} (hc : Opts c)
     (h0 : u2rs.search.Search.new c = ok s) (h1 : u2rs.search.Search.start s = ok s1)
     (h2 : u2rs.search.Search.dfs s1 = ok s2) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48)
-    (hτ : Lean42.Spec.TauOK w) : wordInOut w s2 := by
-  obtain ⟨hI, hco, hrl, -⟩ := start_node hS hN (ready_new hc h0) h1
+    (hτ : Lean42.Spec.TauOK w) (hW : WordHyps c w) : wordInOut w s2 := by
+  obtain ⟨hI, hco, hrl, -⟩ := start_node hS hN (ready_new hc h0).1 (by rw [(ready_new hc h0).2]; exact hW) h1
   refine dfs_finds treeFacts (walkFacts W) hS hN hτ (closing_finds hS hN) 47 s1 s2 _ _ hI .root rfl hco ?_ h2
   intro occ st _ _ hlt
   rw [hrl] at hlt; omega
@@ -256,7 +256,7 @@ theorem collect_path (W : WalkAlive) {w : List Nat} (hS : Lean42.Spec.Survive w)
       by rw [e.collect_on, hR1.1.collect_on]; exact hco⟩] at g
     have hcode := child_code hS hN hI hP (by omega) hR1.2 e ht hd hpc
     obtain ⟨v, hv1, hv2⟩ := collect_adds (by rw [ht]; omega) g
-    have hc4 : Campaign s4.c := by rw [(collect_restore sc t s4 g).c]; exact a.cfg
+    have hc4 : Opts s4.c := by rw [(collect_restore sc t s4 g).c]; exact a.cfg
     have hm : v ∈ s4.collected.val := by rw [hv1]; simp
     refine ⟨v, hR2.2.collected.subset (by rw [(k' hc4).2]; exact hm), ?_, ?_⟩
     · rw [hv2]; simp; omega
@@ -286,7 +286,7 @@ theorem NodeInv.flags {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : 
     good := h.good
     rel := rel_congr h.rel rfl
     inv := inv_congr h.inv rfl h.inv.nobs_rng
-    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, clean := h.clean.congr rfl rfl, obs_len := h.obs_len
+    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, clean := h.clean.congr rfl rfl, obs_len := h.obs_len
     pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray
     gw := h.gw, wi := h.wi, ends := h.ends }
 
@@ -294,14 +294,14 @@ theorem NodeInv.flags {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : 
 theorem collect_finds (W : WalkAlive) {s0 s_col : Srch} {split : Std.I32} (hr : Ready s0)
     (h1 : 1 ≤ split.val) (h2 : split.val ≤ 47)
     (hcol : u2rs.search.Search.collect_prefixes s0 split = ok s_col)
-    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w) :
-    ∃ v ∈ s_col.collected.val, IsTask w split.val.toNat v.val := by
+    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w)
+    (hW : WordHyps s0.c w) : ∃ v ∈ s_col.collected.val, IsTask w split.val.toNat v.val := by
   unfold u2rs.search.Search.collect_prefixes at hcol
   obtain ⟨s1, hs, hcol⟩ := ok_bind_inv hcol
   obtain ⟨v0, -, hcol⟩ := ok_bind_inv hcol
   obtain ⟨s2, hd, hcol⟩ := ok_bind_inv hcol
   rw [← Aeneas.Std.Result.ok_injective hcol]
-  obtain ⟨hI, -, hrl, -⟩ := start_node hS hN hr hs
+  obtain ⟨hI, -, hrl, -⟩ := start_node hS hN hr hW hs
   exact collect_path W hS hN hτ (k := split.val.toNat) (by omega) (split.val.toNat - 1) _ s2 _ _
     (hI.flags split s1.replay_len s1.replay true v0) .root (by show 0 + 0 + _ = _; omega) rfl
     (by show split.val = _; omega) hrl (fun _ _ _ h => by change _ < 0 + 0 at h; omega) hd
@@ -312,13 +312,13 @@ theorem collect_finds (W : WalkAlive) {s0 s_col : Srch} {split : Std.I32} (hr : 
 theorem run_prefix_finds (W : WalkAlive) {s0 s_run : Srch} {pre : Slice Std.I32} {k : Nat} (hr : Ready s0)
     (hrun : u2rs.search.Search.run_prefix s0 pre = ok s_run)
     {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w) (hk : k ≤ 47)
-    (ht : IsTask w k pre.val) : wordInOut w s_run := by
+    (ht : IsTask w k pre.val) (hW : WordHyps s0.c w) : wordInOut w s_run := by
   unfold u2rs.search.Search.run_prefix at hrun
   obtain ⟨s1, hs, hrun⟩ := ok_bind_inv hrun
   obtain ⟨v0, hv0, hrun⟩ := ok_bind_inv hrun
   obtain ⟨v1, hv1, hrun⟩ := ok_bind_inv hrun
   obtain ⟨i1, hi1, hrun⟩ := ok_bind_inv hrun
-  obtain ⟨hI, hco, -⟩ := start_node hS hN hr hs
+  obtain ⟨hI, hco, -⟩ := start_node hS hN hr hW hs
   have e0 : v0.val = [] := by
     unfold alloc.vec.Vec.clear at hv0
     rw [← Aeneas.Std.Result.ok_injective hv0]; rfl
@@ -339,37 +339,55 @@ inductive Worker (c : u2rs.cfg.Cfg) : Srch → Prop
   | task {s pre s'} (o) : Worker c s → u2rs.search.Search.run_prefix s pre = ok s' → Worker c { s' with out := o }
 
 /-- a word that survives; `Worker.ready` needs one to speak about nodes -/
-theorem Worker.ready {c : u2rs.cfg.Cfg} (hc : Campaign c) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48)
-    {s : Srch} (h : Worker c s) : Ready s := by
+theorem Worker.ready {c : u2rs.cfg.Cfg} (hc : Opts c) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48)
+    (hW : WordHyps c w) {s : Srch} (h : Worker c s) : Ready s ∧ s.c = c := by
   induction h with
   | new h => exact ready_new hc h
   | @task s pre s' o _ hrun ih =>
-    refine ready_out ?_ o
+    obtain ⟨ih, ihc⟩ := ih
+    refine (fun k : Ready s' ∧ s'.c = c => ⟨ready_out k.1 o, k.2⟩) ?_
     unfold u2rs.search.Search.run_prefix at hrun
     obtain ⟨s1, hs, hrun⟩ := ok_bind_inv hrun
     obtain ⟨v0, -, hrun⟩ := ok_bind_inv hrun
     obtain ⟨v1, -, hrun⟩ := ok_bind_inv hrun
     obtain ⟨i1, -, hrun⟩ := ok_bind_inv hrun
-    obtain ⟨hI, -⟩ := start_node hS hN ih hs
+    obtain ⟨hI, -⟩ := start_node hS hN ih (by rw [ihc]; exact hW) hs
     have hI' := hI.flags s1.split_depth i1 v1 s1.collect_on s1.collected
     have hK := kept_sound.2.1 _ _ ⟨hI'.nodeOk, hI'.cfg, hI'.gw, hI'.clean.congr rfl rfl⟩ hrun
-    exact ready_after ih hs (by exact ⟨rfl, rfl, rfl⟩) hI' hK
+    have hsc : s1.c = s.c := by
+      unfold u2rs.search.Search.start at hs
+      obtain ⟨⟨v, b⟩, -, h⟩ := ok_bind_inv hs
+      obtain ⟨_, -, h⟩ := ok_bind_inv h
+      obtain ⟨_, -, h⟩ := ok_bind_inv h
+      obtain ⟨_, -, h⟩ := ok_bind_inv h
+      obtain ⟨⟨_, _, _, _, _, _, _, _, _, _⟩, -, h⟩ := ok_bind_inv h
+      obtain ⟨_, -, h⟩ := ok_bind_inv h
+      obtain ⟨_, -, h⟩ := ok_bind_inv h
+      obtain ⟨_, -, h⟩ := ok_bind_inv h
+      obtain ⟨_, -, h⟩ := ok_bind_inv h
+      obtain ⟨_, -, h⟩ := ok_bind_inv h
+      obtain ⟨⟨_, _⟩, -, h⟩ := ok_bind_inv h
+      obtain ⟨_, -, h⟩ := ok_bind_inv h
+      rw [← Aeneas.Std.Result.ok_injective h]
+    exact ⟨ready_after ih hs (by exact ⟨rfl, rfl, rfl⟩) hI' hK, by rw [hK.res.c]; show s1.c = c; rw [hsc]; exact ihc⟩
 
 /-- **The campaign misses no surviving word.** `collect_prefixes 12` on a new search lists a task `v` such that every
 completed run of `v`, on a worker that has completed any tasks before, outputs `w`. -/
-theorem campaign_finds (W : WalkAlive) {c : u2rs.cfg.Cfg} (hc : Campaign c) {s0 s_col : Srch}
+theorem campaign_finds (W : WalkAlive) {c : u2rs.cfg.Cfg} (hc : Opts c) {s0 s_col : Srch}
     (h0 : u2rs.search.Search.new c = ok s0) (hcol : u2rs.search.Search.collect_prefixes s0 12#i32 = ok s_col)
-    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w) :
-    ∃ v ∈ s_col.collected.val, ∀ s_w pre s_run, Worker c s_w → pre.val = v.val →
+    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w)
+    (hW : WordHyps c w) : ∃ v ∈ s_col.collected.val, ∀ s_w pre s_run, Worker c s_w → pre.val = v.val →
       u2rs.search.Search.run_prefix s_w pre = ok s_run → wordInOut w s_run := by
-  obtain ⟨v, hv, hT⟩ := collect_finds W (ready_new hc h0) (by decide) (by decide) hcol hS hN hτ
+  obtain ⟨v, hv, hT⟩ := collect_finds W (ready_new hc h0).1 (by decide) (by decide) hcol hS hN hτ
+    (by rw [(ready_new hc h0).2]; exact hW)
   refine ⟨v, hv, fun s_w pre s_run hw hp hrun => ?_⟩
-  exact run_prefix_finds W (hw.ready hc hS hN) hrun hS hN hτ (k := 12) (by omega) (by rw [hp]; exact hT)
+  exact run_prefix_finds W (hw.ready hc hS hN hW).1 hrun hS hN hτ (k := 12) (by omega) (by rw [hp]; exact hT)
+    (by rw [(hw.ready hc hS hN hW).2]; exact hW)
 
 /-- the options that `main.rs` sets for the command line of vol-run.yml (`gwv`, `walkc`, `w3ent`, `w3nb` are checked
 there and are not fields) -/
 theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
-    Campaign { c with
+    Opts { c with
       n := 48#i32, mstonly := true, reduce := false, tour := false, tau := 0#i32, aot := true, aotm := true,
       alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true, walk_lo := 8#i32, walk_hi := 26#i32, w3inc := 2#i32,
       gwlim := 100000#u64 } := by

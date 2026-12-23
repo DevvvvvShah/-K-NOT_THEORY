@@ -215,7 +215,7 @@ theorem wh_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hdp : x.gw.w_hdp = 
     omega
 
 /-- **`wc_pass` on the gap**: the per-axis test passes at a gap cell, for any step counts at most those of the gap. -/
-theorem wc_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hcfg : Campaign s.c)
+theorem wc_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hcfg : Opts s.c)
     (hlow : Aot.AotLow s st.c st.hdE st.tlE st.pend) (hwc : WcTableOk x)
     (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32) (b : Bool) (j : Nat) (hj : j < gapLen w st)
     (hr : r.val.toNat = gapV w st j) (hr0 : 0 ≤ r.val) (hr1 : r.val < 131072)

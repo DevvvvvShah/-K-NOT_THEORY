@@ -18,7 +18,7 @@ def Tables (allowed cinf : alloc.vec.Vec Std.U8) (n : Nat) : Prop :=
     (cinf.val[p]!).val = (if allowedR p = true then 0 else 128)
 
 structure Ready (s : Srch) : Prop where
-  cfg : Campaign s.c
+  cfg : Opts s.c
   occ_len : s.occ.val.length = 131072
   allowed_len : s.allowed.val.length = 131072
   cinf_len : s.cinf.val.length = 131072
@@ -191,7 +191,7 @@ theorem gw_new_wi {g : u2rs.gw3.Gw} (h : u2rs.gw3.Gw.new = ok g) : g.wi_ok.val[0
 
 set_option maxHeartbeats 1000000 in
 /-- `Search::new` with the campaign options makes a ready object -/
-theorem ready_new {c : u2rs.cfg.Cfg} {s : Srch} (hc : Campaign c) (h : u2rs.search.Search.new c = ok s) : Ready s := by
+theorem ready_new {c : u2rs.cfg.Cfg} {s : Srch} (hc : Opts c) (h : u2rs.search.Search.new c = ok s) : Ready s ∧ s.c = c := by
   unfold u2rs.search.Search.new at h
   obtain ⟨n, hn, h⟩ := ok_bind_inv h
   obtain ⟨al, hal, h⟩ := ok_bind_inv h
@@ -231,8 +231,9 @@ theorem ready_new {c : u2rs.cfg.Cfg} {s : Srch} (hc : Campaign c) (h : u2rs.sear
     exact this
   dsimp only at t1 t2 t3
   rw [← h']
+  refine ⟨?_, hcc⟩
   exact {
-    cfg := by show Campaign c1; rw [hcc]; exact hc
+    cfg := by show Opts c1; rw [hcc]; exact hc
     occ_len := by show v.val.length = _; rw [fe_len _ _ _ _ rfl hv, hnv]
     allowed_len := by show al1.val.length = _; omega
     cinf_len := by show ci1.val.length = _; omega
@@ -371,7 +372,7 @@ theorem start_occ {s : Srch} {v : alloc.vec.Vec Std.U8} {b : Bool} {x} {f : Std.
 set_option maxHeartbeats 1000000 in
 /-- after `start` a ready object is the root node of every surviving word -/
 theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hr : Ready s)
-    (h : u2rs.search.Search.start s = ok s') :
+    (hw : WordHyps s.c w) (h : u2rs.search.Search.start s = ok s') :
     NodeInv w s' ((_root_.Array.replicate L42.NS false).set! L42.ORG true)
       ⟨0, 0, [L42.ORG], [], [L42.ORG], [], ⟨0, 0, 0⟩, [], 0⟩ ∧
     s'.collect_on = false ∧ s'.replay_len.val = 0 ∧ s'.out = s.out ∧ s'.occ_clean = true ∧ s'.collected = s.collected := by
@@ -470,6 +471,7 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
       intro A hA; left
       rw [f8]; exact ⟨(hl' A hA).2.1, fun p hp => by simp at hp⟩
     cfg := by rw [f1]; exact hr.cfg
+    word := by rw [f1]; exact hw
     clean := by
       refine ⟨by rw [f3]; exact hr.cinf_len, fun p hp => ?_, by rw [fc]; exact hr.cobl_len,
         by rw [fc]; exact hr.cobl0⟩

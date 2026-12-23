@@ -41,17 +41,17 @@ theorem Log.trans {a b c : Srch} (h1 : Log a b) (e : b.nh = a.nh ∧ b.nt = a.nt
 /-- what the proof needs of the subtrees that Rust visits on its own: every `ok` call restores the state
 (`Main.dfs_restore_sound`) and keeps the walk rows of the nodes above -/
 structure TreeFacts : Prop where
-  body : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Campaign s.c →
+  body : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c →
     GwReach s.gw → CinfClean s → u2rs.search.Search.step_body s side d t r = ok s' → DfsRestore s s' ∧ Log s s'
-  from_ : ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Campaign s.c →
+  from_ : ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c →
     GwReach s.gw → CinfClean s → u2rs.search.Search.dfs_from s side t r d = ok s' → DfsRestore s s' ∧ Log s s'
-  dfs : ∀ s s', NodeOk s → Campaign s.c → GwReach s.gw → CinfClean s → u2rs.search.Search.dfs s = ok s' → DfsRestore s s'
-  gw : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Campaign s.c → GwReach s.gw → CinfClean s →
+  dfs : ∀ s s', NodeOk s → Opts s.c → GwReach s.gw → CinfClean s → u2rs.search.Search.dfs s = ok s' → DfsRestore s s'
+  gw : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c → GwReach s.gw → CinfClean s →
     u2rs.search.Search.step_body s side d t r = ok s' →
     GwReach s'.gw ∧ ∀ j : Nat, j < 58 → (j : Int) ≤ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j
 
-theorem Campaign.inScope {c : u2rs.cfg.Cfg} (h : Campaign c) : InScope c :=
-  ⟨by rw [h.tau]; rfl, h.cycleaf, h.reduce, h.lib⟩
+theorem Opts.inScope {c : u2rs.cfg.Cfg} (h : Opts c) : InScope c :=
+  ⟨by rw [h.tau]; rfl, h.reduce, h.lib⟩
 
 theorem NodeInv.nodeOk {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeInv w s occ st) :
     NodeOk s := NodeOk.of_rel h.inv h.rel h.cfg.inScope h.clean.bytes
@@ -73,6 +73,7 @@ theorem NodeInv.restore {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {
   rw [Prod.mk.injEq] at hrow
   exact {
     good := h.good
+    word := by rw [hR.c]; exact h.word
     rel := hR.preserves_rel h.rel
     inv := {
       occ_len := by rw [hR.occ]; exact h.inv.occ_len
@@ -374,7 +375,7 @@ theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Sp
     (hok : u2rs.search.Search.dfs s = ok s_out) :
     ∃ s_pre s_post sc s4 occ1 st1, ∃ t d : Std.I32, t.val = (st.H + st.T : Int) ∧ d.val = (letterAt w occ st : Int) ∧
       (DfsRestore s s_pre ∧ Log s s_pre) ∧ NodeInv w sc occ1 st1 ∧ PathNode w occ1 st1 ∧ st1.H + st1.T = st.H + st.T + 1 ∧
-      ChildOf s_pre sc t d ∧ Recurse sc s4 t ∧ (Campaign s4.c → s_post.out = s4.out ∧ s_post.collected = s4.collected) ∧
+      ChildOf s_pre sc t d ∧ Recurse sc s4 t ∧ (Opts s4.c → s_post.out = s4.out ∧ s_post.collected = s4.collected) ∧
       (DfsRestore s_post s_out ∧ Log s_post s_out) := by
   obtain ⟨t, r, ht, hr, hfrom⟩ := dfs_side hS hN hI hP hge hok
   obtain ⟨dt, hdt⟩ := exists_i32 _ (letterAt_lt hS occ st)

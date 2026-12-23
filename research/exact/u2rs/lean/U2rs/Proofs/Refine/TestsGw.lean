@@ -64,7 +64,7 @@ theorem w3inc_any {s : Srch} {side d t nx : Std.I32} {b : Bool} {s' : Srch}
 
 /-- `step_tests` of the campaign from any state: cut after `step_w3inc`, or the result of `update2` -/
 theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave}
-    {b fchg : Bool} {s' : Srch} (hc : Campaign s.c)
+    {b fchg : Bool} {s' : Srch} (hc : Opts s.c)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
     fchg = false ∧ ∃ q o l u x sC, sC = { s with
         st := x, gw := { s.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u } } ∧
@@ -161,7 +161,7 @@ theorem curtain_keep {s0 x y : Srch} {side li ofa ola e : Std.I32} {t nn : Std.U
   (Pre.upd_curtain_k (preKeep_cl s0) x _ _ _ _ _ _ _ h _ hh).2
 
 /-- the tail of `update2` from any state: the walk memory is kept, or it is what one walk leaves -/
-theorem tail_any {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (hc : Campaign s4.c)
+theorem tail_any {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (hc : Opts s4.c)
     (h : upd2Tail0 s4 t nn4 r1 = ok (b, s')) :
     s'.gw = s4.gw ∨ ∃ s5 bb, PreKeep s4 s5 ∧ u2rs.gw3.Search.gwalk3 s5 r1 t nn4 = ok (bb, s') := by
   unfold upd2Tail0 at h
@@ -181,7 +181,7 @@ theorem tail_any {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (h
     unfold PreKeep at hk'
     simp only [Prod.mk.injEq] at hk'
     obtain ⟨k1, k2, kc, k3, k4, k5⟩ := hk'
-    have hc5 : Campaign s5.c := by rw [k1]; exact hc
+    have hc5 : Opts s5.c := by rw [k1]; exact hc
     change (if b1 = true then _ else ok (false, s5)) = _ at h
     cases b1 with
     | false =>
@@ -217,7 +217,7 @@ theorem tail_any {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (h
 
 /-- the walk memory across `step_tests`, from any clean state -/
 theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave}
-    {b fchg : Bool} {s' : Srch} (hc : Campaign s.c) (hcl : CinfClean s) (hg : GwReach s.gw)
+    {b fchg : Bool} {s' : Srch} (hc : Opts s.c) (hcl : CinfClean s) (hg : GwReach s.gw)
     (h0 : 0 ≤ s.nh.val) (h1 : 0 ≤ s.nt.val)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
     GwReach s'.gw ∧ ∀ j : Nat, j < 58 → (j : Int) ≠ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j := by
@@ -277,7 +277,7 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
       | true =>
         rw [if_pos rfl] at hu
         obtain ⟨p1, p2, pc, p3, p4, p5⟩ := pk s2 k2
-        have hc2 : Campaign s2.c := by rw [p1]; exact hc
+        have hc2 : Opts s2.c := by rw [p1]; exact hc
         obtain ⟨y3, h3c, hu⟩ := ok_bind_inv hu
         have e3 := ok_post (upd_crank_off s2 side sv.li t1 nn2 e hc2.crank) h3c
         subst e3

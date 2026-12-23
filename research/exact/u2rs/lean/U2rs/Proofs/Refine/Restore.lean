@@ -50,7 +50,7 @@ theorem aotK {s s' : Srch} {t nn : Std.Usize} {b : Bool} (h : u2rs.search.Search
   simp_all
 
 /-- the tail of `update2` from any clean state -/
-theorem tail_frame {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (hc : Campaign s4.c)
+theorem tail_frame {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (hc : Opts s4.c)
     (hcl : CinfClean s4) (hg : GwReach s4.gw) (h : upd2Tail0 s4 t nn4 r1 = ok (b, s')) :
     Core s4 s' ∧ Tabs s4 s' ∧ ∀ j, j ≠ t.val → s'.npend.val[j]! = s4.npend.val[j]! := by
   unfold upd2Tail0 at h
@@ -76,7 +76,7 @@ theorem tail_frame {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} 
       intro j hj; rw [k3]; exact np j hj
     have c5 : s5.c = s4.c ∧ s5.cinf = s4.cinf ∧ s5.cobl = s4.cobl := by
       unfold Core at k1'; simp only [Prod.mk.injEq] at k1'; exact ⟨k1'.1, k1'.2.2.2.1, k1'.2.2.2.2.1⟩
-    have hc5 : Campaign s5.c := by rw [c5.1]; exact hc
+    have hc5 : Opts s5.c := by rw [c5.1]; exact hc
     have cl5 : CinfClean s5 := hcl.congr c5.2.1 c5.2.2
     have g5 : GwReach s5.gw := by rw [k4]; exact hg
     change (if b1 = true then _ else ok (false, s5)) = _ at h
@@ -160,7 +160,7 @@ theorem pre_pend {s : Srch} {nx : Std.I32} {t : Std.Usize} {a v nn} (h : upd2Pre
 
 /-- **the frame of `step_tests`** (`Main.TestsFrame`), from any clean state of the campaign -/
 theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave}
-    {b fchg : Bool} {s' : Srch} (hc : Campaign s.c) (hcl : CinfClean s) (hg : GwReach s.gw)
+    {b fchg : Bool} {s' : Srch} (hc : Opts s.c) (hcl : CinfClean s) (hg : GwReach s.gw)
     (h0 : 0 ≤ s.nh.val) (h1 : 0 ≤ s.nt.val) (hn : sv.nobs = s.nobs) (hz : sv.svcd = s.cdef)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
     TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code := by
@@ -251,7 +251,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
         have w2 := cs0.trans q2.1
         unfold Core at w2
         simp only [Prod.mk.injEq] at w2
-        have hc2 : Campaign s2.c := by rw [w2.1]; exact hc
+        have hc2 : Opts s2.c := by rw [w2.1]; exact hc
         have cl2 : CinfClean s2 := hcl.congr w2.2.2.2.1 w2.2.2.2.2.1
         have g2 : GwReach s2.gw := by
           have p1 : PreKeep s0 s1 := curtain_keep (by exact rfl) h1c
@@ -279,39 +279,10 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
 /-- the fields that the leaves keep on top of `DfsRestore` -/
 def Lf (s s' : Srch) : Prop := (s'.gw, s'.collected, s'.code) = (s.gw, s.collected, s.code)
 
-theorem leaf_gw {s s' : Srch} {c : Std.I32} (hc : Campaign s.c) (h : u2rs.search.Search.leaf s c = ok s') : Lf s s' := by
-  unfold u2rs.search.Search.leaf at h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨_, -, h⟩ := ok_bind_inv h
-  obtain ⟨b, -, h⟩ := ok_bind_inv h
-  cases b with
-  | false =>
-    rw [if_neg (by decide)] at h
-    rw [← Aeneas.Std.Result.ok_injective h]; rfl
-  | true =>
-    have hcy : s.c.cycleaf = false := hc.cycleaf
-    have hred : s.c.reduce = false := hc.reduce
-    have htau : s.c.tau = 0#i32 := hc.tau
-    simp only [ite_true, hcy, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at h
-    try rw [U2rs.Main.lib_leaf_ok_off _ (by exact hc.lib)] at h
-    try simp only [bind_ok, ite_true, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at h
-    obtain ⟨_, -, h⟩ := ok_bind_inv h
-    obtain ⟨_, -, h⟩ := ok_bind_inv h
-    obtain ⟨_, -, h⟩ := ok_bind_inv h
-    obtain ⟨_, -, h⟩ := ok_bind_inv h
-    obtain ⟨_, -, h⟩ := ok_bind_inv h
-    rw [← Aeneas.Std.Result.ok_injective h]; rfl
+theorem leaf_gw {s s' : Srch} {c : Std.I32} (hc : Opts s.c) (h : u2rs.search.Search.leaf s c = ok s') : Lf s s' :=
+  (U2rs.Main.leaf_keeps s c (by rw [hc.tau]; rfl) hc.reduce h).2
 
-theorem closing_gw {s s' : Srch} (hc : Campaign s.c) (h : u2rs.search.Search.closing s = ok s') : Lf s s' := by
+theorem closing_gw {s s' : Srch} (hc : Opts s.c) (h : u2rs.search.Search.closing s = ok s') : Lf s s' := by
   let G (e : Result Srch) : Prop := ∀ y, e = ok y → Lf s y
   have gbind : ∀ {α : Type} (x : Result α) (f : α → Result Srch), (∀ a, G (f a)) → G (Aeneas.Std.bind x f) := by
     intro α x f hf y hy
@@ -331,7 +302,7 @@ theorem closing_gw {s s' : Srch} (hc : Campaign s.c) (h : u2rs.search.Search.clo
     have hac := leaf_c ha hc
     rw [if_neg (by rw [hac]; show ¬ s.c.prime = true; rw [hp]; simp)] at hy
     rw [← Aeneas.Std.Result.ok_injective hy]
-    have hc' : Campaign ({ s with st := { s.st with nodes := n } } : Srch).c := hc
+    have hc' : Opts ({ s with st := { s.st with nodes := n } } : Srch).c := hc
     have e := leaf_gw hc' ha
     unfold Lf at e ⊢
     rw [e]
@@ -360,7 +331,7 @@ theorem collect_gw {s s' : Srch} {t : Std.I32} (h : u2rs.search.Search.collect_w
 /-- what the recursion needs of a state -/
 structure PreOk (s : Srch) : Prop where
   node : NodeOk s
-  cfg : Campaign s.c
+  cfg : Opts s.c
   gw : GwReach s.gw
   /-- between walks `cinf` has no scratch bits and `cobl` is zero -/
   walkClean : CinfClean s
@@ -452,7 +423,7 @@ theorem kept_sound :
       have kcode := (push_extra s1 side d t nx au hpush).code
       have ksv := P.save
       have kcd : s2.cdef = s.cdef := by have := P.frame; unfold PushFrame at this; rw [show s2 = _ from this]
-      have hc2 : Campaign s2.c := by rw [show s2.c = s.c from kc]; exact hP.cfg
+      have hc2 : Opts s2.c := by rw [show s2.c = s.c from kc]; exact hP.cfg
       have hg2 : GwReach s2.gw := by rw [show s2.gw = s.gw from kg]; exact hP.gw
       have key : s2.occ.val = s1.occ.val.set nx.val.toNat 1#u8 ∧
           s2.cinf.val = s1.cinf.val.set nx.val.toNat (s1.cinf.val[nx.val.toNat]! ||| 128#u8) ∧

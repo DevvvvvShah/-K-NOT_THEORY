@@ -294,24 +294,40 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
       exact (h.good.occ _).mpr ⟨m, by omega, by omega, rfl⟩ }
   have hbt := full_ok_true hS hN hA hb
   rw [hbt] at hok
-  have hcy : s.c.cycleaf = false := hcf.cycleaf
   have hred : s.c.reduce = false := hcf.reduce
   have htau : s.c.tau = 0#i32 := hcf.tau
-  simp only [ite_true, hcy, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
-  try rw [lib_leaf_ok_off _ (by exact hcf.lib)] at hok
-  try simp only [bind_ok, ite_true, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
-  obtain ⟨i4, -, hok⟩ := ok_bind_inv hok
-  obtain ⟨i5, -, hok⟩ := ok_bind_inv hok
-  obtain ⟨i6, -, hok⟩ := ok_bind_inv hok
-  obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
-  obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
-  rw [← Aeneas.Std.Result.ok_injective hok]
-  refine ⟨w1, ?_, out_loop rfl hcf.n hN hS.1.2.1 f2 hw1⟩
-  show w1 ∈ v.val
-  rw [push_ok_val hv]; simp
+  simp only [ite_true, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
+  have hfull : U2rs.Face.FullNode { s with st := { s.st with closed := i }, dirs := a2, pos := a6 } w :=
+    { hn := by show s.c.n.val = w.length; rw [hcf.n, hN]; rfl
+      pos := fun j hj => hA.pos j (by omega)
+      dirs := fun j hj => hA.dirs j (by omega)
+      occ_len := hA.occ_len
+      occ_vtx := fun j hj => hA.occ _ (mem_vset.mpr ⟨j, by omega, rfl⟩) }
+  have hlib := lib_leaf_ok_off { s with st := { s.st with closed := i }, dirs := a2, pos := a6 }
+    (by exact hcf.lib)
+  by_cases hcy : s.c.cycleaf = true
+  swap
+  rw [if_neg hcy] at hok
+  swap
+  rw [if_pos hcy] at hok
+  obtain ⟨b1, hb1, hok⟩ := ok_bind_inv hok
+  have hb1t : b1 = true := ok_post (P := fun r => r = true) (U2rs.Face.cyc_ok_spec (h.word.cycleaf hcy) hfull) hb1
+  rw [hb1t, if_pos rfl] at hok
+  all_goals
+    rw [hlib] at hok
+    simp only [bind_ok, ite_true, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
+    obtain ⟨i4, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨i5, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨i6, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
+    obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
+    rw [← Aeneas.Std.Result.ok_injective hok]
+    refine ⟨w1, ?_, out_loop rfl hcf.n hN hS.1.2.1 f2 hw1⟩
+    show w1 ∈ v.val
+    rw [push_ok_val hv]; simp
 
-theorem leaf_c {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok s') (hc : Campaign s.c) : s'.c = s.c :=
-  (leaf_restore s c hc.lib hc.cycleaf (by rw [hc.tau]; rfl) hc.reduce h).c
+theorem leaf_c {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok s') (hc : Opts s.c) : s'.c = s.c :=
+  (leaf_restore s c (by rw [hc.tau]; rfl) hc.reduce h).c
 
 /-- the last letter of `w` is the only step from the head end to the tail end -/
 theorem close_letter {w : List Nat} (hS : Survive w) (hN : w.length = 48) {m d : Nat} (hm : m < 48) (hd : d < 6)

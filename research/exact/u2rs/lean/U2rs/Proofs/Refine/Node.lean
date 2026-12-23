@@ -1,4 +1,5 @@
 import U2rs.Proofs.Refine.Step42
+import U2rs.Proofs.Face.Cyc
 
 /-! # The node invariant of the refinement and the facts it needs about the walk search
 
@@ -14,13 +15,12 @@ open U2rs
 
 /-- the options of the N = 48 campaign, as the generated `Cfg` has them (vol-run.yml: `48 -mstonly -noreduce -notour
 -tau 0 -aot -aotm -alt 4 -adapt 1 -walk 8 26 -gwv 1 -walkc 2 -w3ent 2 -w3nb 4 -w3inc 2 -gwlim 100000`) -/
-structure Campaign (c : u2rs.cfg.Cfg) : Prop where
+structure Opts (c : u2rs.cfg.Cfg) : Prop where
   n : c.n = 48#i32
   alt : c.alt = 4#i32
   adapt : c.adapt = 1#i32
   tau : c.tau = 0#i32
   reduce : c.reduce = false
-  cycleaf : c.cycleaf = false
   aot : c.aot = true
   aotc : c.aotc = false
   aotp : c.aotp = false
@@ -42,6 +42,18 @@ structure Campaign (c : u2rs.cfg.Cfg) : Prop where
   walk_lo : c.walk_lo = 8#i32
   walk_hi : c.walk_hi = 26#i32
   gwlim : c.gwlim = 100000#u64
+
+/-- the options of the campaign: `Opts` (what the refinement needs) with every `rcFast` addition off -/
+structure Campaign (c : u2rs.cfg.Cfg) : Prop extends Opts c where
+  cycleaf : c.cycleaf = false
+
+/-- the hypotheses on the representative word, one per option of `rcFast` that needs one; each is asked for only when
+the option is on -/
+structure WordHyps (c : u2rs.cfg.Cfg) (w : List Nat) : Prop where
+  cycleaf : c.cycleaf = true → U2rs.Face.FaceWord w
+
+theorem Campaign.wordHyps {c : u2rs.cfg.Cfg} (h : Campaign c) (w : List Nat) : WordHyps c w :=
+  ⟨fun e => absurd e (by rw [h.cycleaf]; decide)⟩
 
 /-- `cinf` has its 131072 entries and no scratch bits; `cobl` has its 131072 entries, all zero -/
 structure CinfClean (s : Srch) : Prop where
@@ -79,7 +91,7 @@ structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.S
   good : L42.SP.Good w occ st
   rel : Rel s occ st 48
   inv : Inv s
-  cfg : Campaign s.c
+  cfg : Opts s.c
   clean : CinfClean s
   gw : GwReach s.gw
   hd : s.hd.val = (st.hdE : Int)
@@ -124,7 +136,8 @@ structure NodeInv (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.
   oinv : U2rsLeaf.OInv occ st
   la : LaOk s st
   fa : FaOk s st
-  cfg : Campaign s.c
+  cfg : Opts s.c
+  word : WordHyps s.c w
   clean : CinfClean s
   obs_len : s.obs.val.length = 224
   pend_len : s.pend.val.length = 58
