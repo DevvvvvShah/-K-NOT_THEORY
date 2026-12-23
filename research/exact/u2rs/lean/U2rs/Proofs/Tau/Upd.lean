@@ -3,8 +3,8 @@ import U2rs.Proofs.Face.Crank
 import U2rs.Proofs.Plane.Step
 /-! # `upd_tau` on the node of a representative word
 
-`upd_tau_spec`: with `-tau 1` (indeed for every value of `c.tau`) the translated `upd_tau` terminates without
-error and does not cut the node of a representative word (`Survive`, `TauOK`).  When it adds the ray
+`upd_tau_pspec` (Tau/Node.lean): with `-tau 1` (indeed for every value of `c.tau`) a run of `upd_tau` that returns
+does not cut the node of a representative word (`Survive`, `TauOK`).  When it adds the ray
 obligation, that obligation is well formed, has a site that is a vertex of the gap, and all its sites lie on
 the line y = z = 0.  With `-tauz -stair` it sets `zr4`, and then the book keeping of the plane rules stays
 right (`Book`, `Rep`, whose `tau` field -- four crossings of z = 1/2 -- is proved here) and the sum of the
