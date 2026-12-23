@@ -808,14 +808,14 @@ theorem w_h_le (s : Srch) (q_i32 : Std.I32) (mask : Std.U32)
 
 /-- Cache invariant for `w_hc` (`ghh` table): every entry matching the current 24-bit epoch
 `gh_ep & 0xffffff` stores a non-negative value `≤ 255` that is bounded by `Bound r m2`
-(where `key = r * 64 + m2`, `r < 131072`, `m2 < 64`). -/
+(where `key = r * 1024 + m2`, `r < 131072`, `m2 < 1024`). -/
 def HcCacheOk (s : Srch) (Bound : Nat → Nat → Int) : Prop :=
   ∀ idx < s.gw.ghh.val.length,
     let e := (s.gw.ghh.val[idx]!).val
     e / 2 ^ 40 = s.gw.gh_ep.val &&& 16777215 →
     let key := (e / 2 ^ 8) % 2 ^ 32
-    key < 131072 * 64 →
-    (e % 256 : Int) ≤ Bound (key / 64) (key % 64)
+    key < 131072 * 1024 →
+    (e % 256 : Int) ≤ Bound (key / 1024) (key % 1024)
 
 theorem pack_ghh_fields {ep key hv : Nat} (hep : ep < 2 ^ 24) (hkey : key < 2 ^ 32) (hhv : hv < 2 ^ 8) :
     let e := (ep <<< 40) ||| (key <<< 8) ||| hv
@@ -875,7 +875,7 @@ set_option maxHeartbeats 1000000 in
 `h ≤ Bound r m2`, preserves `HcCacheOk` (caching `min h 255`), and changes only
 `gw.{ghh, w_hins, w_br, w_brok}`. -/
 theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat → Int)
-    (hr : 0 ≤ r.val ∧ r.val < 131072) (hm2 : m2.val < 64)
+    (hr : 0 ≤ r.val ∧ r.val < 131072) (hm2 : m2.val < 1024)
     (hCache : HcCacheOk s Bound)
     (hw_h : ∀ h s1, u2rs.gw3.Search.w_h s r m2 = ok (h, s1) →
       s1 = { s with gw := { s.gw with w_br := s1.gw.w_br, w_brok := s1.gw.w_brok } } ∧
@@ -891,11 +891,16 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
   obtain ⟨i3, hi3, hok⟩ := bind_eq_ok hok
   obtain ⟨res, hloop, hok⟩ := bind_eq_ok hok
   have hi_v : (IScalar.hcast UScalarTy.U32 r).val = r.val.toNat := i32_hcast_u32_val r hr.1
-  have hi1_v : i1.val = r.val.toNat * 64 := by
-    have hs : (IScalar.hcast UScalarTy.U32 r) * 64#u32 ⦃ y => y.val = (IScalar.hcast UScalarTy.U32 r).val * 64 ⦄ := by
-      step; all_goals (first | assumption | omega | scalar_tac | (simp; omega) | simp_all)
+  have hi1_v : i1.val = r.val.toNat * 1024 := by
+    have hs : (IScalar.hcast UScalarTy.U32 r) <<< u2rs.cfg.GWKMAX ⦃ y => y.val = (IScalar.hcast UScalarTy.U32 r).val * 1024 ⦄ := by
+      unfold u2rs.cfg.GWKMAX
+      step as ⟨y, hy⟩
+      rw [hy, Nat.shiftLeft_eq]
+      have : (IScalar.hcast UScalarTy.U32 r).val * 1024 < U32.size := by
+        rw [hi_v]; simp [U32.size, U32.numBits]; omega
+      simpa using Nat.mod_eq_of_lt this
     rw [ok_of_spec hs hi1, hi_v]
-  have hkey_v : key.val = r.val.toNat * 64 + m2.val := by
+  have hkey_v : key.val = r.val.toNat * 1024 + m2.val := by
     have hs : i1 + m2 ⦃ y => y.val = i1.val + m2.val ⦄ := by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all)
     rw [ok_of_spec hs hkey, hi1_v]
   have hep_v : (UScalar.cast UScalarTy.U64 (s.gw.gh_ep &&& 16777215#u32)).val =
@@ -1023,8 +1028,8 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
           rw [hkey_v] at h3
           push_cast at h3 ⊢
           rw [h3]
-          rw [show (r.val.toNat * 64 + m2.val) / 64 = r.val.toNat by omega,
-            show (r.val.toNat * 64 + m2.val) % 64 = m2.val by omega]
+          rw [show (r.val.toNat * 1024 + m2.val) / 1024 = r.val.toNat by omega,
+            show (r.val.toNat * 1024 + m2.val) % 1024 = m2.val by omega]
           omega
         · rw [if_neg hidx_eq]
           rw [hs1_eq] at hidx ⊢
@@ -1051,7 +1056,7 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
         rw [ok_of_spec hs rfl, hand_v, Nat.mod_mod]
       by_cases hhit : UScalar.cast UScalarTy.U32 (i36 &&& 4294967295#u64) = key
       · simp only [hhit, ite_true, lift, bind_ok] at hbody; replace hbody := Aeneas.Std.Result.ok_injective hbody; subst hbody
-        have hkey_match : (e.val / 2 ^ 8) % 2 ^ 32 = r.val.toNat * 64 + m2.val := by
+        have hkey_match : (e.val / 2 ^ 8) % 2 ^ 32 = r.val.toNat * 1024 + m2.val := by
           rw [← hkey_ext, hhit, hkey_v]
         have hv_val : (e &&& 255#u64).val = e.val % 256 := by
           show (e &&& 255#u64).bv.toNat = _
@@ -1064,8 +1069,8 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
           omega
         have hc := hCache hsh1.val he_lt (by rw [← he_eq]; exact hep_eq)
           (by rw [← he_eq, hkey_match]; omega)
-        rw [← he_eq, hkey_match, show (r.val.toNat * 64 + m2.val) / 64 = r.val.toNat by omega,
-          show (r.val.toNat * 64 + m2.val) % 64 = m2.val by omega] at hc
+        rw [← he_eq, hkey_match, show (r.val.toNat * 1024 + m2.val) / 1024 = r.val.toNat by omega,
+          show (r.val.toNat * 1024 + m2.val) % 1024 = m2.val by omega] at hc
         exact ⟨UScalar.hcast .I32 (e &&& 255#u64), s, rfl, rfl, hCache, by omega, by rw [hh_v]; exact hc⟩
       · simp only [hhit, ite_false] at hbody
         obtain ⟨_, _, hbody⟩ := bind_eq_ok hbody
