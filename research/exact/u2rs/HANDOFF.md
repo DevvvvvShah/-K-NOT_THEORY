@@ -64,7 +64,7 @@ Proved and on `claude/issues`:
       `-prime` off. `Opts` still forces `prime = false`, `plane4 = false`, `tau = 0`, `selfc = false`.
 - [x] Lower bound from finished searches: `lower_bound_of_finished` (same `Opts` limits).
 - [x] Prime phases 1-3 (`Plane/Undo.lean`, `Plane/NodeInv.lean`: `planeAt_step`).
-- [x] Tau phase 1 (`Tau/{Frame,Node,Ray}.lean`: `gapOK_ray`).
+- [x] Tau phases 1 and 2 (`Tau/{Frame,Node,Ray,Plane}.lean`: `gapOK_ray`, `zrHyp_of_inv`, `inv_of_zrHyp_tauPut`).
 - [x] Range driver: `driver_perm_bijective`, `reported_range_done`; `lower_bound_of_campaigns` (still takes the
       kernel theorem as a hypothesis).
 
@@ -74,8 +74,8 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 | Item | Lemma plan (`plan/lemmas/`) | Older notes (`plan/`) | Files | Needs | State |
 |---|---|---|---|---|---|
 | A. any even N <= 50 | - | `01_any_N.md` | `Refine`, `WalkFinish`, `bridge` | - | done |
-| B. tau phase 2 | [`B_tau_plane.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/B_tau_plane.md) | `03_tau.md` s.4 | new `Proofs/Tau/Plane.lean` | - | **taken**: `claude/uproof-tau1` |
-| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | free |
+| B. tau phase 2 | [`B_tau_plane.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/B_tau_plane.md) | `03_tau.md` s.4 | new `Proofs/Tau/Plane.lean` | - | done |
+| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | **taken**: this session, `claude/uproof-src` |
 | D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | free |
 | F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | free |
 | E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | free |
@@ -109,6 +109,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Tau phase 2 landed (`Tau/Plane.lean`); full build and bridge pass. Item C claimed.
 - Neon (chai314) added lemma plans for B to G in `plan/lemmas/`; names and sites spot-checked, not compiled.
 - Any even N (6 to 50) verified by a second build (u2rs, bridge, axioms) and on `claude/issues`.
 - Any even N from 6 to 50 merged (`opts_any_n`, `lower_bound_of_finished`).

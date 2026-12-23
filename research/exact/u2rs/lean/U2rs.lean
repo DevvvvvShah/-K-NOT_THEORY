@@ -67,6 +67,7 @@ import U2rs.Proofs.Plane.FaceStep
 import U2rs.Proofs.Plane.Math
 import U2rs.Proofs.Plane.NodeInv
 import U2rs.Proofs.Tau.Ray
+import U2rs.Proofs.Tau.Plane
 import U2rs.Proofs.Plane.Owed
 import U2rs.Proofs.Plane.Stair
 import U2rs.Proofs.Plane.StairSound
