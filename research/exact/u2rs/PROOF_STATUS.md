@@ -16,7 +16,7 @@ Proved at node/leaf level, not yet wired to the top: -lib, -face, -crank, -cycle
 
 ## Wired since (claude/uproof-wire, Proofs/Refine/PROGRESS.md)
 `campaign_misses_nothing_opts` also covers -cycleaf, -reduce, -face (without -prime), -gwk <= 10, -gwsel and
-walk_hi <= 30, under `WordHyps`.  The other options, including the preset's face with prime, are still off.  The two
+walk_hi <= 30, under `WordHyps`.  Since claude/uproof-wire2 it also covers -crank and -lib.  The other options, including the preset's face with prime, are still off.  The two
 sections around this one are older and list some of these as unwired.
 
 ## Covered by `campaign_misses_nothing_opts` (2026-12-23)

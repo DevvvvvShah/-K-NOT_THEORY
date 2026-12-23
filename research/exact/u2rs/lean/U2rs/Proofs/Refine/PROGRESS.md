@@ -21,17 +21,35 @@ Axioms: propext, Classical.choice, Quot.sound.
 `FaceArcG`, `CrankOK` in Proofs/Face/Base.lean are copies of the MathPath definitions; no Lean theorem links them to
 `rcFast_survivor`, because this Lake project does not build L42.MathPath.
 
+## -lib and -crank (branch claude/uproof-wire2, done; `lake build U2rs` passes)
+`Opts` no longer pins `crank`, `lib`; `campaign_options_fast` switches both on.
+
+| option | word hypothesis (`WordHyps`) |
+|---|---|
+| -crank | `FaceWord w` |
+| -lib (update and leaf test) | `Lib.LibWord w` (Survive, some `KnotClass T` with `T w`, `Irred w`, 8 <= length <= 48) |
+
+As before, no Lean theorem links these hypotheses to `rcFast_survivor` (`L42.MathPath` is not built here).
+
+How it works (for the options still to come, e.g. tau, which also adds obligations):
+- Full tables are handled by partial correctness (`PSpec`, Proofs/PSpec.lean): a push at `nobs = 224` or at entry
+  224 of a row fails, so runs that return need no room hypothesis.  `NodeInv.nobs, npend <= 224`.
+- `Upd2.upd2Mid_head_pre/tail_pre`: a run of `update2`'s middle gives `upd2Tail0 s5 .. = ok r` with the pending
+  list `P2 ++ Q`, every entry of `Q` a one-site list in the gap (`pendRel_gap`).
+- `Enter.good_ext`: the child node with `pend ++ Q` is still a node of `w` and passes `fine` and `aotOk`.  So
+  `upd_head/tail`, `tests_head/tail` conclude `∃ st1x` with the same `H`, `T`.
+- `OblKeep.crank_obl`, `lib_obl`: frames of both from any state (for Restore); `PreGen` now covers both.
+
 ## Not covered: still pinned off, so the theorem does NOT cover the rcFast preset
-prime, stair, plane4, face together with prime (the preset), lib, crank, tau 1 (tauz, tauax), aotc and aotp together with prime, N other than 48.
+prime, stair, plane4, face together with prime (the preset), tau 1 (tauz, tauax), aotc and aotp together with
+prime, N other than 48.
 
 ## What blocks each
-- lib, crank: `NodeInv.nobs <= 2 (H+T)` and the `nobs + 2 <= 224` premise of Update2 fail once these add many
-  obligations.  A full table makes curtain/psi panic, so Update2 must be restated for runs that return.
 - aotc, aotp with prime: `cdef <= gq` (from `owed_spec`) must replace `NodeInv.cdef0`, and `PlaneState` must be
   derived (`planeState_of_rules`).  `PreOK`, `MultiOK` are done (Refine/GapOK.lean: `ObWF.mask` gives `c1`, `cm`).
 - prime, stair, plane4: `step_prime_in/out`, `step_face` with the `cdef` recount (Proofs/Plane `Book`), and `closing`
   must be threaded through Body, Restore, LeafNode.  prime needs a prime knot (`PlanePrime`).
-- tau: new obligations (same room problem) and the ray index `rayidx`, pinned to -1 in `NodeInv`.
+- tau: new obligations (add them to `Q` in `upd2Rest`) and the ray index `rayidx`, pinned to -1 in `NodeInv`.
 
 ## How -tour was wired
 `tour_ok_spec` (Travel/Tour.lean) is now a partial-correctness statement (`PSpec`), so it needs no bound on the

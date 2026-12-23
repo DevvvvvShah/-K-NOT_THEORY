@@ -111,4 +111,86 @@ theorem aot_ok_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (li : St
   unfold search.Search.aot_ok
   frm R (first | (refine G.bind (need3_k hR _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine need3_k hR _ _ _ _ (by (kk; done))) | (refine G.bind (aot_ok_loop_k hR _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine aot_ok_loop_k hR _ _ _ _ _ _ (by (kk; done))))
 
+theorem crank_row_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (base : Std.I32) (b : Std.I32) (k : Std.I32) (c : Std.I32) (oi : Std.Usize) (h_self : R self) :
+    G (Kp.K R) (search.Search.crank_row self base b k c oi) := by
+  unfold search.Search.crank_row
+  frm R (fail)
+
+theorem upd_crank_loop1_body_k {R : Srch → Prop} (hR : Cl R) (t : Std.Usize) (k : Std.I32) (b : Std.I32) (base : Std.I32) (self : search.Search) (nn : Std.Usize) (c : Std.I32) (dead : Bool) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_crank_loop1.body t k b base self nn c dead) := by
+  unfold search.Search.upd_crank_loop1.body
+  frm R (first | (refine G.bind (crank_row_k hR _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine crank_row_k hR _ _ _ _ _ _ (by (kk; done))))
+
+theorem upd_crank_loop1_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (t : Std.Usize) (nn : Std.Usize) (k : Std.I32) (b : Std.I32) (base : Std.I32) (c : Std.I32) (dead : Bool) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_crank_loop1 self t nn k b base c dead) := by
+  unfold search.Search.upd_crank_loop1
+  refine G.loop (I := Kp.K R) (fun x hx => ?_) (by kk)
+  obtain ⟨self1, nn1, c1, dead1⟩ := x
+  refine G.mono (upd_crank_loop1_body_k hR _ _ _ _ _ _ _ _ (by (kk; done))) (fun cf h => by cases cf <;> exact h)
+
+theorem upd_crank_loop3_body_k {R : Srch → Prop} (hR : Cl R) (t : Std.Usize) (k : Std.I32) (b : Std.I32) (base : Std.I32) (self : search.Search) (nn : Std.Usize) (c : Std.I32) (dead : Bool) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_crank_loop3.body t k b base self nn c dead) := by
+  unfold search.Search.upd_crank_loop3.body
+  frm R (first | (refine G.bind (crank_row_k hR _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine crank_row_k hR _ _ _ _ _ _ (by (kk; done))))
+
+theorem upd_crank_loop3_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (t : Std.Usize) (nn : Std.Usize) (k : Std.I32) (b : Std.I32) (base : Std.I32) (c : Std.I32) (dead : Bool) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_crank_loop3 self t nn k b base c dead) := by
+  unfold search.Search.upd_crank_loop3
+  refine G.loop (I := Kp.K R) (fun x hx => ?_) (by kk)
+  obtain ⟨self1, nn1, c1, dead1⟩ := x
+  refine G.mono (upd_crank_loop3_body_k hR _ _ _ _ _ _ _ _ (by (kk; done))) (fun cf h => by cases cf <;> exact h)
+
+theorem upd_crank_loop5_body_k {R : Srch → Prop} (hR : Cl R) (t : Std.Usize) (k : Std.I32) (b : Std.I32) (base : Std.I32) (self : search.Search) (nn : Std.Usize) (c : Std.I32) (dead : Bool) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_crank_loop5.body t k b base self nn c dead) := by
+  unfold search.Search.upd_crank_loop5.body
+  frm R (first | (refine G.bind (crank_row_k hR _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine crank_row_k hR _ _ _ _ _ _ (by (kk; done))))
+
+theorem upd_crank_loop5_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (t : Std.Usize) (nn : Std.Usize) (k : Std.I32) (b : Std.I32) (base : Std.I32) (c : Std.I32) (dead : Bool) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_crank_loop5 self t nn k b base c dead) := by
+  unfold search.Search.upd_crank_loop5
+  refine G.loop (I := Kp.K R) (fun x hx => ?_) (by kk)
+  obtain ⟨self1, nn1, c1, dead1⟩ := x
+  refine G.mono (upd_crank_loop5_body_k hR _ _ _ _ _ _ _ _ (by (kk; done))) (fun cf h => by cases cf <;> exact h)
+
+theorem upd_crank_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (side : Std.I32) (li : Std.I32) (t : Std.Usize) (nn : Std.Usize) (e : Std.I32) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_crank self side li t nn e) := by
+  unfold search.Search.upd_crank
+  frm R (first | (refine G.bind (upd_crank_loop1_k hR _ _ _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine upd_crank_loop1_k hR _ _ _ _ _ _ _ _ (by (kk; done))) | (refine G.bind (upd_crank_loop3_k hR _ _ _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine upd_crank_loop3_k hR _ _ _ _ _ _ _ _ (by (kk; done))) | (refine G.bind (upd_crank_loop5_k hR _ _ _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine upd_crank_loop5_k hR _ _ _ _ _ _ _ _ (by (kk; done))))
+
+theorem lib_row_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (base : Std.I32) (i : Std.Usize) (oi : Std.Usize) (h_self : R self) :
+    G (Kp.K R) (search.Search.lib_row self base i oi) := by
+  unfold search.Search.lib_row
+  frm R (fail)
+
+theorem admL {A1 A2 A3 B : Type} (R : A1 → Prop) (Q : B → Prop) :
+    Lean.Order.admissible (fun f : A1 → A2 → A3 → Result B => ∀ a1 a2 a3, R a1 → G Q (f a1 a2 a3)) := by
+  have h : Lean.Order.admissible (fun f : A1 → A2 → A3 → Result B => ∀ a1 a2 a3 r, f a1 a2 a3 = Aeneas.Std.Result.ok r → R a1 → Q r) :=
+    Lean.Order.admissible_pi_apply _ fun a1 => Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ =>
+      admissible_result_ok (fun r => R a1 → Q r)
+  intro c hc hP a1 a2 a3 ha r hr
+  exact h c hc (fun f hf a1 a2 a3 r hr ha => hP f hf a1 a2 a3 ha r hr) a1 a2 a3 r hr ha
+
+theorem lib_obs_from_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (i : Std.Usize) (key : Std.I32) (base : Std.I32) (t : Std.Usize) (nn : Std.Usize) (h_self : R self) :
+    G (Kp.K R) (search.Search.lib_obs_from self i key base t nn) := by
+  refine search.Search.lib_obs_from.fixpoint_induct key base t (fun f => ∀ s i nn, R s → G (Kp.K R) (f s i nn)) (admL R _) ?_ self i nn h_self
+  intro f ih self i nn h_self
+  frm R (first | (refine ih _ _ _ (by (kk; done))) | (refine G.bind (lib_row_k hR _ _ _ _ (by (kk; done))) (fun _ _ => ?_)))
+
+theorem upd_lib_loop_body_k {R : Srch → Prop} (hR : Cl R) (side : Std.I32) (li : Std.I32) (t : Std.Usize) (self : search.Search) (ok1 : Bool) (nn : Std.Usize) (code : Std.I32) (pw : Std.I32) (m : Std.I32) (go : Bool) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_lib_loop.body side li t self ok1 nn code pw m go) := by
+  unfold search.Search.upd_lib_loop.body
+  frm R (first | (refine G.bind (lib_obs_from_k hR _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine lib_obs_from_k hR _ _ _ _ _ _ (by (kk; done))))
+
+theorem upd_lib_loop_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (side : Std.I32) (li : Std.I32) (t : Std.Usize) (ok1 : Bool) (nn : Std.Usize) (code : Std.I32) (pw : Std.I32) (m : Std.I32) (go : Bool) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_lib_loop self side li t ok1 nn code pw m go) := by
+  unfold search.Search.upd_lib_loop
+  refine G.loop (I := Kp.K R) (fun x hx => ?_) (by kk)
+  obtain ⟨self1, ok2, nn1, code1, pw1, m1, go1⟩ := x
+  refine G.mono (upd_lib_loop_body_k hR _ _ _ _ _ _ _ _ _ _ (by (kk; done))) (fun cf h => by cases cf <;> exact h)
+
+theorem upd_lib_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (side : Std.I32) (li : Std.I32) (t : Std.Usize) (nn : Std.Usize) (h_self : R self) :
+    G (Kp.K R) (search.Search.upd_lib self side li t nn) := by
+  unfold search.Search.upd_lib
+  frm R (first | (refine G.bind (upd_lib_loop_k hR _ _ _ _ _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine upd_lib_loop_k hR _ _ _ _ _ _ _ _ _ _ (by (kk; done))))
+
 end U2rs.Pre

@@ -35,7 +35,8 @@ CONFIGS = {
   # `tour_ok` (-tour) writes only the witness rows, the scratch and a counter
   'TourW': ([f for f in ALL if f not in ('nwit', 'ws', 'scr', 'tour_giveup')], ['search.Search.tour_ok'], r'$^'),
   'Pre': ([f for f in ALL if f not in ('obs', 'nobs', 'pend', 'aot_l', 'scr')],
-          ['search.Search.upd_curtain', 'search.Search.upd_psi', 'search.Search.aot_ok'], r'$^'),
+          ['search.Search.upd_curtain', 'search.Search.upd_psi', 'search.Search.aot_ok', 'search.Search.upd_crank',
+           'search.Search.upd_lib'], r'$^'),
 }
 NAME = sys.argv[1] if len(sys.argv) > 1 else None
 if NAME is None:
@@ -224,20 +225,6 @@ if NAME == 'Ws':
           rw [← Aeneas.Std.Result.ok_injective h]; exact ⟨h_self, trivial, trivial⟩
   · rw [← Aeneas.Std.Result.ok_injective h]; exact done _
 '''
-    OWN['search.Search.lib_obs_from'] = '''theorem admL {A1 A2 A3 B : Type} (R : A1 → Prop) (Q : B → Prop) :
-    Lean.Order.admissible (fun f : A1 → A2 → A3 → Result B => ∀ a1 a2 a3, R a1 → G Q (f a1 a2 a3)) := by
-  have h : Lean.Order.admissible (fun f : A1 → A2 → A3 → Result B => ∀ a1 a2 a3 r, f a1 a2 a3 = Aeneas.Std.Result.ok r → R a1 → Q r) :=
-    Lean.Order.admissible_pi_apply _ fun a1 => Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ =>
-      admissible_result_ok (fun r => R a1 → Q r)
-  intro c hc hP a1 a2 a3 ha r hr
-  exact h c hc (fun f hf a1 a2 a3 r hr ha => hP f hf a1 a2 a3 ha r hr) a1 a2 a3 r hr ha
-
-theorem lib_obs_from_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (i : Std.Usize) (key : Std.I32) (base : Std.I32) (t : Std.Usize) (nn : Std.Usize) (h_self : R self) :
-    G (Kp.K R) (search.Search.lib_obs_from self i key base t nn) := by
-  refine search.Search.lib_obs_from.fixpoint_induct key base t (fun f => ∀ s i nn, R s → G (Kp.K R) (f s i nn)) (admL R _) ?_ self i nn h_self
-  intro f ih self i nn h_self
-  frm R (first | (refine ih _ _ _ (by (kk; done))) | (refine G.bind (lib_row_k hR _ _ _ _ (by (kk; done))) (fun _ _ => ?_)))
-'''
     OWN['search.Search.step_body'] = ''
     OWN['search.Search.dfs_from'] = ''
     OWN['search.Search.dfs'] = '''theorem adm1 {A1 B : Type} (R : A1 → Prop) (Q : B → Prop) :
@@ -272,6 +259,21 @@ theorem mutual_k {R : Srch → Prop} (hR : Cl R) :
     frm R (first | (refine G.bind (closing_k hR _ (by (kk; done))) (fun _ _ => ?_)) | (refine closing_k hR _ (by (kk; done))) | (refine G.bind (ih3 _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine ih3 _ _ _ _ _ (by (kk; done))))
   · intro f1 f3 ih1 ih3 self side t r d h_self
     frm R (first | (refine G.bind (ih1 _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine ih1 _ _ _ _ _ (by (kk; done))) | (refine ih3 _ _ _ _ _ (by (kk; done))) | (refine G.bind (ih3 _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)))
+'''
+if NAME in ('Ws', 'Pre'):
+    OWN['search.Search.lib_obs_from'] = '''theorem admL {A1 A2 A3 B : Type} (R : A1 → Prop) (Q : B → Prop) :
+    Lean.Order.admissible (fun f : A1 → A2 → A3 → Result B => ∀ a1 a2 a3, R a1 → G Q (f a1 a2 a3)) := by
+  have h : Lean.Order.admissible (fun f : A1 → A2 → A3 → Result B => ∀ a1 a2 a3 r, f a1 a2 a3 = Aeneas.Std.Result.ok r → R a1 → Q r) :=
+    Lean.Order.admissible_pi_apply _ fun a1 => Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ =>
+      admissible_result_ok (fun r => R a1 → Q r)
+  intro c hc hP a1 a2 a3 ha r hr
+  exact h c hc (fun f hf a1 a2 a3 r hr ha => hP f hf a1 a2 a3 ha r hr) a1 a2 a3 r hr ha
+
+theorem lib_obs_from_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (i : Std.Usize) (key : Std.I32) (base : Std.I32) (t : Std.Usize) (nn : Std.Usize) (h_self : R self) :
+    G (Kp.K R) (search.Search.lib_obs_from self i key base t nn) := by
+  refine search.Search.lib_obs_from.fixpoint_induct key base t (fun f => ∀ s i nn, R s → G (Kp.K R) (f s i nn)) (admL R _) ?_ self i nn h_self
+  intro f ih self i nn h_self
+  frm R (first | (refine ih _ _ _ (by (kk; done))) | (refine G.bind (lib_row_k hR _ _ _ _ (by (kk; done))) (fun _ _ => ?_)))
 '''
 if NAME == 'Ln':
     for f, args, lem, a in [('prep_d_loop', '(w_m : Std.Usize) (nv : Std.Usize) (j : Std.Usize)', 'prep_d_loop_lens', 'w_m nv j'),

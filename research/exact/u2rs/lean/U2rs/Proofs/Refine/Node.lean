@@ -1,3 +1,5 @@
+import U2rs.Proofs.Lib.Node
+import U2rs.Proofs.Lib.Leaf
 import U2rs.Proofs.Refine.Step42
 import U2rs.Proofs.WalkGap
 import U2rs.Proofs.Face.Cyc
@@ -26,8 +28,6 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   aot : c.aot = true
   prime : c.prime = false
   plane4 : c.plane4 = false
-  crank : c.crank = false
-  lib : c.lib = false
   /-- `-selfc` off (the walk proof `WalkDfs.Sound` assumes it) -/
   selfc : c.selfc = false
   /-- `-gwk K` at most `GWKMAX = 10`; any `-gwsel` -/
@@ -53,6 +53,8 @@ structure Campaign (c : u2rs.cfg.Cfg) : Prop extends Opts c where
   ax1d : c.ax1d = false
   pre1 : c.pre1 = false
   tour : c.tour = false
+  crank : c.crank = false
+  lib : c.lib = false
 
 /-- the hypotheses on the representative word, one per option of `rcFast` that needs one; each is asked for only when
 the option is on -/
@@ -60,10 +62,13 @@ structure WordHyps (c : u2rs.cfg.Cfg) (w : List Nat) : Prop where
   cycleaf : c.cycleaf = true → U2rs.Face.FaceWord w
   reduce : c.reduce = true → Lean42.Spec.IsPolygon w ∧ Lean42.Spec.Irred w
   face : c.face = true → U2rs.Face.FaceWord w
+  crank : c.crank = true → U2rs.Face.FaceWord w
+  lib : c.lib = true → U2rs.Lib.LibWord w
 
 theorem Campaign.wordHyps {c : u2rs.cfg.Cfg} (h : Campaign c) (w : List Nat) : WordHyps c w :=
   ⟨fun e => absurd e (by rw [h.cycleaf]; decide), fun e => absurd e (by rw [h.reduce]; decide),
-    fun e => absurd e (by rw [h.face]; decide)⟩
+    fun e => absurd e (by rw [h.face]; decide), fun e => absurd e (by rw [h.crank]; decide),
+    fun e => absurd e (by rw [h.lib]; decide)⟩
 
 /-- `cinf` has its 131072 entries and no scratch bits; `cobl` has its 131072 entries, all zero -/
 structure CinfClean (s : Srch) : Prop where
@@ -155,9 +160,9 @@ structure NodeInv (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.
   /-- the crossing count of `-aotc` stays 0 without `-prime` -/
   cdef0 : ∀ q < 3, (s.cdef.val[q]!).val ≤ 0
   pend_len : s.pend.val.length = 58
-  /-- a step adds at most two obligations -/
-  nobs : s.nobs.val ≤ 2 * (st.H + st.T)
-  npend : (s.npend.val[st.H + st.T]!).val ≤ 2 * (st.H + st.T)
+  /-- the obligation table and a row of the pending table do not overflow (a run that returns) -/
+  nobs : s.nobs.val ≤ 224
+  npend : (s.npend.val[st.H + st.T]!).val ≤ 224
   pend : PendRel s.obs s.pend (st.H + st.T) (s.npend.val[st.H + st.T]!).val st.pend
   lt : PendLtNobs s.pend (st.H + st.T) (s.npend.val[st.H + st.T]!).val s.nobs.val
   nodup : U2rsLeaf.PendNodup st.pend

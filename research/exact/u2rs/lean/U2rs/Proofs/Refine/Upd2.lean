@@ -1,5 +1,7 @@
 import U2rs.Proofs.Update2
 import U2rs.Proofs.Travel.Tour
+import U2rs.Proofs.Face.Crank
+import U2rs.Proofs.Lib.Node
 
 /-! # `update2` up to its tail (surface A, partial-correctness form)
 
@@ -85,7 +87,7 @@ theorem upd2Pre_spec (s : Srch) (H T nx : Nat) (P0 P_filt : List (List Nat)) (nx
     (hnx : nxr.val = nx) (hnx_lt : nx < 131072) (hnht : s.nh.val + s.nt.val = H + T + 1) (hnh0 : 0 ≤ s.nh.val)
     (hnt0 : 0 ≤ s.nt.val) (hHT : H + T ≤ 47)
     (hpl : H + T + 1 < s.pend.val.length)
-    (hno_room : (s.npend.val[H + T]!).val + 2 ≤ 224)
+    (hno_room : (s.npend.val[H + T]!).val ≤ 224)
     (hP0 : PendRel s.obs s.pend (H + T) (s.npend.val[H + T]!).val P0)
     (hLt0 : PendLtNobs s.pend (H + T) (s.npend.val[H + T]!).val s.nobs.val)
     (hfilt : ∀ ob ∈ P0, nx ∉ ob → ob ∈ P_filt) :
@@ -168,12 +170,243 @@ theorem upd2Pre_spec (s : Srch) (H T nx : Nat) (P0 P_filt : List (List Nat)) (nx
   have hfilt' : ∀ ob ∈ P0, nxr.val.toNat ∉ ob → ob ∈ P_filt := by
     rw [show nxr.val.toNat = nx by omega]; exact hfilt
   obtain ⟨hPR_mid, hLt_mid⟩ := pendRel_of_u2loop hnx0 hP0' hLt0' hfilt' hkeep
-  have hnn_room : nn.val + 2 ≤ 224 := by
-    have hno_r : no.val + 2 ≤ 224 := by rw [hno_eq]; exact hno_room
-    exact Nat.le_trans (Nat.add_le_add_right hnn_le 2) hno_r
   change ok _ ⦃ _ ⦄
   rw [WP.spec_ok]
   exact ⟨htv, ha, hv_len, hv_old, by rw [← hno_eq]; exact hnn_le, hPR_mid, hLt_mid⟩
+
+/-! ## Obligations added by `-crank` and `-lib` -/
+
+/-- new entries of row `t`, each with a site in the gap: the L42 pending list grows by one-site obligations -/
+theorem pendRel_gap {s s' : Srch} {w : List Nat} {H T t nn nn' : Nat} {P : List (List Nat)}
+    (hP : PendRel s.obs s.pend t nn P) (hold : PendLtNobs s.pend t nn s.nobs.val)
+    (hlen : s'.obs.val.length = s.obs.val.length) (hnobs : s.nobs.val ≤ s'.nobs.val)
+    (hrow : ∀ k < nn, pent s'.pend t k = pent s.pend t k)
+    (hobs : ∀ q < s.nobs.val, s'.obs.val[q]! = s.obs.val[q]!)
+    (hnew : ∀ k, nn ≤ k → k < nn' → 0 ≤ pent s'.pend t k ∧ pent s'.pend t k < s'.nobs.val ∧
+      (pent s'.pend t k).toNat < s'.obs.val.length ∧ U2rs.Lib.NewOb w H T (s'.obs.val[(pent s'.pend t k).toNat]!)) :
+    ∃ Q : List (List Nat), PendRel s'.obs s'.pend t nn' (P ++ Q) ∧ PendLtNobs s'.pend t nn' s'.nobs.val ∧
+      ∀ ob ∈ Q, ∃ x, ob = [x] ∧ L42.SP.Gap w H T x := by
+  have hx : ∀ k, ∃ x, nn ≤ k → k < nn' →
+      L42.SP.Gap w H T x ∧ siteOf (s'.obs.val[(pent s'.pend t k).toNat]!) x := by
+    intro k
+    by_cases h : nn ≤ k ∧ k < nn'
+    · obtain ⟨-, -, -, -, p, hp1, hp2, hs⟩ := hnew k h.1 h.2
+      exact ⟨_, fun _ _ => ⟨⟨p, hp1, hp2, rfl⟩, hs⟩⟩
+    · exact ⟨0, fun h1 h2 => absurd ⟨h1, h2⟩ h⟩
+  choose f hf using hx
+  refine ⟨(List.range (nn' - nn)).map (fun d => [f (nn + d)]), ?_, ?_, ?_⟩
+  · intro k hk
+    by_cases h : k < nn
+    · obtain ⟨h0, hl, hwf, ob, hob, hs⟩ := hP k h
+      have hlt := hold k h
+      rw [hrow k h]
+      have hl' : (pent s.pend t k).toNat < s'.obs.val.length := by rw [hlen]; exact hl
+      have eo : s'.obs.val[(pent s.pend t k).toNat]'hl' = s.obs.val[(pent s.pend t k).toNat]'hl := by
+        rw [← gb _ _ hl', ← gb _ _ hl]
+        exact hobs _ (by omega)
+      exact ⟨h0, hl', by rw [eo]; exact hwf, ob, List.mem_append_left _ hob, by rw [eo]; exact hs⟩
+    · obtain ⟨c1, c2, c3, c4⟩ := hnew k (by omega) hk
+      obtain ⟨-, hs⟩ := hf k (by omega) hk
+      rw [gb _ _ c3] at c4 hs
+      refine ⟨c1, c3, c4.1, [f k], List.mem_append_right _ (List.mem_map.2
+        ⟨k - nn, List.mem_range.2 (by omega), by rw [show nn + (k - nn) = k by omega]⟩), fun x hx => ?_⟩
+      rw [List.mem_singleton] at hx
+      rw [hx]; exact hs
+  · intro k hk
+    by_cases h : k < nn
+    · rw [hrow k h]
+      have := hold k h
+      omega
+    · have := hnew k (by omega) hk
+      omega
+  · intro ob hob
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hob
+    have hd' := List.mem_range.1 hd
+    exact ⟨_, rfl, (hf (nn + d) (by omega) (by omega)).1⟩
+
+theorem frame_of {s s' : Srch} {t : Nat} (e : s' = { s with obs := s'.obs, pend := s'.pend, nobs := s'.nobs })
+    (hlen : s'.obs.val.length = s.obs.val.length) (hpl : s'.pend.val.length = s.pend.val.length)
+    (hnobs : s.nobs.val ≤ s'.nobs.val) (hobs : ∀ q < s.nobs.val, s'.obs.val[q]! = s.obs.val[q]!)
+    (hrow : ∀ j, j ≠ t → s'.pend.val[j]! = s.pend.val[j]!) : Update2Frame s s' t := by
+  have fld : ∀ {α : Type} (g : Srch → α), g { s with obs := s'.obs, pend := s'.pend, nobs := s'.nobs } = g s →
+      g s' = g s := fun g h => (congrArg g e).trans h
+  exact
+    { c := fld (·.c) rfl, allowed := fld (·.allowed) rfl, occ := fld (·.occ) rfl, cinf := fld (·.cinf) rfl
+      cobl := fld (·.cobl) rfl, pb := fld (·.pb) rfl, lb := fld (·.lb) rfl, nh := fld (·.nh) rfl
+      nt := fld (·.nt) rfl, cnt := fld (·.cnt) rfl, fa := fld (·.fa) rfl, la := fld (·.la) rfl
+      hd := fld (·.hd) rfl, tl := fld (·.tl) rfl, cdef := fld (·.cdef) rfl, zr4 := fld (·.zr4) rfl
+      rayidx := fld (·.rayidx) rfl, nlo := fld (·.nlo) rfl, nhi := fld (·.nhi) rfl
+      obs_len := hlen
+      obs_old := fun o h1 h2 ho => by
+        rw [← gb _ _ h1, ← gb _ _ h2]; exact hobs o ho
+      nobs_ge := hnobs, pend_len := hpl, pend_old := hrow
+      npend_old := fun j _ => by rw [fld (·.npend) rfl] }
+
+/-- the state after `-crank` and `-lib`, from the state after the two curtains -/
+theorem upd2Rest (s self2 : Srch) (side li e : Std.I32) (t nn2 : Std.Usize) (r1 : Std.I32) (w : List Nat) (H T : Nat)
+    (P2 : List (List Nat)) (hI2 : Inv self2) (hFr2 : Update2Frame s self2 t.val)
+    (hPR2 : PendRel self2.obs self2.pend t.val nn2.val P2)
+    (hLt2 : PendLtNobs self2.pend t.val nn2.val self2.nobs.val)
+    (hobl : self2.obs.val.length = 224) (ht : t.val < self2.pend.val.length) (hnn2 : nn2.val ≤ 224)
+    (htau : s.c.tau.val = 0)
+    (hcw : s.c.crank = true → U2rs.Face.FaceWord w ∧ U2rs.Face.FaceNode s w H T)
+    (hlw : s.c.lib = true → U2rs.Lib.LibWord w ∧ U2rs.Lib.LibNode s w H T)
+    (hstep : (side.val = 0 ∧ li.val = (H : Int) - 1 ∧ 1 ≤ H) ∨ (side.val = 1 ∧ li.val = -(T : Int) ∧ 1 ≤ T))
+    (hli : -60 ≤ li.val ∧ li.val ≤ 60) (he : e = s.lb.val[(60 + li.val).toNat]!) :
+    PSpec (do
+      let ((ok3, nn3), self3) ← search.Search.upd_crank self2 side li t nn2 e
+      if ok3
+      then
+        let ((ok4, nn4), self4) ← search.Search.upd_tau self3 t r1 nn3
+        if ok4
+        then
+          upd2Tail self4 side li t nn4 r1
+        else ok (false, self4)
+      else ok (false, self3))
+    (fun r => ∃ (s5 : Srch) (nn5 : Std.Usize) (Q : List (List Nat)), upd2Tail0 s5 t nn5 r1 = ok r ∧ Inv s5 ∧
+      Update2Frame s s5 t.val ∧ PendRel s5.obs s5.pend t.val nn5.val (P2 ++ Q) ∧
+      PendLtNobs s5.pend t.val nn5.val s5.nobs.val ∧ nn5.val ≤ 224 ∧
+      s5 = { self2 with obs := s5.obs, nobs := s5.nobs, pend := s5.pend } ∧
+      ∀ ob ∈ Q, ∃ x, ob = [x] ∧ L42.SP.Gap w H T x) := by
+  -- `-crank`
+  have crank : PSpec (search.Search.upd_crank self2 side li t nn2 e) (fun p => p.1.1 = true ∧
+      ∃ Qc, Inv p.2 ∧ Update2Frame s p.2 t.val ∧ PendRel p.2.obs p.2.pend t.val p.1.2.val (P2 ++ Qc) ∧
+        PendLtNobs p.2.pend t.val p.1.2.val p.2.nobs.val ∧ p.1.2.val ≤ 224 ∧ p.2.obs.val.length = 224 ∧
+        t.val < p.2.pend.val.length ∧ p.2 = { self2 with obs := p.2.obs, nobs := p.2.nobs, pend := p.2.pend } ∧
+        ∀ ob ∈ Qc, ∃ x, ob = [x] ∧ L42.SP.Gap w H T x) := by
+    by_cases hc : s.c.crank = true
+    swap
+    · refine PSpec.of_spec (WP.spec_mono (upd_crank_off self2 side li t nn2 e (by rw [hFr2.c]; simpa using hc)) ?_)
+      rintro _ rfl
+      exact ⟨rfl, [], hI2, hFr2, by simpa using hPR2, hLt2, hnn2, hobl, ht, rfl, by simp⟩
+    obtain ⟨hw, hL⟩ := hcw hc
+    have hL2 : U2rs.Face.FaceNode self2 w H T :=
+      ⟨by rw [hFr2.c]; exact hL.hn, by rw [hFr2.nh]; exact hL.hH, by rw [hFr2.nt]; exact hL.hT, hL.gap,
+        by rw [hFr2.lb]; exact hL.letters, by rw [hFr2.pb]; exact hL.pos, by rw [hFr2.occ]; exact hL.occ_len,
+        by rw [hFr2.allowed]; exact hL.allowed_len, by rw [hFr2.occ]; exact hL.occR,
+        by rw [hFr2.allowed]; exact hL.alw⟩
+    refine (U2rs.Face.upd_crank_spec hw hL2 side li e t nn2 hstep (by rw [hFr2.lb]; exact he) ht (by omega)).mono ?_
+    rintro ⟨⟨ok3, nn3⟩, self3⟩ ⟨hok, hA, -, hm⟩
+    dsimp only at hok hA hm ⊢
+    have hn := hA.nobs
+    have hAle := hA.le
+    have hnew : ∀ k, nn2.val ≤ k → k < nn3.val → 0 ≤ pent self3.pend t.val k ∧
+        pent self3.pend t.val k < self3.nobs.val ∧ (pent self3.pend t.val k).toNat < self3.obs.val.length ∧
+        U2rs.Lib.NewOb w H T (self3.obs.val[(pent self3.pend t.val k).toNat]!) := by
+      intro k h1 h2
+      obtain ⟨e1, e2⟩ := hA.new k h1 h2
+      have e3 : (pent self3.pend t.val k).toNat = self2.nobs.val + (k - nn2.val) := by rw [e1]; omega
+      rw [e3]
+      have hrng : self2.nobs.val + (k - nn2.val) < self3.obs.val.length := by
+        by_contra hc'
+        have h1' := e2.1.1
+        rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at h1'
+        exact absurd h1' (by decide)
+      exact ⟨by rw [e1]; omega, by rw [e1]; omega, hrng, e2⟩
+    have hnobs3 : self3.nobs.val ≤ 224 := by
+      by_cases h : nn2.val < nn3.val
+      · obtain ⟨-, h2, h3, -⟩ := hnew (nn3.val - 1) (by omega) (by omega)
+        have e1 := (hA.new (nn3.val - 1) (by omega) (by omega)).1
+        rw [e1] at h3
+        have := hA.obs_len
+        simp at h3
+        omega
+      · have := hI2.nobs_rng
+        omega
+    obtain ⟨Q, q1, q2, q3⟩ := pendRel_gap (s' := self3) (w := w) (H := H) (T := T) (nn' := nn3.val)
+      hPR2 hLt2 hA.obs_len (by omega) hA.row_old hA.obs_old hnew
+    have hFr3 : Update2Frame self2 self3 t.val :=
+      frame_of hA.frame hA.obs_len hA.pend_len (by omega) hA.obs_old hA.pend_other
+    have hI3 : Inv self3 := by
+      have hf := hA.frame
+      generalize self3.obs = o at hf
+      generalize self3.pend = q at hf
+      generalize hn3 : self3.nobs = n at hf
+      rw [hf]
+      exact
+        { occ_len := hI2.occ_len, cinf_len := hI2.cinf_len, allowed_len := hI2.allowed_len
+          n_rng := hI2.n_rng, nh_rng := hI2.nh_rng, nt_rng := hI2.nt_rng, nht_rng := hI2.nht_rng
+          cnt_rng := hI2.cnt_rng, pos_ok := hI2.pos_ok, pos_dist := hI2.pos_dist
+          nobs_rng := by show n.val ≤ 224; rw [← hn3]; exact hnobs3 }
+    exact ⟨hok, Q, hI3, hFr2.trans hFr3, q1, q2, by omega, by rw [hA.obs_len]; exact hobl,
+      by rw [hA.pend_len]; exact ht, hA.frame, q3⟩
+  refine PSpec.bind (fun x hx => ?_)
+  have h3 := crank x hx
+  obtain ⟨⟨ok3, nn3⟩, self3⟩ := x
+  obtain ⟨hok3, Qc, hI3, hFr3, hPR3, hLt3, hnn3, hobl3, ht3, hf3, hQc⟩ := h3
+  dsimp only at hok3 hI3 hFr3 hPR3 hLt3 hnn3 hobl3 ht3 hf3
+  subst hok3
+  simp only [Std.uncurry_apply_pair, ite_true]
+  refine PSpec.bind_spec (upd_tau_off self3 t r1 nn3 (by rw [hFr3.c]; exact htau)) ?_
+  rintro _ rfl
+  simp only [Std.uncurry_apply_pair, ite_true]
+  unfold upd2Tail
+  -- `-lib`
+  have lib : PSpec (search.Search.upd_lib self3 side li t nn3) (fun p => p.1.1 = true ∧
+      ∃ Ql, Inv p.2 ∧ Update2Frame s p.2 t.val ∧ PendRel p.2.obs p.2.pend t.val p.1.2.val (P2 ++ Qc ++ Ql) ∧
+        PendLtNobs p.2.pend t.val p.1.2.val p.2.nobs.val ∧ p.1.2.val ≤ 224 ∧
+        p.2 = { self3 with obs := p.2.obs, nobs := p.2.nobs, pend := p.2.pend } ∧
+        ∀ ob ∈ Ql, ∃ x, ob = [x] ∧ L42.SP.Gap w H T x) := by
+    by_cases hc : s.c.lib = true
+    swap
+    · refine PSpec.of_spec ?_
+      rw [upd_lib_off self3 side li t nn3 (by rw [hFr3.c]; simpa using hc), WP.spec_ok]
+      exact ⟨rfl, [], hI3, hFr3, by simpa using hPR3, hLt3, hnn3, rfl, by simp⟩
+    obtain ⟨hw, hL⟩ := hlw hc
+    have hL3 : U2rs.Lib.LibNode self3 w H T :=
+      ⟨by rw [hFr3.c]; exact hL.hn, by rw [hFr3.nh]; exact hL.hH, by rw [hFr3.nt]; exact hL.hT, hL.gap,
+        by rw [hFr3.lb]; exact hL.letters, by rw [hFr3.pb]; exact hL.pos, by rw [hFr3.occ]; exact hL.occ_len,
+        by rw [hFr3.allowed]; exact hL.allowed_len, by rw [hFr3.occ]; exact hL.occR,
+        by rw [hFr3.allowed]; exact hL.alw⟩
+    refine PSpec.of_spec (WP.spec_mono (U2rs.Lib.upd_lib_spec hw hL3 side li hli t nn3 ht3 (by omega)
+      hI3.nobs_rng hnn3) ?_)
+    rintro ⟨⟨ok5, nn5⟩, self5⟩ ⟨hok, hA⟩
+    dsimp only at hok hA ⊢
+    have h1 := hA.nobs_le
+    have h2 := hA.nn_le
+    have h3' := hI3.nobs_rng
+    obtain ⟨Q, q1, q2, q3⟩ := pendRel_gap (s' := self5) (w := w) (H := H) (T := T) (nn' := nn5.val)
+      hPR3 hLt3 hA.obs_len h1.1 hA.row_old hA.obs_old (fun k hk1 hk2 => by
+        obtain ⟨c1, c2, c3, c4⟩ := hA.new k hk1 hk2
+        exact ⟨by omega, c2, c3, c4⟩)
+    have hFr5 : Update2Frame self3 self5 t.val :=
+      frame_of hA.frame hA.obs_len hA.pend_len h1.1 hA.obs_old hA.row_other
+    have hI5 : Inv self5 := by
+      have hf := hA.frame
+      generalize self5.obs = o at hf
+      generalize self5.pend = q at hf
+      have hn5 : self5.nobs.val ≤ 224 := by omega
+      generalize hn3 : self5.nobs = n at hf hn5
+      rw [hf]
+      exact
+        { occ_len := hI3.occ_len, cinf_len := hI3.cinf_len, allowed_len := hI3.allowed_len
+          n_rng := hI3.n_rng, nh_rng := hI3.nh_rng, nt_rng := hI3.nt_rng, nht_rng := hI3.nht_rng
+          cnt_rng := hI3.cnt_rng, pos_ok := hI3.pos_ok, pos_dist := hI3.pos_dist
+          nobs_rng := hn5 }
+    exact ⟨hok, Q, hI5, hFr3.trans hFr5, q1, q2, by omega, hA.frame, q3⟩
+  refine PSpec.bind (fun y hy => ?_)
+  have h5 := lib y hy
+  obtain ⟨⟨ok5, nn5⟩, self5⟩ := y
+  obtain ⟨hok5, Ql, hI5, hFr5, hPR5, hLt5, hnn5, hf5, hQl⟩ := h5
+  dsimp only at hok5 hI5 hFr5 hPR5 hLt5 hnn5 hf5
+  subst hok5
+  simp only [Std.uncurry_apply_pair, ite_true]
+  intro r hr
+  refine ⟨self5, nn5, Qc ++ Ql, hr, hI5, hFr5, by rwa [← List.append_assoc], hLt5, hnn5, ?_, ?_⟩
+  · have e3 := hf3
+    have e5 := hf5
+    generalize self5.obs = x1 at e5 ⊢
+    generalize self5.nobs = x2 at e5 ⊢
+    generalize self5.pend = x3 at e5 ⊢
+    generalize self3.obs = y1 at e3
+    generalize self3.nobs = y2 at e3
+    generalize self3.pend = y3 at e3
+    subst e5 e3
+    rfl
+  · intro ob hob
+    rcases List.mem_append.1 hob with h | h
+    · exact hQc ob h
+    · exact hQl ob h
 
 set_option maxHeartbeats 1000000 in
 theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
@@ -199,22 +432,22 @@ theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
     (hv_len : v.val.length = s.pend.val.length)
     (hv_old : ∀ j, j ≠ t.val → v.val[j]! = s.pend.val[j]!)
     (ht_pend : t.val < s.pend.val.length)
-    (hnobs_room : s.nobs.val + 2 ≤ s.obs.val.length ∧ s.nobs.val + 2 ≤ 224)
-    (hnn_room : nn.val + 2 ≤ 224)
+    (hobl : s.obs.val.length = 224) (hnn_room : nn.val ≤ 224)
     (hPR0 : PendRel s.obs v t.val nn.val P_filt)
     (hLt0 : PendLtNobs v t.val nn.val s.nobs.val)
     (hcurt : L42.addCurtain occ nx d false st.backL st.backV P_filt = some P1)
     (hpsi : L42.addCorner occ nx
       (if st.H ≥ 1 then L42.cornerSite (st.hd.headD 0) d (st.hp.getD 1 0) nx else none) P1 = some P2)
-    (hcrank : s.c.crank = false) (htau : s.c.tau.val = 0) (hlib : s.c.lib = false) :
-    (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail0 s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
-      PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
-      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
-      s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) (upd2Mid s 0#i32 li nxr ofa ola r1 t a v nn) := by
-  generalize hQ : (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail0 s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
-      PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
-      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
-      s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) = Q
+    (w : List Nat)
+    (hcw : s.c.crank = true → U2rs.Face.FaceWord w ∧ U2rs.Face.FaceNode s w (st.H + 1) (st.T))
+    (hlw : s.c.lib = true → U2rs.Lib.LibWord w ∧ U2rs.Lib.LibNode s w (st.H + 1) (st.T))
+    (htau : s.c.tau.val = 0) :
+    PSpec (upd2Mid s 0#i32 li nxr ofa ola r1 t a v nn)
+      (fun r => ∃ (s5 : Srch) (nn5 : Std.Usize) (Q : List (List Nat)), upd2Tail0 s5 t nn5 r1 = ok r ∧ Inv s5 ∧
+        Update2Frame s s5 t.val ∧ PendRel s5.obs s5.pend t.val nn5.val (P2 ++ Q) ∧
+        PendLtNobs s5.pend t.val nn5.val s5.nobs.val ∧ nn5.val ≤ 224 ∧
+        s5 = { s with obs := s5.obs, nobs := s5.nobs, pend := s5.pend, gw := { s.gw with wi_ok := a } } ∧
+        ∀ ob ∈ Q, ∃ x, ob = [x] ∧ L42.SP.Gap w (st.H + 1) (st.T) x) := by
   unfold upd2Mid
   have hI0 : Inv { s with pend := v, gw := { s.gw with wi_ok := a } } :=
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
@@ -231,9 +464,7 @@ theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
       ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend t.val nn.val P_filt := hPR0
   have hLt0' : PendLtNobs ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend
       t.val nn.val ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val := hLt0
-  have hobs0_lt : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val <
-      ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).obs.val.length := by show s.nobs.val < s.obs.val.length; omega
-  have hobs0_224 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val < 224 := by show s.nobs.val < 224; omega
+  have hobl0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).obs.val.length = 224 := hobl
   have ht0_pend : t.val < ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend.val.length := by show t.val < v.val.length; omega
   have hnh0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nh.val = st.H + 1 := hnh
   have hnt0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nt.val = st.T := hnt
@@ -244,70 +475,57 @@ theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
   have hlb0 : (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).lb.val[(60 + (st.H : Int)).toNat]!).val = (d : Int) := hlb_new
   have hnobs0_eq : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val = s.nobs.val := rfl
   have heq0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = withPend s v a := rfl
-  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at heq0 hI0 hFr0 hPR0' hLt0' hobs0_lt hobs0_224 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
-  refine spec_bind_prop (Q := Q) (lt_spec s0 li (by omega)) ?_
+  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at heq0 hI0 hFr0 hPR0' hLt0' hobl0 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
+  refine PSpec.bind_spec (lt_spec s0 li (by omega)) ?_
   intro e he_eq
   have he : e.val = d := by
     rw [he_eq, hli]
     exact hlb0
-  refine spec_bind_prop (Q := Q) (upd_curtain_head hI0 st occ nx d P_filt P1 li ofa ola e t nn
+  refine PSpec.bind (fun x1 hx1 => ?_)
+  have h1 := upd_curtain_head hI0 st occ nx d P_filt P1 li ofa ola e t nn
     hd6 he hli hnh0 hnt0 hHT hbL hbV hlet0 hsm hpos0 hocc0 halw0 hla
-    hobs0_lt hobs0_224 ht0_pend (by omega) hcurt) ?_
-  rintro ⟨⟨ok1, nn1⟩, self1⟩ ⟨hok1, hAdd1⟩
+    (by omega) ht0_pend hcurt x1 hx1
+  obtain ⟨⟨ok1, nn1⟩, self1⟩ := x1
+  obtain ⟨hok1, hAdd1, hm1⟩ := h1
+  dsimp only at hok1 hAdd1 hm1
   subst hok1
-  dsimp only at hAdd1
-  have hI1 : Inv self1 := hAdd1.inv hI0 (by omega)
+  simp only [Std.uncurry_apply_pair, ite_true]
+  have hI1 : Inv self1 := hAdd1.inv hI0 (by rw [hAdd1.2.1]; omega)
   have hFr01 : Update2Frame s0 self1 t.val := hAdd1.frame
   have hFr1 : Update2Frame s self1 t.val := hFr0.trans hFr01
   obtain ⟨hPR1, hLt1⟩ := hAdd1.pendRel hPR0' hLt0' (addCurtain_sub hcurt)
-  have hnn1_le : nn1.val ≤ nn.val + 1 := by
-    rcases hAdd1.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
-    · rw [heq]; omega
-    · omega
-  have hnobs1_le : self1.nobs.val ≤ s.nobs.val + 1 := by
-    rcases hAdd1.2.2.2 with ⟨-, heq, -⟩ | ⟨-, hinc, -⟩
-    · rw [heq, hnobs0_eq]; omega
-    · omega
-  refine spec_bind_prop (Q := Q) (upd_psi_head hI1 st occ nx d P1 P2 li nxr e t nn1
+  refine PSpec.bind (fun x2 hx2 => ?_)
+  have h2 := upd_psi_head hI1 st occ nx d P1 P2 li nxr e t nn1
     hd6 he hli hnx (by rw [hFr1.nh]; exact hnh) (by rw [hFr1.nt]; exact hnt) hHT
     (by rw [hFr1.lb, hFr1.pb]; exact hcor) (by rw [hFr1.pb]; exact hnxp)
     (by rw [hFr1.occ]; exact hocc) (by rw [hFr1.allowed]; exact halw)
-    (by rw [hFr1.obs_len]; omega) (by omega)
-    (by rw [hFr1.pend_len]; exact ht_pend) (by omega) hpsi) ?_
-  rintro ⟨⟨ok2, nn2⟩, self2⟩ ⟨hok2, hAdd2⟩
+    (by rw [hFr1.obs_len]; omega)
+    (by rw [hFr1.pend_len]; exact ht_pend) hpsi x2 hx2
+  obtain ⟨⟨ok2, nn2⟩, self2⟩ := x2
+  obtain ⟨hok2, hAdd2, hm2⟩ := h2
+  dsimp only at hok2 hAdd2 hm2
   subst hok2
-  dsimp only at hAdd2
-  have hI2 : Inv self2 := hAdd2.inv hI1 (by omega)
+  simp only [Std.uncurry_apply_pair, ite_true]
+  have hI2 : Inv self2 := hAdd2.inv hI1 (by rw [hAdd2.2.1, hFr1.obs_len]; omega)
   have hFr2 : Update2Frame s self2 t.val := hFr1.trans hAdd2.frame
   obtain ⟨hPR2, hLt2⟩ := hAdd2.pendRel hPR1 hLt1 (addCorner_sub hpsi)
-  have hnobs2_le : self2.nobs.val ≤ s.nobs.val + 2 := by
-    rcases hAdd2.2.2.2 with ⟨-, heq, -⟩ | ⟨-, hinc, -⟩
-    · rw [heq]; omega
-    · omega
-  have hnn2_le2 : nn2.val ≤ nn.val + 2 := by
-    rcases hAdd2.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
-    · rw [heq]; omega
-    · omega
-  have hnn2_le : nn2.val ≤ 224 := by
-    rcases hAdd2.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
-    · rw [heq]; omega
-    · omega
-  refine spec_bind_prop (Q := Q) (upd_crank_off self2 0#i32 li t nn2 e (by rw [hFr2.c]; exact hcrank)) ?_
-  rintro _ rfl
-  refine spec_bind_prop (Q := Q) (upd_tau_off self2 t r1 nn2 (by rw [hFr2.c]; exact htau)) ?_
-  rintro _ rfl
   have e1 := hAdd1.1
   have e2 := hAdd2.1
-  rw [← hQ]
-  refine ⟨self2, nn2, upd2Tail_off self2 0#i32 li t nn2 r1 (by rw [hFr2.c]; exact hlib), hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_⟩
-  clear hQ
-  generalize self2.obs = x1 at e2 ⊢
-  generalize self2.nobs = x2 at e2 ⊢
-  generalize self2.pend = x3 at e2 ⊢
+  refine (upd2Rest s self2 0#i32 li e t nn2 r1 w (st.H + 1) (st.T) P2 hI2 hFr2 hPR2 hLt2 (by rw [hFr2.obs_len]; exact hobl)
+    (by rw [hFr2.pend_len]; exact ht_pend) (by omega) htau hcw hlw (Or.inl ⟨by simp, by omega, by omega⟩) (by omega) (by rw [he_eq, heq0]; rfl)).mono ?_
+  rintro r ⟨s5, nn5, Q', h1, h2, h3, h4, h5, h6, h7, h8⟩
+  refine ⟨s5, nn5, Q', h1, h2, h3, h4, h5, h6, ?_, h8⟩
+  clear h1 h2 h3 h4 h5 h8 hx1 hx2
+  generalize s5.obs = x0 at h7 ⊢
+  generalize s5.nobs = x9 at h7 ⊢
+  generalize s5.pend = x8 at h7 ⊢
+  generalize self2.obs = x1 at e2 h7
+  generalize self2.nobs = x2 at e2 h7
+  generalize self2.pend = x3 at e2 h7
   generalize self1.obs = y1 at e1
   generalize self1.nobs = y2 at e1
   generalize self1.pend = y3 at e1
-  subst e2 e1 heq0
+  subst h7 e2 e1 heq0
   rfl
 
 set_option maxHeartbeats 1000000 in
@@ -334,22 +552,22 @@ theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
     (hv_len : v.val.length = s.pend.val.length)
     (hv_old : ∀ j, j ≠ t.val → v.val[j]! = s.pend.val[j]!)
     (ht_pend : t.val < s.pend.val.length)
-    (hnobs_room : s.nobs.val + 2 ≤ s.obs.val.length ∧ s.nobs.val + 2 ≤ 224)
-    (hnn_room : nn.val + 2 ≤ 224)
+    (hobl : s.obs.val.length = 224) (hnn_room : nn.val ≤ 224)
     (hPR0 : PendRel s.obs v t.val nn.val P_filt)
     (hLt0 : PendLtNobs v t.val nn.val s.nobs.val)
     (hcurt : L42.addCurtain occ nx d true st.fwdL st.fwdV P_filt = some P1)
     (hpsi : L42.addCorner occ nx
       (if st.T ≥ 1 then L42.cornerSite d (st.td.headD 0) nx (st.tp.getD 1 0) else none) P1 = some P2)
-    (hcrank : s.c.crank = false) (htau : s.c.tau.val = 0) (hlib : s.c.lib = false) :
-    (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail0 s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
-      PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
-      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
-      s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) (upd2Mid s 1#i32 li nxr ofa ola r1 t a v nn) := by
-  generalize hQ : (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail0 s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
-      PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
-      nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
-      s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) = Q
+    (w : List Nat)
+    (hcw : s.c.crank = true → U2rs.Face.FaceWord w ∧ U2rs.Face.FaceNode s w (st.H) (st.T + 1))
+    (hlw : s.c.lib = true → U2rs.Lib.LibWord w ∧ U2rs.Lib.LibNode s w (st.H) (st.T + 1))
+    (htau : s.c.tau.val = 0) :
+    PSpec (upd2Mid s 1#i32 li nxr ofa ola r1 t a v nn)
+      (fun r => ∃ (s5 : Srch) (nn5 : Std.Usize) (Q : List (List Nat)), upd2Tail0 s5 t nn5 r1 = ok r ∧ Inv s5 ∧
+        Update2Frame s s5 t.val ∧ PendRel s5.obs s5.pend t.val nn5.val (P2 ++ Q) ∧
+        PendLtNobs s5.pend t.val nn5.val s5.nobs.val ∧ nn5.val ≤ 224 ∧
+        s5 = { s with obs := s5.obs, nobs := s5.nobs, pend := s5.pend, gw := { s.gw with wi_ok := a } } ∧
+        ∀ ob ∈ Q, ∃ x, ob = [x] ∧ L42.SP.Gap w (st.H) (st.T + 1) x) := by
   unfold upd2Mid
   have hI0 : Inv { s with pend := v, gw := { s.gw with wi_ok := a } } :=
     { occ_len := hI.occ_len, cinf_len := hI.cinf_len, allowed_len := hI.allowed_len
@@ -366,9 +584,7 @@ theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
       ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend t.val nn.val P_filt := hPR0
   have hLt0' : PendLtNobs ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend
       t.val nn.val ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val := hLt0
-  have hobs0_lt : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val <
-      ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).obs.val.length := by show s.nobs.val < s.obs.val.length; omega
-  have hobs0_224 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val < 224 := by show s.nobs.val < 224; omega
+  have hobl0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).obs.val.length = 224 := hobl
   have ht0_pend : t.val < ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).pend.val.length := by show t.val < v.val.length; omega
   have hnh0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nh.val = st.H := hnh
   have hnt0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nt.val = st.T + 1 := hnt
@@ -379,70 +595,57 @@ theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
   have hlb0 : (({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).lb.val[(60 - ((st.T : Int) + 1)).toNat]!).val = (d : Int) := hlb_new
   have hnobs0_eq : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch).nobs.val = s.nobs.val := rfl
   have heq0 : ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = withPend s v a := rfl
-  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at heq0 hI0 hFr0 hPR0' hLt0' hobs0_lt hobs0_224 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
-  refine spec_bind_prop (Q := Q) (lt_spec s0 li (by omega)) ?_
+  generalize ({ s with pend := v, gw := { s.gw with wi_ok := a } } : Srch) = s0 at heq0 hI0 hFr0 hPR0' hLt0' hobl0 ht0_pend hnh0 hnt0 hlet0 hpos0 hocc0 halw0 hlb0 hnobs0_eq ⊢
+  refine PSpec.bind_spec (lt_spec s0 li (by omega)) ?_
   intro e he_eq
   have he : e.val = d := by
     rw [he_eq]
     rw [show (60 + li.val).toNat = (60 - ((st.T : Int) + 1)).toNat by omega]
     exact hlb0
-  refine spec_bind_prop (Q := Q) (upd_curtain_tail hI0 st occ nx d P_filt P1 li ofa ola e t nn
+  refine PSpec.bind (fun x1 hx1 => ?_)
+  have h1 := upd_curtain_tail hI0 st occ nx d P_filt P1 li ofa ola e t nn
     hd6 he hli hnh0 hnt0 hHT hfL hfV hlet0 hsm hpos0 hocc0 halw0 hla
-    hobs0_lt hobs0_224 ht0_pend (by omega) hcurt) ?_
-  rintro ⟨⟨ok1, nn1⟩, self1⟩ ⟨hok1, hAdd1⟩
+    (by omega) ht0_pend hcurt x1 hx1
+  obtain ⟨⟨ok1, nn1⟩, self1⟩ := x1
+  obtain ⟨hok1, hAdd1, hm1⟩ := h1
+  dsimp only at hok1 hAdd1 hm1
   subst hok1
-  dsimp only at hAdd1
-  have hI1 : Inv self1 := hAdd1.inv hI0 (by omega)
+  simp only [Std.uncurry_apply_pair, ite_true]
+  have hI1 : Inv self1 := hAdd1.inv hI0 (by rw [hAdd1.2.1]; omega)
   have hFr1 : Update2Frame s self1 t.val := hFr0.trans hAdd1.frame
   obtain ⟨hPR1, hLt1⟩ := hAdd1.pendRel hPR0' hLt0' (addCurtain_sub hcurt)
-  have hnn1_le : nn1.val ≤ nn.val + 1 := by
-    rcases hAdd1.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
-    · rw [heq]; omega
-    · omega
-  have hnobs1_le : self1.nobs.val ≤ s.nobs.val + 1 := by
-    rcases hAdd1.2.2.2 with ⟨-, heq, -⟩ | ⟨-, hinc, -⟩
-    · rw [heq, hnobs0_eq]; omega
-    · omega
-  refine spec_bind_prop (Q := Q) (upd_psi_tail hI1 st occ nx d P1 P2 li nxr e t nn1
+  refine PSpec.bind (fun x2 hx2 => ?_)
+  have h2 := upd_psi_tail hI1 st occ nx d P1 P2 li nxr e t nn1
     hd6 he hli hnx (by rw [hFr1.nh]; exact hnh) (by rw [hFr1.nt]; exact hnt) hHT
     (by rw [hFr1.lb, hFr1.pb]; exact hcor) (by rw [hFr1.pb]; exact hnxp)
     (by rw [hFr1.occ]; exact hocc) (by rw [hFr1.allowed]; exact halw)
-    (by rw [hFr1.obs_len]; omega) (by omega)
-    (by rw [hFr1.pend_len]; exact ht_pend) (by omega) hpsi) ?_
-  rintro ⟨⟨ok2, nn2⟩, self2⟩ ⟨hok2, hAdd2⟩
+    (by rw [hFr1.obs_len]; omega)
+    (by rw [hFr1.pend_len]; exact ht_pend) hpsi x2 hx2
+  obtain ⟨⟨ok2, nn2⟩, self2⟩ := x2
+  obtain ⟨hok2, hAdd2, hm2⟩ := h2
+  dsimp only at hok2 hAdd2 hm2
   subst hok2
-  dsimp only at hAdd2
-  have hI2 : Inv self2 := hAdd2.inv hI1 (by omega)
+  simp only [Std.uncurry_apply_pair, ite_true]
+  have hI2 : Inv self2 := hAdd2.inv hI1 (by rw [hAdd2.2.1, hFr1.obs_len]; omega)
   have hFr2 : Update2Frame s self2 t.val := hFr1.trans hAdd2.frame
   obtain ⟨hPR2, hLt2⟩ := hAdd2.pendRel hPR1 hLt1 (addCorner_sub hpsi)
-  have hnobs2_le : self2.nobs.val ≤ s.nobs.val + 2 := by
-    rcases hAdd2.2.2.2 with ⟨-, heq, -⟩ | ⟨-, hinc, -⟩
-    · rw [heq]; omega
-    · omega
-  have hnn2_le2 : nn2.val ≤ nn.val + 2 := by
-    rcases hAdd2.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
-    · rw [heq]; omega
-    · omega
-  have hnn2_le : nn2.val ≤ 224 := by
-    rcases hAdd2.2.2.2 with ⟨heq, -⟩ | ⟨hinc, -⟩
-    · rw [heq]; omega
-    · omega
-  refine spec_bind_prop (Q := Q) (upd_crank_off self2 1#i32 li t nn2 e (by rw [hFr2.c]; exact hcrank)) ?_
-  rintro _ rfl
-  refine spec_bind_prop (Q := Q) (upd_tau_off self2 t r1 nn2 (by rw [hFr2.c]; exact htau)) ?_
-  rintro _ rfl
   have e1 := hAdd1.1
   have e2 := hAdd2.1
-  rw [← hQ]
-  refine ⟨self2, nn2, upd2Tail_off self2 1#i32 li t nn2 r1 (by rw [hFr2.c]; exact hlib), hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_⟩
-  clear hQ
-  generalize self2.obs = x1 at e2 ⊢
-  generalize self2.nobs = x2 at e2 ⊢
-  generalize self2.pend = x3 at e2 ⊢
+  refine (upd2Rest s self2 1#i32 li e t nn2 r1 w (st.H) (st.T + 1) P2 hI2 hFr2 hPR2 hLt2 (by rw [hFr2.obs_len]; exact hobl)
+    (by rw [hFr2.pend_len]; exact ht_pend) (by omega) htau hcw hlw (Or.inr ⟨by simp, by omega, by omega⟩) (by omega) (by rw [he_eq, heq0]; rfl)).mono ?_
+  rintro r ⟨s5, nn5, Q', h1, h2, h3, h4, h5, h6, h7, h8⟩
+  refine ⟨s5, nn5, Q', h1, h2, h3, h4, h5, h6, ?_, h8⟩
+  clear h1 h2 h3 h4 h5 h8 hx1 hx2
+  generalize s5.obs = x0 at h7 ⊢
+  generalize s5.nobs = x9 at h7 ⊢
+  generalize s5.pend = x8 at h7 ⊢
+  generalize self2.obs = x1 at e2 h7
+  generalize self2.nobs = x2 at e2 h7
+  generalize self2.pend = x3 at e2 h7
   generalize self1.obs = y1 at e1
   generalize self1.nobs = y2 at e1
   generalize self1.pend = y3 at e1
-  subst e2 e1 heq0
+  subst h7 e2 e1 heq0
   rfl
 
 theorem step_ok {α β : Type} {x : Result α} {f : α → Result β} {P : α → Prop} {r : β}

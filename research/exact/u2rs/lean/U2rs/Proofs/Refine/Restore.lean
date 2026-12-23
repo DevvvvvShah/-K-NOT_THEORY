@@ -292,31 +292,58 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
         exact done h'.2 q2.1 q2.2 o2
       | true =>
         rw [if_pos rfl] at hu
-        have w2 := cs0.trans q2.1
-        unfold Core at w2
-        simp only [Prod.mk.injEq] at w2
-        have hc2 : Opts s2.c := by rw [w2.1]; exact hc
-        have cl2 : CinfClean s2 := hcl.congr w2.2.2.2.1 w2.2.2.2.2.1
-        have g2 : GwReach s2.gw := by
+        obtain ⟨⟨⟨ok3, nn3⟩, s3⟩, h3c, hu⟩ := ok_bind_inv hu
+        have q3 : Core s0 s3 ∧ s3.npend = s0.npend := (Pre.upd_crank_k (core_cl s0) _ _ _ _ _ _ (by exact q2) _ h3c).2
+        have o3 := crank_obl o2 h3c
+        have p3 : PreKeep s0 s3 := by
           have p1 : PreKeep s0 s1 := curtain_keep (by exact rfl) h1c
           have p2 : PreKeep s0 s2 := (Pre.upd_psi_k (preKeep_cl s0) _ _ _ _ _ _ _ p1 _ h2c).2
-          unfold PreKeep at p2
-          simp only [Prod.mk.injEq] at p2
-          rw [p2.2.2.2.2.2]; exact g0
-        obtain ⟨y3, h3c, hu⟩ := ok_bind_inv hu
-        have e3 := ok_post (upd_crank_off s2 side sv.li t1 nn2 e hc2.crank) h3c
-        subst e3
-        change (if true = true then _ else ok (false, s2)) = ok (b, s') at hu
+          exact (Pre.upd_crank_k (preKeep_cl s0) _ _ _ _ _ _ p2 _ h3c).2
+        change (if ok3 = true then _ else ok (false, s3)) = _ at hu
+        cases ok3 with
+        | false =>
+          rw [if_neg (by decide)] at hu
+          have h' := Aeneas.Std.Result.ok_injective hu
+          rw [Prod.mk.injEq] at h'
+          exact done h'.2 q3.1 q3.2 o3
+        | true =>
         rw [if_pos rfl] at hu
+        have w3 := cs0.trans q3.1
+        unfold Core at w3
+        simp only [Prod.mk.injEq] at w3
+        have hc3 : Opts s3.c := by rw [w3.1]; exact hc
         obtain ⟨y4, h4c, hu⟩ := ok_bind_inv hu
-        have e4 := ok_post (upd_tau_off s2 t1 r1 nn2 (by rw [hc2.tau]; rfl)) h4c
+        have e4 := ok_post (upd_tau_off s3 t1 r1 nn3 (by rw [hc3.tau]; rfl)) h4c
         subst e4
-        change (if true = true then _ else ok (false, s2)) = ok (b, s') at hu
+        change (if true = true then _ else ok (false, s3)) = ok (b, s') at hu
         rw [if_pos rfl] at hu
-        rw [upd2Tail_off s2 side sv.li t1 nn2 r1 hc2.lib] at hu
-        obtain ⟨z1, z2, z3⟩ := tail_frame hc2 cl2 g2 hu
-        refine fin ht1 ((cs0.trans q2.1).trans z1) (o2.tabs z2) (fun j hj => ?_)
-        rw [z3 j hj, q2.2]; show sC.npend.val[j]! = _; rw [nC]
+        unfold upd2Tail at hu
+        obtain ⟨⟨⟨ok5, nn5⟩, s4⟩, h5c, hu⟩ := ok_bind_inv hu
+        have q4 : Core s0 s4 ∧ s4.npend = s0.npend := (Pre.upd_lib_k (core_cl s0) _ _ _ _ _ (by exact q3) _ h5c).2
+        have o4 := lib_obl o3 h5c
+        have p4 : PreKeep s0 s4 := (Pre.upd_lib_k (preKeep_cl s0) _ _ _ _ _ p3 _ h5c).2
+        change (if ok5 = true then _ else ok (false, s4)) = _ at hu
+        cases ok5 with
+        | false =>
+          rw [if_neg (by decide)] at hu
+          have h' := Aeneas.Std.Result.ok_injective hu
+          rw [Prod.mk.injEq] at h'
+          exact done h'.2 q4.1 q4.2 o4
+        | true =>
+        rw [if_pos rfl] at hu
+        have w4 := cs0.trans q4.1
+        unfold Core at w4
+        simp only [Prod.mk.injEq] at w4
+        have hc4 : Opts s4.c := by rw [w4.1]; exact hc
+        have cl4 : CinfClean s4 := hcl.congr w4.2.2.2.1 w4.2.2.2.2.1
+        have g4 : GwReach s4.gw := by
+          have p4' := p4
+          unfold PreKeep at p4'
+          simp only [Prod.mk.injEq] at p4'
+          rw [p4'.2.2.2.2.2]; exact g0
+        obtain ⟨z1, z2, z3⟩ := tail_frame hc4 cl4 g4 hu
+        refine fin ht1 ((cs0.trans q4.1).trans z1) (o4.tabs z2) (fun j hj => ?_)
+        rw [z3 j hj, q4.2]; show sC.npend.val[j]! = _; rw [nC]
 
 /-! ## The recursion -/
 

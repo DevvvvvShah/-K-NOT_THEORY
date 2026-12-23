@@ -73,6 +73,38 @@ theorem face_accepts {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L
   rw [h, WP.spec_ok] at hs
   exact hs.1
 
+/-- the node of `w` stays a node when one-site obligations of the gap are added to the pending list, and its
+obligations pass the obligation tests -/
+theorem good_ext {w : List Nat} {occ : _root_.Array Bool} {nx : Nat} {st : L42.St} {Q : List (List Nat)}
+    (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hnx : nx < occ.size)
+    (hG : L42.SP.Good w (occ.set! nx true) st)
+    (hQ : ∀ ob ∈ Q, ∃ x, ob = [x] ∧ L42.SP.Gap w st.H st.T x) :
+    L42.SP.Good w (occ.set! nx true) { st with pend := st.pend ++ Q } ∧
+      (st.pend ++ Q).all (L42.fine occ nx st.hdE st.tlE (48 - st.H - st.T)) = true ∧
+      L42.aotOk 48 st.c st.hdE st.tlE (st.pend ++ Q) = true := by
+  have hpend : ∀ ob ∈ st.pend ++ Q, ∃ x ∈ ob, L42.SP.Gap w st.H st.T x := by
+    intro ob hob
+    rcases List.mem_append.1 hob with h | h
+    · exact hG.pend ob h
+    · obtain ⟨x, rfl, hx⟩ := hQ ob h
+      exact ⟨x, List.mem_singleton.2 rfl, hx⟩
+  have hhd : st.hdE = L42.SP.Pv w st.H := by
+    unfold L42.St.hdE; rw [hG.hp]; simp [L42.SP.hpW, List.range_succ]
+  have htl : st.tlE = L42.SP.Pv w (w.length - st.T) := by
+    unfold L42.St.tlE; rw [hG.tp]
+    simp [L42.SP.tpW, List.range_succ_eq_map]
+  have eocc : L42.occ' occ nx = L42.occAt (occ.set! nx true) := by
+    funext p
+    unfold L42.occ' L42.occAt
+    rw [getD_set _ _ _ hnx]
+    by_cases hpn : p = nx <;> simp [hpn]
+  refine ⟨⟨hG.gap, hG.hp, hG.hd, hG.tp, hG.td, hG.c, hpend, hG.size, hG.occ⟩, ?_, ?_⟩
+  · rw [hhd, htl, show 48 - st.H - st.T = w.length - st.T - st.H by omega]
+    exact List.all_eq_true.2 fun ob hob =>
+      L42.SP.fine_gap hS (by omega) (by rw [eocc]; exact hG.occ) hG.gap (hpend ob hob)
+  · rw [hhd, htl, hG.c, ← hN]
+    exact L42.SP.aotOk_gap hS (by omega) hG.gap _ hpend
+
 set_option maxHeartbeats 1000000 in
 /-- `update2` after a head push with the letter `dn` of `w`; `sC` is the pushed state, `s` the parent -/
 theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
@@ -89,7 +121,8 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     (xhd : sC.hd.val = (st1.hdE : Int)) (xtl : sC.tl.val = (st1.tlE : Int))
     (hli : li = s.nh) (hola : ola = s.la.val[ax dn]!) (hr1 : r1.val = (48 - st.H - st.T - 1 : Int))
     (hupd : u2rs.search.Search.update2 sC 0#i32 li nx ofa ola r1 = ok (b, s3)) :
-    b = true ∧ NodeInv w s3 (occ.set! st1.hdE true) st1 ∧ Keep sC s3 ∧
+    b = true ∧ (∃ st1x : L42.St, st1x.H = st1.H ∧ st1x.T = st1.T ∧ NodeInv w s3 (occ.set! st1.hdE true) st1x) ∧
+      Keep sC s3 ∧
       ∀ j : Nat, j < 58 → j ≠ st.H + st.T + 1 → wiRow s3.gw j = wiRow sC.gw j := by
   obtain ⟨-, -, P1, P2, hcurt, hpsi, hP2, hfine, haot, eH, eT, ehp, ehd, etp, etd, ec⟩ := headStep_parts hst
   have ehdE : st1.hdE = L42.mv st.hdE dn := by unfold L42.St.hdE; rw [ehp]; rfl
@@ -107,8 +140,8 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
   generalize hnxn : L42.mv st.hdE dn = nxn at *
   -- the first loop
   rw [update2_eq_pre] at hupd
-  have hnpv : (sC.npend.val[st.H + st.T]!).val ≤ 2 * (st.H + st.T) := by rw [c5]; exact hI.npend
-  have hnbv : sC.nobs.val ≤ 2 * (st.H + st.T) := by rw [c3]; exact hI.nobs
+  have hnpv : (sC.npend.val[st.H + st.T]!).val ≤ 224 := by rw [c5]; exact hI.npend
+  have hnbv : sC.nobs.val ≤ 224 := by rw [c3]; exact hI.nobs
   have hpdl : sC.pend.val.length = 58 := by rw [c4]; exact hI.pend_len
   have hobl : sC.obs.val.length = 224 := by rw [c2]; exact hI.obs_len
   have hCnh := hRC.hH
@@ -125,7 +158,7 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     rw [List.length_append, List.length_drop, List.length_reverse, hI.rel.hp_len, hI.rel.tp_len]; omega
   have hbL1 : st1.backL = dn :: st.backL := backL_cons_hd ehd etd
   have hbV1 : st1.backV = nxn :: st.backV := by unfold L42.St.backV; rw [ehp, etp]; rfl
-  obtain ⟨s4, nn4, e4, hI4, hF4, hPR4, hLt4, hnn4, hnb4, he4⟩ := upd2Mid_head_pre sC hIC st occ nxn dn
+  obtain ⟨s4, nn4, Q, e4, hI4, hF4, hPR4, hLt4, hnn4, he4, hQ⟩ := upd2Mid_head_pre sC hIC st occ nxn dn
     (st.pend.filter fun ob => !(ob.contains nxn)) P1 P2 li nx ofa ola r1 t1 nn a v hd6
     (by rw [hli]; exact hI.rel.hH) hnx (by rw [hCnh, eH]; push_cast; rfl) (by rw [hCnt, eT]) (by omega) ht1
     (by have := hRC.backL_get 0 (by omega)
@@ -167,18 +200,37 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
         unfold L42.occ' L42.occAt
         by_cases hpn : p = nxn <;> simp [hpn])
     hRC.alw
-    (laOk_to_hla hI.la hd6 hola) hvl hvo (by omega) ⟨by omega, by omega⟩ (by omega)
-    hPR0 hLt0 hcurt hpsi hcC.crank (by rw [hcC.tau]; rfl) (by exact hcC.lib)
-  rw [e4] at hupd
+    (laOk_to_hla hI.la hd6 hola) hvl hvo (by omega) hobl (by omega)
+    hPR0 hLt0 hcurt hpsi w
+    (fun hc => ⟨hwC.crank hc, by
+      have h := U2rs.Face.faceNode_of_rel hRC hIC hG hN
+      rwa [eH, eT] at h⟩)
+    (fun hc => ⟨hwC.lib hc, by
+      have h := U2rs.Lib.libNode_of_rel hRC hIC hG hN
+      rwa [eH, eT] at h⟩)
+    (by rw [hcC.tau]; rfl) _ hupd
+  have hupd := e4
+  rw [show st.H + 1 = st1.H from eH.symm, show st.T = st1.T from eT.symm] at hQ
+  obtain ⟨hGx, hfx, hax⟩ := good_ext (occ := occ) (nx := nxn) hS hN (by omega) hG hQ
   have hends1 : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T := by
     rw [eH, eT]; intro h; exact ⟨by omega, hends (by omega)⟩
-  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := sC) hS hN (by omega) hG hRC hT1 hO1 hnd1 laC faC hcC hwC
+  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := sC) (st1 := { st1 with pend := st1.pend ++ Q }) (P2 := P2 ++ Q) hS hN (by omega) hGx
+    { hRC with } hT1 hO1
+    (fun ob hob => by
+      rcases List.mem_append.1 hob with h | h
+      · exact hnd1 ob h
+      · obtain ⟨x, rfl, -⟩ := hQ ob h
+        exact ⟨by simp, by simp⟩)
+    laC faC hcC hwC
     hclC hobl hpdl xhd xtl
-    (by rw [c8]; exact hI.ray) hgwC hends1 (by omega) (by omega) (by omega) hwsC hcdC hI4 hF4 hPR4 hLt4 (by omega) (by omega)
-    (by rw [← ha]; exact he4) hP2
-    (by rw [ehdE, etlE, eH, eT, show 48 - (st.H + 1) - st.T = 48 - st.H - st.T - 1 by omega]; exact hfine)
-    (by rw [ehdE, etlE]; exact haot) (by rw [hr1, eH, eT]; push_cast; ring) hupd
-  refine ⟨r1b, by rw [ehdE]; exact r2b, r3b, fun j hj hne => r4b j hj (by omega)⟩
+    (by rw [c8]; exact hI.ray) hgwC hends1 (by show t1.val = st1.H + st1.T; omega) (by show st1.H + st1.T ≤ 47; omega)
+    (by show 1 ≤ st1.H + st1.T; omega) hwsC hcdC hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
+    (by rw [← ha]; exact he4) (fun ob hob => by
+      rcases List.mem_append.1 hob with h | h
+      · exact List.mem_append_left _ (hP2 ob h)
+      · exact List.mem_append_right _ h)
+    hfx hax (by show r1.val = (48 - st1.H - st1.T : Int); rw [hr1, eH, eT]; push_cast; ring) hupd
+  refine ⟨r1b, ⟨{ st1 with pend := st1.pend ++ Q }, rfl, rfl, by rw [ehdE]; exact r2b⟩, r3b, fun j hj hne => r4b j hj (by omega)⟩
 
 set_option maxHeartbeats 1000000 in
 /-- the tests after a head push with the letter of `w` -/
@@ -193,7 +245,8 @@ theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
     (hG : L42.SP.Good w (occ.set! st1.hdE true) st1)
     (hpush : u2rs.search.Search.step_push s 0#i32 d t nx au = ok (sv, s2))
     (htests : u2rs.search.Search.step_tests s2 0#i32 d t r nx sv = ok ((b, fchg), s3)) :
-    b = true ∧ NodeInv w s3 (occ.set! st1.hdE true) st1 ∧ Keep s2 s3 ∧
+    b = true ∧ (∃ st1x : L42.St, st1x.H = st1.H ∧ st1x.T = st1.T ∧ NodeInv w s3 (occ.set! st1.hdE true) st1x) ∧
+      Keep s2 s3 ∧
       ∀ j : Nat, j < 58 → j ≠ st.H + st.T + 1 → wiRow s3.gw j = wiRow s.gw j := by
   have hd6 : Lean42.Spec.dir w st.H < 6 := L42.SP.dir_lt hS.1.2.1 _
   have hwi : s.gw.wi_ok.val[st.H + st.T]! = true →
@@ -264,7 +317,8 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     (xhd : sC.hd.val = (st1.hdE : Int)) (xtl : sC.tl.val = (st1.tlE : Int))
     (hli : li.val = -(s.nt.val + 1)) (hofa : ofa = s.fa.val[ax dn]!) (hr1 : r1.val = (48 - st.H - st.T - 1 : Int))
     (hupd : u2rs.search.Search.update2 sC 1#i32 li nx ofa ola r1 = ok (b, s3)) :
-    b = true ∧ NodeInv w s3 (occ.set! st1.tlE true) st1 ∧ Keep sC s3 ∧
+    b = true ∧ (∃ st1x : L42.St, st1x.H = st1.H ∧ st1x.T = st1.T ∧ NodeInv w s3 (occ.set! st1.tlE true) st1x) ∧
+      Keep sC s3 ∧
       ∀ j : Nat, j < 58 → j ≠ st.H + st.T + 1 → wiRow s3.gw j = wiRow sC.gw j := by
   obtain ⟨-, -, P1, P2, hcurt, hpsi, hP2, hfine, haot, eH, eT, ehp, ehd, etp, etd, ec⟩ := tailStep_parts hst
   have ehdE : st1.hdE = st.hdE := by unfold L42.St.hdE; rw [ehp]
@@ -282,8 +336,8 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
   generalize hnxn : L42.back st.tlE dn = nxn at *
   -- the first loop
   rw [update2_eq_pre] at hupd
-  have hnpv : (sC.npend.val[st.H + st.T]!).val ≤ 2 * (st.H + st.T) := by rw [c5]; exact hI.npend
-  have hnbv : sC.nobs.val ≤ 2 * (st.H + st.T) := by rw [c3]; exact hI.nobs
+  have hnpv : (sC.npend.val[st.H + st.T]!).val ≤ 224 := by rw [c5]; exact hI.npend
+  have hnbv : sC.nobs.val ≤ 224 := by rw [c3]; exact hI.nobs
   have hpdl : sC.pend.val.length = 58 := by rw [c4]; exact hI.pend_len
   have hobl : sC.obs.val.length = 224 := by rw [c2]; exact hI.obs_len
   have hCnh := hRC.hH
@@ -300,7 +354,7 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     rw [List.length_append, List.length_drop, List.length_reverse, hI.rel.hp_len, hI.rel.tp_len]; omega
   have hfL1 : st1.fwdL = dn :: st.fwdL := fwdL_cons_td ehd etd
   have hfV1 : st1.fwdV = nxn :: st.fwdV := by unfold L42.St.fwdV; rw [ehp, etp]; rfl
-  obtain ⟨s4, nn4, e4, hI4, hF4, hPR4, hLt4, hnn4, hnb4, he4⟩ := upd2Mid_tail_pre sC hIC st occ nxn dn
+  obtain ⟨s4, nn4, Q, e4, hI4, hF4, hPR4, hLt4, hnn4, he4, hQ⟩ := upd2Mid_tail_pre sC hIC st occ nxn dn
     (st.pend.filter fun ob => !(ob.contains nxn)) P1 P2 li nx ofa ola r1 t1 nn a v hd6
     (by rw [hli, hI.rel.hT]) hnx (by rw [hCnh, eH]) (by rw [hCnt, eT]; push_cast; rfl) (by omega) ht1
     (by have := hRC.fwdL_get 0 (by omega)
@@ -342,18 +396,37 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
         unfold L42.occ' L42.occAt
         by_cases hpn : p = nxn <;> simp [hpn])
     hRC.alw
-    (faOk_to_hla hI.fa hd6 hofa) hvl hvo (by omega) ⟨by omega, by omega⟩ (by omega)
-    hPR0 hLt0 hcurt hpsi hcC.crank (by rw [hcC.tau]; rfl) (by exact hcC.lib)
-  rw [e4] at hupd
+    (faOk_to_hla hI.fa hd6 hofa) hvl hvo (by omega) hobl (by omega)
+    hPR0 hLt0 hcurt hpsi w
+    (fun hc => ⟨hwC.crank hc, by
+      have h := U2rs.Face.faceNode_of_rel hRC hIC hG hN
+      rwa [eH, eT] at h⟩)
+    (fun hc => ⟨hwC.lib hc, by
+      have h := U2rs.Lib.libNode_of_rel hRC hIC hG hN
+      rwa [eH, eT] at h⟩)
+    (by rw [hcC.tau]; rfl) _ hupd
+  have hupd := e4
+  rw [show st.H = st1.H from eH.symm, show st.T + 1 = st1.T from eT.symm] at hQ
+  obtain ⟨hGx, hfx, hax⟩ := good_ext (occ := occ) (nx := nxn) hS hN (by omega) hG hQ
   have hends1 : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T := by
     rw [eH, eT]; intro h; exact ⟨hends (by omega), by omega⟩
-  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := sC) hS hN (by omega) hG hRC hT1 hO1 hnd1 laC faC hcC hwC
+  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := sC) (st1 := { st1 with pend := st1.pend ++ Q }) (P2 := P2 ++ Q) hS hN (by omega) hGx
+    { hRC with } hT1 hO1
+    (fun ob hob => by
+      rcases List.mem_append.1 hob with h | h
+      · exact hnd1 ob h
+      · obtain ⟨x, rfl, -⟩ := hQ ob h
+        exact ⟨by simp, by simp⟩)
+    laC faC hcC hwC
     hclC hobl hpdl xhd xtl
-    (by rw [c8]; exact hI.ray) hgwC hends1 (by omega) (by omega) (by omega) hwsC hcdC hI4 hF4 hPR4 hLt4 (by omega) (by omega)
-    (by rw [← ha]; exact he4) hP2
-    (by rw [ehdE, etlE, eH, eT, show 48 - st.H - (st.T + 1) = 48 - st.H - st.T - 1 by omega]; exact hfine)
-    (by rw [ehdE, etlE]; exact haot) (by rw [hr1, eH, eT]; push_cast; ring) hupd
-  refine ⟨r1b, by rw [etlE]; exact r2b, r3b, fun j hj hne => r4b j hj (by omega)⟩
+    (by rw [c8]; exact hI.ray) hgwC hends1 (by show t1.val = st1.H + st1.T; omega) (by show st1.H + st1.T ≤ 47; omega)
+    (by show 1 ≤ st1.H + st1.T; omega) hwsC hcdC hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
+    (by rw [← ha]; exact he4) (fun ob hob => by
+      rcases List.mem_append.1 hob with h | h
+      · exact List.mem_append_left _ (hP2 ob h)
+      · exact List.mem_append_right _ h)
+    hfx hax (by show r1.val = (48 - st1.H - st1.T : Int); rw [hr1, eH, eT]; push_cast; ring) hupd
+  refine ⟨r1b, ⟨{ st1 with pend := st1.pend ++ Q }, rfl, rfl, by rw [etlE]; exact r2b⟩, r3b, fun j hj hne => r4b j hj (by omega)⟩
 
 set_option maxHeartbeats 1000000 in
 /-- the tests after a tail push with the letter of `w` -/
@@ -368,7 +441,8 @@ theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
     (hG : L42.SP.Good w (occ.set! st1.tlE true) st1)
     (hpush : u2rs.search.Search.step_push s 1#i32 d t nx au = ok (sv, s2))
     (htests : u2rs.search.Search.step_tests s2 1#i32 d t r nx sv = ok ((b, fchg), s3)) :
-    b = true ∧ NodeInv w s3 (occ.set! st1.tlE true) st1 ∧ Keep s2 s3 ∧
+    b = true ∧ (∃ st1x : L42.St, st1x.H = st1.H ∧ st1x.T = st1.T ∧ NodeInv w s3 (occ.set! st1.tlE true) st1x) ∧
+      Keep s2 s3 ∧
       ∀ j : Nat, j < 58 → j ≠ st.H + st.T + 1 → wiRow s3.gw j = wiRow s.gw j := by
   have hwi : s.gw.wi_ok.val[st.H + st.T]! = true →
       (s.gw.wi_dead.val[st.H + st.T]!).val.testBit (Lean42.Spec.dir w st.H) = false := hI.wi

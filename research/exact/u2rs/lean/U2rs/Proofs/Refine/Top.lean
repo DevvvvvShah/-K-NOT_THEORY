@@ -394,7 +394,7 @@ theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
       gwlim := 100000#u64 } := by
   unfold u2rs.cfg.Cfg.new at h
   rw [← Aeneas.Std.Result.ok_injective h]
-  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   constructor <;> first
     | rfl
     | (intro h; rw [show (false = true) = False by simp] at h; exact h.elim)
@@ -410,7 +410,7 @@ theorem campaign_options_fast {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
     Opts { c with
       n := 48#i32, mstonly := true, reduce := true, tour := true, hkk := 5#i32, hkw := true, tau := 0#i32, aot := true, aotm := true,
       alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true, walk_lo := 8#i32, walk_hi := 30#i32, w3inc := 2#i32, aotc := true, aotp := true, ax1d := true, pre1 := true,
-      gwlim := 100000#u64, face := true, cycleaf := true, gwk := 7#usize, gwsel := 2#i32 } := by
+      gwlim := 100000#u64, face := true, cycleaf := true, gwk := 7#usize, gwsel := 2#i32, crank := true, lib := true } := by
   unfold u2rs.cfg.Cfg.new at h
   rw [← Aeneas.Std.Result.ok_injective h]
   constructor <;> first

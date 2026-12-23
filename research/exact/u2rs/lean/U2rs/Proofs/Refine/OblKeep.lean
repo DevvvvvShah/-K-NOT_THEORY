@@ -1,5 +1,6 @@
 import U2rs.Proofs.Refine.TestsGw
 import U2rs.Proofs.Refine.CleanSites
+import U2rs.Proofs.Lib.Node
 
 /-! # The tests of a step do not disturb the obligations of the parent, from any state -/
 
@@ -239,5 +240,326 @@ theorem psi_obl {n0 : Nat} {s0 x y : Srch} {side li nx e : Std.I32} {t nn : Std.
         rw [Prod.mk.injEq] at h'; rw [← h'.2]; exact h1
   · have h' := Aeneas.Std.Result.ok_injective hh
     rw [Prod.mk.injEq] at h'; rw [← h'.2]; exact h
+
+/-! ## `-crank` and `-lib` -/
+
+theorem crank_row_at {s s' : Srch} {base b k c r : Std.I32} {oi : Std.Usize}
+    (h : u2rs.search.Search.crank_row s base b k c oi = ok (r, s')) :
+    s' = { s with obs := s'.obs } ∧ At s.obs s'.obs oi.val := by
+  unfold u2rs.search.Search.crank_row at h
+  obtain ⟨⟨o, f⟩, h1, h⟩ := ok_bind_inv h
+  obtain ⟨⟨r', v1⟩, hl, h⟩ := ok_bind_inv h
+  have h' := Aeneas.Std.Result.ok_injective h
+  rw [Prod.mk.injEq] at h'
+  rw [← h'.2]
+  refine ⟨rfl, ?_⟩
+  show At s.obs v1 oi.val
+  have e1 : ∀ z, f z = s.obs.set oi z := mut_eq h1
+  unfold u2rs.search.Search.crank_row_loop at hl
+  refine loop_ok_inv _ (fun x => At s.obs x.1 oi.val) (fun r => At s.obs r.2 oi.val) ?_ _ (r', v1)
+    (by show At s.obs (f _) oi.val; rw [e1]; exact (At.refl _ _).set) hl
+  clear hl h h' h1
+  rintro ⟨v8, k⟩ cf hv hb
+  dsimp only at hv hb
+  unfold u2rs.search.Search.crank_row_loop.body at hb
+  split at hb
+  · iterate 7 (obtain ⟨_, -, hb⟩ := ok_bind_inv hb)
+    obtain ⟨b3, -, hb⟩ := ok_bind_inv hb
+    split at hb
+    · rw [← Aeneas.Std.Result.ok_injective hb]; exact hv
+    · obtain ⟨b4, -, hb⟩ := ok_bind_inv hb
+      obtain ⟨v9, hv9, hb⟩ := ok_bind_inv hb
+      obtain ⟨k1, -, hb⟩ := ok_bind_inv hb
+      rw [← Aeneas.Std.Result.ok_injective hb]
+      show At s.obs v9 oi.val
+      split at hv9
+      · obtain ⟨o3, -, hv9⟩ := ok_bind_inv hv9
+        obtain ⟨⟨o1, b1⟩, m1, hv9⟩ := ok_bind_inv hv9
+        obtain ⟨a20, -, hv9⟩ := ok_bind_inv hv9
+        obtain ⟨i14, -, hv9⟩ := ok_bind_inv hv9
+        obtain ⟨⟨o2, b4⟩, m2, hv9⟩ := ok_bind_inv hv9
+        rw [← Aeneas.Std.Result.ok_injective hv9]
+        have q1 : ∀ z, b1 z = v8.set oi z := mut_eq m1
+        have q2 := mut_eq m2
+        show At s.obs (b4 _) oi.val
+        rw [show ∀ z, b4 z = _ from q2, q1]
+        exact hv.set.set
+      · rw [← Aeneas.Std.Result.ok_injective hv9]; exact hv
+  · obtain ⟨o3, -, hb⟩ := ok_bind_inv hb
+    obtain ⟨v9, hv9, hb⟩ := ok_bind_inv hb
+    have key : At s.obs v9 oi.val := by
+      split at hv9
+      · obtain ⟨⟨o1, b1⟩, m1, hv9⟩ := ok_bind_inv hv9
+        obtain ⟨o2, -, hv9⟩ := ok_bind_inv hv9
+        rw [← Aeneas.Std.Result.ok_injective hv9]
+        show At s.obs (b1 _) oi.val
+        rw [show ∀ z, b1 z = _ from mut_eq m1]; exact hv.set
+      · rw [← Aeneas.Std.Result.ok_injective hv9]; exact hv
+    obtain ⟨o4, -, hb⟩ := ok_bind_inv hb
+    split at hb <;> (rw [← Aeneas.Std.Result.ok_injective hb]; exact key)
+
+theorem lib_row_at {s s' : Srch} {base r : Std.I32} {i oi : Std.Usize}
+    (h : u2rs.search.Search.lib_row s base i oi = ok (r, s')) :
+    s' = { s with obs := s'.obs } ∧ At s.obs s'.obs oi.val := by
+  unfold u2rs.search.Search.lib_row at h
+  obtain ⟨⟨o, f⟩, h1, h⟩ := ok_bind_inv h
+  obtain ⟨i1, -, h⟩ := ok_bind_inv h
+  obtain ⟨nc, -, h⟩ := ok_bind_inv h
+  obtain ⟨⟨v1, res⟩, hl, h⟩ := ok_bind_inv h
+  have e1 : ∀ z, f z = s.obs.set oi z := mut_eq h1
+  have key : At s.obs v1 oi.val := by
+    unfold u2rs.search.Search.lib_row_loop at hl
+    refine loop_ok_inv _ (fun x => At s.obs x.1 oi.val) (fun r => At s.obs r.1 oi.val) ?_ _ (v1, res)
+      (by show At s.obs (f _) oi.val; rw [e1]; exact (At.refl _ _).set) hl
+    clear hl h h1
+    rintro ⟨v8, rs, k⟩ cf hv hb
+    dsimp only at hv hb
+    unfold u2rs.search.Search.lib_row_loop.body at hb
+    split at hb
+    · split at hb
+      · iterate 5 (obtain ⟨_, -, hb⟩ := ok_bind_inv hb)
+        obtain ⟨⟨v10, res1⟩, hv10, hb⟩ := ok_bind_inv hb
+        obtain ⟨k1, -, hb⟩ := ok_bind_inv hb
+        rw [← Aeneas.Std.Result.ok_injective hb]
+        show At s.obs v10 oi.val
+        split at hv10
+        · have h' := Aeneas.Std.Result.ok_injective hv10
+          rw [Prod.mk.injEq] at h'; rw [← h'.1]; exact hv
+        · obtain ⟨b4, -, hv10⟩ := ok_bind_inv hv10
+          obtain ⟨v9, hv9, hv10⟩ := ok_bind_inv hv10
+          have h' := Aeneas.Std.Result.ok_injective hv10
+          rw [Prod.mk.injEq] at h'; rw [← h'.1]
+          split at hv9
+          · obtain ⟨o3, -, hv9⟩ := ok_bind_inv hv9
+            obtain ⟨⟨o1, b1⟩, m1, hv9⟩ := ok_bind_inv hv9
+            obtain ⟨a20, -, hv9⟩ := ok_bind_inv hv9
+            obtain ⟨i14, -, hv9⟩ := ok_bind_inv hv9
+            obtain ⟨⟨o2, b5⟩, m2, hv9⟩ := ok_bind_inv hv9
+            rw [← Aeneas.Std.Result.ok_injective hv9]
+            have q1 : ∀ z, b1 z = v8.set oi z := mut_eq m1
+            have q2 := mut_eq m2
+            show At s.obs (b5 _) oi.val
+            rw [show ∀ z, b5 z = _ from q2, q1]
+            exact hv.set.set
+          · rw [← Aeneas.Std.Result.ok_injective hv9]; exact hv
+      · rw [← Aeneas.Std.Result.ok_injective hb]; exact hv
+    · rw [← Aeneas.Std.Result.ok_injective hb]; exact hv
+  have fin : ∀ (w : alloc.vec.Vec u2rs.search.Ob) (r' : Std.I32), At s.obs w oi.val →
+      ok (r', { s with obs := w }) = ok (r, s') → s' = { s with obs := s'.obs } ∧ At s.obs s'.obs oi.val := by
+    intro w r' hw e
+    have h' := Aeneas.Std.Result.ok_injective e
+    rw [Prod.mk.injEq] at h'
+    rw [← h'.2]; exact ⟨rfl, hw⟩
+  change (if res = 0#i32 then _ else ok (res, { s with obs := v1 })) = ok (r, s') at h
+  split at h
+  · obtain ⟨o1, -, h⟩ := ok_bind_inv h
+    split at h
+    · obtain ⟨⟨o2, b1⟩, m1, h⟩ := ok_bind_inv h
+      obtain ⟨o3, -, h⟩ := ok_bind_inv h
+      refine fin _ _ ?_ h
+      show At s.obs (b1 _) oi.val
+      rw [show ∀ z, b1 z = _ from mut_eq m1]; exact key.set
+    · exact fin _ _ key h
+  · exact fin _ _ key h
+
+theorem crank_loop_obl {n0 : Nat} {s0 x y : Srch} {t nn nn' : Std.Usize} {k b base c : Std.I32} {dead dead' : Bool}
+    (h : OblKeep n0 t.val s0 x)
+    (hh : u2rs.search.Search.upd_crank_loop1 x t nn k b base c dead = ok (y, nn', dead')) :
+    OblKeep n0 t.val s0 y := by
+  unfold u2rs.search.Search.upd_crank_loop1 at hh
+  refine loop_ok_inv _ (fun p => OblKeep n0 t.val s0 p.1) (fun r => OblKeep n0 t.val s0 r.1) ?_ _ (y, nn', dead') h hh
+  clear hh h
+  rintro ⟨x, nn, c, dead⟩ cf hx hb
+  dsimp only at hx hb
+  unfold u2rs.search.Search.upd_crank_loop1.body at hb
+  split at hb
+  swap
+  · rw [← Aeneas.Std.Result.ok_injective hb]; exact hx
+  split at hb
+  · rw [← Aeneas.Std.Result.ok_injective hb]; exact hx
+  obtain ⟨i, -, hb⟩ := ok_bind_inv hb
+  obtain ⟨i1, -, hb⟩ := ok_bind_inv hb
+  obtain ⟨⟨self1, nn1, dead1⟩, hm, hb⟩ := ok_bind_inv hb
+  obtain ⟨c1, -, hb⟩ := ok_bind_inv hb
+  rw [← Aeneas.Std.Result.ok_injective hb]
+  show OblKeep n0 t.val s0 self1
+  clear hb
+  have same : ∀ {z : Std.Usize} {d : Bool}, ok (x, z, d) = ok (self1, nn1, dead1) → OblKeep n0 t.val s0 self1 := by
+    intro z d e
+    have h' := Aeneas.Std.Result.ok_injective e
+    rw [Prod.mk.injEq] at h'; rw [← h'.1]; exact hx
+  split at hm
+  swap
+  · exact same hm
+  obtain ⟨⟨r, s2⟩, hc, hm⟩ := ok_bind_inv hm
+  obtain ⟨e1, e2⟩ := crank_row_at hc
+  have h2 := hx.obs e1 e2
+  change (if r = (-1)#i32 then ok (s2, nn, true) else _) = ok (self1, nn1, dead1) at hm
+  split at hm
+  · have h' := Aeneas.Std.Result.ok_injective hm
+    rw [Prod.mk.injEq] at h'; rw [← h'.1]; exact h2
+  obtain ⟨⟨s3, i2⟩, hs, hm⟩ := ok_bind_inv hm
+  have h' := Aeneas.Std.Result.ok_injective hm
+  rw [Prod.mk.injEq] at h'; rw [← h'.1]
+  change OblKeep n0 t.val s0 s3
+  split at hs
+  · obtain ⟨⟨a, f⟩, m, hs⟩ := ok_bind_inv hs
+    obtain ⟨i5, -, hs⟩ := ok_bind_inv hs
+    obtain ⟨a1, -, hs⟩ := ok_bind_inv hs
+    obtain ⟨nn2, -, hs⟩ := ok_bind_inv hs
+    obtain ⟨i6, h6, hs⟩ := ok_bind_inv hs
+    have h'' := Aeneas.Std.Result.ok_injective hs
+    rw [Prod.mk.injEq] at h''; rw [← h''.1]
+    refine h2.push h6 ?_
+    rw [show ∀ z, f z = _ from mut_eq m]; exact (At.refl _ _).set
+  · have h'' := Aeneas.Std.Result.ok_injective hs
+    rw [Prod.mk.injEq] at h''; rw [← h''.1]; exact h2
+
+theorem crank_loop3_eq : u2rs.search.Search.upd_crank_loop3 = u2rs.search.Search.upd_crank_loop1 := rfl
+theorem crank_loop5_eq : u2rs.search.Search.upd_crank_loop5 = u2rs.search.Search.upd_crank_loop1 := rfl
+
+theorem ite_ok {α : Type} {c : Prop} [Decidable c] {a b : Result α} {r : α} (h : (if c then a else b) = ok r) :
+    a = ok r ∨ b = ok r := by
+  by_cases hc : c
+  · exact Or.inl (by rwa [if_pos hc] at h)
+  · exact Or.inr (by rwa [if_neg hc] at h)
+
+theorem crank_obl {n0 : Nat} {s0 x y : Srch} {side li e : Std.I32} {t nn : Std.Usize} {b : Bool × Std.Usize}
+    (h : OblKeep n0 t.val s0 x) (hh : u2rs.search.Search.upd_crank x side li t nn e = ok (b, y)) :
+    OblKeep n0 t.val s0 y := by
+  have same : ∀ {b' : Bool × Std.Usize}, ok (b', x) = ok (b, y) → OblKeep n0 t.val s0 y := by
+    intro b' hr
+    have h' := Aeneas.Std.Result.ok_injective hr
+    rw [Prod.mk.injEq] at h'; rw [← h'.2]; exact h
+  have rows : ∀ {k b1 base c : Std.I32} {dead : Bool} {s1 : Srch} {nn1 : Std.Usize} {d1 : Bool} {m : Result _},
+      u2rs.search.Search.upd_crank_loop1 x t nn k b1 base c dead = ok (s1, nn1, d1) →
+      m = ok (b, y) → (m = if d1 = true then ok ((false, nn1), s1) else ok ((true, nn1), s1)) →
+      OblKeep n0 t.val s0 y := by
+    intro k b1 base c dead s1 nn1 d1 m hl hm em
+    have h1 := crank_loop_obl h hl
+    rw [em] at hm
+    split at hm <;>
+    · have h' := Aeneas.Std.Result.ok_injective hm
+      rw [Prod.mk.injEq] at h'; rw [← h'.2]; exact h1
+  unfold u2rs.search.Search.upd_crank at hh
+  simp only [crank_loop3_eq, crank_loop5_eq] at hh
+  repeat' (first
+    | exact same hh
+    | (obtain ⟨⟨s1, nn1, d1⟩, hl, hh⟩ := ok_bind_inv hh
+       exact rows hl hh rfl)
+    | obtain ⟨_, -, hh⟩ := ok_bind_inv hh
+    | (rcases ite_ok hh with hh | hh)
+    | (dsimp only at hh))
+
+theorem iadd_inv_usize {a b c : Std.Usize} (h : a + b = ok c) : c.val = a.val + b.val := by
+  have := UScalar.add_equiv a b
+  rw [h] at this
+  exact this.2.1
+
+theorem lib_obs_obl {n0 : Nat} {s0 : Srch} {t : Std.Usize} {key base : Std.I32} :
+    ∀ (j : Nat) (i : Std.Usize), 232 - i.val = j → ∀ (x y : Srch) (nn : Std.Usize) (b : Bool × Std.Usize),
+      OblKeep n0 t.val s0 x → u2rs.search.Search.lib_obs_from x i key base t nn = ok (b, y) →
+      OblKeep n0 t.val s0 y := by
+  intro j
+  induction j using Nat.strong_induction_on with
+  | _ j ih =>
+    intro i hj x y nn b h hh
+    have same : ∀ {b' : Bool × Std.Usize} {z : Srch}, OblKeep n0 t.val s0 z → ok (b', z) = ok (b, y) →
+        OblKeep n0 t.val s0 y := by
+      intro b' z hz hr
+      have h' := Aeneas.Std.Result.ok_injective hr
+      rw [Prod.mk.injEq] at h'; rw [← h'.2]; exact hz
+    rw [u2rs.search.Search.lib_obs_from] at hh
+    split at hh
+    · exact same h hh
+    rename_i hlt
+    have hi232 : i.val < 232 := by
+      have := U2rs.Lib.lib_N
+      scalar_tac
+    have next : ∀ (i' : Std.Usize), i + 1#usize = ok i' → ∀ (z : Srch) (nn' : Std.Usize), OblKeep n0 t.val s0 z →
+        u2rs.search.Search.lib_obs_from z i' key base t nn' = ok (b, y) → OblKeep n0 t.val s0 y := by
+      intro i' hi' z nn' hz hr
+      have := iadd_inv_usize hi'
+      have h1 : (1#usize).val = 1 := by simp
+      exact ih (232 - i'.val) (by omega) i' rfl z y nn' b hz hr
+    obtain ⟨i1, -, hh⟩ := ok_bind_inv hh
+    split at hh
+    · exact same h hh
+    obtain ⟨i2, -, hh⟩ := ok_bind_inv hh
+    obtain ⟨i3, -, hh⟩ := ok_bind_inv hh
+    split at hh
+    · exact same h hh
+    obtain ⟨i4, -, hh⟩ := ok_bind_inv hh
+    split at hh
+    · exact same h hh
+    obtain ⟨⟨r, s1⟩, hc, hh⟩ := ok_bind_inv hh
+    obtain ⟨e1, e2⟩ := lib_row_at hc
+    have h1 := h.obs e1 e2
+    change (if r = (-1)#i32 then ok ((false, nn), s1) else _) = ok (b, y) at hh
+    split at hh
+    · exact same h1 hh
+    split at hh
+    · obtain ⟨⟨a, f⟩, m, hh⟩ := ok_bind_inv hh
+      obtain ⟨i5, -, hh⟩ := ok_bind_inv hh
+      obtain ⟨a1, -, hh⟩ := ok_bind_inv hh
+      obtain ⟨i6, h6, hh⟩ := ok_bind_inv hh
+      obtain ⟨i7, h7, hh⟩ := ok_bind_inv hh
+      refine next i7 h7 _ _ (h1.push h6 ?_) hh
+      rw [show ∀ z, f z = _ from mut_eq m]; exact (At.refl _ _).set
+    · obtain ⟨i5, h5, hh⟩ := ok_bind_inv hh
+      exact next i5 h5 _ _ h1 hh
+
+theorem lib_obl {n0 : Nat} {s0 x y : Srch} {side li : Std.I32} {t nn : Std.Usize} {b : Bool × Std.Usize}
+    (h : OblKeep n0 t.val s0 x) (hh : u2rs.search.Search.upd_lib x side li t nn = ok (b, y)) :
+    OblKeep n0 t.val s0 y := by
+  unfold u2rs.search.Search.upd_lib at hh
+  split at hh
+  swap
+  · have h' := Aeneas.Std.Result.ok_injective hh
+    rw [Prod.mk.injEq] at h'; rw [← h'.2]; exact h
+  obtain ⟨⟨s1, ok1, nn1⟩, hl, hh⟩ := ok_bind_inv hh
+  have h' := Aeneas.Std.Result.ok_injective hh
+  rw [Prod.mk.injEq] at h'; rw [← h'.2]
+  change OblKeep n0 t.val s0 s1
+  unfold u2rs.search.Search.upd_lib_loop at hl
+  refine loop_ok_inv _ (fun p => OblKeep n0 t.val s0 p.1) (fun r => OblKeep n0 t.val s0 r.1) ?_ _ (s1, ok1, nn1) h hl
+  clear hl hh h h'
+  rintro ⟨x, o, nn, code, pw, m, go⟩ cf hx
+  dsimp only at hx ⊢
+  intro hb
+  unfold u2rs.search.Search.upd_lib_loop.body at hb
+  split at hb
+  swap
+  · rw [← Aeneas.Std.Result.ok_injective hb]; exact hx
+  split at hb
+  swap
+  · rw [← Aeneas.Std.Result.ok_injective hb]; exact hx
+  split at hb
+  swap
+  · rw [← Aeneas.Std.Result.ok_injective hb]; exact hx
+  obtain ⟨j, -, hb⟩ := ok_bind_inv hb
+  obtain ⟨i, -, hb⟩ := ok_bind_inv hb
+  split at hb
+  · rw [← Aeneas.Std.Result.ok_injective hb]; exact hx
+  obtain ⟨i1, -, hb⟩ := ok_bind_inv hb
+  split at hb
+  · rw [← Aeneas.Std.Result.ok_injective hb]; exact hx
+  obtain ⟨x0, -, hb⟩ := ok_bind_inv hb
+  obtain ⟨⟨code1, pw1⟩, -, hb⟩ := ok_bind_inv hb
+  obtain ⟨⟨self1, ok2, nn1⟩, hm, hb⟩ := ok_bind_inv hb
+  obtain ⟨m1, -, hb⟩ := ok_bind_inv hb
+  rw [← Aeneas.Std.Result.ok_injective hb]
+  show OblKeep n0 t.val s0 self1
+  split at hm
+  · obtain ⟨i2, -, hm⟩ := ok_bind_inv hm
+    obtain ⟨key, -, hm⟩ := ok_bind_inv hm
+    obtain ⟨base, -, hm⟩ := ok_bind_inv hm
+    obtain ⟨i3, -, hm⟩ := ok_bind_inv hm
+    obtain ⟨⟨⟨o1, n2⟩, s2⟩, hc, hm⟩ := ok_bind_inv hm
+    have h' := Aeneas.Std.Result.ok_injective hm
+    rw [Prod.mk.injEq] at h'; rw [← h'.1]
+    exact lib_obs_obl _ i3 rfl _ _ _ _ hx hc
+  · have h' := Aeneas.Std.Result.ok_injective hm
+    rw [Prod.mk.injEq] at h'; rw [← h'.1]; exact hx
 
 end U2rs.Refine

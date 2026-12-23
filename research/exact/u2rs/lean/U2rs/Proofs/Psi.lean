@@ -151,6 +151,45 @@ theorem single_spec {s : Srch} (hI : Inv s) (x : Std.I32) (oi : Std.Usize) (hx :
       · rfl
       · exact absurd ((halw _ (by omega)).mpr hR) (by omega)
 
+/-- `single`, without the room hypothesis: a full obligation table fails -/
+theorem single_p {s : Srch} (hI : Inv s) (x : Std.I32) (oi : Std.Usize) (hx : 0 ≤ x.val ∧ x.val < 131072)
+    (halw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true)) :
+    PSpec (u2rs.search.Search.single s x oi) (fun p => ∃ v', p.2 = { s with obs := v' } ∧
+      v'.val.length = s.obs.val.length ∧
+      (∀ o (h1 : o < v'.val.length) (h2 : o < s.obs.val.length), o ≠ oi.val → v'.val[o] = s.obs.val[o]) ∧
+      ((p.1.val = 1 ∧ (s.occ.val[x.val.toNat]!).val ≠ 0) ∨
+       (p.1.val = -1 ∧ (s.occ.val[x.val.toNat]!).val = 0 ∧ allowedR x.val.toNat = false) ∨
+       (p.1.val = 0 ∧ (s.occ.val[x.val.toNat]!).val = 0 ∧ ∃ h : oi.val < v'.val.length,
+          ObWF (v'.val[oi.val]'h) ∧ siteOf (v'.val[oi.val]'h) x.val.toNat))) := by
+  by_cases hoi : oi.val < s.obs.val.length
+  · exact PSpec.of_spec (single_spec hI x oi hx halw hoi)
+  intro r e
+  unfold u2rs.search.Search.single at e
+  obtain ⟨b, hb, e⟩ := U2rs.ok_bind_inv e
+  have hb' : b = decide ((s.occ.val[x.val.toNat]!).val ≠ 0) := by
+    exact PSpec.of_spec (occupied_spec s x hx hI.occ_len) b hb
+  by_cases hbt : b = true
+  · rw [if_pos hbt] at e
+    rw [← ok_injective e]
+    refine ⟨s.obs, rfl, rfl, fun _ _ _ _ => rfl, Or.inl ⟨by simp, ?_⟩⟩
+    rw [hb'] at hbt; simpa using hbt
+  · rw [if_neg hbt] at e
+    have hocc0 : (s.occ.val[x.val.toNat]!).val = 0 := by rw [hb'] at hbt; simpa using hbt
+    obtain ⟨b1, hb1, e⟩ := U2rs.ok_bind_inv e
+    have hb1' : b1 = decide ((s.allowed.val[x.val.toNat]!).val ≠ 0) := by
+      exact PSpec.of_spec (is_allowed_spec s x hx hI.allowed_len) b1 hb1
+    by_cases hb1t : b1 = true
+    · rw [if_pos hb1t] at e
+      obtain ⟨y, hy, -⟩ := U2rs.ok_bind_inv e
+      exact absurd (vec_index_mut_lt hy) hoi
+    · rw [if_neg hb1t] at e
+      rw [← ok_injective e]
+      refine ⟨s.obs, rfl, rfl, fun _ _ _ _ => rfl, Or.inr (Or.inl ⟨by simp, hocc0, ?_⟩)⟩
+      have h0 : (s.allowed.val[x.val.toNat]!).val = 0 := by rw [hb1'] at hb1t; simpa using hb1t
+      cases hR : allowedR x.val.toNat
+      · rfl
+      · exact absurd ((halw _ (by omega)).mpr hR) (by omega)
+
 /-- the corner site is a cell of the table when the neighbours of `a` and `b` are -/
 theorem cornerSite_rng (p d a b x : Nat)
     (ha : ∀ q < 6, 0 ≤ (a : Int) + Geometry.delta q ∧ (a : Int) + Geometry.delta q < 131072)
@@ -180,10 +219,9 @@ theorem psi_add_spec {s : Srch} (hI : Inv s) (occ : Array Bool) (nx : Nat) (pend
     (hcsr : ∀ x, cs = some x → x < 131072)
     (hocc : ∀ p < 131072, ((s.occ.val[p]!).val ≠ 0 ↔ L42.occ' occ nx p = true))
     (halw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true))
-    (hnobs : s.nobs.val < s.obs.val.length) (hnobs2 : s.nobs.val < 224)
-    (ht : t.val < s.pend.val.length) (hnn : nn.val < 224)
+    (hlen : s.obs.val.length ≤ 224) (ht : t.val < s.pend.val.length)
     (hadd : L42.addCorner occ nx cs pend0 = some P1) :
-    (if q2 ≥ 0#i32 then do
+    PSpec (if q2 ≥ 0#i32 then do
       let (r, self2) ← u2rs.search.Search.single s q2 s.nobs
       if r = (-1)#i32 then ok ((false, nn), self2)
       else if r = 0#i32 then do
@@ -196,20 +234,25 @@ theorem psi_add_spec {s : Srch} (hI : Inv s) (occ : Array Bool) (nx : Nat) (pend
           let v := index_mut_back a1
           ok ((true, nn1), { self2 with nobs := i1, pend := v })
         else ok ((true, nn), self2)
-    else ok ((true, nn), s) : Result ((Bool × Std.Usize) × Srch)) ⦃ p =>
-      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ⦄ := by
+    else ok ((true, nn), s) : Result ((Bool × Std.Usize) × Srch)) (fun p =>
+      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ∧ p.1.2.val ≤ max nn.val 224) := by
   rcases hq2 with ⟨hcs, hq⟩ | ⟨x, hcs, hq⟩
   · have hn : ¬ q2 ≥ 0#i32 := by scalar_tac
     rw [if_neg hn]
     subst hcs
     have hP : P1 = pend0 := by simpa [L42.addCorner] using hadd.symm
-    exact (WP.spec_ok _).mpr ⟨rfl, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl)⟩
+    exact PSpec.ok ⟨rfl, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl), le_max_left _ _⟩
   · have hx := hcsr x hcs
     have hp : q2 ≥ 0#i32 := by scalar_tac
     rw [if_pos hp]
     subst hcs
     have hxn : q2.val.toNat = x := by omega
-    let* ⟨r, s2, v', hs2, hl', hfr', hres⟩ ← single_spec hI q2 s.nobs ⟨by omega, by omega⟩ halw hnobs
+    refine PSpec.bind (fun y hy => ?_)
+    have hs1 := single_p hI q2 s.nobs ⟨by omega, by omega⟩ halw y hy
+    obtain ⟨r, s2⟩ := y
+    obtain ⟨v', hs2, hl', hfr', hres⟩ := hs1
+    dsimp only at hs2 hres
+    simp only [Std.uncurry]
     subst hs2
     rw [hxn] at hres
     have hoc := hocc x hx
@@ -220,8 +263,8 @@ theorem psi_add_spec {s : Srch} (hI : Inv s) (occ : Array Bool) (nx : Nat) (pend
         simpa [L42.addCorner, this] using hadd.symm
       have hn1 : ¬ r = (-1)#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
       have hn0 : ¬ r = 0#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
-      simp only [hn1, hn0, ite_false, WP.spec_ok]
-      exact ⟨by simp, AddPost_none s v' t nn P1 hl' hfr'⟩
+      simp only [hn1, hn0, ite_false]
+      exact PSpec.ok ⟨by simp, AddPost_none s v' t nn P1 hl' hfr', le_max_left _ _⟩
     · -- `x` is free and not allowed (in Rust's wider box): then L42 does not accept the step
       exfalso
       have h1 : L42.occ' occ nx x = false := by
@@ -248,13 +291,15 @@ theorem psi_add_spec {s : Srch} (hI : Inv s) (occ : Array Bool) (nx : Nat) (pend
       have hn1 : ¬ r = (-1)#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
       have hr0' : r = 0#i32 := Std.IScalar.eq_of_val_eq (by simp; omega)
       simp only [hn1, hr0', ite_false, ite_true]
-      have hb := add_block_spec { s with obs := v' } t nn ht hnn hnobs2
+      have hnobs2 : s.nobs.val < 224 := by omega
+      have hb := add_block_p { s with obs := v' } t nn ht hnobs2
       simp only at hb
-      refine WP.spec_mono hb ?_
+      simp only [alloc.vec.Vec.index_mut_slice_index]
+      refine PSpec.mono hb ?_
       intro q hq
-      obtain ⟨hb, hnn', hnobs', hs2, hpl, hpo, hpn⟩ := hq
+      obtain ⟨hb, hnn', hnobs', hs2, hpl, hpo, hpn, hn224⟩ := hq
       have e : q.2.obs = v' := by rw [hs2]
-      refine ⟨hb, ?_, ?_, ?_, Or.inr ⟨hnn', hnobs', hpl, hpo, hpn, ?_⟩⟩
+      refine ⟨hb, ⟨?_, ?_, ?_, Or.inr ⟨hnn', hnobs', hpl, hpo, hpn, ?_⟩⟩, le_max_of_le_right (by omega)⟩
       · rw [e]; exact hs2
       · rw [e]; exact hl'
       · intro o h1 h2 hne
@@ -282,12 +327,11 @@ theorem upd_psi_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
     (hnxp : (s.pb.val[(60 + (st.H : Int) + 1).toNat]!).val = (nx : Int))
     (hocc : ∀ p < 131072, ((s.occ.val[p]!).val ≠ 0 ↔ L42.occ' occ nx p = true))
     (halw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true))
-    (hnobs : s.nobs.val < s.obs.val.length) (hnobs2 : s.nobs.val < 224)
-    (ht : t.val < s.pend.val.length) (hnn : nn.val < 224)
+    (hlen : s.obs.val.length ≤ 224) (ht : t.val < s.pend.val.length)
     (hadd : L42.addCorner occ nx
       (if st.H ≥ 1 then L42.cornerSite (st.hd.headD 0) d (st.hp.getD 1 0) nx else none) pend0 = some P1) :
-    u2rs.search.Search.upd_psi s 0#i32 li nxr t nn e ⦃ p =>
-      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ⦄ := by
+    PSpec (u2rs.search.Search.upd_psi s 0#i32 li nxr t nn e) (fun p =>
+      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ∧ p.1.2.val ≤ max nn.val 224) := by
   unfold u2rs.search.Search.upd_psi
   rw [if_pos rfl]
   by_cases hH : 1 ≤ st.H
@@ -334,13 +378,13 @@ theorem upd_psi_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
       refine WP.spec_bind hps ?_
       intro r hr
       exact (WP.spec_ok _).mpr ⟨rfl, hr⟩
-    refine WP.spec_bind hpart ?_
+    refine PSpec.bind_spec hpart ?_
     intro q hq
     obtain ⟨q1, q2⟩ := q
     obtain ⟨hq1, hq2⟩ := hq
     simp only at hq1 hq2
     rw [hq1]
-    exact psi_add_spec hI occ nx pend0 P1 q2 _ t nn hq2 (fun x hx => hcs x hrP hrN hx) hocc halw hnobs hnobs2 ht hnn hadd
+    exact psi_add_spec hI occ nx pend0 P1 q2 _ t nn hq2 (fun x hx => hcs x hrP hrN hx) hocc halw hlen ht hadd
   · have hc : ¬ li ≥ 1#i32 := by scalar_tac
     rw [if_neg hc]
     have hadd' : L42.addCorner occ nx none pend0 = some P1 := by simpa [hH] using hadd
@@ -349,13 +393,13 @@ theorem upd_psi_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
         ok (s, i) : Result (Srch × Std.I32)) ⦃ q => q.1 = s ∧
         (((none : Option Nat) = none ∧ q.2.val = -1) ∨ (∃ x, (none : Option Nat) = some x ∧ q.2.val = (x : Int))) ⦄ := by
       simp
-    refine WP.spec_bind hpart ?_
+    refine PSpec.bind_spec hpart ?_
     intro q hq
     obtain ⟨q1, q2⟩ := q
     obtain ⟨hq1, hq2⟩ := hq
     simp only at hq1 hq2
     rw [hq1]
-    exact psi_add_spec hI occ nx pend0 P1 q2 none t nn (by simpa using hq2) (fun x hx => by simp at hx) hocc halw hnobs hnobs2 ht hnn hadd'
+    exact psi_add_spec hI occ nx pend0 P1 q2 none t nn (by simpa using hq2) (fun x hx => by simp at hx) hocc halw hlen ht hadd'
 
 /-- `upd_psi` on the tail side (`side = 1`), after the push of letter `d` (index `li = -(T + 1)`) at the new
 vertex `nx`. It mirrors `upd_psi_head`: the corner is at the old tail end `v_{n-T}`, with the new letter `d` into it
@@ -371,12 +415,11 @@ theorem upd_psi_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
     (hnxp : (s.pb.val[(60 - ((st.T : Int) + 1)).toNat]!).val = (nx : Int))
     (hocc : ∀ p < 131072, ((s.occ.val[p]!).val ≠ 0 ↔ L42.occ' occ nx p = true))
     (halw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true))
-    (hnobs : s.nobs.val < s.obs.val.length) (hnobs2 : s.nobs.val < 224)
-    (ht : t.val < s.pend.val.length) (hnn : nn.val < 224)
+    (hlen : s.obs.val.length ≤ 224) (ht : t.val < s.pend.val.length)
     (hadd : L42.addCorner occ nx
       (if st.T ≥ 1 then L42.cornerSite d (st.td.headD 0) nx (st.tp.getD 1 0) else none) pend0 = some P1) :
-    u2rs.search.Search.upd_psi s 1#i32 li nxr t nn e ⦃ p =>
-      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ⦄ := by
+    PSpec (u2rs.search.Search.upd_psi s 1#i32 li nxr t nn e) (fun p =>
+      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ∧ p.1.2.val ≤ max nn.val 224) := by
   unfold u2rs.search.Search.upd_psi
   rw [if_neg (by decide)]
   by_cases hT : 1 ≤ st.T
@@ -424,13 +467,13 @@ theorem upd_psi_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
       refine WP.spec_bind hps ?_
       intro r hr
       exact (WP.spec_ok _).mpr ⟨rfl, hr⟩
-    refine WP.spec_bind hpart ?_
+    refine PSpec.bind_spec hpart ?_
     intro q hq
     obtain ⟨q1, q2⟩ := q
     obtain ⟨hq1, hq2⟩ := hq
     simp only at hq1 hq2
     rw [hq1]
-    exact psi_add_spec hI occ nx pend0 P1 q2 _ t nn hq2 (fun x hx => hcs x hrP hrN hx) hocc halw hnobs hnobs2 ht hnn hadd
+    exact psi_add_spec hI occ nx pend0 P1 q2 _ t nn hq2 (fun x hx => hcs x hrP hrN hx) hocc halw hlen ht hadd
   · have hc : ¬ s.nt ≥ 2#i32 := by scalar_tac
     rw [if_neg hc]
     have hadd' : L42.addCorner occ nx none pend0 = some P1 := by simpa [hT] using hadd
@@ -439,12 +482,12 @@ theorem upd_psi_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
         ok (s, i) : Result (Srch × Std.I32)) ⦃ q => q.1 = s ∧
         (((none : Option Nat) = none ∧ q.2.val = -1) ∨ (∃ x, (none : Option Nat) = some x ∧ q.2.val = (x : Int))) ⦄ := by
       simp
-    refine WP.spec_bind hpart ?_
+    refine PSpec.bind_spec hpart ?_
     intro q hq
     obtain ⟨q1, q2⟩ := q
     obtain ⟨hq1, hq2⟩ := hq
     simp only at hq1 hq2
     rw [hq1]
-    exact psi_add_spec hI occ nx pend0 P1 q2 none t nn (by simpa using hq2) (fun x hx => by simp at hx) hocc halw hnobs hnobs2 ht hnn hadd'
+    exact psi_add_spec hI occ nx pend0 P1 q2 none t nn (by simpa using hq2) (fun x hx => by simp at hx) hocc halw hlen ht hadd'
 
 end U2rs

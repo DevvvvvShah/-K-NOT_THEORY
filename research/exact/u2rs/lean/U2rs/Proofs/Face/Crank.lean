@@ -1,4 +1,5 @@
 import U2rs.Proofs.Face.Base
+import U2rs.Proofs.PSpec
 /-! # `-crank`: the crankshaft obligations on the node of a representative word
 
 `upd_crank_spec`: on a state that shows a node of a word with `FaceWord w`, the translated `upd_crank`
@@ -383,6 +384,21 @@ theorem crank_row_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (
   rintro ⟨r, v1⟩ hr
   exact (WP.spec_ok _).2 ⟨rfl, hr⟩
 
+/-- `crank_row` without the room hypothesis: a slot outside the table fails -/
+theorem crank_row_p {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : FaceNode s w H T)
+    (base b k c : Std.I32) (oi : Std.Usize) (i : Nat) (h : Hat w i k.val.toNat b.val.toNat)
+    (hb0 : 0 ≤ b.val) (hc0 : 0 ≤ c.val) (hc : c.val < 4) (hcb : axis c.val.toNat ≠ axis b.val.toNat)
+    (hk0 : 0 ≤ k.val) (hbase : base.val = (Pv w i : Int)) :
+    PSpec (u2rs.search.Search.crank_row s base b k c oi) (fun p => oi.val < s.obs.val.length ∧
+      p.2 = { s with obs := p.2.obs } ∧ RowPost w H T s oi.val p.1 p.2.obs) := by
+  intro r e
+  have hoi : oi.val < s.obs.val.length := by
+    have e' := e
+    unfold u2rs.search.Search.crank_row at e'
+    obtain ⟨y, hy, -⟩ := U2rs.ok_bind_inv e'
+    exact vec_index_mut_lt hy
+  exact ⟨hoi, PSpec.of_spec (crank_row_spec hw hL base b k c oi i h hb0 hc0 hc hcb hk0 hbase hoi) r e⟩
+
 /-! ## The rows of one hat -/
 
 /-- what `upd_crank` may change: new obligations in the slots from `s.nobs` on, listed in row `t` of the pending
@@ -419,33 +435,37 @@ set_option maxHeartbeats 2000000 in
 theorem rows_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : FaceNode s w H T)
     (t nn : Std.Usize) (k b base : Std.I32) (i : Nat) (h : Hat w i k.val.toNat b.val.toNat)
     (hb0 : 0 ≤ b.val) (hk0 : 0 ≤ k.val) (hbase : base.val = (Pv w i : Int))
-    (ht : t.val < s.pend.val.length) (hobs : s.nobs.val + 2 ≤ s.obs.val.length) (hobs' : s.obs.val.length ≤ 224)
-    (hnn : nn.val + 2 ≤ 224) :
-    u2rs.search.Search.upd_crank_loop1 s t nn k b base 0#i32 false ⦃ p =>
-      p.2.2 = false ∧ Added w H T s p.1 t.val nn.val p.2.1.val ∧ p.2.1.val ≤ nn.val + 2 ⦄ := by
+    (ht : t.val < s.pend.val.length) (hobs' : s.obs.val.length ≤ 224) :
+    PSpec (u2rs.search.Search.upd_crank_loop1 s t nn k b base 0#i32 false) (fun p =>
+      p.2.2 = false ∧ Added w H T s p.1 t.val nn.val p.2.1.val ∧ p.2.1.val ≤ nn.val + 2 ∧
+        p.2.1.val ≤ max nn.val 224) := by
   have hb4 := h.hb
   unfold u2rs.search.Search.upd_crank_loop1
-  apply loop.spec_decr_nat (fun q : Srch × Std.Usize × Std.I32 × Bool => (4 - q.2.2.1.val).toNat)
+  refine PSpec.loop (fun q : Srch × Std.Usize × Std.I32 × Bool => (4 - q.2.2.1.val).toNat)
     (fun q => q.2.2.2 = false ∧ 0 ≤ q.2.2.1.val ∧ q.2.2.1.val ≤ 4 ∧ Added w H T s q.1 t.val nn.val q.2.1.val ∧
-      q.2.1.val ≤ nn.val + rows b.val.toNat q.2.2.1.val.toNat)
-  · rintro ⟨s1, n1, c, dead⟩ ⟨hd, hc0, hc4, hA, hn⟩
-    simp only at hd hc0 hc4 hA hn ⊢
+      q.2.1.val ≤ nn.val + rows b.val.toNat q.2.2.1.val.toNat ∧ q.2.1.val ≤ max nn.val 224) _ _ ?_ _ ?_
+  · rintro ⟨s1, n1, c, dead⟩ ⟨hd, hc0, hc4, hA, hn, hm⟩
+    simp only at hd hc0 hc4 hA hn hm ⊢
     subst hd
     have hL1 := hA.node hL
     unfold u2rs.search.Search.upd_crank_loop1.body
     by_cases hlt : c < 4#i32
     swap
-    · simp only [hlt, ite_false, WP.spec_ok]
+    · simp only [hlt, ite_false]
+      apply PSpec.ok
       have : c.val = 4 := by
         have : ¬ c.val < 4 := by scalar_tac
         omega
-      refine ⟨trivial, hA, ?_⟩
+      refine ⟨rfl, hA, ?_⟩
+      show n1.val ≤ nn.val + 2 ∧ n1.val ≤ max nn.val 224
       have : rows b.val.toNat c.val.toNat ≤ 2 := by unfold rows; split <;> omega
-      omega
+      exact ⟨by omega, hm⟩
     simp only [hlt, ite_true, Bool.false_eq_true, ite_false]
     have hlt' : c.val < 4 := by scalar_tac
-    let* ⟨j1, hj1⟩ ← shr1_spec c hc0
-    let* ⟨j2, hj2⟩ ← shr1_spec b hb0
+    refine PSpec.bind_spec (shr1_spec c hc0) ?_
+    intro j1 hj1
+    refine PSpec.bind_spec (shr1_spec b hb0) ?_
+    intro j2 hj2
     have next : ∀ (s2 : Srch) (n2 : Std.Usize), Added w H T s s2 t.val nn.val n2.val →
         n2.val ≤ nn.val + rows b.val.toNat (c.val.toNat + 1) →
         ∀ c1 : Std.I32, c1.val = c.val + 1 →
@@ -455,29 +475,33 @@ theorem rows_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : 
       have e : c1.val.toNat = c.val.toNat + 1 := by omega
       exact ⟨by omega, by omega, by rw [e]; exact h2, by omega⟩
     have done_ : ∀ (s2 : Srch) (n2 : Std.Usize), Added w H T s s2 t.val nn.val n2.val →
-        n2.val ≤ nn.val + rows b.val.toNat (c.val.toNat + 1) →
-        (do
+        n2.val ≤ nn.val + rows b.val.toNat (c.val.toNat + 1) → n2.val ≤ max nn.val 224 →
+        PSpec (do
           let c1 ← c + 1#i32
           ok (ControlFlow.cont (α := Srch × Std.Usize × Std.I32 × Bool) (β := Srch × Std.Usize × Bool)
-            (s2, n2, c1, false))) ⦃ x => match x with
+            (s2, n2, c1, false))) (fun x => match x with
           | ControlFlow.done y => y.2.2 = false ∧ Added w H T s y.1 t.val nn.val y.2.1.val ∧
-              y.2.1.val ≤ nn.val + 2
-          | ControlFlow.cont x' => x'.2.2.2 = false ∧ 0 ≤ x'.2.2.1.val ∧ x'.2.2.1.val ≤ 4 ∧
+              y.2.1.val ≤ nn.val + 2 ∧ y.2.1.val ≤ max nn.val 224
+          | ControlFlow.cont x' => (x'.2.2.2 = false ∧ 0 ≤ x'.2.2.1.val ∧ x'.2.2.1.val ≤ 4 ∧
               Added w H T s x'.1 t.val nn.val x'.2.1.val ∧
-              x'.2.1.val ≤ nn.val + rows b.val.toNat x'.2.2.1.val.toNat ∧
-              (4 - x'.2.2.1.val).toNat < (4 - c.val).toNat ⦄ := by
-      intro s2 n2 h1 h2
-      step as ⟨c1, hc1⟩
+              x'.2.1.val ≤ nn.val + rows b.val.toNat x'.2.2.1.val.toNat ∧ x'.2.1.val ≤ max nn.val 224) ∧
+              (4 - x'.2.2.1.val).toNat < (4 - c.val).toNat) := by
+      intro s2 n2 h1 h2 h3
+      refine PSpec.bind_spec (P := fun z : Std.I32 => z.val = c.val + 1) (by step as ⟨z, hz⟩; simpa using hz) ?_
+      intro c1 hc1
+      apply PSpec.ok
       obtain ⟨a1, a2, a3, a4⟩ := next s2 n2 h1 h2 c1 hc1
-      exact ⟨a1, a2, h1, a3, a4⟩
+      exact ⟨⟨rfl, a1, a2, h1, a3, h3⟩, a4⟩
     have rmono : rows b.val.toNat c.val.toNat ≤ rows b.val.toNat (c.val.toNat + 1) := by
       unfold rows; split <;> omega
     by_cases hne : j1 != j2
     swap
     · simp only [hne, Bool.false_eq_true, ite_false, bind_ok]
-      step as ⟨c1, hc1⟩
+      refine PSpec.bind_spec (P := fun z : Std.I32 => z.val = c.val + 1) (by step as ⟨z, hz⟩; simpa using hz) ?_
+      intro c1 hc1
+      apply PSpec.ok
       obtain ⟨a1, a2, a3, a4⟩ := next s1 n1 hA (by omega) c1 hc1
-      exact ⟨a1, a2, hA, a3, a4⟩
+      exact ⟨⟨rfl, a1, a2, hA, a3, hm⟩, a4⟩
     simp only [hne, ite_true, Std.bind_assoc]
     have hax : j1.val ≠ j2.val := by
       intro e
@@ -491,8 +515,10 @@ theorem rows_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : 
     have hnob := hA.nobs
     have hAle := hA.le
     have hol := hA.obs_len
-    refine WP.spec_bind (crank_row_spec hw hL1 base b k c s1.nobs i h hb0 hc0 hlt' hcb hk0 hbase (by omega)) ?_
-    rintro ⟨r, s2⟩ ⟨hfr, hR⟩
+    refine PSpec.bind (fun x hx => ?_)
+    have hrow' := crank_row_p hw hL1 base b k c s1.nobs i h hb0 hc0 hlt' hcb hk0 hbase x hx
+    obtain ⟨r, s2⟩ := x
+    obtain ⟨hoi, hfr, hR⟩ := hrow'
     simp only at hfr hR ⊢
     have hr : r ≠ (-1)#i32 := by
       intro e
@@ -516,9 +542,9 @@ theorem rows_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : 
         rcases hR.res with x | ⟨x, _⟩
         · exact x
         · exact absurd (Std.IScalar.eq_of_val_eq (show r.val = (0#i32).val by rw [x]; rfl)) hr0
-      refine WP.spec_mono (done_ s2 n1 ⟨?_, by rw [hR.len]; exact hol, by rw [hpend]; exact hA.pend_len, hA.le,
+      refine PSpec.mono (done_ s2 n1 ⟨?_, by rw [hR.len]; exact hol, by rw [hpend]; exact hA.pend_len, hA.le,
         by rw [hnobs]; exact hnob, by rw [hpend]; exact hA.pend_other, by rw [hpend]; exact hA.row_old, hobsold,
-        fun j h1 h2 => ?_⟩ (by omega)) (fun r h => by cases r <;> exact h)
+        fun j h1 h2 => ?_⟩ (by omega) hm) (fun r h => by cases r <;> exact h)
       · rw [hfr]; dsimp only; rw [hA.frame]
       · rw [hpend, hnewold j h1 h2]; exact hA.new j h1 h2
     · simp only [hr0, ite_true, Std.bind_assoc]
@@ -528,23 +554,34 @@ theorem rows_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : 
         · omega
         · exact x
       have htv : t.val < s2.pend.val.length := by rw [hpend, hA.pend_len]; exact ht
-      have hn224 : n1.val < 224 := by omega
-      let* ⟨x1, hx1, hx2⟩ ← alloc.vec.Vec.index_mut_usize_spec s2.pend t
-        (by simp only [alloc.vec.Vec.length]; omega)
+      simp only [alloc.vec.Vec.index_mut_slice_index]
+      refine PSpec.bind_spec (alloc.vec.Vec.index_mut_usize_spec s2.pend t
+        (by simp only [alloc.vec.Vec.length]; omega)) ?_
+      rintro x1 ⟨hx1, hx2⟩
       obtain ⟨a1, back⟩ := x1
       have ha1 : a1 = s2.pend.val[t.val]'htv := hx1
       have hback : back = s2.pend.set t := hx2
       simp only [Std.uncurry_apply_pair, Std.bind_assoc]
-      step as ⟨i3, hi3⟩
+      refine PSpec.bind (fun i3 hi3e => ?_)
+      have hn224s : s1.nobs.val < 224 := by omega
+      have hi3 : i3 = UScalar.hcast .I32 s2.nobs := by
+        simp only [lift] at hi3e; exact (ok_injective hi3e).symm
       have hi3' : i3.val = (s1.nobs.val : Int) := by
         rw [hi3, hnobs]
         rw [Std.UScalar.hcast_val_eq]
         have : s1.nobs.val < 224 := by omega
         simp only [IScalarTy.I32_numBits_eq]
         rw [Int.bmod_eq_of_le (by omega) (by omega)]
-      step as ⟨a2, ha2⟩
-      step as ⟨nn2, hnn2⟩
-      step as ⟨i4, hi4⟩
+      refine PSpec.bind (fun a2 ha2e => ?_)
+      have hn224 : n1.val < 224 := by simpa using array_update_inv ha2e
+      have ha2 : a2 = a1.set n1 i3 := PSpec.of_spec (Std.Array.update_spec a1 n1 i3 (by simpa using hn224)) a2 ha2e
+      refine PSpec.bind_spec (P := fun z : Std.Usize => z.val = n1.val + 1) (by step as ⟨z, hz⟩; simpa using hz) ?_
+      intro nn2 hnn2
+      refine PSpec.bind_spec (P := fun z : Std.Usize => z.val = s2.nobs.val + 1) (by
+        have : s2.nobs.val < 224 := by rw [hnobs]; omega
+        step as ⟨z, hz⟩; simpa using hz) ?_
+      intro i4 hi4
+      simp only [bind_tc_ok, bind_ok, Std.uncurry_apply_pair, Std.uncurry]
       have hV : (back a2).val = s2.pend.val.set t.val a2 := by rw [hback, alloc.vec.Vec.set_val_eq]
       have ha1' : a1 = s2.pend.val[t.val]! := by rw [ha1, gb _ _ htv]
       have hVt : (back a2).val[t.val]! = a2 := by rw [hV]; exact gs_self _ _ _ htv
@@ -559,9 +596,9 @@ theorem rows_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : 
         rw [hVt, ha2, Std.Array.set_val_eq, gs_self _ _ _ (by simp; omega), hi3']
       have hnn2v : nn2.val = n1.val + 1 := by rw [hnn2]
       have hi4v : i4.val = s1.nobs.val + 1 := by rw [hi4, hnobs]
-      refine WP.spec_mono (done_ { s2 with nobs := i4, pend := back a2 } nn2 ⟨?_, by show s2.obs.val.length = _; rw [hR.len]; exact hol,
+      refine PSpec.mono (done_ { s2 with nobs := i4, pend := back a2 } nn2 ⟨?_, by show s2.obs.val.length = _; rw [hR.len]; exact hol,
         by show (back a2).val.length = _; rw [hV]; simp [hpend, hA.pend_len], by omega,
-        by show i4.val = _; omega, ?_, ?_, hobsold, ?_⟩ (by omega)) (fun r h => by cases r <;> exact h)
+        by show i4.val = _; omega, ?_, ?_, hobsold, ?_⟩ (by omega) (le_max_of_le_right (by omega))) (fun r h => by cases r <;> exact h)
       · rw [hfr]; dsimp only; rw [hA.frame]
       · intro j hj
         show (back a2).val[j]! = _
@@ -578,7 +615,7 @@ theorem rows_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : 
         · rw [hold j hj, hnewold j h1 (by omega)]
           exact hA.new j h1 (by omega)
   · simp only
-    exact ⟨trivial, by simp, by simp, Added.refl _ _ _ _ _ _, by simp⟩
+    exact ⟨trivial, by simp, by simp, Added.refl _ _ _ _ _ _, by simp, le_max_left _ _⟩
 
 theorem rows_loop5 : u2rs.search.Search.upd_crank_loop5 = u2rs.search.Search.upd_crank_loop1 := rfl
 
@@ -676,7 +713,7 @@ theorem scan_fwd {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : F
 
 /-- the post-condition of `upd_crank` -/
 def CrankPost (w : List Nat) (H T : Nat) (s : Srch) (t nn : Nat) (p : (Bool × Std.Usize) × Srch) : Prop :=
-  p.1.1 = true ∧ Added w H T s p.2 t nn p.1.2.val ∧ p.1.2.val ≤ nn + 2
+  p.1.1 = true ∧ Added w H T s p.2 t nn p.1.2.val ∧ p.1.2.val ≤ nn + 2 ∧ p.1.2.val ≤ max nn 224
 
 set_option maxHeartbeats 4000000 in
 /-- **`upd_crank` accepts every node of a representative word, and the word meets every obligation it adds.**
@@ -686,16 +723,15 @@ theorem upd_crank_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (
     (side li e : Std.I32) (t nn : Std.Usize)
     (hstep : (side.val = 0 ∧ li.val = (H : Int) - 1 ∧ 1 ≤ H) ∨ (side.val = 1 ∧ li.val = -(T : Int) ∧ 1 ≤ T))
     (he : e = s.lb.val[(60 + li.val).toNat]!)
-    (ht : t.val < s.pend.val.length) (hobs : s.nobs.val + 2 ≤ s.obs.val.length) (hobs' : s.obs.val.length ≤ 224)
-    (hnn : nn.val + 2 ≤ 224) :
-    u2rs.search.Search.upd_crank s side li t nn e ⦃ p => CrankPost w H T s t.val nn.val p ⦄ := by
+    (ht : t.val < s.pend.val.length) (hobs' : s.obs.val.length ≤ 224) :
+    PSpec (u2rs.search.Search.upd_crank s side li t nn e) (fun p => CrankPost w H T s t.val nn.val p) := by
   have h48 := hw.len48
   have h4 := hw.len4
   have hN : 0 < w.length := by omega
   have hgap := hL.gap
   have hH := hL.hH
   have hT := hL.hT
-  have keep : CrankPost w H T s t.val nn.val ((true, nn), s) := ⟨rfl, Added.refl _ _ _ _ _ _, by simp⟩
+  have keep : CrankPost w H T s t.val nn.val ((true, nn), s) := ⟨rfl, Added.refl _ _ _ _ _ _, by simp, le_max_left _ _⟩
   have hli : -(T : Int) ≤ li.val ∧ li.val < H := by omega
   have hev : e.val = (dir w (idx w li.val) : Int) := by rw [he]; exact hL.letters _ hli.1 hli.2
   have hlet : ∀ m : Int, -(T : Int) ≤ m → m < H → ∀ d : Nat, (s.lb.val[(60 + m).toNat]!).val = (d : Int) →
@@ -711,8 +747,9 @@ theorem upd_crank_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (
       0 ≤ b.val → b.val < 4 → (s.lb.val[(60 + st0).toNat]!).val = 4 →
       (∀ m : Int, st0 < m → m ≤ st0 + k.val → (s.lb.val[(60 + m).toNat]!).val = b.val) →
       (s.lb.val[(60 + (st0 + k.val + 1)).toNat]!).val = 5 → base.val = (Pv w (idx w st0) : Int) →
-      u2rs.search.Search.upd_crank_loop1 s t nn k b base 0#i32 false ⦃ p =>
-        p.2.2 = false ∧ Added w H T s p.1 t.val nn.val p.2.1.val ∧ p.2.1.val ≤ nn.val + 2 ⦄ := by
+      PSpec (u2rs.search.Search.upd_crank_loop1 s t nn k b base 0#i32 false) (fun p =>
+        p.2.2 = false ∧ Added w H T s p.1 t.val nn.val p.2.1.val ∧ p.2.1.val ≤ nn.val + 2 ∧
+        p.2.1.val ≤ max nn.val 224) := by
     intro st0 k b base h1 h2 hk1 hb0 hb4 hu hrun hd hbase
     have hhat : Hat w (idx w st0) k.val.toNat b.val.toNat := by
       refine ⟨idx_lt w hN _, by omega, by omega, by omega, hlet st0 h1 (by omega) 4 hu, ?_, ?_⟩
@@ -722,11 +759,11 @@ theorem upd_crank_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (
       · rw [show idx w st0 + k.val.toNat + 1 = idx w st0 + (k.val.toNat + 1) by omega, ← idx_add w hN]
         exact hlet _ (by omega) (by omega) 5 (by
           rw [show st0 + ((k.val.toNat + 1 : Nat) : Int) = st0 + k.val + 1 by omega]; exact hd)
-    exact rows_spec hw hL t nn k b base _ hhat hb0 (by omega) hbase ht hobs hobs' hnn
+    exact rows_spec hw hL t nn k b base _ hhat hb0 (by omega) hbase ht hobs'
   unfold u2rs.search.Search.upd_crank
   by_cases hcr : s.c.crank = true
   swap
-  · simp only [hcr, Bool.false_eq_true, ite_false, WP.spec_ok]; exact keep
+  · simp only [hcr, Bool.false_eq_true, ite_false]; exact PSpec.ok keep
   simp only [hcr, ite_true]
   rcases hstep with ⟨hs, hliv, hH1⟩ | ⟨hs, hliv, hT1⟩
   · have hs0 : side = 0#i32 := Std.IScalar.eq_of_val_eq (by rw [hs]; rfl)
@@ -735,26 +772,29 @@ theorem upd_crank_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (
     by_cases he5 : e = 5#i32
     swap
     · have : (0#i32 : Std.I32) ≠ 1#i32 := by decide
-      simp only [he5, this, ite_false, WP.spec_ok]; exact keep
+      simp only [he5, this, ite_false]; exact PSpec.ok keep
     simp only [he5, ite_true]
     have he5v : e.val = 5 := by rw [he5]; rfl
-    step as ⟨j, hj⟩
-    step as ⟨i, hi⟩
+    refine PSpec.bind_spec (P := fun z : Std.I32 => z.val = li.val - 1) (by step as ⟨z, hz⟩; scalar_tac) ?_
+    intro j hj
+    refine PSpec.bind_spec (P := fun z : Std.I32 => z.val = -s.nt.val) (by step as ⟨z, hz⟩; scalar_tac) ?_
+    intro i hi
     by_cases hge : j >= i
     swap
-    · simp only [hge, ite_false, WP.spec_ok]; exact keep
+    · simp only [hge, ite_false]; exact PSpec.ok keep
     simp only [hge, ite_true]
     have hjr : -(T : Int) ≤ j.val ∧ j.val < H := by
       have : i.val ≤ j.val := by scalar_tac
       omega
-    let* ⟨i1, hi1⟩ ← lt_spec s j (by omega)
+    refine PSpec.bind_spec (lt_spec s j (by omega)) ?_
+    intro i1 hi1
     by_cases hlt4 : i1 < 4#i32
     swap
-    · simp only [hlt4, ite_false, WP.spec_ok]; exact keep
+    · simp only [hlt4, ite_false]; exact PSpec.ok keep
     simp only [hlt4, ite_true]
     have hb4 : i1.val < 4 := by scalar_tac
     have hb0 : 0 ≤ i1.val := by rw [hi1]; exact hsmall _ hjr.1 hjr.2
-    refine WP.spec_bind (scan_back hw hL i1 j hjr) ?_
+    refine PSpec.bind_spec (scan_back hw hL i1 j hjr) ?_
     rintro ⟨k, j1⟩ ⟨hk0, hj1, hj1lo, hall, hstop⟩
     simp only at hk0 hj1 hj1lo hall hstop ⊢
     have hk1 : 1 ≤ k.val := by
@@ -762,57 +802,65 @@ theorem upd_crank_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (
       intro hk
       have e1 : j1.val = j.val := by omega
       exact hstop (by omega) (by rw [e1, hi1])
-    step as ⟨i2, hi2⟩
+    refine PSpec.bind_spec (P := fun z : Std.I32 => z.val = -s.nt.val) (by step as ⟨z, hz⟩; scalar_tac) ?_
+    intro i2 hi2
     by_cases hge2 : j1 >= i2
     swap
-    · simp only [hge2, ite_false, bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, WP.spec_ok]; exact keep
+    · simp only [hge2, ite_false, bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true]; exact PSpec.ok keep
     have hj1T : -(T : Int) ≤ j1.val := by
       have : i2.val ≤ j1.val := by scalar_tac
       omega
     simp only [hge2, ite_true, Std.bind_assoc]
-    let* ⟨i3, hi3⟩ ← lt_spec s j1 (by omega)
+    refine PSpec.bind_spec (lt_spec s j1 (by omega)) ?_
+    intro i3 hi3
     by_cases h34 : i3 = 4#i32
     swap
-    · simp only [h34, ite_false, bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, WP.spec_ok]; exact keep
+    · simp only [h34, ite_false, bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true]; exact PSpec.ok keep
     simp only [h34, ite_true, bind_ok, Std.uncurry_apply_pair]
     have h34v : (s.lb.val[(60 + j1.val).toNat]!).val = 4 := by rw [← hi3, h34]; rfl
-    let* ⟨base, hbase⟩ ← pp_spec s j1 (by omega)
+    refine PSpec.bind_spec (pp_spec s j1 (by omega)) ?_
+    intro base hbase
     have hbv : base.val = (Pv w (idx w j1.val) : Int) := by rw [hbase]; exact hL.pos _ hj1T (by omega)
     have hd5 : (s.lb.val[(60 + (j1.val + k.val + 1)).toNat]!).val = 5 := by
       rw [show j1.val + k.val + 1 = li.val by omega, hL.letters _ hli.1 hli.2, ← hev, he5v]
-    refine WP.spec_bind (rowsOf j1.val k i1 base hj1T (by omega) hk1 hb0 hb4 h34v
-      (fun m h1 h2 => hall m h1 (by omega)) hd5 hbv) ?_
-    rintro ⟨s1, n1, dead⟩ ⟨hd, hA, hn⟩
-    simp only at hd hA hn
+    refine PSpec.bind (fun x hx => ?_)
+    have hrows := rowsOf j1.val k i1 base hj1T (by omega) hk1 hb0 hb4 h34v
+      (fun m h1 h2 => hall m h1 (by omega)) hd5 hbv x hx
+    obtain ⟨s1, n1, dead⟩ := x
+    obtain ⟨hd, hA, hn, hm⟩ := hrows
+    simp only at hd hA hn hm
     subst hd
-    simp only [Std.uncurry_apply_pair, Bool.false_eq_true, ite_false, WP.spec_ok]
-    exact ⟨rfl, hA, hn⟩
+    simp only [Std.uncurry_apply_pair, Bool.false_eq_true, ite_false]
+    exact PSpec.ok ⟨rfl, hA, hn, hm⟩
   · have hs1 : side = 1#i32 := Std.IScalar.eq_of_val_eq (by rw [hs]; rfl)
     have hs0 : side ≠ 0#i32 := by rw [hs1]; decide
     have h10 : (1#i32 : Std.I32) ≠ 0#i32 := by decide
     simp only [hs1, h10, ite_true, ite_false]
     by_cases he4 : e = 4#i32
     swap
-    · simp only [he4, ite_false, WP.spec_ok]; exact keep
+    · simp only [he4, ite_false]; exact PSpec.ok keep
     simp only [he4, ite_true]
     have he4v : e.val = 4 := by rw [he4]; rfl
-    step as ⟨j, hj⟩
-    step as ⟨i, hi⟩
+    refine PSpec.bind_spec (P := fun z : Std.I32 => z.val = li.val + 1) (by step as ⟨z, hz⟩; scalar_tac) ?_
+    intro j hj
+    refine PSpec.bind_spec (P := fun z : Std.I32 => z.val = s.nh.val - 1) (by step as ⟨z, hz⟩; scalar_tac) ?_
+    intro i hi
     by_cases hle : j <= i
     swap
-    · simp only [hle, ite_false, WP.spec_ok]; exact keep
+    · simp only [hle, ite_false]; exact PSpec.ok keep
     simp only [hle, ite_true]
     have hjr : -(T : Int) ≤ j.val ∧ j.val < H := by
       have : j.val ≤ i.val := by scalar_tac
       omega
-    let* ⟨i1, hi1⟩ ← lt_spec s j (by omega)
+    refine PSpec.bind_spec (lt_spec s j (by omega)) ?_
+    intro i1 hi1
     by_cases hlt4 : i1 < 4#i32
     swap
-    · simp only [hlt4, ite_false, WP.spec_ok]; exact keep
+    · simp only [hlt4, ite_false]; exact PSpec.ok keep
     simp only [hlt4, ite_true]
     have hb4 : i1.val < 4 := by scalar_tac
     have hb0 : 0 ≤ i1.val := by rw [hi1]; exact hsmall _ hjr.1 hjr.2
-    refine WP.spec_bind (scan_fwd hw hL i1 j ⟨hjr.1, by omega⟩) ?_
+    refine PSpec.bind_spec (scan_fwd hw hL i1 j ⟨hjr.1, by omega⟩) ?_
     rintro ⟨k, j1⟩ ⟨hk0, hj1, hj1hi, hall, hstop⟩
     simp only at hk0 hj1 hj1hi hall hstop ⊢
     have hk1 : 1 ≤ k.val := by
@@ -820,32 +868,37 @@ theorem upd_crank_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (
       intro hk
       have e1 : j1.val = j.val := by omega
       exact hstop (by omega) (by rw [e1, hi1])
-    step as ⟨i2, hi2⟩
+    refine PSpec.bind_spec (P := fun z : Std.I32 => z.val = s.nh.val - 1) (by step as ⟨z, hz⟩; scalar_tac) ?_
+    intro i2 hi2
     by_cases hle2 : j1 <= i2
     swap
-    · simp only [hle2, ite_false, bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, WP.spec_ok]; exact keep
+    · simp only [hle2, ite_false, bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true]; exact PSpec.ok keep
     have hj1H : j1.val < H := by
       have : j1.val ≤ i2.val := by scalar_tac
       omega
     simp only [hle2, ite_true, Std.bind_assoc]
-    let* ⟨i3, hi3⟩ ← lt_spec s j1 (by omega)
+    refine PSpec.bind_spec (lt_spec s j1 (by omega)) ?_
+    intro i3 hi3
     by_cases h35 : i3 = 5#i32
     swap
-    · simp only [h35, ite_false, bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, WP.spec_ok]; exact keep
+    · simp only [h35, ite_false, bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true]; exact PSpec.ok keep
     simp only [h35, ite_true, bind_ok, Std.uncurry_apply_pair]
     have h35v : (s.lb.val[(60 + j1.val).toNat]!).val = 5 := by rw [← hi3, h35]; rfl
-    let* ⟨base, hbase⟩ ← pp_spec s li (by omega)
+    refine PSpec.bind_spec (pp_spec s li (by omega)) ?_
+    intro base hbase
     have hbv : base.val = (Pv w (idx w li.val) : Int) := by rw [hbase]; exact hL.pos _ hli.1 (by omega)
     have hu : (s.lb.val[(60 + li.val).toNat]!).val = 4 := by rw [hL.letters _ hli.1 hli.2, ← hev, he4v]
     have hd5 : (s.lb.val[(60 + (li.val + k.val + 1)).toNat]!).val = 5 := by
       rw [show li.val + k.val + 1 = j1.val by omega]; exact h35v
     rw [rows_loop5]
-    refine WP.spec_bind (rowsOf li.val k i1 base hli.1 (by omega) hk1 hb0 hb4 hu
-      (fun m h1 h2 => hall m (by omega) (by omega)) hd5 hbv) ?_
-    rintro ⟨s1, n1, dead⟩ ⟨hd, hA, hn⟩
-    simp only at hd hA hn
+    refine PSpec.bind (fun x hx => ?_)
+    have hrows := rowsOf li.val k i1 base hli.1 (by omega) hk1 hb0 hb4 hu
+      (fun m h1 h2 => hall m (by omega) (by omega)) hd5 hbv x hx
+    obtain ⟨s1, n1, dead⟩ := x
+    obtain ⟨hd, hA, hn, hm⟩ := hrows
+    simp only at hd hA hn hm
     subst hd
-    simp only [Std.uncurry_apply_pair, Bool.false_eq_true, ite_false, WP.spec_ok]
-    exact ⟨rfl, hA, hn⟩
+    simp only [Std.uncurry_apply_pair, Bool.false_eq_true, ite_false]
+    exact PSpec.ok ⟨rfl, hA, hn, hm⟩
 
 end U2rs.Face

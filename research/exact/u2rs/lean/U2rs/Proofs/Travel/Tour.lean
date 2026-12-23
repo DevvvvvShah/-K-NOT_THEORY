@@ -1,5 +1,6 @@
 import U2rs.Proofs.Travel.TourMaths
 import U2rs.Proofs.Main
+import U2rs.Proofs.PSpec
 /-! # `-tour`, `-hk`, `-hkw`: `tour_ok` never cuts the node of a representative word -/
 
 set_option maxRecDepth 20000
@@ -599,24 +600,6 @@ theorem succ64 (x : Std.U64) (h : x.val < 2 ^ 63) : ∃ y, x + 1#u64 = ok y ∧ 
   obtain ⟨r, hr, e⟩ := wp_spec_to_exists (Std.U64.add_spec (x := x) (y := 1#u64) (by scalar_tac))
   have h1 : (1#u64).val = 1 := by simp
   exact ⟨r, hr, by omega⟩
-
-/-- partial correctness: every run that returns satisfies `Q` (the counter `tour_giveup` may overflow) -/
-def PSpec {α : Type} (m : Result α) (Q : α → Prop) : Prop := ∀ r, m = ok r → Q r
-
-theorem PSpec.ok {α : Type} {x : α} {Q : α → Prop} (h : Q x) : PSpec (Result.ok x) Q :=
-  fun r e => by rw [← Aeneas.Std.Result.ok_injective e]; exact h
-
-theorem PSpec.bind {α β : Type} {m : Result α} {f : α → Result β} {Q : β → Prop}
-    (h : ∀ v, m = Result.ok v → PSpec (f v) Q) : PSpec (Aeneas.Std.bind m f) Q := by
-  intro r e
-  obtain ⟨v, hv, hf⟩ := U2rs.ok_bind_inv e
-  exact h v hv r hf
-
-theorem PSpec.bind_spec {α β : Type} {m : Result α} {f : α → Result β} {P : α → Prop} {Q : β → Prop}
-    (hm : m ⦃ x => P x ⦄) (h : ∀ v, P v → PSpec (f v) Q) : PSpec (Aeneas.Std.bind m f) Q := by
-  refine PSpec.bind (fun v hv => h v ?_)
-  rw [hv, WP.spec_ok] at hm
-  exact hm
 
 /-- what `tour_ok` gives at the node: it passes, and changes only the witness, the scratch and a counter -/
 def TourPost (s : Srch) (i1 : Nat) (r : Bool × Srch) : Prop :=

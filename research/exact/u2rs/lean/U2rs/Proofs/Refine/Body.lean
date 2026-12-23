@@ -220,13 +220,13 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   have hnxv := nx_eq hdr hfv (hdE_ge hI).1 hi0 hi1 hnx
   have hauv : au.val = ax (Lean42.Spec.dir w st.H) := by rw [← hau', au_eq hdr hi2, hdn]
   rw [hdn] at hnxv
-  obtain ⟨hb, hNI, hK, -⟩ := tests_head W hS hN (nodeInv_st hI x) hge hd hauv hnxv ht hr hends hst hG1 hpush htests
+  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_head W hS hN (nodeInv_st hI x) hge hd hauv hnxv ht hr hends hst hG1 hpush htests
   have P := push_inv _ 0#i32 d t nx au (nodeInv_st hI x).inv.occ_len (nodeInv_st hI x).inv.cinf_len hpush
   have X := push_extra _ 0#i32 d t nx au hpush
   have hch : ChildOf s sc t d := by
     have := childOf P.frame X hK
     exact ⟨this.1, this.2, this.3, this.4, this.5, this.6, this.7⟩
-  refine ⟨sc, s4, s5, _, st1, hNI, e1H, e1T, hch, ?_, ⟨au, nx, sv, fchg, hpop⟩, ⟨au, pv, hok⟩⟩
+  refine ⟨sc, s4, s5, _, st1x, hNI, hxH.trans e1H, hxT.trans e1T, hch, ?_, ⟨au, nx, sv, fchg, hpop⟩, ⟨au, pv, hok⟩⟩
   change (if b = true then _ else _) = _ at hrec
   rw [if_pos hb] at hrec
   obtain ⟨i3, hi3, hrec⟩ := ok_bind_inv hrec
@@ -311,13 +311,13 @@ theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   have hdx : (d ^^^ 1#i32).val = (Lean42.Spec.dir w (47 - st.T) : Int) := by
     rw [xor1_rv d hdr.1 (by omega), hdn, rv_rv]
   rw [hdn] at hnxv
-  obtain ⟨hb, hNI, hK, -⟩ := tests_tail W hS hN (nodeInv_st hI x) hge hdx he6 hdr.1 hauv hnxv ht hr hends hst hG1 hpush htests
+  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_tail W hS hN (nodeInv_st hI x) hge hdx he6 hdr.1 hauv hnxv ht hr hends hst hG1 hpush htests
   have P := push_inv _ 1#i32 d t nx au (nodeInv_st hI x).inv.occ_len (nodeInv_st hI x).inv.cinf_len hpush
   have X := push_extra _ 1#i32 d t nx au hpush
   have hch : ChildOf s sc t d := by
     have := childOf P.frame X hK
     exact ⟨this.1, this.2, this.3, this.4, this.5, this.6, this.7⟩
-  refine ⟨sc, s4, s5, _, st1, hNI, e1H, e1T, hch, ?_, ⟨au, nx, sv, fchg, hpop⟩, ⟨au, pv, hok⟩⟩
+  refine ⟨sc, s4, s5, _, st1x, hNI, hxH.trans e1H, hxT.trans e1T, hch, ?_, ⟨au, nx, sv, fchg, hpop⟩, ⟨au, pv, hok⟩⟩
   change (if b = true then _ else _) = _ at hrec
   rw [if_pos hb] at hrec
   obtain ⟨i3, hi3, hrec⟩ := ok_bind_inv hrec
