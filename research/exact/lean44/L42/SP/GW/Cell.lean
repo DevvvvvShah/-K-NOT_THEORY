@@ -2,7 +2,7 @@
   L42.SP.GW.Cell — cells of the box, distances, the UInt32 distance `d3`, and bit masks.
 
   A cell is a packed point that the GW3 walk may use: an allowed point or the origin. Its three packed
-  coordinates p % 64, p / 64 % 64 and p / 4096 lie in [8, 56], [8, 56] and [3, 27], so a unit step `mv`
+  coordinates p % 64, p / 64 % 64 and p / 4096 lie in [5, 59], [5, 59] and [3, 28], so a unit step `mv`
   changes exactly one of them by one and `mdist` (the l1 distance of the packed coordinates) is a metric
   in which a step has length one. The GW3 code computes distances in UInt32 (`d3` of `ux`, `uy`, `uz`);
   for cells it equals `mdist`.
@@ -15,7 +15,7 @@ open Lean42.Spec L42
 /-! ## Cells -/
 
 def Box (p : Nat) : Prop :=
-  7 ≤ p % 64 ∧ p % 64 ≤ 57 ∧ 7 ≤ p / 64 % 64 ∧ p / 64 % 64 ≤ 57 ∧ 3 ≤ p / 4096 ∧ p / 4096 ≤ 28
+  5 ≤ p % 64 ∧ p % 64 ≤ 59 ∧ 5 ≤ p / 64 % 64 ∧ p / 64 % 64 ≤ 59 ∧ 3 ≤ p / 4096 ∧ p / 4096 ≤ 28
 
 theorem allowed_box {p : Nat} (h : allowed p = true) : Box p := by
   have hp : p < NS := by

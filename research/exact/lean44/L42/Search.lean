@@ -74,12 +74,12 @@ theorem mv_5 (p : Nat) : mv p 5 = p - 4096 := by simp [mv]
   absd (a % 64) (b % 64) + absd ((a / 64) % 64) ((b / 64) % 64) + absd (a / 4096) (b / 4096)
 
 /-- the points a vertex other than the origin may occupy: greater than the origin in (z, y, x) order and
-    inside the box |x|, |y| <= 25, z <= 25 (every vertex of a polygon of length <= 52 through the origin
-    lies in it) -/
+    inside the box |x|, |y| <= 27, z <= 24, the table of the Rust search (every vertex of a representative word of
+    length <= 52 lies in it, `vtx_VB`, `vtx_z8`) -/
 def allowedB (p : Nat) : Bool :=
   decide (p < NS) &&
   (decide (cz p > 0) || (decide (cz p = 0) && (decide (cy p > 0) || (decide (cy p = 0) && decide (cx p > 0))))) &&
-  decide ((cx p).natAbs ≤ 25) && decide ((cy p).natAbs ≤ 25) && decide (cz p ≤ 25)
+  decide ((cx p).natAbs ≤ 27) && decide ((cy p).natAbs ≤ 27) && decide (cz p ≤ 24)
 
 def allowedTab : Array Bool := Array.ofFn (n := NS) fun i => allowedB i.val
 

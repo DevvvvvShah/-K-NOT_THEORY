@@ -75,7 +75,7 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 |---|---|---|---|---|---|
 | A. any even N <= 50 | - | `01_any_N.md` | `Refine`, `WalkFinish`, `bridge` | - | done |
 | B. tau phase 2 | [`B_tau_plane.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/B_tau_plane.md) | `03_tau.md` s.4 | new `Proofs/Tau/Plane.lean` | - | done |
-| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | **taken**: this session, `claude/uproof-src` |
+| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | **taken** (`claude/uproof-src`): L42 box done; source switch next |
 | D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | free |
 | F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | free |
 | E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | free |
@@ -109,6 +109,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item C step 1: L42 cell box is now (27, 27, 24). The L42 tree is unchanged for N <= 50; finished `check42` runs are evidence for the old box only. `ci` build of `L42.SP.Main L42.Final` passes; U2rs not yet repaired, `L42.MathPath` not yet checked.
 - Tau phase 2 landed (`Tau/Plane.lean`); full build and bridge pass. Item C claimed.
 - Neon (chai314) added lemma plans for B to G in `plan/lemmas/`; names and sites spot-checked, not compiled.
 - Any even N (6 to 50) verified by a second build (u2rs, bridge, axioms) and on `claude/issues`.

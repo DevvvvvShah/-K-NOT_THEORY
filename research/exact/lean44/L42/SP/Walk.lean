@@ -267,9 +267,57 @@ theorem vtx_VB {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m : Nat} 
     · exact False.elim (hcoord (Or.inr (Or.inr (by clear d1 d2; omega))))
   exact ⟨⟨by omega, hx25, hy25, hz25⟩, hz0⟩
 
+/-! ## Axis counts, and the height of a representative word -/
+
+theorem countAxis_append (A : Nat) (l1 l2 : List Nat) :
+    countAxis A (l1 ++ l2) = countAxis A l1 + countAxis A l2 := by
+  unfold countAxis; rw [List.filter_append, List.length_append]
+
+theorem countAxis_single (A d : Nat) : countAxis A [d] = if axis d = A then 1 else 0 := by
+  unfold countAxis; by_cases h : axis d = A <;> simp [h]
+
+theorem countAxis_le (A : Nat) (l : List Nat) : countAxis A l ≤ l.length := List.length_filter_le _ _
+
+theorem countAxis_sum : ∀ (l : List Nat), (∀ d ∈ l, d < 6) →
+    countAxis 0 l + countAxis 1 l + countAxis 2 l = l.length
+  | [], _ => rfl
+  | d :: ds, h => by
+    have ih := countAxis_sum ds (fun e he => h e (List.mem_cons_of_mem _ he))
+    have hd : axis d < 3 := axis_lt (h d (List.mem_cons_self))
+    rw [show d :: ds = [d] ++ ds from rfl, countAxis_append, countAxis_append, countAxis_append,
+      countAxis_single, countAxis_single, countAxis_single, List.length_append]
+    simp only [List.length_singleton]
+    split <;> split <;> split <;> omega
+
+theorem tvz_count {w : List Nat} (h6 : ∀ d ∈ w, d < 6) : ∀ n, n ≤ w.length →
+    tv (fun t => (vtx w t).z) 0 n = (countAxis 2 (w.take n) : Int)
+  | 0, _ => by simp [tv, countAxis]
+  | n + 1, h => by
+    have ih := tvz_count h6 n (by omega)
+    have hd := dir_lt h6 n
+    have et : w.take (n + 1) = w.take n ++ [dir w n] := by
+      rw [List.take_succ, List.getElem?_eq_getElem (by omega)]
+      unfold dir
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl
+    rw [tv, ih, et, countAxis_append, countAxis_single, Nat.zero_add, vtx_succ (by omega)]
+    simp only [V3.add_z]
+    rcases six_cases hd with h | h | h | h | h | h <;> rw [h] <;> simp [unit, axis] <;> try omega
+
+/-- a representative word of at most 52 letters is at most 8 high -/
+theorem vtx_z8 {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m : Nat} (hm : m ≤ w.length) :
+    (vtx w m).z ≤ 8 := by
+  have h6 := hS.1.2.1
+  have hc := hS.2.2.2.1
+  have hsum := countAxis_sum w h6
+  have h := tv_path (fun t => (vtx w t).z) (a := 0) (t1 := m) (t2 := m) (n := w.length) (by omega) (by omega) (by omega)
+  rw [tvz_count h6 _ (by omega), List.take_length] at h
+  simp only [Nat.zero_add, vtx_zero, hS.1.2.2.1, V3.zero_z] at h
+  omega
+
 theorem allowed_vtx {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m : Nat} (h1 : 1 ≤ m)
     (h2 : m < w.length) : allowed (pk (vtx w m)) = true := by
   have hv := vtx_VB hS hN (Nat.le_of_lt h2)
+  have hz := vtx_z8 hS hN (Nat.le_of_lt h2)
   apply allowed_pk hv.inB (hS.2.1 m h1 h2) <;> (unfold VB at hv; omega)
 
 end L42.SP

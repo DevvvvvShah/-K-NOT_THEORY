@@ -96,8 +96,8 @@ theorem allowed_eq {p : Nat} (h : p < NS) : allowed p = allowedB p := by
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_ofFn, dif_pos h]
   rfl
 
-theorem allowed_pk {v : V3} (h : InB v) (hl : LexPos v) (hx : v.x.natAbs ≤ 25) (hy : v.y.natAbs ≤ 25)
-    (hz : v.z ≤ 25) : allowed (pk v) = true := by
+theorem allowed_pk {v : V3} (h : InB v) (hl : LexPos v) (hx : v.x.natAbs ≤ 27) (hy : v.y.natAbs ≤ 27)
+    (hz : v.z ≤ 24) : allowed (pk v) = true := by
   rw [allowed_eq (pk_lt h)]
   unfold allowedB
   rw [cx_pk h, cy_pk h, cz_pk h]

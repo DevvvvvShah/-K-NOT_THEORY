@@ -230,26 +230,6 @@ theorem tdW_succ (w : List Nat) (T : Nat) (hT : T < w.length) :
 
 /-! ## Axis counts -/
 
-theorem countAxis_append (A : Nat) (l1 l2 : List Nat) :
-    countAxis A (l1 ++ l2) = countAxis A l1 + countAxis A l2 := by
-  unfold countAxis; rw [List.filter_append, List.length_append]
-
-theorem countAxis_single (A d : Nat) : countAxis A [d] = if axis d = A then 1 else 0 := by
-  unfold countAxis; by_cases h : axis d = A <;> simp [h]
-
-theorem countAxis_le (A : Nat) (l : List Nat) : countAxis A l ≤ l.length := List.length_filter_le _ _
-
-theorem countAxis_sum : ∀ (l : List Nat), (∀ d ∈ l, d < 6) →
-    countAxis 0 l + countAxis 1 l + countAxis 2 l = l.length
-  | [], _ => rfl
-  | d :: ds, h => by
-    have ih := countAxis_sum ds (fun e he => h e (List.mem_cons_of_mem _ he))
-    have hd : axis d < 3 := axis_lt (h d (List.mem_cons_self))
-    rw [show d :: ds = [d] ++ ds from rfl, countAxis_append, countAxis_append, countAxis_append,
-      countAxis_single, countAxis_single, countAxis_single, List.length_append]
-    simp only [List.length_singleton]
-    split <;> split <;> split <;> omega
-
 theorem cntOf_eq {L1 L2 : List Nat} (h : ∀ A, countAxis A L1 = countAxis A L2) : cntOf L1 = cntOf L2 := by
   unfold cntOf; rw [h 0, h 1, h 2]
 
