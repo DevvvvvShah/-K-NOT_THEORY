@@ -27,7 +27,7 @@ Axioms: propext, Classical.choice, Quot.sound.
 | option | word hypothesis (`WordHyps`) |
 |---|---|
 | -crank | `FaceWord w` |
-| -lib (update and leaf test) | `Lib.LibWord w` (Survive, some `KnotClass T` with `T w`, `Irred w`, 8 <= length <= 48) |
+| -lib (update and leaf test) | `Lib.LibWord w` (Survive, some `KnotClass T` with `T w`, `Irred w`, 8 <= length <= 50) |
 
 As before, no Lean theorem links these hypotheses to `rcFast_survivor` (`L42.MathPath` is not built here).
 
