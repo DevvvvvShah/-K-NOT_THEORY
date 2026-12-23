@@ -5,6 +5,16 @@
 
 This directory supplements the execution notes in `../02_prime.md`–`../07_top.md` with a **lemma-level architecture** for every open item in `HANDOFF.md`, grounded in the exact Lean signatures currently on `claude/issues` (post-Item A, post-Prime phases 1–3, post-Tau phase 1, and post-`RangeCover`/`Campaign` skeleton).
 
+## Checked against the code (coordinator, at `698f92bf`)
+The lemma names, the `upd_tau_off` and `len50` sites, the zero callers of `gw_dominate_spec` and the absence of
+`bridge/port` copies of the patched `lean44` files were confirmed. The proof sketches and lemma statements were
+**not** compiled: treat them as a plan. Corrections:
+- `bridge/gen_cert.py` does not pin a binary hash. It takes `runner.u2rs.sha256` from the campaign file and keeps
+  the rows that match; check that hash against the frozen binary yourself before using a certificate (item G).
+- `Plane/FaceStep.lean` has one `s.c.selfc` hit, not two (item C).
+- Builds: never run a full `lake build` or Aeneas beside another one. Two single-module jobs are fine
+  (`lf.py` manages its slots).
+
 ---
 
 ## 1. Master Dependency DAG & Critical Path
@@ -58,7 +68,7 @@ flowchart TD
 
 ## 4. Agent Survival Kit (Lean 4.36 / Aeneas / 15 GB RAM)
 
-- **Fast iteration loop**: Never run `lake build` while editing a lemma. Use `tools/leanfast/lf.py check <File> <decl> -g` per lemma → `lf.py file <File>` → `lf.py verify --one <File>` → `lf.py sweep` after wide refactors. Reserve `lake build U2rs` and `cd bridge && lake build` for final verification, and **never run two Lean/Aeneas builds concurrently** (15 GB RAM ceiling).
+- **Fast iteration loop**: Never run `lake build` while editing a lemma. Use `tools/leanfast/lf.py check <File> <decl> -g` per lemma → `lf.py file <File>` → `lf.py verify --one <File>` → `lf.py sweep` after wide refactors. Reserve `lake build U2rs` and `cd bridge && lake build` for final verification, and never run two full builds, or any build beside Aeneas (15 GB RAM ceiling).
 - **48-field `Srch` record hygiene**:
   - Recursive frame equalities (`s1 = { s with f := s1.f, ... }`) fail `rw`/`subst` with `motive is not type correct` — always `generalize s1.f = x1 at e ⊢` for each listed field before `subst e` (see `Tau/Ray.lean:142` or `Plane/Undo.lean:restore_put`).
   - If `simp` or `omega` stalls on a goal containing `Srch`, `clear` unfolded monadic/record hypotheses or extract scalar facts (`have := ...`) before calling `omega`.

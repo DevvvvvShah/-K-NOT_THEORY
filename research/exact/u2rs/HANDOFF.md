@@ -26,7 +26,8 @@ finished runs for every even length below it, with any options the theorem allow
 ## Read these, in this order
 1. [`CLAUDE.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/CLAUDE.md): rules and how to check Lean.
 2. [`u2rs/plan/SPEC.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/SPEC.md): required scope. All rules must be proved.
-3. This file, then the plan file of your item (all in [`u2rs/plan/`](https://github.com/srinjoysom11/-K-NOT_THEORY/tree/claude/issues/research/exact/u2rs/plan)).
+3. This file, then for your item: **the lemma plan in `plan/lemmas/`** (newest, start there; its index is
+   [`README.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/README.md)) and the older notes it refers to (all in [`u2rs/plan/`](https://github.com/srinjoysom11/-K-NOT_THEORY/tree/claude/issues/research/exact/u2rs/plan)).
 4. [`u2rs/PROOF_STATUS.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/PROOF_STATUS.md): what each theorem covers.
 
 `PROOF_PLAN.md`, `SPRINT.md`, `N52_UPGRADE.md` and `plan/HIGH_LEVEL.md` under `u2rs/` are history: do not plan from them.
@@ -68,17 +69,28 @@ Proved and on `claude/issues`:
       kernel theorem as a hypothesis).
 
 ## Open items
-| Item | Instructions (`u2rs/plan/`) | Files | Needs | State |
-|---|---|---|---|---|
-| A. any even N <= 50 | `01_any_N.md` | `Proofs/Refine`, `Proofs/WalkFinish`, `bridge` | - | done |
-| B. tau phase 2 | `03_tau.md` section 4 | new `Proofs/Tau/Plane.lean` | - | **taken**: branch `claude/uproof-tau1` |
-| C. switch source to `a5a24329` + L42 box | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B merged; nobody else building (about 10 GB) | free |
-| D. prime phase 4 | `02_prime.md` | `Proofs/Refine` | C | free |
-| E. tau phases 3, 4 | `03_tau.md` | `Refine/Restore`, `TestsGw`, top | B, C, D | free |
-| F. N = 52 (32-step walk) | `05_n52_smallN.md` parts A and D | walk proofs, bounds | C | free; parts B, C (small N) are not needed |
-| G. final theorem, range certificates | `07_top.md` (first: discharge `FinishedRange.kernel`) | `bridge` | D, E, F | free |
+Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 
-The line numbers in the plan files are old: search by name. Plans mention `ship-fast`: use `claude/issues`.
+| Item | Lemma plan (`plan/lemmas/`) | Older notes (`plan/`) | Files | Needs | State |
+|---|---|---|---|---|---|
+| A. any even N <= 50 | - | `01_any_N.md` | `Refine`, `WalkFinish`, `bridge` | - | done |
+| B. tau phase 2 | [`B_tau_plane.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/B_tau_plane.md) | `03_tau.md` s.4 | new `Proofs/Tau/Plane.lean` | - | **taken**: `claude/uproof-tau1` |
+| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | free |
+| D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | free |
+| F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | free |
+| E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | free |
+| F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | free |
+| G. final theorem, certificates | [`G_top_bridge_certs.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/G_top_bridge_certs.md) | `07_top.md` | `Refine/Kernel.lean`, `bridge` | E, F-D | free |
+
+Rules that hold across items:
+- `IsTask` and `PathNode` must not depend on the configuration `c` (ranges from different calls are joined).
+- A function that increments a statistics counter gets a partial spec, not a total one.
+- Never edit `Funs.lean`, `Types.lean` or `*Gen.lean` by hand; `*Gen.lean` comes from `tools/leanfast/gwframes.py`.
+- Never run a full `lake build` or Aeneas beside another one.
+- The Rust source is frozen at `a5a24329` (confirmed by chai314). Production uses `gwk` 8 at N=50, 9 at N=52,
+  `split` 12; the proof keeps both generic.
+
+The line numbers in the older notes are stale: search by name. They mention `ship-fast`: use `claude/issues`.
 
 ## Traps
 - The deployed binaries are built from `a5a24329`; our translated source differs (`selfc`, box height, a counter).
@@ -97,6 +109,7 @@ The line numbers in the plan files are old: search by name. Plans mention `ship-
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Neon (chai314) added lemma plans for B to G in `plan/lemmas/`; names and sites spot-checked, not compiled.
 - Any even N (6 to 50) verified by a second build (u2rs, bridge, axioms) and on `claude/issues`.
 - Any even N from 6 to 50 merged (`opts_any_n`, `lower_bound_of_finished`).
 - Item A (`claude/uproof-anyN`, includes `claude/issues` a69ae474): `campaign_misses_nothing_opts` for every N from 6 to 50 with any split, `walk_hi + 2 <= N` or `walk_hi < 8`; bridge's `lower_bound_of_campaigns` clash resolved by naming the new theorem `lower_bound_of_finished`. Checked: both builds, the three standard axioms. Left: merge into `claude/issues`; N = 8-14 under rcFast `walk_hi` and N = 52 (item F); prime and tau wiring (D, E).

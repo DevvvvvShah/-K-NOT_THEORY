@@ -24,7 +24,7 @@ Iterate with leanfast, not with `lake build` or whole-file `lake env lean`.
   can take many minutes. Build the dependencies once, or copy `u2rs/lean/.lake` and `lean44/ci/.lake` from an
   up-to-date worktree, before starting the edit loop.
 - After a change that breaks many files, run `sweep` first; `lake build` stops at the first failing module.
-- `check` needs the imports already built. It manages its own slots; keep `lake build` to two at once on a 4-core machine.
+- `check` needs the imports already built. It manages its own slots; run one full `lake build` at a time, never beside Aeneas.
 - A full-file check of a big proof file takes minutes (WalkDfs/Sound: 134 s against 10 s for one lemma).
 
 ## Shared PR
