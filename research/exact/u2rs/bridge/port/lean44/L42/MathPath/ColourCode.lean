@@ -1366,7 +1366,7 @@ theorem enc_inj (q : L42.Col.LQ) (S : Fin q.k → Fin q.k → ZMod q.p) (hS : LQ
       (xa (codeS cs) hc x a ⟨j, hj⟩).val = (xa (codeS cs) hc y a ⟨j, hj⟩).val := by
     intro a ha j hj
     have := congrArg (fun l => l.getD (a * q.k + j) 0) h
-    simp only at this
+    beta_reduce at this
     rw [ccEnc_getD q _ cs.length a j ha hj, ccEnc_getD q _ cs.length a j ha hj] at this
     exact this
   have hxa : ∀ a (ha : a < cs.length), xa (codeS cs) hc x a = xa (codeS cs) hc y a := by
