@@ -285,8 +285,6 @@ theorem upd_tau_pspec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 
     refine PSpec.bind_spec (P := fun i : Std.Usize => i.val = s.nobs.val + 1) (by step as ⟨y, hy⟩; omega) (fun i7 hi7 => ?_)
     have hi7le : i7.val ≤ 224 := by omega
     have hnn1le : nn1.val ≤ 224 := by omega
-    have hv2s : v2 = v1.set s.nobs o3 := by rw [hv2, hback2]
-    have hv3s : v3 = s.pend.set t (a2.set nn i6) := by rw [hv3, hback3, hback4]
     set v2 := back2 o3 with hv2
     set v3 := back3 (back4 i6) with hv3
     have hv2s : v2 = v1.set s.nobs o3 := by rw [hv2, hback2]
