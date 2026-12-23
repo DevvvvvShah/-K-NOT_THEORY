@@ -44,6 +44,18 @@ How it works (for the options still to come, e.g. tau, which also adds obligatio
 prime, stair, plane4, face together with prime (the preset), tau 1 (tauz, tauax), aotc and aotp together with
 prime, N other than 48.
 
+## Next concrete lemma for prime (claude/uproof-wire3)
+Done: `Plane.closing_step` (Proofs/Plane/Closing.lean): at the node of `w` with one letter missing, `plane_step` with the
+closing letter leaves `cdef` zero and `plane_undo` gives the state back (hypotheses `Book`, `Rep`, chain of `w`).
+Next, in order:
+1. `closing` with prime: lift `closing_step` + `leaf` (leaf keeps crs, cmn, cmx, cdef) to `ClosingFinds` in
+   Refine/LeafNode.lean.
+2. `Main.DfsRestore` lacks crs, cmn, cmx, badl, runm: add them (with prime on they are restored by `step_prime_out`
+   via `RestoresS`), which needs `Book` in the invariant of `Refine.kept_sound`.
+3. `NodeInv`: replace `cdef0` by `prime = true → Book ∧ StairB ∧ StairW ∧ Reach` (else `cdef0`); add `zr4 = 0` while tau
+   is off.  `WordHyps.prime`: `IsPolygon`, `PlaneOK`, `OuterRulesP`, `Plane4OK`, all z >= 0.
+4. body_head/body_tail: `prime_sound_stair` in place of `prime_in_off`; tests: `face_sound` in place of `face_frame`.
+
 ## What blocks each
 - aotc, aotp with prime: `cdef <= gq` (from `owed_spec`) must replace `NodeInv.cdef0`, and `PlaneState` must be
   derived (`planeState_of_rules`).  `PreOK`, `MultiOK` are done (Refine/GapOK.lean: `ObWF.mask` gives `c1`, `cm`).
