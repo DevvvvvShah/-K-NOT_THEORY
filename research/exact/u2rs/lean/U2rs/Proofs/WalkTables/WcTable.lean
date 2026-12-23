@@ -86,8 +86,8 @@ theorem wc_prep_spec (s : Srch)
   obtain ⟨⟨a63, fb5⟩, hfb5, hok⟩ := bind_eq_ok hok
   obtain ⟨a64, ha64, hok⟩ := bind_eq_ok hok
   obtain ⟨res1, hl1, hok⟩ := bind_eq_ok hok
-  have himut : ∀ (arr : Array (Array Std.I32 64#usize) 3#usize) (idx : Std.Usize) (hidx : idx.val < 3)
-      (a_in a_out : Array Std.I32 64#usize) (fb : Array Std.I32 64#usize → Array (Array Std.I32 64#usize) 3#usize),
+  have himut : ∀ (arr : Array (Array Std.I32 1024#usize) 3#usize) (idx : Std.Usize) (hidx : idx.val < 3)
+      (a_in a_out : Array Std.I32 1024#usize) (fb : Array Std.I32 1024#usize → Array (Array Std.I32 1024#usize) 3#usize),
       Array.index_mut_usize arr idx = ok (a_in, fb) →
       fb a_out = arr.set idx a_out := by
     intro arr idx hidx a_in a_out fb h
@@ -96,7 +96,7 @@ theorem wc_prep_spec (s : Srch)
     replace h := Aeneas.Std.Result.ok_injective h
     rw [Prod.mk.injEq] at h
     rw [← h.2]
-  have hupd0 : ∀ (arr : Array Std.I32 64#usize) (v : Std.I32) (arr' : Array Std.I32 64#usize),
+  have hupd0 : ∀ (arr : Array Std.I32 1024#usize) (v : Std.I32) (arr' : Array Std.I32 1024#usize),
       Array.update arr 0#usize v = ok arr' → (arr'.val[0]!).val = v.val := by
     intro arr v arr' h
     have heq := (ok_of_spec (Aeneas.Std.Array.update_spec arr 0#usize v (by simp)) h :)
@@ -174,12 +174,19 @@ private theorem trav_eq_ok {c0 ct l h r : Std.I32}
     step*; all_goals omega
   exact (ok_of_spec hs hok :)
 
+private theorem usize_and_1023_val (z : Std.Usize) : (z &&& 1023#usize).val = z.val % 1024 := by
+  have h1 : (z &&& 1023#usize).val = z.val &&& (1023#usize).val := by
+    show (z &&& 1023#usize).bv.toNat = z.bv.toNat &&& (1023#usize).bv.toNat
+    rw [UScalar.bv_and, BitVec.toNat_and]
+  have h63 : (1023#usize).val = 1023 := by scalar_tac
+  rw [h1, h63]; simpa using Nat.and_two_pow_sub_one_eq_mod z.val 10
+
 set_option maxHeartbeats 2000000 in
 /-- `wc_pass` returns `true` whenever the clamped per-axis `trav` estimates and `aot_l` bounds
 are all dominated by valid DMON5 final counts `(F0, F1, F2)` with `F0 + F1 + F2 - sum(cnt) ≤ w_r`
 and `F0 + F1 + F2 ≤ s.c.n`. -/
 theorem wc_pass_spec (s : Srch) (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32)
-    (hr : 0 ≤ r.val ∧ r.val < 131072) (hfull : s.gw.w_full.val < 64)
+    (hr : 0 ≤ r.val ∧ r.val < 131072) (hfull : s.gw.w_full.val < 1024)
     (htx : -100 ≤ s.gw.w_tx.val ∧ s.gw.w_tx.val ≤ 100)
     (hty : -100 ≤ s.gw.w_ty.val ∧ s.gw.w_ty.val ≤ 100)
     (htz : -100 ≤ s.gw.w_tz.val ∧ s.gw.w_tz.val ≤ 100)
@@ -223,6 +230,34 @@ theorem wc_pass_spec (s : Srch) (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32)
   try simp only [lift, bind_ok] at hok
   obtain ⟨i1, hi1, hok⟩ := bind_eq_ok hok
   obtain ⟨i3, hi3, hok⟩ := bind_eq_ok hok
+  have hGK : u2rs.cfg.GWKN = ok 1024#usize := by
+    have hs : u2rs.cfg.GWKN ⦃ r => r = 1024#usize ⦄ := by
+      unfold u2rs.cfg.GWKN u2rs.cfg.GWKMAX
+      step as ⟨r, hr⟩
+      · cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *]
+      apply UScalar.eq_of_val_eq
+      rw [hr, Nat.shiftLeft_eq]
+      have h3 : (1024#usize : Std.Usize).val = 1024 := by scalar_tac
+      rw [h3]
+      cases System.Platform.numBits_eq <;> simp [Usize.size, Usize.numBits, *]
+    cases h : u2rs.cfg.GWKN with
+    | ret z => rw [h] at hs; simp [WP.spec_ok] at hs; rw [hs]
+    | vis e k => rw [h] at hs; simp at hs
+    | div => rw [h] at hs; simp at hs
+  have hGK1 : (1024#usize : Std.Usize) - 1#usize = ok 1023#usize := by
+    have h := UScalar.sub_equiv (1024#usize : Std.Usize) 1#usize
+    cases hc : (1024#usize : Std.Usize) - 1#usize with
+    | ret z =>
+      rw [hc] at h
+      refine congrArg ok (UScalar.eq_of_val_eq ?_)
+      have h1 : (1024#usize : Std.Usize).val = 1024 := by scalar_tac
+      have h2 : (1#usize : Std.Usize).val = 1 := by scalar_tac
+      have h3 : (1023#usize : Std.Usize).val = 1023 := by scalar_tac
+      have := h.2.1; omega
+    | vis e k =>
+      rw [hc] at h; simp at h
+    | div => rw [hc] at h; simp at h
+  simp only [hGK, hGK1, bind_ok] at hok
   obtain ⟨i8, hi8, hok⟩ := bind_eq_ok hok
   obtain ⟨i9, hi9, hok⟩ := bind_eq_ok hok
   obtain ⟨i10, hi10, hok⟩ := bind_eq_ok hok
@@ -295,12 +330,12 @@ theorem wc_pass_spec (s : Srch) (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32)
   have hi3v : i3.val = a2.val / 1024 := by simpa using u32_shr_eq_ok a2 i3 10#i32 (by decide) hi3
   have haz_v : (UScalar.hcast IScalarTy.I32 (i3 &&& 31#u32)).val = (((a2.val / 1024) % 32 : Nat) : Int) := by
     rw [u32_hcast_i32_val _ (by rw [u32_and_31_val]; omega), u32_and_31_val, hi3v]
-  set rem_u : Std.Usize := UScalar.cast .Usize (s.gw.w_full &&& ~~~ m2) &&& 63#usize
+  set rem_u : Std.Usize := UScalar.cast .Usize (s.gw.w_full &&& ~~~ m2) &&& 1023#usize
   have hrem_v : rem_u.val = U2rs.WalkHK.rest s.gw.w_full.val m2.val := by
     dsimp only [rem_u]
-    rw [usize_and_63_val, u32_cast_usize_val, u32_and_not_eq_rest s.gw.w_full m2 hfull]
+    rw [usize_and_1023_val, u32_cast_usize_val, u32_and_not_eq_rest10 s.gw.w_full m2 hfull]
     exact Nat.mod_eq_of_lt (lt_of_le_of_lt (U2rs.WalkHK.rest_le _ _) hfull)
-  have hrem_lt : rem_u.val < 64 := by rw [hrem_v]; exact lt_of_le_of_lt (U2rs.WalkHK.rest_le _ _) hfull
+  have hrem_lt : rem_u.val < 1024 := by rw [hrem_v]; exact lt_of_le_of_lt (U2rs.WalkHK.rest_le _ _) hfull
   have hcnt0 : i8 = s.cnt.val[0]! := by
     rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec s.cnt 0#usize (by simp)) hi8, ← gb _ _ (by simp)]
     rfl
@@ -319,8 +354,8 @@ theorem wc_pass_spec (s : Srch) (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32)
   have haot2 : i40 = s.aot_l.val[2]! := by
     rw [ok_of_spec (Aeneas.Std.Array.index_usize_spec s.aot_l 2#usize (by simp)) hi40, ← gb _ _ (by simp)]
     rfl
-  have hwc_read : ∀ (tbl : Array (Array Std.I32 64#usize) 3#usize) (q : Std.Usize) (hq : q.val < 3)
-      (row : Array Std.I32 64#usize) (val : Std.I32),
+  have hwc_read : ∀ (tbl : Array (Array Std.I32 1024#usize) 3#usize) (q : Std.Usize) (hq : q.val < 3)
+      (row : Array Std.I32 1024#usize) (val : Std.I32),
       Array.index_usize tbl q = ok row → Array.index_usize row rem_u = ok val →
       val = (tbl.val[q.val]!).val[U2rs.WalkHK.rest s.gw.w_full.val m2.val]! := by
     intro tbl q hq row val h1 h2

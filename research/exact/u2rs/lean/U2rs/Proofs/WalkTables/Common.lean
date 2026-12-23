@@ -280,6 +280,27 @@ theorem u32_and_not_eq_rest (a b : Std.U32) (ha : a.val < 64) :
         (Nat.pow_le_pow_right (by omega) (by omega)))
     rw [ha_f, hl_f]; rfl
 
+theorem u32_and_not_eq_rest10 (a b : Std.U32) (ha : a.val < 1024) :
+    (a &&& ~~~ b).val = U2rs.WalkHK.rest a.val b.val := by
+  apply Nat.eq_of_testBit_eq
+  intro k
+  rw [U2rs.WalkHK.testBit_rest]
+  by_cases hk : k < 32
+  · show (a &&& ~~~ b).bv.getLsbD k = (a.val.testBit k && !b.val.testBit k)
+    rw [UScalar.bv_and, BitVec.getLsbD_and]
+    have hnot : (~~~ b).bv.getLsbD k = !b.bv.getLsbD k := by
+      have : (~~~ b).bv = ~~~ b.bv := rfl
+      rw [this, BitVec.getLsbD_not, decide_eq_true hk, Bool.true_and]
+    rw [hnot]; rfl
+  · have ha_f : a.val.testBit k = false :=
+      Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (by omega : a.val < 2 ^ 10)
+        (Nat.pow_le_pow_right (by omega) (by omega)))
+    have hnb : UScalarTy.U32.numBits = 32 := rfl
+    have hl_f : (a &&& ~~~ b).val.testBit k = false :=
+      Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (a &&& ~~~ b).bv.isLt
+        (Nat.pow_le_pow_right (by omega) (by omega)))
+    rw [ha_f, hl_f]; rfl
+
 /-- Clearing the lowest set bit (`b &&& (b - 1)`) strictly decreases `b.val` and preserves every
 set bit strictly above `trailing_zeros b`. -/
 theorem u64_clear_lsb (b b1 : Std.U64) (n : Std.U32)
