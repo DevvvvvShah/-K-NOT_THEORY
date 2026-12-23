@@ -32,21 +32,24 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   /-- `-selfc` off and the default obligation cap and selection (`-gwk 6 -gwsel 0`): the walk proofs
   (`WalkDfs.Sound`, `gw_dominate_spec`) assume them, so `WalkFinish` need only hold for these -/
   selfc : c.selfc = false
-  gwk : c.gwk = u2rs.cfg.GWKU
-  gwsel : c.gwsel = 0#i32
+  /-- `-gwk K` at most `GWKMAX = 10`; any `-gwsel` -/
+  gwk : c.gwk.val ≤ 10
   tour : c.tour = false
   ax1d : c.ax1d = false
   pre1 : c.pre1 = false
   w3inc : c.w3inc = 2#i32
   walk : c.walk = true
   walk_lo : c.walk_lo = 8#i32
-  walk_hi : c.walk_hi = 26#i32
+  walk_hi : c.walk_hi.val ≤ 30
   gwlim : c.gwlim = 100000#u64
 
 /-- the options of the campaign: `Opts` (what the refinement needs) with every `rcFast` addition off -/
 structure Campaign (c : u2rs.cfg.Cfg) : Prop extends Opts c where
   cycleaf : c.cycleaf = false
   reduce : c.reduce = false
+  gwk6 : c.gwk = u2rs.cfg.GWKU
+  gwsel : c.gwsel = 0#i32
+  walk_hi26 : c.walk_hi = 26#i32
 
 /-- the hypotheses on the representative word, one per option of `rcFast` that needs one; each is asked for only when
 the option is on -/
@@ -101,7 +104,7 @@ structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.S
   ray : s.rayidx.val = -1
   hli : li.val = st.H + st.T
   hr1 : r1.val = (48 - st.H - st.T : Int)
-  range : 8 ≤ r1.val ∧ r1.val ≤ 26
+  range : 8 ≤ r1.val ∧ r1.val ≤ 30
   ends : 1 ≤ st.H ∧ 1 ≤ st.T
   pend : Aot.PendRel s li nn st.pend
   /-- `update2` clears the flag of the row before the walk; without this, a walk that stops early could leave an old

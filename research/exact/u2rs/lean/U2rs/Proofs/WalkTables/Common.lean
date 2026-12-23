@@ -232,7 +232,7 @@ theorem u64_shr_eq_ok (x r : Std.U64) (k : Std.I32) (hk : 0 ≤ k.val ∧ k.val 
     step*; all_goals first | scalar_tac | (try rw [Nat.shiftRight_eq_div_pow]; omega)
   exact ok_of_spec (P := fun y : Std.U64 => y.val = x.val / 2 ^ k.val.toNat) hs h
 
-theorem usize_and_not_eq_rest (a b : Std.Usize) (ha : a.val < 64) :
+theorem usize_and_not_eq_rest (a b : Std.Usize) (ha : a.val < 1024) :
     (a &&& ~~~ b).val = U2rs.WalkHK.rest a.val b.val := by
   apply Nat.eq_of_testBit_eq
   intro k
@@ -241,7 +241,7 @@ theorem usize_and_not_eq_rest (a b : Std.Usize) (ha : a.val < 64) :
     cases System.Platform.numBits_eq with
     | inl h => right; simpa [UScalarTy.numBits] using h
     | inr h => left; simp only [UScalarTy.numBits]; omega
-  have hnb : 6 ≤ UScalarTy.Usize.numBits := by omega
+  have hnb : 10 ≤ UScalarTy.Usize.numBits := by omega
   by_cases hk : k < UScalarTy.Usize.numBits
   · show (a &&& ~~~ b).bv.getLsbD k = (a.val.testBit k && !b.val.testBit k)
     rw [UScalar.bv_and, BitVec.getLsbD_and]
@@ -252,7 +252,7 @@ theorem usize_and_not_eq_rest (a b : Std.Usize) (ha : a.val < 64) :
     rw [hnot]
     rfl
   · have ha_f : a.val.testBit k = false :=
-      Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (by omega : a.val < 2 ^ 6)
+      Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (by omega : a.val < 2 ^ 10)
         (Nat.pow_le_pow_right (by omega) (by omega)))
     have hl_f : (a &&& ~~~ b).val.testBit k = false :=
       Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (a &&& ~~~ b).bv.isLt

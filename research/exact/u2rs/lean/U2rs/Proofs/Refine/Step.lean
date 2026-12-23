@@ -275,9 +275,11 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       unfold wiRow
       rw [hwi4 j hj, if_neg hne, hwd4]
   · rw [hc4.walk_lo] at hlo
-    rw [hc4.walk_hi] at hhi
     have hlo' : 8 ≤ r1.val := hlo
-    have hhi' : r1.val ≤ 26 := hhi
+    have hhi' : r1.val ≤ 30 := by
+      have a : r1.val ≤ s5.c.walk_hi.val := hhi
+      have b : s5.c.walk_hi.val ≤ 30 := hc4.walk_hi
+      omega
     have hAW : AtWalk w s5 (occ0.set! nx true) st1 r1 t nn4 := {
       surv := hS, len := hN, good := hG
       rel := rel_congr hR4 rfl

@@ -351,7 +351,7 @@ private theorem arr3_get_ne {α : Type} [Inhabited α] (v : Array α 3#usize) (a
 set_option maxHeartbeats 4000000 in
 /-- Full unconditional proof of `wc_prep_spec` (no `WcPrepLoop0Spec` or `WcPrepLoop1Spec` hypotheses). -/
 theorem wc_prep_spec_uncond (s : u2rs.search.Search)
-    (hm : s.gw.w_m.val ≤ 64) (hk : s.gw.w_k.val ≤ 6) (hfull : s.gw.w_full.val < 2 ^ s.gw.w_k.val)
+    (hm : s.gw.w_m.val ≤ 64) (hk : s.gw.w_k.val ≤ 10) (hfull : s.gw.w_full.val < 2 ^ s.gw.w_k.val)
     (hcoords : ∀ i < s.gw.w_m.val,
       ((s.gw.w_x.val[i / 16]!).val[i % 16]!).val = L42.cx (s.gw.w_cell.val[i]!).val.toNat ∧
       ((s.gw.w_y.val[i / 16]!).val[i % 16]!).val = L42.cy (s.gw.w_cell.val[i]!).val.toNat ∧
@@ -606,7 +606,7 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
           Nat.testBit_eq_false_of_lt (lt_of_lt_of_le hrm_lt_pow (Nat.pow_le_pow_right (by omega) (by omega)))
         rw [hrem_bit] at hf; cases hf
       have hrm_lt64 : rem.val < 1024 := lt_of_lt_of_le hrm_lt_pow (by
-        have : 2 ^ s2.gw.w_k.val ≤ 2 ^ 6 := Nat.pow_le_pow_right (by omega) (by omega)
+        have : 2 ^ s2.gw.w_k.val ≤ 2 ^ 10 := Nat.pow_le_pow_right (by omega) (by omega)
         omega)
       have htz_lt8 : tz'.val < 10 := by omega
       have hr0_lt : (rem &&& rm1).val < rem.val :=

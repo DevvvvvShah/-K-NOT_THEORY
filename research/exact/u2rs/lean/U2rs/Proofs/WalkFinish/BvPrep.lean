@@ -72,7 +72,7 @@ theorem min_chunk_ok (acc d : Array Std.I16 16#usize) (v : Std.I16) {res : Array
 
 /-- one site of the Held-Karp step -/
 theorem bv_site_ok (self : Srch) (acc : Array (Array Std.I16 16#usize) 4#usize) (s j nv : Std.Usize)
-    (hs : s.val < 64) {res : Array (Array Std.I16 16#usize) 4#usize}
+    (hs : s.val < 1024) {res : Array (Array Std.I16 16#usize) 4#usize}
     (h : u2rs.gw3.Search.bv_site self acc s j nv = ok res) :
     ∀ c < 4, ∀ l < 16, lane res c l =
       if (self.gw.w_cov.val[j.val]!).val &&& s.val ≠ 0 ∧ c < nv.val then
@@ -183,7 +183,7 @@ theorem bv_site_ok (self : Srch) (acc : Array (Array Std.I16 16#usize) 4#usize) 
   · rw [if_neg hcn, if_neg (fun h => hcn h.2)]
 
 /-- the row of the set `s`: non-negative, and no more than going on from any site that meets `s` -/
-theorem bv_row_ok (self : Srch) (s m nv : Std.Usize) (hs : s.val < 64)
+theorem bv_row_ok (self : Srch) (s m nv : Std.Usize) (hs : s.val < 1024)
     (hd : ∀ j < m.val, ∀ c < 4, c < nv.val → ∀ l < 16, 0 ≤ lane (self.gw.w_d.val[j]!) c l)
     (hb : ∀ j < m.val, (self.gw.w_cov.val[j]!).val &&& s.val ≠ 0 →
       0 ≤ lane (self.gw.w_bv.val[U2rs.WalkHK.rest s.val (self.gw.w_cov.val[j]!).val]!) (j / 16) (j % 16))
@@ -249,7 +249,7 @@ theorem bv_row_ok (self : Srch) (s m nv : Std.Usize) (hs : s.val < 64)
     exact ⟨hnn, fun j' hj' => hrec j' (by omega)⟩
 
 /-- **`w_prep_bv_loop0`** fills the rows `1 .. full` of the Held-Karp table -/
-theorem loop0_ok (s4 : Srch) (m full nv : Std.Usize) (hfull : full.val < 64) (hnv : nv.val ≤ 4)
+theorem loop0_ok (s4 : Srch) (m full nv : Std.Usize) (hfull : full.val < 1024) (hnv : nv.val ≤ 4)
     (hcov : m.val ≤ nv.val * 16)
     (hd : ∀ j < m.val, ∀ c < 4, c < nv.val → ∀ l < 16, 0 ≤ lane (s4.gw.w_d.val[j]!) c l)
     (hb0 : ∀ l < m.val, 0 ≤ lane (s4.gw.w_bv.val[0]!) (l / 16) (l % 16))
@@ -346,8 +346,8 @@ theorem loop0_ok (s4 : Srch) (m full nv : Std.Usize) (hfull : full.val < 64) (hn
 /-- what `w_prep_bv` needs of the site table -/
 structure SitesOk (s : Srch) : Prop where
   hm : s.gw.w_m.val ≤ 64
-  hk : s.gw.w_k.val ≤ 6
-  hfull : s.gw.w_full.val < 64
+  hk : s.gw.w_k.val ≤ 10
+  hfull : s.gw.w_full.val < 1024
   hbv_len : s.gw.w_full.val < s.gw.w_bv.val.length
   hbr_len : s.gw.w_full.val < s.gw.w_br.val.length
   hd_len : s.gw.w_m.val ≤ s.gw.w_d.val.length
@@ -465,7 +465,7 @@ theorem w_prep_bv_ok (s : Srch) (H : SitesOk s) {s' : Srch} (hok : u2rs.gw3.Sear
       split <;> omega
   obtain ⟨hs4e, hbv4_len, hb0⟩ := prep_b0_spec s3 s4 s.gw.w_m
     (fun l hl => by rw [hs3e, hs2e, hs1e]; exact hst_nn l hl) hs4
-  have hfull64 : (UScalar.cast UScalarTy.Usize s.gw.w_full).val < 64 := by rw [hfull_v]; exact hfull
+  have hfull64 : (UScalar.cast UScalarTy.Usize s.gw.w_full).val < 1024 := by rw [hfull_v]; exact hfull
   have hd4 : s4.gw.w_d = s3.gw.w_d := by rw [hs4e]
   obtain ⟨hs5e, hbv5_len, hbv0_eq, hbv_nn, hbv_rec⟩ := loop0_ok s4 s.gw.w_m _ nv hfull64 hnv_bounds.1 hnv_bounds.2
     (by rw [hd4]; exact hd3) (fun l hl => (hb0 l hl).1) hs5

@@ -1,3 +1,4 @@
+import U2rs.Proofs.Select.Select
 import U2rs.Proofs.WalkFinish.Finish2
 import U2rs.Proofs.WalkFinish.Cells
 import U2rs.Proofs.WalkFinish.Sites
@@ -32,7 +33,7 @@ def EntCond (x : Srch) (q R_rem : Nat) : Prop :=
 structure GapT (w : List Nat) (st : L42.St) (s : Srch) (kk : Nat) (x : Srch) : Prop where
   hd : x.hd.val = (st.hdE : Int)
   tl : x.tl.val = (st.tlE : Int)
-  hkk : kk ≤ 6
+  hkk : kk ≤ 10
   hm : x.gw.w_m.val ≤ 64
   hk : x.gw.w_k.val = kk
   hfull : x.gw.w_full.val = 2 ^ kk - 1
@@ -63,7 +64,7 @@ structure GapT (w : List Nat) (st : L42.St) (s : Srch) (kk : Nat) (x : Srch) : P
     (x.gw.w_cell.val[j]!).val.toNat = gapV w st t ∧ (x.gw.w_cov.val[j]!).bv.getLsbD o = true ∧
     (x.gw.w_ob.val[o]!).bv.getLsbD j = true
 
-theorem shl_u32_pow (k : Std.Usize) (hk : k.val ≤ 6) {r : Std.U32} (h : 1#u32 <<< k = ok r) :
+theorem shl_u32_pow (k : Std.Usize) (hk : k.val ≤ 10) {r : Std.U32} (h : 1#u32 <<< k = ok r) :
     r.val = 2 ^ k.val := by
   have hs : 1#u32 <<< k ⦃ r => r.val = 2 ^ k.val ⦄ := by
     step as ⟨r, hr⟩
@@ -78,7 +79,7 @@ theorem used_loop_eq : u2rs.gw3.Search.gwalk3_body_loop1 = u2rs.gw3.Search.gwalk
 
 theorem gapLen_range {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {r1 : Std.I32} {li nn : Std.Usize}
     (hA : AtWalk w s occ st r1 li nn) :
-    r1.val = (gapLen w st : Int) ∧ 8 ≤ gapLen w st ∧ gapLen w st ≤ 26 ∧ st.H + st.T + gapLen w st = 48 := by
+    r1.val = (gapLen w st : Int) ∧ 8 ≤ gapLen w st ∧ gapLen w st ≤ 30 ∧ st.H + st.T + gapLen w st = 48 := by
   have h1 := hA.hr1
   have h2 := hA.range
   have h3 := hA.len
@@ -158,8 +159,8 @@ theorem gapT_atSites {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L
   have e1c : s1.c = s.c := by
     have a1 : Only.H s s1 := (Only.gw3_Search_gw_collect_k (Only.cl_H s) s_in _ _ _ hfr_in.1 _ hcol).2
     exact (fr_parts (s := s) (x := { s1 with cinf := s.cinf }) ⟨a1, rfl⟩).1
-  obtain ⟨hkkk, hkk6, -, hgw2, hkeep⟩ := gw_dominate_spec s1 k (by rw [hknn]; exact hP.hnp)
-    (by rw [e1c]; exact hA.cfg.gwk) (by rw [e1c]; exact hA.cfg.gwsel) hdom
+  obtain ⟨hkkk, hkk6, -, hgw2, hkeep⟩ := U2rs.Select.gw_dominate_spec_gen s1 k (by rw [hknn]; exact hP.hnp)
+    (by rw [e1c]; exact hA.cfg.gwk) hdom
   -- the preparation
   unfold WalkDfs.prep at hprep
   obtain ⟨i2, -, hprep⟩ := ok_bind_inv hprep

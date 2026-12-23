@@ -230,7 +230,7 @@ theorem wc_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hcfg : Opts s.c)
   have hde : gapV w st (gapLen w st) = st.tlE := WalkGap.gapV_end hS hN' hG
   have hfullv : x.gw.w_full.val = 2 ^ kk - 1 := T.hfull
   have hkk6 := T.hkk
-  have hpow : 2 ^ kk ≤ 64 := le_trans (Nat.pow_le_pow_right (by omega) hkk6) (by omega)
+  have hpow : 2 ^ kk ≤ 1024 := le_trans (Nat.pow_le_pow_right (by omega) hkk6) (by omega)
   have hrel48 : Rel s occ st w.length := by rw [hN]; exact hrel
   have hcnt : WalkGap.CntEq w st := WalkGap.cntEq_of_eq hG.c
   have hAot : WalkGap.AotLow w s :=

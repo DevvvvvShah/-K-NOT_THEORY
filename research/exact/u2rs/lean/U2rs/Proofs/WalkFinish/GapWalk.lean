@@ -48,12 +48,12 @@ theorem tableHyps : TableHyps := by
     · rename_i h2
       have h2' : 2 ≤ kk.val := h2
       have hsites' : SitesOk s4' := by
-        have hfv : s4.gw.w_full.val < 64 := by
+        have hfv : s4.gw.w_full.val < 1024 := by
           have := T4.hfull
-          have : 2 ^ kk.val ≤ 64 := le_trans (Nat.pow_le_pow_right (by omega) hkk6) (by omega)
+          have : 2 ^ kk.val ≤ 1024 := le_trans (Nat.pow_le_pow_right (by omega) hkk6) (by omega)
           have := Nat.two_pow_pos kk.val
           omega
-        refine ⟨T4.hm, by show s4.gw.w_k.val ≤ 6; rw [T4.hk]; exact hkk6, hfv, ?_, ?_, ?_, T4.cell_rng, T4.nodup,
+        refine ⟨T4.hm, by show s4.gw.w_k.val ≤ 10; rw [T4.hk]; exact hkk6, hfv, ?_, ?_, ?_, T4.cell_rng, T4.nodup,
           ?_, T4.st_nn, T4.coords⟩
         · show s4.gw.w_full.val < s4.gw.w_bv.val.length
           rw [hlens.2.1]; omega
@@ -108,7 +108,7 @@ theorem tableHyps : TableHyps := by
     rw [T2.hfull, T2.hk]
     have := Nat.two_pow_pos kk.val
     omega
-  obtain ⟨fr3, hwct⟩ := wc_prep_spec_uncond s2w T2.hm (by show self2.gw.w_k.val ≤ 6; rw [T2.hk]; exact hkk6) hfull2
+  obtain ⟨fr3, hwct⟩ := wc_prep_spec_uncond s2w T2.hm (by show self2.gw.w_k.val ≤ 10; rw [T2.hk]; exact hkk6) hfull2
     T2.coords (fun o ho i hb => by
       change o < self2.gw.w_k.val at ho
       rw [T2.hk] at ho
@@ -249,7 +249,7 @@ theorem tableHyps : TableHyps := by
     · have := WalkGap.rustT1_neg hS hN' hG hrel' (by omega); omega
   -- the system
   have hmlt : ∀ a ≤ R, gmask (covAt w st self3) a < 2 ^ kk.val := fun a ha => gmask_covAt_lt hS hN hG T3 a ha
-  have hpow : 2 ^ kk.val ≤ 64 := le_trans (Nat.pow_le_pow_right (by omega) hkk6) (by omega)
+  have hpow : 2 ^ kk.val ≤ 1024 := le_trans (Nat.pow_le_pow_right (by omega) hkk6) (by omega)
   have hinj : ∀ a b, a < R → b < R → gapV w st a = gapV w st b → a = b :=
     fun a b ha hb h => gap_inj hS hN hG ha hb h hH1 hT1
   classical

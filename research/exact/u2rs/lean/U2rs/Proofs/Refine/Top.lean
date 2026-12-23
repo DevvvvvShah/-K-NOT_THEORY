@@ -387,12 +387,19 @@ theorem campaign_finds (W : WalkAlive) {c : u2rs.cfg.Cfg} (hc : Opts c) {s0 s_co
 /-- the options that `main.rs` sets for the command line of vol-run.yml (`gwv`, `walkc`, `w3ent`, `w3nb` are checked
 there and are not fields) -/
 theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
-    Opts { c with
+    Campaign { c with
       n := 48#i32, mstonly := true, reduce := false, tour := false, tau := 0#i32, aot := true, aotm := true,
       alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true, walk_lo := 8#i32, walk_hi := 26#i32, w3inc := 2#i32,
       gwlim := 100000#u64 } := by
   unfold u2rs.cfg.Cfg.new at h
   rw [← Aeneas.Std.Result.ok_injective h]
-  constructor <;> rfl
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
+  constructor <;> first
+    | rfl
+    | (show u2rs.cfg.GWKU.val ≤ 10
+       unfold u2rs.cfg.GWKU
+       decide)
+    | (show (26 : Int) ≤ 30
+       decide)
 
 end U2rs.Refine

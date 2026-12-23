@@ -329,7 +329,7 @@ theorem w_hv_le (s : Srch) (q_i32 : Std.I32) (mask : Std.U32)
   · simp only [hfull, ite_false, lift, bind_ok] at hok
     set rem : Std.Usize := UScalar.cast .Usize (s.gw.w_full &&& ~~~ mask) with hrem_def
     have hrem_val : rem.val = U2rs.WalkHK.rest s.gw.w_full.val mask.val := by
-      rw [hrem_def, u32_cast_usize_val, u32_and_not_eq_rest s.gw.w_full mask hBv.hfull]
+      rw [hrem_def, u32_cast_usize_val, u32_and_not_eq_rest10 s.gw.w_full mask hBv.hfull]
     have hrem_le : rem.val ≤ s.gw.w_full.val := by
       rw [hrem_val]; exact U2rs.WalkHK.rest_le _ _
     obtain ⟨brok, hbrok, hok⟩ := bind_eq_ok hok
@@ -648,7 +648,7 @@ theorem w_h_loop1_loop0_spec (v : Array Std.I32 64#usize) (b0 : Std.U64) (mn0 : 
 
 /-- the scalar branch of `w_h` (fewer than two kept obligations): no Held-Karp tables are needed -/
 theorem w_h_scalar_le (s : Srch) (q_i32 : Std.I32) (mask : Std.U32)
-    (hm : s.gw.w_m.val ≤ 64) (hk : s.gw.w_k.val ≤ 6)
+    (hm : s.gw.w_m.val ≤ 64) (hk : s.gw.w_k.val ≤ 10)
     (hcell_rng : ∀ j < s.gw.w_m.val, 0 ≤ (s.gw.w_cell.val[j]!).val ∧ (s.gw.w_cell.val[j]!).val < 131072)
     (hcoords : ∀ j < s.gw.w_m.val,
       ((s.gw.w_x.val[j / 16]!).val[j % 16]!).val = L42.cx (s.gw.w_cell.val[j]!).val.toNat ∧

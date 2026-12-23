@@ -26,8 +26,8 @@ local macro "stepd" : tactic => `(tactic| (step <;> first | assumption | omega |
 `w_brok` established by `w_prep_bv` and preserved lazily by `w_brow`. -/
 structure BvTableOk (s : Srch) : Prop where
   hm : s.gw.w_m.val ≤ 64
-  hk : s.gw.w_k.val ≤ 6
-  hfull : s.gw.w_full.val < 64
+  hk : s.gw.w_k.val ≤ 10
+  hfull : s.gw.w_full.val < 1024
   hnv_le : s.gw.w_nv.val ≤ 4
   hnv_cov : s.gw.w_m.val ≤ s.gw.w_nv.val * 16
   hcell_rng : ∀ j < s.gw.w_m.val, 0 ≤ (s.gw.w_cell.val[j]!).val ∧ (s.gw.w_cell.val[j]!).val < 131072
@@ -117,7 +117,7 @@ structure WPrepBvHelpers (s : Srch) (nv mp full : Std.Usize) : Prop where
 /-- Goal 1a (`w_prep_bv_spec`): `w_prep_bv` sets `w_nv`, builds `w_f`, `w_d`, `w_bv`, clears
 `w_brok[1..full]`, establishes `BvTableOk`, and leaves all other fields untouched. -/
 theorem w_prep_bv_spec (s : Srch)
-    (hm : s.gw.w_m.val ≤ 64) (hk : s.gw.w_k.val ≤ 6) (hfull : s.gw.w_full.val < 64)
+    (hm : s.gw.w_m.val ≤ 64) (hk : s.gw.w_k.val ≤ 10) (hfull : s.gw.w_full.val < 1024)
     (hbrok0 : s.gw.w_brok.val[0]! = false)
     (hbv_len : s.gw.w_full.val < s.gw.w_bv.val.length)
     (hbr_len : s.gw.w_full.val < s.gw.w_br.val.length)
