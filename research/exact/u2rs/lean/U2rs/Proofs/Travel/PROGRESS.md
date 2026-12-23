@@ -8,8 +8,10 @@ Checked (lake build, axioms standard):
 - TravelMath.lean: copy of `route`, `tree`. Prim.lean `mst_ok_spec`. HK.lean `hk_len_spec`.
 - TourMaths.lean `gap_spans`, `gap_route`.
 
+- (all of `tour_ok` done)
+
 Left:
-- Tour.lean: helpers check (single_site, mst_ready, hk_ready, the `-hkw` take/insert/cost specs); left: `tour_ok` itself.
+- Tour.lean: `tour_ok_spec` (tour_ok returns true: -tour, -hk, -hkw).
 - `-ax1d` (`need3_ax1d`, `ax1d_collect`, `ax1d_best`; maths: `window` in MathPath/Travel.lean).
 - `owed` (justifies the hypothesis `cdef[q] <= gap letters` of the `-aotc` theorems).
 - Deriving PreOK / MultiOK / TourOK / PlaneState hypotheses from the search invariant.
