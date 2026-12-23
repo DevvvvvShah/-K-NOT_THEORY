@@ -656,12 +656,12 @@ theorem gw_dominate_total (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224)
   rw [hl0] at hL
   simp only [WP.spec_ok] at hL
   obtain ⟨hkk0, h1⟩ : kk0.val ≤ k.val ∧ Keeps (fun j => s.gw.msk.val[j]!) k.val kk0.val s s1 := hL
-  dsimp only at hok
+  simp only [uncurry_apply_pair] at hok
   obtain ⟨kk1, _, hok⟩ := bind_eq_ok hok
   obtain ⟨i, _, hok⟩ := bind_eq_ok hok
   obtain ⟨i1, _, hok⟩ := bind_eq_ok hok
   obtain ⟨⟨_, back⟩, _, hok⟩ := bind_eq_ok hok
-  dsimp only at hok
+  simp only [uncurry_apply_pair] at hok
   have h1x : Keeps (fun j => s.gw.msk.val[j]!) k.val kk0.val s
       { s1 with st := { s1.st with kh := back i1 } } :=
     ⟨h1.1.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
