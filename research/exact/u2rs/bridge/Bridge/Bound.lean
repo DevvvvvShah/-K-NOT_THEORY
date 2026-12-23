@@ -80,9 +80,10 @@ def Finished48 (c : u2rs.cfg.Cfg) (t : Target) : Prop :=
       ∀ w, IsPolygon w → w.length = 48 → U2rs.Main.wordInOut w s_run → Sep t w
 
 theorem sep_of_finished48 {c : u2rs.cfg.Cfg} (hc : Opts c) {t : Target} (hf : Finished48 c t)
-    {w : List Nat} (h : AllRules w) (hl : w.length = 48) : Sep t w := by
+    {w : List Nat} (h : AllRules w) (hl : w.length = 48) (hk : ∃ T : List Nat → Prop, KnotClass T ∧ T w) :
+    Sep t w := by
   obtain ⟨s0, s_col, h0, hcol, hrun⟩ := hf
-  obtain ⟨v, hv, hout⟩ := campaign_finds_allRules hc h0 hcol h hl
+  obtain ⟨v, hv, hout⟩ := campaign_finds_allRules hc h0 hcol h hl hk
   obtain ⟨s_w, pre, s_run, hW, hpre, hr, hsep⟩ := hrun v hv
   exact hsep w h.1 hl (hout s_w pre s_run hW hpre hr)
 
@@ -98,7 +99,7 @@ theorem lower_bound_of_campaign48 {c : u2rs.cfg.Cfg} (hc : Opts c) (t : Target) 
   by_cases h : n < 48
   · exact hshort n h6 hn h he w hw hall hl
   have hn48 : n = 48 := by omega
-  exact sep_of_finished48 hc (h48 (by omega)) hall (by omega)
+  exact sep_of_finished48 hc (h48 (by omega)) hall (by omega) ⟨KnotType (wpoly w0), knotClass _, hw⟩
 
 #print axioms campaign_finds_prime_knot
 #print axioms lower_bound_of_lengths
