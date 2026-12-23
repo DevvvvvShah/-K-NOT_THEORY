@@ -189,7 +189,7 @@ jobs:
           print("source_commit=" + commit)
           print("perm=" + str(r.get("perm") or "identity"))
           preset = str(r.get("preset") or "")
-          assert preset in ("", "rcMain", "rcPlane", "rcFull"), "bad runner.preset"
+          assert preset in ("", "rcMain", "rcPlane", "rcFull", "rcFast"), "bad runner.preset"
           print("preset=" + preset)
           print("N=%d" % N)
           print("P=%d" % P)
