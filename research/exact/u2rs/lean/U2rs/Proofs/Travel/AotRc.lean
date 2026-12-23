@@ -427,8 +427,7 @@ theorem aot_ok_rc_spec (li nn : Std.Usize) (hp : PreOK s w H T li nn) (hm : Mult
     (hplane : s.c.aotp = true → s.c.prime = true → ∀ q < 3, PlaneState s w H T q) :
     u2rs.search.Search.aot_ok s li nn ⦃ r => r.1 = true ∧
       ∃ d l, r.2 = { s with scr := d, aot_l := l } ⦄ :=
-  aot_ok_of_need3 hN li nn (WP.spec_mono (need3_gap_spec hN li nn hp hm hax)
-    (fun r h => ⟨⟨s.scr, h.1⟩, h.2.1, h.2.2⟩)) hcdef hplane
+  aot_ok_of_need3 hN li nn (need3_gap_spec hN li nn hp hm (fun h => by rw [hax] at h; cases h)) hcdef hplane
 
 end
 

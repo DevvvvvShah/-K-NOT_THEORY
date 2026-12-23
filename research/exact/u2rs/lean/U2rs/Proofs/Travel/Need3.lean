@@ -357,10 +357,13 @@ def Corners (w : List Nat) (H T : Nat) (lo hi : Array Std.I32 3#usize) : Prop :=
   ∀ q < 3, GapLevel w H T q (lo.val[q]!).val ∧ GapLevel w H T q (hi.val[q]!).val ∧
     (lo.val[q]!).val ≤ crd q (vtx w (w.length - T)) ∧ crd q (vtx w (w.length - T)) ≤ (hi.val[q]!).val
 
-/-- **`need3` without `-ax1d`.** -/
+/-- **`need3`**, with the `-ax1d` branch as the hypothesis `hax1` (proved in `Ax1d.lean`). -/
 theorem need3_gap_spec (li np : Std.Usize) (hp : PreOK s w H T li np) (hm : MultiOK s w H T li np)
-    (hax : s.c.ax1d = false) :
-    u2rs.search.Search.need3 s s.hd li np ⦃ r => r.2 = s ∧ Corners w H T r.1.2.1 r.1.2.2 ∧
+    (hax1 : s.c.ax1d = true → ∀ (c0 ct l h tq : Array Std.I32 3#usize), Box w H T c0 ct l h →
+      (∀ q < 3, 0 ≤ (tq.val[q]!).val ∧ (tq.val[q]!).val ≤ gq w H T q) →
+      u2rs.search.Search.need3_ax1d s c0 ct l h tq li np ⦃ r => (∃ d, r.2 = { s with scr := d }) ∧
+        ∀ q < 3, 0 ≤ (r.1.val[q]!).val ∧ (r.1.val[q]!).val ≤ gq w H T q ⦄) :
+    u2rs.search.Search.need3 s s.hd li np ⦃ r => (∃ d, r.2 = { s with scr := d }) ∧ Corners w H T r.1.2.1 r.1.2.2 ∧
       ∀ q < 3, 0 ≤ (r.1.1.val[q]!).val ∧ (r.1.1.val[q]!).val ≤ gq w H T q ⦄ := by
   unfold u2rs.search.Search.need3
   have hhd := hN.hd0
@@ -440,18 +443,26 @@ theorem need3_gap_spec (li np : Std.Usize) (hp : PreOK s w H T li np) (hm : Mult
       ∀ q < 3, 0 ≤ (r.val[q]!).val ∧ (r.val[q]!).val ≤ gq w H T q ⦄ :=
     WP.spec_mono (need3_multi_gap hN li np hp hm c0 ct l1 h1 tq box htq htq1)
       (fun r hr q hq => ⟨le_trans (htq0 q hq) (hr q hq).1, (hr q hq).2⟩)
-  have hax' : ¬ (s.c.ax1d = true) := by rw [hax]; decide
+  have same : ∃ d, s = { s with scr := d } := ⟨s.scr, rfl⟩
   by_cases haotm : s.c.aotm = true
   · by_cases hmul : multi = true
-    · simp only [haotm, hmul, hax', Bool.false_eq_true, ite_true, ite_false]
-      apply WP.spec_bind multiS
-      intro tq1 htq1'
-      rw [WP.spec_ok]
-      exact ⟨rfl, corners, htq1'⟩
-    · simp only [haotm, hmul, hax', Bool.false_eq_true, ite_true, ite_false, WP.spec_ok]
-      exact ⟨trivial, corners, plain⟩
-  · simp only [haotm, hax', Bool.false_eq_true, ite_false, WP.spec_ok]
-    exact ⟨trivial, corners, plain⟩
+    · by_cases hax : s.c.ax1d = true
+      · simp only [haotm, hmul, hax, ite_true]
+        apply WP.spec_bind (hax1 hax c0 ct l1 h1 tq box plain)
+        rintro ⟨tq1, self1⟩ ⟨hs1, htq1'⟩
+        dsimp only at hs1 htq1'
+        show WP.spec (ok ((tq1, lo, hi_), self1)) _
+        rw [WP.spec_ok]
+        exact ⟨hs1, corners, htq1'⟩
+      · simp only [haotm, hmul, hax, Bool.false_eq_true, ite_true, ite_false]
+        apply WP.spec_bind multiS
+        intro tq1 htq1'
+        rw [WP.spec_ok]
+        exact ⟨same, corners, htq1'⟩
+    · simp only [haotm, hmul, Bool.false_eq_true, ite_true, ite_false]
+      rw [WP.spec_ok]; exact ⟨same, corners, plain⟩
+  · simp only [haotm, Bool.false_eq_true, ite_false, WP.spec_ok]
+    exact ⟨same, corners, plain⟩
 
 end
 
