@@ -21,6 +21,9 @@ CONFIGS = {
   # the heuristic cache: every lemma that reaches `w_hc` also takes `hH : ClH R` (R is closed under an entry of the
   # current epoch)
   'Hc': ('gw.ghh gw.gh_ep'.split(), ['gw3.Search.gwalk3'], r'(gwalk3_body|gwalk3)$'),
+  # the lengths of the Held-Karp vectors: the four functions that write them have their own lemmas
+  'Ln': ('gw.w_d.val.length gw.w_bv.val.length gw.w_br.val.length'.split(), ['gw3.Search.gwalk3'],
+         r'(prep_d_loop\.body|prep_b0_loop(\.body)?|w_prep_bv_loop0\.body|w_brow_loop(\.body)?|gwalk3_body|gwalk3)$'),
   'AotK': ([f for f in ALL if f not in ('aot_l', 'scr')], ['search.Search.aot_ok'], r'$^'),
   'Pre': ([f for f in ALL if f not in ('obs', 'nobs', 'pend', 'aot_l', 'scr')],
           ['search.Search.upd_curtain', 'search.Search.upd_psi', 'search.Search.aot_ok'], r'$^'),
@@ -171,6 +174,15 @@ def ClH (R : Srch → Prop) : Prop := ∀ (s s' : Srch) (i : Std.Usize) (v : Std
   · exact ⟨trivial, hR self s' h_self (Prod.ext hw e)⟩
   · exact ⟨trivial, hH self s' i v h_self hv (Prod.ext hw e)⟩
 '''
+if NAME == 'Ln':
+    for f, args, lem, a in [('prep_d_loop', '(w_m : Std.Usize) (nv : Std.Usize) (j : Std.Usize)', 'prep_d_loop_lens', 'w_m nv j'),
+                            ('prep_b0', '(w_m : Std.Usize)', 'prep_b0_lens', 'w_m'),
+                            ('w_prep_bv_loop0', '(w_m : Std.Usize) (full : Std.Usize) (nv : Std.Usize) (s : Std.Usize)', 'loop0_lens', 'w_m full nv s'),
+                            ('w_brow', '(rem : Std.Usize)', 'w_brow_lens', 'rem')]:
+        OWN['gw3.Search.' + f] = f'''theorem gw3_Search_{f}_k {{R : Srch → Prop}} (hR : Cl R) (self : search.Search) {args} (h_self : R self) :
+    G (Kp.K R) (gw3.Search.{f} self {a}) :=
+  fun r hr => hR self r h_self (U2rs.WalkFinish.{lem} _ {" ".join("_" for _ in a.split())} hr)
+'''
 src = (D/'Funs.lean').read_text()
 defs = {}
 for m in re.finditer(r'^def ([\w.«»]+)\b(.*?)(?=^/--|^def |^end |^mutual|^@|^partial_fixpoint|\Z)', src, re.M | re.S):
@@ -316,6 +328,8 @@ for n in order:
         if '--mark' in sys.argv: out.append(f'#print "MARK {lname(n)}"\n')
 out.append('end U2rs.' + NAME)
 text = '\n'.join(out) + '\n'
+if NAME == 'Ln':
+    text = text.replace('import U2rs.Proofs.Refine.LnBase\n', 'import U2rs.Proofs.Refine.LnBase\nimport U2rs.Proofs.WalkFinish.LenLemmas\n', 1)
 if NAME == 'Hc':
     text = text.replace('import U2rs.Proofs.Refine.HcBase\n', 'import U2rs.Proofs.Refine.HcBase\nimport U2rs.Proofs.WalkFinish.WhNonneg\n', 1)
 if NAME in ('Ep', 'Hc'):

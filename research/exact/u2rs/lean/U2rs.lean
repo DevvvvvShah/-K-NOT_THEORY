@@ -41,3 +41,4 @@ import U2rs.Proofs.WalkFinish.Env
 import U2rs.Proofs.WalkFinish.BvPrep
 import U2rs.Proofs.WalkFinish.WhNonneg
 import U2rs.Proofs.WalkFinish.Hc
+import U2rs.Proofs.WalkFinish.Lens
