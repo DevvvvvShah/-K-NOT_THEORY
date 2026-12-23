@@ -404,7 +404,8 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
               (L42.mdist (a3.val[wm]!).val.toNat c2 + 2 : Int) ≤ (R_rem : Int))) →
         (a4.val[wm]!).val ≤ (R_rem : Int)) ∧
     (∀ p < s.cobl.val.length, (∀ j < m.val, used.bv.getLsbD j = true → (s.gw.cell_c.val[j]!).val.toNat ≠ p) →
-      v.val[p]! = s.cobl.val[p]!) := by
+      v.val[p]! = s.cobl.val[p]!) ∧
+    (∀ wm < i.val, (a5.val[wm]!).val < 2 ^ kk.val) := by
   let SInv := fun (st : alloc.vec.Vec Std.U16 × Std.Usize × Array (Array Std.I16 16#usize) 4#usize ×
       Array (Array Std.I16 16#usize) 4#usize × Array (Array Std.I16 16#usize) 4#usize ×
       Array Std.I32 64#usize × Array Std.I32 64#usize × Array Std.U16 64#usize ×
@@ -439,7 +440,8 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
               ((s.gw.w_fy.val[z / 16]!).val[z % 16]!).val = L42.cy c2 ∧
               ((s.gw.w_fz.val[z / 16]!).val[z % 16]!).val = L42.cz c2 ∧
               (L42.mdist (wc.val[w]!).val.toNat c2 + 2 : Int) ≤ (R_rem : Int))) →
-        (wst.val[w]!).val ≤ (R_rem : Int))
+        (wst.val[w]!).val ≤ (R_rem : Int)) ∧
+    (∀ w < wm.val, (wcov.val[w]!).val < 2 ^ kk.val)
   unfold u2rs.gw3.Search.gw_sites_loop0 at hok
   refine U2rs.WalkTablesPrep.loop_ok_decr_nat
     _
@@ -476,19 +478,20 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
                 (L42.mdist (wc.val[w]!).val.toNat c2 + 2 : Int) ≤ (R_rem : Int))) →
           (wst.val[w]!).val ≤ (R_rem : Int)) ∧
       (∀ p < s.cobl.val.length, (∀ j < m.val, used.bv.getLsbD j = true → (s.gw.cell_c.val[j]!).val.toNat ≠ p) →
-        vc.val[p]! = s.cobl.val[p]!))
+        vc.val[p]! = s.cobl.val[p]!) ∧
+      (∀ w < wm.val, (wcov.val[w]!).val < 2 ^ kk.val))
     ?_
     (s.cobl, 0#usize, s.gw.w_x, s.gw.w_y, s.gw.w_z, s.gw.w_cell, s.gw.w_st, s.gw.w_cov, s.gw.w_cl, s.gw.w_ncl,
       Array.repeat 64#usize 0#usize, 0#usize)
     (v, i, a, a1, a2, a3, a4, a5, a6, i1, map1)
     ⟨Nat.zero_le _, Nat.zero_le _, by simp, by first | omega | scalar_tac | (simp; omega) | decide, rfl,
       fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ h => absurd rfl h,
-      fun _ h => by simp at h, fun _ h => by simp at h, fun _ h => by simp at h⟩
+      fun _ h => by simp at h, fun _ h => by simp at h, fun _ h => by simp at h, fun _ h => by simp at h⟩
     hok
   rintro ⟨vc, wm, wx, wy, wz, wc, wst, wcov, wcl, ncl, mp, idx⟩ cf hI hbody
   dsimp (config := {zetaDelta := true}) only [SInv] at hI
   obtain ⟨hidx_le, hwm_le, hncl_eq, hncl_64, hvc_len, hvc_unt, hwcl_old, hvc_rec,
-    hmp_fwd, hmp_bwd, hst_ok⟩ := hI
+    hmp_fwd, hmp_bwd, hst_ok, hcov_ok⟩ := hI
   unfold u2rs.gw3.Search.gw_sites_loop0.body at hbody
   by_cases hlt : idx < m
   · simp only [hlt, ite_true] at hbody
@@ -627,7 +630,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
         -- `ent_dist` returns either `1` or a min starting at `WINF` of sums of absolute values
         exact U2rs.WalkFinish.ent_dist_nonneg _ _ _ _ hi48
       dsimp (config := {zetaDelta := true}) only [SInv]
-      refine ⟨⟨by omega, by omega, by omega, by omega, hv_new_len, ?_, ?_, ?_, ?_, ?_, ?_⟩, by omega⟩
+      refine ⟨⟨by omega, by omega, by omega, by omega, hv_new_len, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, by omega⟩
       · intro p hp hall
         rw [hv_new_get]
         have hps : p ≠ s2.val.toNat := fun he =>
@@ -712,6 +715,15 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
           exact hEnt
         · rw [gs_ne _ _ _ _ hweq, gs_ne _ _ _ _ hweq]
           exact hst_ok w (by omega)
+      · intro w hw
+        rw [ha61e]
+        simp only [Std.Array.set_val_eq]
+        by_cases hweq : w = wm.val
+        · subst hweq
+          rw [gs_self _ _ _ (by show wm.val < wcov.val.length; rw [wcov.property]; show wm.val < 64; omega)]
+          exact hc1_lt
+        · rw [gs_ne _ _ _ _ hweq]
+          exact hcov_ok w (by omega)
     · simp only [hnz, Bool.false_eq_true, ite_false] at hbody
       obtain ⟨idx1, hidx1, hbody⟩ := U2rs.WalkTablesPrep.bind_eq_ok hbody
       replace hbody := Aeneas.Std.Result.ok_injective hbody
@@ -726,7 +738,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
         fun p hp hall => hvc_unt p hp (fun j hj hu => hall j (by omega) hu),
         hwcl_old, hvc_rec,
         fun j hj hju => ?_,
-        fun w hw => ?_, hst_ok⟩, by omega⟩
+        fun w hw => ?_, hst_ok, hcov_ok⟩, by omega⟩
       · by_cases hjeq : j = idx.val
         · subst hjeq; rw [hused_f] at hju; cases hju
         · exact hmp_fwd j (by omega) hju
@@ -737,5 +749,5 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
     subst hbody
     have hieq : idx.val = m.val := by scalar_tac
     rw [hieq] at hwm_le hmp_fwd hmp_bwd hvc_unt
-    exact ⟨hwm_le, hncl_eq, hncl_64, hvc_len, hwcl_old, hvc_rec, hmp_fwd, hmp_bwd, hst_ok, hvc_unt⟩
+    exact ⟨hwm_le, hncl_eq, hncl_64, hvc_len, hwcl_old, hvc_rec, hmp_fwd, hmp_bwd, hst_ok, hvc_unt, hcov_ok⟩
 
