@@ -375,14 +375,14 @@ theorem w_brow_spec (s : Srch) (rem : Std.Usize) (hBv : BvTableOk s) (hrem : rem
   · rw [if_neg hreq] at htr ⊢; exact hBv.hbrok r hr htr j hj hc
 
 /-- Instantiate `WalkHK.hk_bound` directly on `BvTableOk` along a gap walk `q`. -/
-theorem bv_hk_bound (s : Srch) (hBv : BvTableOk s) (R : Nat) (q : Nat → Nat)
-    (hD : ∀ i j a b, a ≤ b → b ≤ R → i < s.gw.w_m.val → j < s.gw.w_m.val →
+theorem bv_hk_bound (s : Srch) (hBv : BvTableOk s) (R lo : Nat) (q : Nat → Nat)
+    (hD : ∀ i j a b, lo ≤ a → a ≤ b → b ≤ R → i < s.gw.w_m.val → j < s.gw.w_m.val →
       q a = (s.gw.w_cell.val[i]!).val.toNat → q b = (s.gw.w_cell.val[j]!).val.toNat →
       L42.legD (s.gw.w_cell.val[j]!).val.toNat (wfMask s.gw.w_f (j / 16) (j % 16))
                (s.gw.w_cell.val[i]!).val.toNat (wfMask s.gw.w_f (i / 16) (i % 16)) ≤ b - a)
     (hE : ∀ i a, a ≤ R → i < s.gw.w_m.val → q a = (s.gw.w_cell.val[i]!).val.toNat →
       (s.gw.w_st.val[i]!).val ≤ (R - a : Int))
-    (mask l a : Nat) (hmask : mask ≤ s.gw.w_full.val) (hl : l < s.gw.w_m.val) (ha : a ≤ R)
+    (mask l a : Nat) (hlo : lo ≤ a) (hmask : mask ≤ s.gw.w_full.val) (hl : l < s.gw.w_m.val) (ha : a ≤ R)
     (hq : q a = (s.gw.w_cell.val[l]!).val.toNat)
     (hcov : ∀ o, mask.testBit o = true →
       U2rs.WalkHK.Meets s.gw.w_m.val R (fun j => (s.gw.w_cell.val[j]!).val.toNat)
@@ -398,7 +398,7 @@ theorem bv_hk_bound (s : Srch) (hBv : BvTableOk s) (R : Nat) (q : Nat → Nat)
     if m_idx ≤ s.gw.w_full.val ∧ i < s.gw.w_m.val then
       (((s.gw.w_bv.val[m_idx]!).val[i / 16]!).val[i % 16]!).val.toNat
     else 0
-  have hhk := U2rs.WalkHK.hk_bound s.gw.w_m.val R cell cov D E B q
+  have hhk := U2rs.WalkHK.hk_bound s.gw.w_m.val R cell cov D E B q lo
     (fun i => by
       dsimp only [B, E]
       split
@@ -423,7 +423,7 @@ theorem bv_hk_bound (s : Srch) (hBv : BvTableOk s) (R : Nat) (q : Nat → Nat)
       dsimp only [E]
       have := hE i t ht hi hqt
       omega)
-    mask l a hl ha hq hcov
+    mask l a hlo hl ha hq hcov
   dsimp only [B] at hhk
   rw [if_pos ⟨hmask, hl⟩] at hhk
   have hnn := hBv.hbv_nonneg mask hmask l hl

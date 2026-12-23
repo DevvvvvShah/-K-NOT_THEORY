@@ -52,17 +52,17 @@ variable (m R : Nat) (cell cov : Nat → Nat) (D : Nat → Nat → Nat) (E : Nat
 /-- the walk meets, at some index in `[a, R]`, a site that covers obligation `o` -/
 def Meets (a o : Nat) : Prop := ∃ t j, a ≤ t ∧ t ≤ R ∧ j < m ∧ q t = cell j ∧ (cov j).testBit o = true
 
-theorem hk_bound
+theorem hk_bound (lo : Nat)
     (h0 : ∀ l, B 0 l ≤ E l)
     (hrec : ∀ s l j, s ≠ 0 → j < m → s &&& cov j ≠ 0 → B s l ≤ D j l + B (rest s (cov j)) j)
-    (hD : ∀ i j a b, a ≤ b → b ≤ R → i < m → j < m → q a = cell i → q b = cell j → D j i ≤ b - a)
+    (hD : ∀ i j a b, lo ≤ a → a ≤ b → b ≤ R → i < m → j < m → q a = cell i → q b = cell j → D j i ≤ b - a)
     (hE : ∀ i a, a ≤ R → i < m → q a = cell i → E i ≤ R - a) :
-    ∀ s l a, l < m → a ≤ R → q a = cell l → (∀ o, s.testBit o = true → Meets m R cell cov q a o) →
+    ∀ s l a, lo ≤ a → l < m → a ≤ R → q a = cell l → (∀ o, s.testBit o = true → Meets m R cell cov q a o) →
       B s l ≤ R - a := by
   intro s
   induction s using Nat.strong_induction_on with
   | _ s ih =>
-    intro l a hl ha hq hcov
+    intro l a hlo hl ha hq hcov
     by_cases hs : s = 0
     · subst hs; exact le_trans (h0 l) (hE l a ha hl hq)
     -- some obligation o of s, and the first index after a where the walk meets a site covering part of s
@@ -99,8 +99,8 @@ theorem hk_bound
       have := congrArg (fun x => x.testBit o') h0'
       simp [Nat.testBit_and, ho's, h5] at this
     have h1 := hrec s l j hs hj hsj
-    have h2 := ih (rest s (cov j)) (rest_lt hsj) j (a + n) hj hn1 hqj hcov'
-    have h3 := hD l j a (a + n) (by omega) hn1 hl hj hq hqj
+    have h2 := ih (rest s (cov j)) (rest_lt hsj) j (a + n) (by omega) hj hn1 hqj hcov'
+    have h3 := hD l j a (a + n) hlo (by omega) hn1 hl hj hq hqj
     omega
 
 end
