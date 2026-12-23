@@ -40,9 +40,10 @@ Also fix the comments that state the old numbers: Cell.lean's header ("[8, 56] .
 
 `raySites` (`x <= 25`) stays as it is. Its cells only have to contain the word's vertices, and `VB` still gives x <= 25.
 
-Two consequences to record in the commit message:
+Three consequences to record in the commit message:
 - The L42 search tree is unchanged for N <= 50: a cell with |x| > 25 fails the distance test, and one with z = 25 fails the count test. At N = 52 the
   L42 tree can be slightly larger; no campaign runs L42 there.
+- Finished `check42` runs are evidence for `runPart` **with the old box**. After this change they are not evidence for the new definition (07_top.md, section 5).
 - Released `check42` binaries are built from tagged commits and do not change. A rebuild from this commit gives a different binary, so do not
   rebuild one for a campaign that is under way.
 
