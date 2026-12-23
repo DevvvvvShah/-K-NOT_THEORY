@@ -1,6 +1,7 @@
 import U2rs.Proofs.WalkTables.Common
+import U2rs.Proofs.Geometry
 
-/-! # `w_h` writes only the lazy rows and is never negative
+/-! # `w_h` writes only the lazy rows, is never negative, and is positive away from the end
 
 Both facts hold for every state and every argument, with no table invariant. The cache `ghh` needs them: `w_hc` stores
 `w_h` in the low byte of an entry, and a negative value would spread into the epoch bits. -/
@@ -45,8 +46,8 @@ theorem w_brow_frame (s : Srch) (rem : Std.Usize) {s' : Srch} (hok : u2rs.gw3.Se
 theorem iadd_val {x y z : Std.I32} (h : x + y = ok z) : z.val = x.val + y.val := by
   have H := IScalar.add_equiv x y; rw [h] at H; exact H.2.1
 
-theorem ent_dist_nonneg (s : Srch) (x y z : Std.I32) {d : Std.I32} (h : u2rs.gw3.Search.ent_dist s x y z = ok d) :
-    0 ≤ d.val := by
+theorem ent_dist_pos (s : Srch) (x y z : Std.I32) {d : Std.I32} (h : u2rs.gw3.Search.ent_dist s x y z = ok d) :
+    1 ≤ d.val := by
   unfold u2rs.gw3.Search.ent_dist at h
   simp only [lift, bind_ok] at h
   obtain ⟨⟨g, hit⟩, _, h⟩ := bind_eq_ok h
@@ -118,10 +119,19 @@ theorem ent_dist_nonneg (s : Srch) (x y z : Std.I32) {d : Std.I32} (h : u2rs.gw3
   have h2 : (2#i32 : Std.I32).val = 2 := rfl
   omega
 
-/-- **`w_h` frame and sign**, for every state and argument -/
-theorem w_h_frame_nonneg (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32} {s' : Srch}
+theorem ent_dist_nonneg (s : Srch) (x y z : Std.I32) {d : Std.I32} (h : u2rs.gw3.Search.ent_dist s x y z = ok d) :
+    0 ≤ d.val := le_trans (by decide) (ent_dist_pos s x y z h)
+
+theorem isub_val {x y z : Std.I32} (h : x - y = ok z) : z.val = x.val - y.val := by
+  have H := IScalar.sub_equiv x y; rw [h] at H; exact H.2.1
+
+/-- `w_h` frame, sign, and positivity at every cell but the end -/
+theorem w_h_frame_bounds (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32} {s' : Srch}
     (hok : u2rs.gw3.Search.w_h s q mask = ok (h, s')) :
-    s' = { s with gw := { s.gw with w_br := s'.gw.w_br, w_brok := s'.gw.w_brok } } ∧ 0 ≤ h.val := by
+    s' = { s with gw := { s.gw with w_br := s'.gw.w_br, w_brok := s'.gw.w_brok } } ∧ 0 ≤ h.val ∧
+      (0 ≤ q.val → q.val < 131072 →
+        ¬ (s.gw.w_tx.val = L42.cx q.val.toNat ∧ s.gw.w_ty.val = L42.cy q.val.toNat ∧
+          s.gw.w_tz.val = L42.cz q.val.toNat) → 1 ≤ h.val) := by
   unfold u2rs.gw3.Search.w_h at hok
   split at hok
   · unfold u2rs.gw3.Search.w_hv at hok
@@ -129,12 +139,13 @@ theorem w_h_frame_nonneg (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32}
     obtain ⟨y, _, hok⟩ := bind_eq_ok hok
     obtain ⟨z, _, hok⟩ := bind_eq_ok hok
     obtain ⟨e, he, hok⟩ := bind_eq_ok hok
-    have h0 := ent_dist_nonneg _ _ _ _ he
+    have h1 := ent_dist_pos _ _ _ _ he
+    have h0 : 0 ≤ e.val := by omega
     split at hok
     · replace hok := Aeneas.Std.Result.ok_injective hok
       rw [Prod.mk.injEq] at hok
       obtain ⟨rfl, rfl⟩ := hok
-      exact ⟨rfl, h0⟩
+      exact ⟨rfl, h0, fun _ _ _ => h1⟩
     simp only [lift, bind_ok] at hok
     obtain ⟨b, _, hok⟩ := bind_eq_ok hok
     obtain ⟨self1, h1, hok⟩ := bind_eq_ok hok
@@ -151,22 +162,21 @@ theorem w_h_frame_nonneg (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32}
       replace hok := Aeneas.Std.Result.ok_injective hok
       rw [Prod.mk.injEq] at hok
       obtain ⟨rfl, rfl⟩ := hok
-      refine ⟨f1, ?_⟩
       have : e.val < (IScalar.cast .I32 best).val := hgt
-      omega
+      exact ⟨f1, by omega, fun _ _ _ => by omega⟩
     · replace hok := Aeneas.Std.Result.ok_injective hok
       rw [Prod.mk.injEq] at hok
       obtain ⟨rfl, rfl⟩ := hok
-      exact ⟨f1, h0⟩
-  · obtain ⟨x, _, hok⟩ := bind_eq_ok hok
-    obtain ⟨y, _, hok⟩ := bind_eq_ok hok
-    obtain ⟨z, _, hok⟩ := bind_eq_ok hok
-    obtain ⟨d1, _, hok⟩ := bind_eq_ok hok
+      exact ⟨f1, h0, fun _ _ _ => h1⟩
+  · obtain ⟨x, hx, hok⟩ := bind_eq_ok hok
+    obtain ⟨y, hy, hok⟩ := bind_eq_ok hok
+    obtain ⟨z, hz, hok⟩ := bind_eq_ok hok
+    obtain ⟨d1, hd1, hok⟩ := bind_eq_ok hok
     obtain ⟨e1, he1, hok⟩ := bind_eq_ok hok
-    obtain ⟨d2, _, hok⟩ := bind_eq_ok hok
+    obtain ⟨d2, hd2, hok⟩ := bind_eq_ok hok
     obtain ⟨e2, he2, hok⟩ := bind_eq_ok hok
     obtain ⟨t, ht, hok⟩ := bind_eq_ok hok
-    obtain ⟨d3, _, hok⟩ := bind_eq_ok hok
+    obtain ⟨d3, hd3, hok⟩ := bind_eq_ok hok
     obtain ⟨e3, he3, hok⟩ := bind_eq_ok hok
     obtain ⟨h1, hh1, hok⟩ := bind_eq_ok hok
     have hn : 0 ≤ h1.val := by
@@ -179,20 +189,43 @@ theorem w_h_frame_nonneg (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32}
       have := abs_nonneg d2.val
       have := abs_nonneg d3.val
       omega
+    have hp : 0 ≤ q.val → q.val < 131072 →
+        ¬ (s.gw.w_tx.val = L42.cx q.val.toNat ∧ s.gw.w_ty.val = L42.cy q.val.toNat ∧
+          s.gw.w_tz.val = L42.cz q.val.toNat) → 1 ≤ h1.val := by
+      intro q0 q1 hne
+      have cx := (ok_of_spec (U2rs.Geometry.cx_spec q q0) hx).1
+      have cy := (ok_of_spec (U2rs.Geometry.cy_spec q q0) hy).1
+      have cz := (ok_of_spec (U2rs.Geometry.cz_spec q q0 q1) hz).1
+      have a1 := i32_abs_eq_ok he1
+      have a2 := i32_abs_eq_ok he2
+      have a3 := i32_abs_eq_ok he3
+      have v1 := iadd_val ht
+      have v2 := iadd_val hh1
+      have s1 := isub_val hd1
+      have s2 := isub_val hd2
+      have s3 := isub_val hd3
+      by_contra hc
+      have n1 := abs_nonneg d1.val
+      have n2 := abs_nonneg d2.val
+      have n3 := abs_nonneg d3.val
+      have z1 : d1.val = 0 := abs_eq_zero.mp (by omega)
+      have z2 : d2.val = 0 := abs_eq_zero.mp (by omega)
+      have z3 : d3.val = 0 := abs_eq_zero.mp (by omega)
+      exact hne ⟨by omega, by omega, by omega⟩
     split at hok
     · replace hok := Aeneas.Std.Result.ok_injective hok
       rw [Prod.mk.injEq] at hok
       obtain ⟨rfl, rfl⟩ := hok
-      exact ⟨rfl, hn⟩
+      exact ⟨rfl, hn, hp⟩
     obtain ⟨v1, _, hok⟩ := bind_eq_ok hok
     obtain ⟨h2, hh2, hok⟩ := bind_eq_ok hok
     replace hok := Aeneas.Std.Result.ok_injective hok
     rw [Prod.mk.injEq] at hok
     obtain ⟨rfl, rfl⟩ := hok
-    refine ⟨rfl, ?_⟩
+    suffices hle : h1.val ≤ h2.val from ⟨rfl, by omega, fun a b c => le_trans (hp a b c) hle⟩
     unfold u2rs.gw3.Search.w_h_loop1 at hh2
     refine loop_ok_inv (fun p => u2rs.gw3.Search.w_h_loop1.body s.gw.w_k s.gw.w_ob mask v1 p.1 p.2)
-      (fun p => 0 ≤ p.1.val) (fun r => 0 ≤ r.val) ?_ _ _ hn hh2
+      (fun p => h1.val ≤ p.1.val) (fun r => h1.val ≤ r.val) ?_ _ _ (le_refl h1.val) hh2
     rintro ⟨m, o⟩ cf hm hbody
     dsimp only at hm hbody
     unfold u2rs.gw3.Search.w_h_loop1.body at hbody
@@ -208,7 +241,7 @@ theorem w_h_frame_nonneg (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32}
       obtain ⟨m1, hm1, hbody⟩ := bind_eq_ok hbody
       obtain ⟨o1, _, hbody⟩ := bind_eq_ok hbody
       have := Aeneas.Std.Result.ok_injective hbody; subst this
-      show 0 ≤ m1.val
+      show h1.val ≤ m1.val
       split at hm1
       · rename_i hgt
         rw [← Aeneas.Std.Result.ok_injective hm1]
@@ -218,6 +251,20 @@ theorem w_h_frame_nonneg (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32}
     · obtain ⟨o1, _, hbody⟩ := bind_eq_ok hbody
       have := Aeneas.Std.Result.ok_injective hbody; subst this
       exact hm
+
+/-- **`w_h` frame and sign**, for every state and argument -/
+theorem w_h_frame_nonneg (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32} {s' : Srch}
+    (hok : u2rs.gw3.Search.w_h s q mask = ok (h, s')) :
+    s' = { s with gw := { s.gw with w_br := s'.gw.w_br, w_brok := s'.gw.w_brok } } ∧ 0 ≤ h.val :=
+  ⟨(w_h_frame_bounds s q mask hok).1, (w_h_frame_bounds s q mask hok).2.1⟩
+
+/-- `w_h` is positive at every cell but the end `(w_tx, w_ty, w_tz)` -/
+theorem w_h_pos (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32} {s' : Srch}
+    (h0 : 0 ≤ q.val) (h1 : q.val < 131072)
+    (hne : ¬ (s.gw.w_tx.val = L42.cx q.val.toNat ∧ s.gw.w_ty.val = L42.cy q.val.toNat ∧
+      s.gw.w_tz.val = L42.cz q.val.toNat))
+    (hok : u2rs.gw3.Search.w_h s q mask = ok (h, s')) : 1 ≤ h.val :=
+  (w_h_frame_bounds s q mask hok).2.2 h0 h1 hne
 
 theorem shl_val40 {x y : Std.U64} (h : x <<< 40#i32 = ok y) : y.val = (x.val * 2 ^ 40) % 2 ^ 64 := by
   have hs : x <<< 40#i32 ⦃ y => y.val = (x.val * 2 ^ 40) % 2 ^ 64 ⦄ := by

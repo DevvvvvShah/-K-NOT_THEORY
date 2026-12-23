@@ -433,7 +433,7 @@ theorem gwalk3_not_dead {w : List Nat} {occ : _root_.Array Bool} {s : L42.St} {s
     (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hG : L42.SP.Good w occ s)
     (hR : Rel st occ s w.length)
     (hC : CinfClean st)
-    (hW : st.c.walk_hi.val ≤ 31)
+    (hW : st.c.walk_hi.val ≤ 32)
     (hr : r1.val = (w.length - s.H - s.T : Int))
     (hncl0 : st.gw.w_ncl = 0#usize)
     (hHyps : Gwalk3PipelineHyps st r1 li nn)

@@ -96,7 +96,7 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 | B. tau phase 2 | [`B_tau_plane.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/B_tau_plane.md) | `03_tau.md` s.4 | new `Proofs/Tau/Plane.lean` | - | done |
 | C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | done |
 | D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | **taken**: `claude/uproof-d` |
-| F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | **taken**: `claude/uproof-fa` |
+| F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | **taken**: `claude/uproof-fa`; edited, checking |
 | E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | free |
 | F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | free |
 | G. final theorem, certificates | [`G_top_bridge_certs.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/G_top_bridge_certs.md) | `07_top.md` | `Refine/Kernel.lean`, `bridge` | E, F-D | free |
@@ -129,6 +129,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item F-A (unbuilt), `claude/uproof-fa`: walk files take `walk_hi <= 32`: `w_h >= 1` away from the end, kept by the `w_hc` cache, so a pushed node has depth `< w_r`. Sweep running.
 - Item C landed: source `a5a24329`, cell box (27, 27, 24); u2rs, bridge and axiom checks pass. D and F-A claimed.
 - Item C done on `claude/uproof-src`: source `a5a24329`, L42 box (27, 27, 24). Checked: `check_generated.sh`, `lake build U2rs`, bridge `lake build` and `MathPathX`, `ci` `L42`; the three standard axioms on `campaign_misses_nothing_opts` and the bridge lower-bound theorems; no `selfc` in `Types`/`Funs`. Changed statements: `Opts.selfc` gone; `Select.gw_dominate_total` now starts from a returned value (checked counter); two unused theorems about `gw_dominate` removed.
 - Item C: `lake build U2rs` passes on `claude/uproof-src` (`a5a24329` source). Bridge build and axiom check next.

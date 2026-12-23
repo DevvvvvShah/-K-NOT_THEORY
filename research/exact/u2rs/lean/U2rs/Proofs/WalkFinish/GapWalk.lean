@@ -467,9 +467,20 @@ theorem tableHyps : TableHyps := by
   have hbound : WhBound T env self3 := by
     intro x r m2 h x' hx hTx hr0 hr1 hm2 hok
     obtain ⟨Tx, hdpx, hcob⟩ := scratch_T x hx
+    have hpos : r.val ≠ (env.tl : Int) → 1 ≤ h.val := fun hne => by
+      refine WalkFinish.w_h_pos x r m2 hr0 hr1 (fun ⟨ex, ey, ez⟩ => hne ?_) hok
+      rw [Tx.htx] at ex
+      rw [Tx.hty] at ey
+      rw [Tx.htz] at ez
+      have htl : st.tlE < 131072 := by rw [← hde]; exact hlt R (le_refl _)
+      show r.val = (st.tlE : Int)
+      unfold L42.cx at ex
+      unfold L42.cy at ey
+      unfold L42.cz at ez
+      omega
     have hBx : 2 ≤ kk.val → BvTableOk x := fun c => by
       simp only [T, if_pos c] at hTx; exact hTx
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, ?_, hpos⟩
     · simp only [T]; split
       · exact w_h_bv _ _ _ (hBx ‹_›) hok
       · trivial
@@ -503,7 +514,7 @@ theorem tableHyps : TableHyps := by
   have hP0 : ValidNode env (P 0) := by
     refine
       { hq := hlt 0 (by omega), hq_ok := Or.inl hd0, hmask := (by show (0 : Nat) < 1024; omega)
-        hdepth := by rw [depth 0 (by omega)]; exact Nat.zero_le _
+        hdepth := by rw [depth 0 (by omega)]; show 0 < R; omega
         hl1 := Or.inl hH1lt
         hl2 := hH2c
         hroot_l1 := fun _ => rfl }

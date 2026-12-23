@@ -301,7 +301,7 @@ structure DfsEnv where
   H : Nat → Nat → Int
   wcPass : Nat → Nat → Nat → Nat → Nat → Prop
   hfull_lt : w_full < 1024
-  hwr_le : w_r ≤ 31
+  hwr_le : w_r ≤ 32
   hH_nonneg : ∀ r m, 0 ≤ H r m
   hcov_lt : ∀ p < 131072, cov p < 1024
   hnb_in_range : ∀ p < 131072, (p = hd ∨ (cinf p &&& 128) = 0) →

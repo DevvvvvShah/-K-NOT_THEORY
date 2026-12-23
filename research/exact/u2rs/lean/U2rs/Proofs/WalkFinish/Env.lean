@@ -33,12 +33,15 @@ def WhOk (T : Srch → Prop) (env : DfsEnv) (s : Srch) : Prop :=
   ∀ s1 r m2 h s2, Scratch s s1 → T s1 → 0 ≤ r.val → r.val < 131072 → m2.val < 1024 →
     u2rs.gw3.Search.w_h s1 r m2 = ok (h, s2) →
     s2 = { s1 with gw := { s1.gw with w_br := s2.gw.w_br, w_brok := s2.gw.w_brok } } ∧ T s2 ∧
-      0 ≤ h.val ∧ h.val ≤ env.H r.val.toNat m2.val
+      0 ≤ h.val ∧ h.val ≤ env.H r.val.toNat m2.val ∧ (r.val ≠ (env.tl : Int) → 1 ≤ h.val)
+
+/-- the lower bound that the cache keeps: `w_h` is positive away from the end -/
+def hcLo (env : DfsEnv) (q : Nat) : Int := if q = env.tl then 0 else 1
 
 structure CacheInv (T : Srch → Prop) (env : DfsEnv) (s s1 : Srch) : Prop where
   scratch : Scratch s s1
   tables : T s1
-  cache : HcCacheOk s1 (fun q m => env.H q m)
+  cache : HcCacheOk s1 (hcLo env) (fun q m => env.H q m)
 
 theorem Stable.triv : Stable (fun _ => True) := ⟨fun _ _ _ h => h, fun _ _ _ h => h⟩
 
@@ -56,15 +59,23 @@ theorem hc_inv {T : Srch → Prop} (hT : Stable T) {env : DfsEnv} {s s1 s2 : Src
     (hI : CacheInv T env s s1) {r h : Std.I32}
     {m2 : Std.U32} (h0 : 0 ≤ r.val) (h1 : r.val < 131072) (hm : m2.val < 1024)
     (hok : u2rs.gw3.Search.w_hc s1 r m2 = ok (h, s2)) :
-    CacheInv T env s s2 ∧ 0 ≤ h.val ∧ h.val ≤ env.H r.val.toNat m2.val := by
+    CacheInv T env s s2 ∧ 0 ≤ h.val ∧ h.val ≤ env.H r.val.toNat m2.val ∧
+      (r.val ≠ (env.tl : Int) → 1 ≤ h.val) := by
+  have hLo : ∀ q, hcLo env q ≤ 1 := fun q => by unfold hcLo; split <;> omega
   have hw : ∀ h s', u2rs.gw3.Search.w_h s1 r m2 = ok (h, s') →
       s' = { s1 with gw := { s1.gw with w_br := s'.gw.w_br, w_brok := s'.gw.w_brok } } ∧
-      0 ≤ h.val ∧ h.val ≤ env.H r.val.toNat m2.val ∧ T s' := by
+      0 ≤ h.val ∧ hcLo env r.val.toNat ≤ h.val ∧ h.val ≤ env.H r.val.toNat m2.val ∧ T s' := by
     intro h' s' e
-    obtain ⟨a, b, c, d⟩ := hW s1 r m2 h' s' hI.scratch hI.tables h0 h1 hm e
-    exact ⟨a, c, d, b⟩
-  obtain ⟨hfr, hc, hnn, hle, hbv⟩ := w_hc_le s1 r m2 _ ⟨h0, h1⟩ hm hI.cache T hI.tables hT.cache hw hok
-  refine ⟨⟨?_, hbv, hc⟩, hnn, hle⟩
+    obtain ⟨a, b, c, d, f⟩ := hW s1 r m2 h' s' hI.scratch hI.tables h0 h1 hm e
+    refine ⟨a, c, ?_, d, b⟩
+    unfold hcLo; split
+    · exact c
+    · exact f (by omega)
+  obtain ⟨hfr, hc, hnn, hlo, hle, hbv⟩ :=
+    w_hc_le s1 r m2 _ _ hLo ⟨h0, h1⟩ hm hI.cache T hI.tables hT.cache hw hok
+  refine ⟨⟨?_, hbv, hc⟩, hnn, hle, fun hne => ?_⟩
+  swap
+  · unfold hcLo at hlo; rw [if_neg (by omega)] at hlo; exact hlo
   have a := hI.scratch
   unfold Scratch at a ⊢
   rw [hfr, a]
@@ -87,9 +98,9 @@ theorem reach_inv {T : Srch → Prop} (hT : Stable T) {env : DfsEnv} {s : Srch} 
   | trans _ _ ih1 ih2 => exact fun hI => ih2 (ih1 hI)
 
 /-- a cache with no entry of the current epoch satisfies the invariant for any bound -/
-theorem cache_fresh {s : Srch} {B : Nat → Nat → Int}
+theorem cache_fresh {s : Srch} {L : Nat → Int} {B : Nat → Nat → Int}
     (h : ∀ idx < s.gw.ghh.val.length, (s.gw.ghh.val[idx]!).val / 2 ^ 40 ≠ s.gw.gh_ep.val &&& 16777215) :
-    HcCacheOk s B := fun idx hidx he => absurd he (h idx hidx)
+    HcCacheOk s L B := fun idx hidx he => absurd he (h idx hidx)
 
 /-- **`EnvMatch` from the tables.** `hwc` is needed at the start state only, because `wc_pass` reads no field that the
 search writes. -/
@@ -111,8 +122,8 @@ theorem envMatch_of_tables {env : DfsEnv} {s : Srch}
   refine ⟨hhd, htl, hfull, hwr, ht0, ht1, ht0_rng, ht1_rng, hcinf_len, hcinf_eq, hcobl_len, hcobl_eq, ?_, ?_⟩
   · intro s1 r m2 h s2 hF h0 h1 hm hok
     have hI1 := reach_inv hT hW hF.2 hI
-    obtain ⟨hI2, hnn, hle⟩ := hc_inv hT hW hI1 h0 h1 hm hok
-    refine ⟨⟨?_, Reach.hc h0 h1 hm hok⟩, hnn, fun d hd => by omega⟩
+    obtain ⟨hI2, hnn, hle, hpos⟩ := hc_inv hT hW hI1 h0 h1 hm hok
+    refine ⟨⟨?_, Reach.hc h0 h1 hm hok⟩, hnn, hpos, fun d hd => by omega⟩
     have a := hI1.scratch
     have b := hI2.scratch
     unfold Scratch at a b
