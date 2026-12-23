@@ -36,7 +36,7 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   w3inc : c.w3inc = 2#i32
   walk : c.walk = true
   walk_lo : c.walk_lo = 8#i32
-  walk_hi : c.walk_hi.val ≤ 31
+  walk_hi : c.walk_hi.val ≤ 32
   /-- the walk search never runs before the first tail letter is placed (it would at depth 1 if `walk_hi = n - 1`) -/
   walk_hi_n : c.walk_hi.val + 2 ≤ c.n.val ∨ c.walk_hi.val < 8
   gwlim : c.gwlim = 100000#u64
@@ -116,7 +116,7 @@ structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.S
   ray : s.rayidx.val = -1
   hli : li.val = st.H + st.T
   hr1 : r1.val = (w.length - st.H - st.T : Int)
-  range : 8 ≤ r1.val ∧ r1.val ≤ 31
+  range : 8 ≤ r1.val ∧ r1.val ≤ 32
   ends : 1 ≤ st.H ∧ 1 ≤ st.T
   pend : Aot.PendRel s li nn st.pend
   /-- `update2` clears the flag of the row before the walk; without this, a walk that stops early could leave an old
