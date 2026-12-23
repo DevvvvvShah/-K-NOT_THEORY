@@ -16,8 +16,8 @@ open U2rs.Main
 
 /-- The fields kept (see tools/leanfast/gwframes.py). -/
 def H (s s' : Srch) : Prop :=
-  (s'.cinf, s'.gw.w_cl, s'.gw.w_ncl) =
-    (s.cinf, s.gw.w_cl, s.gw.w_ncl)
+  (s'.cinf, s'.cobl, s'.gw.w_cl, s'.gw.w_ncl) =
+    (s.cinf, s.cobl, s.gw.w_cl, s.gw.w_ncl)
 
 theorem H.refl (s : Srch) : H s s := rfl
 theorem H.trans {a b c : Srch} (h1 : H a b) (h2 : H b c) : H a c := Eq.trans h2 h1

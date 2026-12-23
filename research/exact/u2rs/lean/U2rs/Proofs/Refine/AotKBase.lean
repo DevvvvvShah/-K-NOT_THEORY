@@ -16,7 +16,7 @@ open U2rs.Main
 
 /-- The fields kept (see tools/leanfast/gwframes.py). -/
 def H (s s' : Srch) : Prop :=
-  (s'.c, s'.allowed, s'.occ, s'.cinf, s'.pb, s'.lb, s'.nh, s'.nt, s'.cnt, s'.fa, s'.la, s'.obs, s'.nobs, s'.pend, s'.npend, s'.ws, s'.nwit, s'.tour_giveup, s'.st, s'.red, s'.out, s'.hd, s'.tl, s'.tst, s'.zr4, s'.rayidx, s'.tk, s'.crs, s'.cmn, s'.cmx, s'.cdef, s'.nlo, s'.nhi, s'.badl, s'.runm, s'.occ_clean, s'.dirs, s'.pos, s'.code, s'.split_depth, s'.replay_len, s'.replay, s'.collect_on, s'.collected, s'.gw) =
+  (s'.c, s'.allowed, s'.occ, s'.cinf, s'.cobl, s'.pb, s'.lb, s'.nh, s'.nt, s'.cnt, s'.fa, s'.la, s'.obs, s'.nobs, s'.pend, s'.npend, s'.ws, s'.nwit, s'.tour_giveup, s'.st, s'.red, s'.out, s'.hd, s'.tl, s'.tst, s'.zr4, s'.rayidx, s'.tk, s'.crs, s'.cmn, s'.cmx, s'.cdef, s'.nlo, s'.nhi, s'.badl, s'.runm, s'.occ_clean, s'.dirs, s'.pos, s'.code, s'.split_depth, s'.replay_len, s'.replay, s'.collect_on, s'.collected, s'.gw) =
     (s.c, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs, s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st, s.red, s.out, s.hd, s.tl, s.tst, s.zr4, s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo, s.nhi, s.badl, s.runm, s.occ_clean, s.dirs, s.pos, s.code, s.split_depth, s.replay_len, s.replay, s.collect_on, s.collected, s.gw)
 
 theorem H.refl (s : Srch) : H s s := rfl

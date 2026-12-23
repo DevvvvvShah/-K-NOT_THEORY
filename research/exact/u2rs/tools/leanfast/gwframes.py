@@ -8,14 +8,14 @@ generated file.  Functions in HAND write a protected field: they and their calle
 OWN holds proofs for the functions the generic tactic cannot do (recursions, loops that return all 107 fields)."""
 import pathlib, re, sys
 D = pathlib.Path(__file__).resolve().parents[2]/'lean/U2rs'
-ALL = """c allowed occ cinf pb lb nh nt cnt fa la obs nobs pend npend ws nwit tour_giveup st red out hd tl tst zr4 rayidx
+ALL = """c allowed occ cinf cobl pb lb nh nt cnt fa la obs nobs pend npend ws nwit tour_giveup st red out hd tl tst zr4 rayidx
 tk crs cmn cmx cdef nlo nhi badl runm aot_l occ_clean dirs pos code split_depth replay_len replay collect_on collected gw
 scr""".split()
 # name -> (protected fields, roots, functions left out)
 CONFIGS = {
   'Rows': ('nh nt gw.wi_ok gw.wi_dead'.split(), ['gw3.Search.gwalk3'], r'(copy_walk_from_cand|gw_finish|gwalk3_body|gwalk3)$'),
-  'Only': ([f for f in ALL if f not in ('st', 'gw', 'cinf')], ['gw3.Search.gwalk3'], r'$^'),
-  'Clean': ('cinf gw.w_cl gw.w_ncl'.split(), ['gw3.Search.gwalk3'], r'(gw_sites|gwalk3_body|gwalk3|gwalk3_loop)(_loop\d*)*(\.body)?$'),
+  'Only': ([f for f in ALL if f not in ('st', 'gw', 'cinf', 'cobl')], ['gw3.Search.gwalk3'], r'$^'),
+  'Clean': ('cinf cobl gw.w_cl gw.w_ncl'.split(), ['gw3.Search.gwalk3'], r'(gw_sites|gwalk3_body|gwalk3|gwalk3_loop)(_loop\d*)*(\.body)?$'),
   # the memo epochs: every lemma also takes `hM : ClM R` (R is closed under an entry of the current epoch)
   'Ep': ('gw.gct gw.gh_ep'.split(), ['gw3.Search.gwalk3'], r'(gwalk3_body|gwalk3)$'),
   'AotK': ([f for f in ALL if f not in ('aot_l', 'scr')], ['search.Search.aot_ok'], r'$^'),
@@ -63,7 +63,7 @@ OWN = {
   unfold gw3.Search.w_hc_loop.body
   frm R (first | (refine G.bind (gw3_Search_w_h_k hR _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine G.ok ?_; refine G.ok ?_; kk; done))
 ''',
- 'gw3.Search.w3c_memo': '''theorem gw3_Search_w3c_memo_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (key : Std.U32) (a : Std.U32) (h_self : R self) :
+ 'gw3.Search.w3c_memo': '''theorem gw3_Search_w3c_memo_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (key : Std.U64) (a : Std.U32) (h_self : R self) :
     G (Kp.K R) (gw3.Search.w3c_memo self key a) := by
   unfold gw3.Search.w3c_memo
   iterate 3 (refine G.pure (fun _ _ => ?_))
@@ -103,7 +103,7 @@ if NAME == 'Ep':
 def ClM (R : Srch → Prop) : Prop := ∀ (s s' : Srch) (i : Std.Usize) (x : search.XE), R s → x.ep = s.gw.gh_ep →
   (s'.gw.gct, s'.gw.gh_ep) = (s.gw.gct.set i x, s.gw.gh_ep) → R s'
 
-instance : Inhabited search.XE := ⟨⟨0#u32, 0#u32, 0#u32⟩⟩
+instance : Inhabited search.XE := ⟨⟨0#u32, 0#u64, 0#u32⟩⟩
 
 theorem idx_mut {α : Type} [Inhabited α] (v : alloc.vec.Vec α) (i : Std.Usize) :
     G (fun p => p.1 = v.val[i.val]! ∧ ∀ z, p.2 z = v.set i z) (alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice α) v i) := by
@@ -122,7 +122,7 @@ theorem idx_get {α : Type} [Inhabited α] (v : alloc.vec.Vec α) (i : Std.Usize
     have hw' : v.val[i.val]? = some w := hw
     rw [← Aeneas.Std.Result.ok_injective h, List.getElem!_eq_getElem?_getD, hw']; rfl
 '''
-    OWN['gw3.Search.w3c_memo'] = '''theorem gw3_Search_w3c_memo_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (key : Std.U32) (a : Std.U32) (h_self : R self) :
+    OWN['gw3.Search.w3c_memo'] = '''theorem gw3_Search_w3c_memo_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (key : Std.U64) (a : Std.U32) (h_self : R self) :
     G (Kp.K R) (gw3.Search.w3c_memo self key a) := by
   unfold gw3.Search.w3c_memo
   iterate 3 (refine G.pure (fun _ _ => ?_))
@@ -193,7 +193,7 @@ for r in ROOTS: visit(r)
 def tuple_done(n):
     """done values that list the fields of the state: list of (state name, items)"""
     out = []
-    for m in re.finditer(r'ok \(done \((self\w*\.c,.*?)\)\)[\s)]*?$', defs.get(n, ''), re.M | re.S):
+    for m in re.finditer(r'ok \(done \((self\w*\.c[.,].*?)\)\)[\s)]*?$', defs.get(n, ''), re.M | re.S):
         t = ' '.join(m.group(1).split())
         out.append([x.strip() for x in t.split(', ')])
     return out
@@ -265,7 +265,12 @@ def lemma(n):
         proof += f'  refine G.mono ({call_b}) (fun cf h => by cases cf <;> exact h)\n'
         return head + proof
     # body or straight-line function
-    frm = 'frmw' if n == 'gw3.Search.gw_collect_loop1.body' else 'frm'
+    frm = 'frmw' if n in ('gw3.Search.gw_collect_loop1.body', 'gw3.Search.gw_select') else 'frm'
+    if n == 'gw3.Search.w3_dfsc_loop0.body':
+        # the branch that closes a walk returns the options (`self.c`) through a tuple: keep that equality
+        keep_c = ('(refine G.bind (Q := fun p => p.1 = self.c) ?_ ?_; rotate_left; (intro p hp; obtain ⟨c1, a1, i1, f1⟩ := p; '
+                  'dsimp only at hp; subst hp); rotate_left)')
+        call = 'first | ' + keep_c + (' | ' + call[len('first | '):] if alts else '')
     proof = f'  unfold {n}\n  {frm} R ({call})\n'
     return head + proof
 
