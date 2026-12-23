@@ -305,15 +305,28 @@ structure Rep (s : Srch) (w : List Nat) : Prop where
   outer : s.c.stair = true → OuterRulesP w
   tau : s.zr4.val ≠ 0 → 4 ≤ crossCount w 2 0
   reach : Reach s w
-  bad : s.c.stair = true → ∀ a, a < 3 → ∀ c, badF s a c = true → BadLevel w a c
+  bad : s.c.stair = true → ∀ a, a < 3 → ∀ c, -32 ≤ c → c ≤ 31 → badF s a c = true → BadLevel w a c
+
+theorem reqB_congr (stair : Bool) (zr4 : Int) (a : Nat) (bad bad' : Int → Bool) (mn mx p : Int)
+    (h1 : bad mn = bad' mn) (h2 : bad mx = bad' mx) :
+    reqB stair zr4 a bad mn mx p = reqB stair zr4 a bad' mn mx p := by
+  unfold reqB; rw [h1, h2]
 
 theorem owed_req {s : Srch} {L : Nat → List Int} {n : Nat} (hB : BookC s L n) {w : List Nat} (hR : Rep s w)
     {a : Nat} (ha : a < 3) (hv : ∀ x ∈ L a, ∃ t, t < w.length ∧ crd a (vtx w t) = x) (p : Int)
     (h1 : mnF s a ≤ p) (h2 : p < mxF s a) :
     reqB s.c.stair s.zr4.val a (badF s a) (mnF s a) (mxF s a) p ≤ (crossCount w a p : Int) := by
   obtain ⟨m1, m2⟩ := reached hB hR.reach ha hv
-  exact req_le hR.poly hR.plane ha s.c.stair hR.outer s.zr4.val (fun _ h => hR.tau h) (badF s a) _ _
-    (fun h => hR.bad h a ha) m1 m2 p h1 h2
+  have hr := hB.rngO ha
+  have r1 := hr.lo
+  have r2 := hr.hi
+  rw [reqB_congr _ _ _ (badF s a) (fun c => decide (-32 ≤ c ∧ c ≤ 31) && badF s a c)]
+  · refine req_le hR.poly hR.plane ha s.c.stair hR.outer s.zr4.val (fun _ h => hR.tau h) _ _ _
+      (fun h c hc => ?_) m1 m2 p h1 h2
+    rw [Bool.and_eq_true, decide_eq_true_eq] at hc
+    exact hR.bad h a ha c hc.1.1 hc.1.2 hc.2
+  · rw [decide_eq_true (show -32 ≤ mnF s a ∧ mnF s a ≤ 31 by omega), Bool.true_and]
+  · rw [decide_eq_true (show -32 ≤ mxF s a ∧ mxF s a ≤ 31 by omega), Bool.true_and]
 
 /-- the owed crossings of a node (H, T) of w fit in the gap -/
 theorem owedSum_le {s : Srch} {n : Nat} {w : List Nat} (hR : Rep s w) {H T : Nat} (hH : H + T < w.length)
