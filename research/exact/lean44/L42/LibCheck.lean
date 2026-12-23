@@ -315,8 +315,14 @@ theorem libEntry_sound (T : List Nat → Prop) (hT : KnotClass T) (a : List Nat)
           refine (mem_verts_iff _ _).2 ⟨m, by simpa using hm, ?_⟩
           rw [vtx_swapAt v i hi1 hiv m hm, if_neg hmi]; exact em
         · exact Or.inr h
-    · have := hsum (fun v => v.z); unfold zsum at hz ⊢; rw [this]; omega
-    · have := hsum (fun v => v.y); unfold ysum at hy ⊢; rw [this]; omega
+    · have := hsum (fun v => v.z); unfold zsum at hz ⊢
+      first
+        | (dsimp only at hfz this hz ⊢; omega)
+        | (rw [this]; omega)
+    · have := hsum (fun v => v.y); unfold ysum at hy ⊢
+      first
+        | (dsimp only at hfy this hy ⊢; omega)
+        | (rw [this]; omega)
     · intro A
       rw [← happ, countAxis_swapAt A (v ++ r) i hi1 hiu]; exact hcnt A
 

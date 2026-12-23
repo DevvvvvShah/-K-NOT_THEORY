@@ -43,7 +43,7 @@ theorem no_short6 (T : List ℕ → Prop) (hT : KnotClass T) (t : Target) (hL : 
     · exact sepW_sound6 T t hTop w hTw h
   · have hp := hS.1
     have heven := isPolygon_length_even w hp
-    have hN : w.length ≤ 50 := by omega
+    have hN : w.length ≤ 52 := by omega
     have hnf : NoFace w := fun i j hf => by
       obtain ⟨u, huT, hlt⟩ := L42.Face.faceHyp_of hT w i j hTw hf
       exact absurd (hmin u huT) (by omega)
