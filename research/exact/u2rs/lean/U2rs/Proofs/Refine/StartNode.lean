@@ -412,7 +412,7 @@ theorem start_occ {s : Srch} {v : alloc.vec.Vec Std.U8} {b : Bool} {x} {f : Std.
 
 set_option maxHeartbeats 1000000 in
 /-- after `start` a ready object is the root node of every surviving word -/
-theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hr : Ready s)
+theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hNc : (w.length : Int) = s.c.n.val) (hr : Ready s)
     (hw : WordHyps s.c w) (h : u2rs.search.Search.start s = ok s') :
     NodeInv w s' ((_root_.Array.replicate L42.NS false).set! L42.ORG true)
       ⟨0, 0, [L42.ORG], [], [L42.ORG], [], ⟨0, 0, 0⟩, [], 0⟩ ∧
@@ -453,10 +453,10 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
   have org : L42.ORG = 14368 := by decide
   have aorg : allowedR 14368 = false := by decide
   have hRel : Rel s' ((_root_.Array.replicate L42.NS false).set! L42.ORG true)
-      ⟨0, 0, [L42.ORG], [], [L42.ORG], [], ⟨0, 0, 0⟩, [], 0⟩ 48 := by
+      ⟨0, 0, [L42.ORG], [], [L42.ORG], [], ⟨0, 0, 0⟩, [], 0⟩ w.length := by
     rw [← h']
     exact {
-      hN := by show s.c.n.val = 48; rw [hr.cfg.n]; rfl
+      hN := hNc.symm
       hH := rfl, hT := rfl, hHT := by simp
       hp_len := rfl, tp_len := rfl, hd_len := rfl, td_len := rfl
       hd_small := by simp
