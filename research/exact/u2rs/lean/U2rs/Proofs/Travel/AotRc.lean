@@ -7,13 +7,6 @@ open Aeneas Aeneas.Std Result Lean42.Spec L42 L42.SP U2rs.Aot
 
 namespace U2rs.Travel
 
-theorem add32 (x y : Std.I32) (h : -100000 ≤ x.val + y.val ∧ x.val + y.val ≤ 100000) :
-    x + y ⦃ z => z.val = x.val + y.val ⦄ :=
-  IScalar.add_spec (x := x) (y := y) (by scalar_tac) (by scalar_tac)
-
-theorem addU (x y : Std.Usize) (h : x.val + y.val ≤ 100000) : x + y ⦃ z => z.val = x.val + y.val ⦄ :=
-  Std.Usize.add_spec (x := x) (y := y) (by scalar_tac)
-
 section
 variable {s : Srch} {w : List Nat} {H T : Nat} (hN : TNode s w H T)
 include hN

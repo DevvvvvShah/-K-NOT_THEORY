@@ -104,6 +104,13 @@ theorem TNode.trav_le_gap {q : Nat} (hq : q < 3) {l h : Int}
 
 end
 
+theorem addU (x y : Std.Usize) (h : x.val + y.val ≤ 100000) : x + y ⦃ z => z.val = x.val + y.val ⦄ :=
+  Std.Usize.add_spec (x := x) (y := y) (by scalar_tac)
+
+theorem add32 (x y : Std.I32) (h : -100000 ≤ x.val + y.val ∧ x.val + y.val ≤ 100000) :
+    x + y ⦃ z => z.val = x.val + y.val ⦄ :=
+  IScalar.add_spec (x := x) (y := y) (by scalar_tac) (by scalar_tac)
+
 /-! ## The sorted test -/
 
 /-- three even lower bounds that are at most the axis counts of `w` pass the test -/
