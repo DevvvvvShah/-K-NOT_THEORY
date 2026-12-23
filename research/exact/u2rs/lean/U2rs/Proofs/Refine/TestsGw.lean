@@ -342,18 +342,38 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
         rw [if_pos rfl] at hu
         obtain ⟨p1, p2, pc, p3, p4, p5⟩ := pk s2 k2
         have hc2 : Opts s2.c := by rw [p1]; exact hc
-        obtain ⟨y3, h3c, hu⟩ := ok_bind_inv hu
-        have e3 := ok_post (upd_crank_off s2 side sv.li t1 nn2 e hc2.crank) h3c
-        subst e3
-        change (if true = true then _ else ok (false, s2)) = ok (b, s') at hu
+        obtain ⟨⟨⟨ok3, nn3⟩, s3⟩, h3c, hu⟩ := ok_bind_inv hu
+        have k3 : PreKeep s0 s3 := (Pre.upd_crank_k (preKeep_cl s0) _ _ _ _ _ _ k2 _ h3c).2
+        change (if ok3 = true then _ else ok (false, s3)) = _ at hu
+        cases ok3 with
+        | false =>
+          rw [if_neg (by decide)] at hu
+          have h' := Aeneas.Std.Result.ok_injective hu
+          rw [Prod.mk.injEq] at h'
+          rw [← h'.2]; exact fin0 s3 (pk s3 k3).2.2.2.2.2
+        | true =>
         rw [if_pos rfl] at hu
+        have hc3 : Opts s3.c := by rw [(pk s3 k3).1]; exact hc
         obtain ⟨y4, h4c, hu⟩ := ok_bind_inv hu
-        have e4 := ok_post (upd_tau_off s2 t1 r1 nn2 (by rw [hc2.tau]; rfl)) h4c
+        have e4 := ok_post (upd_tau_off s3 t1 r1 nn3 (by rw [hc3.tau]; rfl)) h4c
         subst e4
-        change (if true = true then _ else ok (false, s2)) = ok (b, s') at hu
+        change (if true = true then _ else ok (false, s3)) = ok (b, s') at hu
         rw [if_pos rfl] at hu
-        rw [upd2Tail_off s2 side sv.li t1 nn2 r1 hc2.lib] at hu
-        rcases tail_any hc2 hu with hgw | ⟨s5, bb, hk5, hw⟩
+        unfold upd2Tail at hu
+        obtain ⟨⟨⟨ok5, nn5⟩, s4⟩, h5c, hu⟩ := ok_bind_inv hu
+        have k4 : PreKeep s0 s4 := (Pre.upd_lib_k (preKeep_cl s0) _ _ _ _ _ k3 _ h5c).2
+        change (if ok5 = true then _ else ok (false, s4)) = _ at hu
+        cases ok5 with
+        | false =>
+          rw [if_neg (by decide)] at hu
+          have h' := Aeneas.Std.Result.ok_injective hu
+          rw [Prod.mk.injEq] at h'
+          rw [← h'.2]; exact fin0 s4 (pk s4 k4).2.2.2.2.2
+        | true =>
+        rw [if_pos rfl] at hu
+        obtain ⟨p1, p2, pc, p3, p4, p5⟩ := pk s4 k4
+        have hc4 : Opts s4.c := by rw [p1]; exact hc
+        rcases tail_any hc4 hu with hgw | ⟨s5, bb, hk5, hw⟩
         · exact fin0 s' (hgw.trans p5)
         · unfold PreKeep at hk5
           simp only [Prod.mk.injEq] at hk5

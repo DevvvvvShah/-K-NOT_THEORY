@@ -525,7 +525,7 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
     obs_len := by rw [f4]; exact hr.obs_len
     pend_len := by rw [f5]; exact hr.pend_len
     nobs := by rw [f10]; decide
-    npend := by rw [f11]; show (a.val[0]!).val ≤ 0; rw [ea]
+    npend := by rw [f11]; show (a.val[0]!).val ≤ 224; rw [ea]; decide
     pend := by rw [f11]; intro k hk; change k < (a.val[0]!).val at hk; rw [ea] at hk; omega
     lt := by rw [f11]; intro k hk; change k < (a.val[0]!).val at hk; rw [ea] at hk; omega
     nodup := U2rsLeaf.init_PendNodup

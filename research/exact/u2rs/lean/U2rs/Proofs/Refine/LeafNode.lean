@@ -335,8 +335,14 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
       dirs := fun j hj => hA.dirs j (by omega)
       occ_len := hA.occ_len
       occ_vtx := fun j hj => hA.occ _ (mem_vset.mpr ⟨j, by omega, rfl⟩) }
-  have hlib := lib_leaf_ok_off { s with st := { s.st with closed := i }, dirs := a2, pos := a6 }
-    (by exact hcf.lib)
+  have hlib : u2rs.search.Search.lib_leaf_ok { s with st := { s.st with closed := i }, dirs := a2, pos := a6 } =
+      ok true := by
+    by_cases hl : s.c.lib = true
+    · obtain ⟨b, hb, hbt⟩ := wp_spec_to_exists (U2rs.Lib.lib_leaf_ok_spec
+        (s := { s with st := { s.st with closed := i }, dirs := a2, pos := a6 }) (w := w) (h.word.lib hl)
+        ⟨hfull.hn, hfull.dirs, hfull.pos, hfull.occ_len, hfull.occ_vtx⟩)
+      rw [hb, hbt]
+    · exact lib_leaf_ok_off _ (by simpa using hl)
   by_cases hcy : s.c.cycleaf = true
   swap
   rw [if_neg hcy] at hok
