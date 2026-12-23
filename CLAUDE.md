@@ -18,9 +18,13 @@ Iterate with leanfast, not with `lake build` or whole-file `lake env lean`.
     python3 research/exact/u2rs/tools/leanfast/lf.py sweep [File]             # every error in the tree (or below File)
     python3 research/exact/u2rs/tools/leanfast/lf.py verify --one <File>      # real build + axiom check, to finish
 
-- `check` stubs everything before the lemma, so an OK still trusts those: finish each file with `verify`.
+- **Edit loop: `check` (one lemma) or `sweep`/`file`. Never loop on `verify`.** Run `verify` once, when the file is done.
+- `check` stubs everything before the lemma, so an OK still trusts those: that is what the final `verify` is for.
+- `verify` is a real `lake build`: after a merge or in a new worktree it first rebuilds every stale dependency, which
+  can take many minutes. Build the dependencies once, or copy `u2rs/lean/.lake` and `lean44/ci/.lake` from an
+  up-to-date worktree, before starting the edit loop.
 - After a change that breaks many files, run `sweep` first; `lake build` stops at the first failing module.
-- Imports must already be built. It manages its own slots; keep `lake build` to two at once on a 4-core machine.
+- `check` needs the imports already built. It manages its own slots; keep `lake build` to two at once on a 4-core machine.
 - A full-file check of a big proof file takes minutes (WalkDfs/Sound: 134 s against 10 s for one lemma).
 
 ## Shared PR
