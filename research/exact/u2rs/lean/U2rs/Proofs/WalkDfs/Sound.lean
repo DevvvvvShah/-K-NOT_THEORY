@@ -228,7 +228,6 @@ theorem w_hc_dead1 (s : Srch) (r : Std.I32) (m2 : Std.U32) (h : Std.I32) (s' : S
 structure EnvMatch (env : DfsEnv) (s : Srch) : Prop where
   hhd : s.hd.val = (env.hd : Int)
   htl : s.tl.val = (env.tl : Int)
-  hselfc : s.c.selfc = false
   hfull : s.gw.w_full.val = env.w_full
   hwr : s.gw.w_r.val = (env.w_r : Int)
   ht0 : s.gw.w3_t0.val = env.w3_t0
@@ -252,7 +251,6 @@ theorem EnvMatch.of_frame {env : DfsEnv} {s s1 : Srch} (hE : EnvMatch env s) (hF
     EnvMatch env s1 where
   hhd := by rw [hF.1]; exact hE.hhd
   htl := by rw [hF.1]; exact hE.htl
-  hselfc := by rw [hF.1]; exact hE.hselfc
   hfull := by rw [hF.1]; exact hE.hfull
   hwr := by rw [hF.1]; exact hE.hwr
   ht0 := by rw [hF.1]; exact hE.ht0
@@ -740,21 +738,11 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
           have hr_rng : 0 ≤ r.val ∧ r.val < 131072 := by rw [hrv]; exact hnb
           by_cases htl_eq : r = sc.tl
           · simp only [htl_eq, ite_true] at hbody
-            obtain ⟨⟨c1, a1, i4, fnd1⟩, hcl, hbody⟩ := bind_eq_ok hbody
-            have hc1 : c1 = sc.c := by
-              have h := hcl
-              simp only [lift, bind_ok, hEc.hselfc, Bool.false_eq_true, ite_false] at h
-              repeat' first
-                | (obtain ⟨_, _, h⟩ := bind_eq_ok h)
-                | split at h
-              all_goals first
-                | (replace h := Aeneas.Std.Result.ok_injective h; exact (congrArg Prod.fst h).symm)
-                | (simp at h; done)
-            subst hc1
+            obtain ⟨⟨a1, i4, fnd1⟩, hcl, hbody⟩ := bind_eq_ok hbody
             obtain ⟨k1, hk1, hbody⟩ := bind_eq_ok hbody
             first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
             have hk1v : k1.val = k.val + 1 := (iadd_ok hk1 :)
-            have hF_tl : DfsFrame sc { sc with c := sc.c, gw := { sc.gw with wpc := a1, w_fl := i4 } } :=
+            have hF_tl : DfsFrame sc { sc with gw := { sc.gw with wpc := a1, w_fl := i4 } } :=
               DfsFrame.other rfl
             cases fnd1 with
             | true => exact ⟨by show 0 ≤ k1.val; omega, by show k1.val ≤ 6; omega, by show cc.val ≤ k1.val.toNat; omega, ⟨hF.1.trans hF_tl, hF.2⟩, fun h => by cases h⟩
@@ -777,16 +765,13 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                 obtain ⟨blk, hblk, hcl⟩ := bind_eq_ok hcl
                 cases blk with
                 | false =>
-                  simp only [Bool.false_eq_true, ite_false, hEc.hselfc, lift, bind_ok] at hcl
-                  obtain ⟨⟨_, _, _⟩, htup, hcl⟩ := bind_eq_ok hcl
-                  obtain ⟨_, _, htup⟩ := bind_eq_ok htup
-                  obtain ⟨_, _, htup⟩ := bind_eq_ok htup
-                  obtain ⟨_, _, htup⟩ := bind_eq_ok htup
-                  simp only [ok.injEq, Prod.mk.injEq] at htup
-                  obtain ⟨_, _, rfl⟩ := htup
+                  simp only [Bool.false_eq_true, ite_false, lift, bind_ok] at hcl
+                  obtain ⟨_, _, hcl⟩ := bind_eq_ok hcl
+                  obtain ⟨_, _, hcl⟩ := bind_eq_ok hcl
+                  obtain ⟨_, _, hcl⟩ := bind_eq_ok hcl
                   replace hcl := Aeneas.Std.Result.ok_injective hcl
                   simp only [Prod.mk.injEq] at hcl
-                  exact absurd hcl.2.2.2 (by decide)
+                  exact absurd hcl.2.2 (by decide)
                 | true =>
                   apply hnblk
                   by_cases ht0 : sc.gw.w3_t0 >= 0#i32
@@ -886,8 +871,7 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                   have : i8 + h = ok w := hw; rw [this] at hi9; replace hi9 := Aeneas.Std.Result.ok_injective hi9; subst hi9; rw [hwv, hdi8]
                 · have : i8 + h = fail .integerOverflow := StdSpecs.tryMk_overflow hb; rw [this] at hi9; simp at hi9
               by_cases hH_ok : i9 <= sc1.gw.w_r
-              · have hsc1c : sc1.c.selfc = false := by rw [hF_hc.1]; exact hEc.hselfc
-                simp only [hH_ok, ite_true, hsc1c, Bool.false_eq_true, ite_false] at hbody
+              · simp only [hH_ok, ite_true] at hbody
                 have hd1_le : P.depth + 1 ≤ env.w_r := by
                   have h1 : i9.val ≤ sc1.gw.w_r.val := by scalar_tac
                   rw [hF_hc.1] at h1; rw [hEc.hwr] at h1; omega

@@ -100,14 +100,14 @@ theorem new_loop_spec (n : Std.Usize) (allowed cinf : alloc.vec.Vec Std.U8) (hn 
     have g0 : ∀ u : Std.I32, (u > 0#i32) ↔ u.val > 0 := by intro u; constructor <;> intro h <;> scalar_tac
     have g1 : ∀ u : Std.I32, (u = 0#i32) ↔ u.val = 0 := by intro u; constructor <;> intro h <;> scalar_tac
     have g2 : ∀ u : Std.I32, (u ≤ 27#i32) ↔ u.val ≤ 27 := by intro u; constructor <;> intro h <;> scalar_tac
-    have g3 : ∀ u : Std.I32, (u ≤ 26#i32) ↔ u.val ≤ 26 := by intro u; constructor <;> intro h <;> scalar_tac
+    have g3 : ∀ u : Std.I32, (u ≤ 24#i32) ↔ u.val ≤ 24 := by intro u; constructor <;> intro h <;> scalar_tac
     have a4 := habs bx hi4
     have elg : lg = decide (L42.cz p.val > 0 ∨ (L42.cz p.val = 0 ∧ (L42.cy p.val > 0 ∨ (L42.cy p.val = 0 ∧ L42.cx p.val > 0)))) := by
       rw [← vx, ← vy, ← vz]
       simp only [g0, g1] at hlg
       split_ifs at hlg <;> have hlg := Aeneas.Std.Result.ok_injective hlg <;> rw [← hlg] <;> symm <;>
         simp only [decide_eq_true_eq, decide_eq_false_iff_not, decide_eq_decide] <;> omega
-    have eib : ib = decide ((L42.cx p.val).natAbs ≤ 27 ∧ (L42.cy p.val).natAbs ≤ 27 ∧ L42.cz p.val ≤ 26) := by
+    have eib : ib = decide ((L42.cx p.val).natAbs ≤ 27 ∧ (L42.cy p.val).natAbs ≤ 27 ∧ L42.cz p.val ≤ 24) := by
       rw [← vx, ← vy, ← vz]
       simp only [g2, g3, a4] at hib
       have ex : |x.val| = (x.val.natAbs : Int) := Int.abs_eq_natAbs _

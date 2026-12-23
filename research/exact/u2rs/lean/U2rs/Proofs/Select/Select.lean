@@ -1,7 +1,8 @@
 /-
-  Walk obligation selection (`gw_dominate` with any `-gwk` and any `-gwsel`): total correctness.
+  Walk obligation selection (`gw_dominate` with any `-gwk` and any `-gwsel`): correctness when the call returns.
   What is kept is at most `gwk` entries, each one of the input masks, with distinct indices.
-  In particular no run panics or diverges (`k ≤ 224`, the size of the obligation arrays).
+  The loops and `gw_select` are total for `k ≤ 224`; `gw_dominate` itself also adds to the histogram counter `st.kh`,
+  which is checked, so its statement starts from a returned value.
 -/
 import U2rs.Proofs.WalkTablesPrep.Dominate
 
@@ -462,7 +463,7 @@ private abbrev tup (s : Srch) :=
     s.c.tauleaf, s.c.tour, s.c.aot, s.c.aotm, s.c.aotc, s.c.aotp, s.c.prime, s.c.stair, s.c.face,
     s.c.plane4, s.c.crank, s.c.cycleaf, s.c.adapt, s.c.tau, s.c.tauz, s.c.tauax, s.c.ax1d, s.c.hkw,
     s.c.hkk, s.c.mstonly, s.c.walk, s.c.walk_lo, s.c.walk_hi, s.c.gwlim, s.c.gwk, s.c.gwsel,
-    s.c.pre1, s.c.w3inc, s.c.lib, s.c.selfc, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh,
+    s.c.pre1, s.c.w3inc, s.c.lib, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh,
     s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs, s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st,
     s.red, s.out, s.hd, s.tl, s.tst, s.zr4, s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo,
     s.nhi, s.badl, s.runm, s.aot_l, s.occ_clean, s.dirs, s.pos, s.code, s.split_depth,
@@ -473,7 +474,7 @@ private abbrev tupP (s : Srch) (p : Std.Usize) :=
     s.c.tauleaf, s.c.tour, s.c.aot, s.c.aotm, s.c.aotc, s.c.aotp, s.c.prime, s.c.stair, s.c.face,
     s.c.plane4, s.c.crank, s.c.cycleaf, s.c.adapt, s.c.tau, s.c.tauz, s.c.tauax, s.c.ax1d, s.c.hkw,
     s.c.hkk, s.c.mstonly, s.c.walk, s.c.walk_lo, s.c.walk_hi, s.c.gwlim, s.c.gwk, s.c.gwsel,
-    s.c.pre1, s.c.w3inc, s.c.lib, s.c.selfc, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh,
+    s.c.pre1, s.c.w3inc, s.c.lib, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh,
     s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs, s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st,
     s.red, s.out, s.hd, s.tl, s.tst, s.zr4, s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo,
     s.nhi, s.badl, s.runm, s.aot_l, s.occ_clean, s.dirs, s.pos, s.code, s.split_depth,
@@ -637,54 +638,79 @@ theorem gw_dominate_loop0_total (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224) 
   · exact ⟨by simp, by simp, GwPrepFrame.refl s, rfl, fun _ => 0, fun _ h => by simp at h,
       fun _ h => by simp at h⟩
 
-/-- **The analogue of `gw_dominate_spec` for every `-gwk` and every `-gwsel`** (rcFast: 7 and 2), with total
-correctness: the call returns, at most `min k gwk` entries are kept, and they are input masks with distinct
-indices `σ t`. -/
-theorem gw_dominate_total (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224) :
-    u2rs.gw3.Search.gw_dominate s k ⦃ kk s' =>
-      kk.val ≤ k.val ∧ kk.val ≤ s.c.gwk.val ∧
-      GwPrepFrame s s' ∧
-      s'.gw = { s.gw with keep := s'.gw.keep, ksz := s'.gw.ksz, kc := s'.gw.kc, kns := s'.gw.kns,
-                          kdm := s'.gw.kdm } ∧
-      ∃ σ : Nat → Nat, (∀ t < kk.val, σ t < k.val ∧ s'.gw.keep.val[t]! = s.gw.msk.val[σ t]!) ∧
-        (∀ t < kk.val, ∀ u < kk.val, σ t = σ u → t = u) ⦄ := by
-  unfold u2rs.gw3.Search.gw_dominate
-  apply WP.spec_bind (gw_dominate_loop0_total s k hk)
-  rintro ⟨s1, kk0⟩ ⟨hkk0, h1⟩
-  have hc : s1.c = s.c := h1.1.c
+/-- **The analogue of `gw_dominate_spec` for every `-gwk` and every `-gwsel`** (rcFast: 7 and 2): when the call
+returns, at most `min k gwk` entries are kept, and they are input masks with distinct indices `σ t`.  It is not
+total: the histogram counter `st.kh` is a checked `u64` addition. -/
+theorem gw_dominate_total (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224)
+    {kk : Std.Usize} {s' : Srch}
+    (hok : u2rs.gw3.Search.gw_dominate s k = ok (kk, s')) :
+    kk.val ≤ k.val ∧ kk.val ≤ s.c.gwk.val ∧
+    GwPrepFrame s s' ∧
+    s'.gw = { s.gw with keep := s'.gw.keep, ksz := s'.gw.ksz, kc := s'.gw.kc, kns := s'.gw.kns,
+                        kdm := s'.gw.kdm } ∧
+    ∃ σ : Nat → Nat, (∀ t < kk.val, σ t < k.val ∧ s'.gw.keep.val[t]! = s.gw.msk.val[σ t]!) ∧
+      (∀ t < kk.val, ∀ u < kk.val, σ t = σ u → t = u) := by
+  unfold u2rs.gw3.Search.gw_dominate at hok
+  obtain ⟨⟨s1, kk0⟩, hl0, hok⟩ := bind_eq_ok hok
+  have hL := gw_dominate_loop0_total s k hk
+  rw [hl0] at hL
+  simp only [WP.spec_ok] at hL
+  obtain ⟨hkk0, h1⟩ : kk0.val ≤ k.val ∧ Keeps (fun j => s.gw.msk.val[j]!) k.val kk0.val s s1 := hL
+  dsimp only at hok
+  obtain ⟨kk1, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨i, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨i1, _, hok⟩ := bind_eq_ok hok
+  obtain ⟨⟨_, back⟩, _, hok⟩ := bind_eq_ok hok
+  dsimp only at hok
+  have h1x : Keeps (fun j => s.gw.msk.val[j]!) k.val kk0.val s
+      { s1 with st := { s1.st with kh := back i1 } } :=
+    ⟨h1.1.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl⟩, h1.2.1, h1.2.2⟩
+  generalize hx : ({ s1 with st := { s1.st with kh := back i1 } } : Srch) = x at hok h1x
+  have hc : x.c = s.c := h1x.1.c
+  have hxc : s1.c = x.c := by rw [← hx]
+  rw [hxc] at hok
   have hkk0' : kk0.val ≤ 224 := by omega
-  have finish : ∀ s2, Keeps (fun j => s.gw.msk.val[j]!) k.val kk0.val s1 s2 → s.c.gwk.val < kk0.val →
+  have finish : ∀ s2, Keeps (fun j => s.gw.msk.val[j]!) k.val kk0.val x s2 → s.c.gwk.val < kk0.val →
       s2.c.gwk.val ≤ k.val ∧ s2.c.gwk.val ≤ s.c.gwk.val ∧ GwPrepFrame s s2 ∧
       s2.gw = { s.gw with keep := s2.gw.keep, ksz := s2.gw.ksz, kc := s2.gw.kc, kns := s2.gw.kns,
                           kdm := s2.gw.kdm } ∧
       ∃ σ : Nat → Nat, (∀ t < s2.c.gwk.val, σ t < k.val ∧ s2.gw.keep.val[t]! = s.gw.msk.val[σ t]!) ∧
         (∀ t < s2.c.gwk.val, ∀ u < s2.c.gwk.val, σ t = σ u → t = u) := by
     intro s2 h2 hgt
-    have h := h1.trans h2
+    have h := h1x.trans h2
     have hc2 : s2.c.gwk = s.c.gwk := by rw [h.1.c]
     rw [hc2]
     exact ⟨by omega, le_refl _, h.1, h.2.1, h.2.2.mono (by omega)⟩
-  dsimp only
-  simp only [uncurry_apply_pair]
-  by_cases hgt : kk0 > s1.c.gwk
+  by_cases hgt : kk0 > x.c.gwk
   · have hgt' : s.c.gwk.val < kk0.val := by rw [← hc]; exact hgt
-    simp only [if_pos hgt]
-    by_cases hsel : s1.c.gwsel = 0#i32
-    · simp only [if_pos hsel]
-      apply WP.spec_bind (gw_dominate_loop1_total _ _ kk0 hkk0' s1 h1.2.2); intro s2 h2
-      simp only [WP.spec_ok]
+    rw [if_pos hgt] at hok
+    by_cases hsel : x.c.gwsel = 0#i32
+    · rw [if_pos hsel] at hok
+      obtain ⟨s2, hs2, hok⟩ := bind_eq_ok hok
+      have h2 := gw_dominate_loop1_total _ _ kk0 hkk0' x h1x.2.2
+      rw [hs2] at h2
+      simp only [WP.spec_ok] at h2
+      simp only [ok.injEq, Prod.mk.injEq] at hok
+      obtain ⟨rfl, rfl⟩ := hok
       exact finish s2 h2 hgt'
-    · simp only [if_neg hsel]
-      apply WP.spec_bind (gw_select_total _ _ kk0 hkk0' s1 (by rw [hc]; exact hgt') h1.2.2); intro s2 h2
-      simp only [WP.spec_ok]
+    · rw [if_neg hsel] at hok
+      obtain ⟨s2, hs2, hok⟩ := bind_eq_ok hok
+      have h2 := gw_select_total _ _ kk0 hkk0' x (by rw [hc]; exact hgt') h1x.2.2
+      rw [hs2] at h2
+      simp only [WP.spec_ok] at h2
+      simp only [ok.injEq, Prod.mk.injEq] at hok
+      obtain ⟨rfl, rfl⟩ := hok
       exact finish s2 h2 hgt'
   · have hle : kk0.val ≤ s.c.gwk.val := by
-      have : ¬ (s1.c.gwk.val < kk0.val) := hgt
+      have : ¬ (x.c.gwk.val < kk0.val) := hgt
       rw [hc] at this; omega
-    simp only [if_neg hgt, WP.spec_ok]
-    exact ⟨hkk0, hle, h1.1, h1.2.1, h1.2.2⟩
+    rw [if_neg hgt] at hok
+    simp only [ok.injEq, Prod.mk.injEq] at hok
+    obtain ⟨rfl, rfl⟩ := hok
+    exact ⟨hkk0, hle, h1x.1, h1x.2.1, h1x.2.2⟩
 
-/-- The same, in the shape of `WalkTablesPrep.gw_dominate_spec` (from `= ok`), for `gwk ≤ 10`. -/
+/-- The same, from `= ok`, for `gwk ≤ 10`. -/
 theorem gw_dominate_spec_gen (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224)
     (hgwk : s.c.gwk.val ≤ 10)
     {kk : Std.Usize} {s' : Srch}
@@ -694,19 +720,7 @@ theorem gw_dominate_spec_gen (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224)
     s'.gw = { s.gw with keep := s'.gw.keep, ksz := s'.gw.ksz, kc := s'.gw.kc, kns := s'.gw.kns,
                         kdm := s'.gw.kdm } ∧
     (∀ t < kk.val, ∃ j < k.val, s'.gw.keep.val[t]! = s.gw.msk.val[j]!) := by
-  have h := gw_dominate_total s k hk
-  rw [hok] at h
-  simp only [WP.spec_ok] at h
-  obtain ⟨h1, h2, h3, h4, σ, h5, _⟩ := h
+  obtain ⟨h1, h2, h3, h4, σ, h5, _⟩ := gw_dominate_total s k hk hok
   exact ⟨h1, by omega, h3, h4, fun t ht => ⟨σ t, h5 t ht⟩⟩
-
-/-- termination and no panic -/
-theorem gw_dominate_returns (s : Srch) (k : Std.Usize) (hk : k.val ≤ 224) :
-    ∃ kk s', u2rs.gw3.Search.gw_dominate s k = ok (kk, s') := by
-  have h := gw_dominate_total s k hk
-  cases hr : u2rs.gw3.Search.gw_dominate s k with
-  | ret a => exact ⟨a.1, a.2, rfl⟩
-  | vis e c => rw [hr] at h; simp at h
-  | div => rw [hr] at h; simp at h
 
 end U2rs.Select

@@ -47,24 +47,16 @@ structure Inv (s : Srch) : Prop where
   search does not restore them) -/
   nobs_rng : s.nobs.val ≤ 224
 
-/-- The cell table of the Rust search: `lexgt` and the box `|x|, |y| <= 27`, `z <= 26` (L42 has 25 for all three). -/
+/-- The cell table of the Rust search: `lexgt` and the box `|x|, |y| <= 27`, `z <= 24`, the same as `L42.allowedB`. -/
 def allowedR (p : Nat) : Bool :=
   decide (p < L42.NS) &&
   (decide (L42.cz p > 0) || (decide (L42.cz p = 0) && (decide (L42.cy p > 0) || (decide (L42.cy p = 0) && decide (L42.cx p > 0))))) &&
-  decide ((L42.cx p).natAbs ≤ 27) && decide ((L42.cy p).natAbs ≤ 27) && decide (L42.cz p ≤ 26)
+  decide ((L42.cx p).natAbs ≤ 27) && decide ((L42.cy p).natAbs ≤ 27) && decide (L42.cz p ≤ 24)
 
-/-- `allowedR` is wider than `allowedB`, and equal to it on points whose x, y and z are within 25. -/
-theorem allowedB_of_R (p : Nat) (h : allowedR p = true) (hx : (L42.cx p).natAbs ≤ 25) (hy : (L42.cy p).natAbs ≤ 25)
-    (hz : L42.cz p ≤ 25) :
-    L42.allowedB p = true := by
-  unfold allowedR at h; unfold L42.allowedB
-  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at h ⊢
-  omega
+theorem allowedR_eq (p : Nat) : allowedR p = L42.allowedB p := rfl
 
 theorem allowedR_of_B (p : Nat) (h : L42.allowedB p = true) : allowedR p = true := by
-  unfold allowedR; unfold L42.allowedB at h
-  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at h ⊢
-  omega
+  rw [allowedR_eq]; exact h
 
 /-- Letter `a` of an L42 list, as an integer (default 7 outside the list, as `getD _ 7` in L42). -/
 def lgb (l : List Nat) (i : Nat) : Int := (l[i]! : Nat)
@@ -98,7 +90,7 @@ structure Rel (s : Srch) (occ : Array Bool) (st : L42.St) (N : Nat) : Prop where
   cz : (s.cnt.val[2]!).val = (st.c.z : Int)
   /-- occupancy -/
   occR : ∀ p, p < 131072 → ((s.occ.val[p]!).val ≠ 0 ↔ occ.getD p false = true)
-  /-- the table of allowed points of Rust (the box is wider than in L42: see `allowedB_of_R`) -/
+  /-- the table of allowed points of Rust (equal to `L42.allowedB`: `allowedR_eq`) -/
   alw : ∀ p, p < 131072 → ((s.allowed.val[p]!).val ≠ 0 ↔ allowedR p = true)
   /-- bit 7 of `cinf` is the flag "blocked": occupied or not allowed -/
   cinfR : ∀ p, p < 131072 → (((s.cinf.val[p]!).val &&& 128) ≠ 0 ↔ ((s.occ.val[p]!).val ≠ 0 ∨ (s.allowed.val[p]!).val = 0))

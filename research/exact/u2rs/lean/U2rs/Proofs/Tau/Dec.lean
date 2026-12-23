@@ -47,7 +47,7 @@ theorem dec_k : u2rs.search.Search.tau_dec_loop0 s.c.n s.c.alt s.c.split s.c.par
       s.c.reduce s.c.tauleaf s.c.tour s.c.aot s.c.aotm s.c.aotc s.c.aotp s.c.prime s.c.stair s.c.face
       s.c.plane4 s.c.crank s.c.cycleaf s.c.adapt s.c.tau s.c.tauz s.c.tauax s.c.ax1d s.c.hkw s.c.hkk
       s.c.mstonly s.c.walk s.c.walk_lo s.c.walk_hi s.c.gwlim s.c.gwk s.c.gwsel s.c.pre1 s.c.w3inc s.c.lib
-      s.c.selfc s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend
+ s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend
       s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef
       s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay
       s.collect_on s.collected s.gw s.scr 0#i32 ⦃ r => 0 ≤ r.val ∧ r.val ≤ H ∧ (∀ i, i < r.val.toNat → dir w i = 0) ∧
@@ -87,7 +87,7 @@ theorem dec_tail (k : Std.I32) : u2rs.search.Search.tau_dec_loop1 s.c.n s.c.alt 
       s.c.reduce s.c.tauleaf s.c.tour s.c.aot s.c.aotm s.c.aotc s.c.aotp s.c.prime s.c.stair s.c.face
       s.c.plane4 s.c.crank s.c.cycleaf s.c.adapt s.c.tau s.c.tauz s.c.tauax s.c.ax1d s.c.hkw s.c.hkk
       s.c.mstonly s.c.walk s.c.walk_lo s.c.walk_hi s.c.gwlim s.c.gwk s.c.gwsel s.c.pre1 s.c.w3inc s.c.lib
-      s.c.selfc s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend
+ s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend
       s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx k s.crs s.cmn s.cmx s.cdef
       s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay
       s.collect_on s.collected s.gw s.scr (-2)#i32 0#i32 ⦃ r => (r.val = -2 ∧ ∀ j, j < 2 → 2 ≤ dir w (w.length - 1 - j)) ∨ r.val = -1 ∨ r.val = 0 ∨
@@ -168,7 +168,7 @@ theorem dec_head (k res : Std.I32) (h2 : ∀ j, res.val = -2 → j < 2 → 2 ≤
       s.c.reduce s.c.tauleaf s.c.tour s.c.aot s.c.aotm s.c.aotc s.c.aotp s.c.prime s.c.stair s.c.face
       s.c.plane4 s.c.crank s.c.cycleaf s.c.adapt s.c.tau s.c.tauz s.c.tauax s.c.ax1d s.c.hkw s.c.hkk
       s.c.mstonly s.c.walk s.c.walk_lo s.c.walk_hi s.c.gwlim s.c.gwk s.c.gwsel s.c.pre1 s.c.w3inc s.c.lib
-      s.c.selfc s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend
+ s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend
       s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx k s.crs s.cmn s.cmx s.cdef
       s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay
       s.collect_on s.collected s.gw s.scr s.c.n res 0#i32 ⦃ r => r.val = -2 ∨ r.val = -1 ∨ r.val = 0 ∨ (r.val = 1 ∧ Big w) ⦄ := by
@@ -254,7 +254,7 @@ theorem dec_cmp (k : Std.I32) (hk : k.val = leadE w) (hk0 : 0 < leadE w) (hkH : 
       s.c.reduce s.c.tauleaf s.c.tour s.c.aot s.c.aotm s.c.aotc s.c.aotp s.c.prime s.c.stair s.c.face
       s.c.plane4 s.c.crank s.c.cycleaf s.c.adapt s.c.tau s.c.tauz s.c.tauax s.c.ax1d s.c.hkw s.c.hkk
       s.c.mstonly s.c.walk s.c.walk_lo s.c.walk_hi s.c.gwlim s.c.gwk s.c.gwsel s.c.pre1 s.c.w3inc s.c.lib
-      s.c.selfc s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend
+ s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend
       s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx k s.crs s.cmn s.cmx s.cdef
       s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay
       s.collect_on s.collected s.gw s.scr s.c.n k (-2)#i32 0#i32 ⦃ r => r.val = -2 ∨ r.val = -1 ∨ r.val = 0 ∨ (r.val = 1 ∧ Big w) ⦄ := by

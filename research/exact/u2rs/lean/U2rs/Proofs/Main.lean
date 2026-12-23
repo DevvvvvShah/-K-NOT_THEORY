@@ -334,7 +334,7 @@ structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) 
       s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
       i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
       s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
-      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.red s.out s.hd s.tl s.tst
+      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.st.kh s.red s.out s.hd s.tl s.tst
       s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean
       s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
       s.nh 0#i32 = ok a →
@@ -343,7 +343,7 @@ structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) 
       s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
       i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
       s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
-      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.red s.out s.hd s.tl s.tst
+      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.st.kh s.red s.out s.hd s.tl s.tst
       s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean
       a1 s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
       s.nh s.nt 0#i32 = ok a2 →
@@ -353,7 +353,7 @@ structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) 
       s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
       i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
       s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
-      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.red s.out s.hd s.tl s.tst
+      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.st.kh s.red s.out s.hd s.tl s.tst
       s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean
       a2 a3 s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
       s.nh 1#i32 = ok a4 →
@@ -362,7 +362,7 @@ structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) 
       s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
       i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
       s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
-      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.red s.out s.hd s.tl s.tst
+      s.st.w3over s.st.w3overray s.st.w3states s.st.w3ray s.st.w3r s.st.kh s.red s.out s.hd s.tl s.tst
       s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean
       a2 a4 s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
       s.nh s.nt 0#i32 = ok a5 →

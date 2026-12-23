@@ -486,8 +486,7 @@ theorem tableHyps : TableHyps := by
         omega
   have hbase : EnvBase env self3 := by
     refine
-      { hhd := T3.hd, htl := T3.tl, hselfc := by rw [T3.c]; exact hcfg.selfc
-        hfull := T3.hfull, hwr := T3.hr
+      { hhd := T3.hd, htl := T3.tl, hfull := T3.hfull, hwr := T3.hr
         ht0 := by rw [ht0_3]; exact ht0v
         ht1 := by rw [ht1_3]; exact ht1v
         ht0_rng := ht0lt, ht1_rng := ht1lt

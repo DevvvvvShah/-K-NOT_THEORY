@@ -71,7 +71,7 @@ theorem sites_at (S : Srch) (r1 x0 : Std.I32) (oi : Std.Usize) (v0 v : alloc.vec
       S.nobs S.pend S.npend S.ws S.nwit S.tour_giveup S.st.ntest S.st.nodes S.st.closed S.st.cand S.st.surv
       S.st.bfs_over S.st.giveup S.st.taudec S.st.tauob S.st.tauleaf S.st.w3calls S.st.w3wit S.st.w3wit2
       S.st.w3d1 S.st.w3dead S.st.w3full S.st.w3fullray S.st.w3over S.st.w3overray S.st.w3states S.st.w3ray
-      S.st.w3r S.red S.out S.hd S.tl S.tst S.zr4 S.rayidx S.tk S.crs S.cmn S.cmx S.cdef S.nlo S.nhi S.badl
+      S.st.w3r S.st.kh S.red S.out S.hd S.tl S.tst S.zr4 S.rayidx S.tk S.crs S.cmn S.cmx S.cdef S.nlo S.nhi S.badl
       S.runm S.aot_l S.occ_clean S.dirs S.pos S.code S.split_depth S.replay_len S.replay S.collect_on
       S.collected S.gw S.scr r1 oi x0 = ok v) : At v0 v oi.val := by
   unfold u2rs.search.Search.upd_tau_loop1 at hl

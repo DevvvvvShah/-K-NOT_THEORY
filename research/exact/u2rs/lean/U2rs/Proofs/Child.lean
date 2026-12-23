@@ -225,7 +225,7 @@ theorem child_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} (h :
     rw [hcheap, ← hnf]
     by_cases hk : ok1 = true
     · rw [if_pos hk, if_pos (by simpa using hr1)]
-      refine WP.spec_bind (child_geom_ok_spec h hI 0#i32 d r (Or.inl (by simp)) hd (by omega) hr hN) ?_
+      refine WP.spec_bind (child_geom_ok_spec h hI 0#i32 d r (Or.inl (by simp)) hd (by omega) hr (by omega)) ?_
       intro ok2 hok2
       have h0 : (0#i32 : Std.I32).val.toNat = 0 := by simp
       rw [h0] at hok2
@@ -279,7 +279,7 @@ theorem child_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} (h :
     rw [hcheap, ← hnf]
     by_cases hk : ok1 = true
     · rw [if_pos hk, if_pos (by simpa using hr1)]
-      refine WP.spec_bind (child_geom_ok_spec h hI 1#i32 d r (Or.inr (by simp)) hd (by omega) hr hN) ?_
+      refine WP.spec_bind (child_geom_ok_spec h hI 1#i32 d r (Or.inr (by simp)) hd (by omega) hr (by omega)) ?_
       intro ok2 hok2
       have h0 : (1#i32 : Std.I32).val.toNat = 1 := by simp
       rw [h0] at hok2

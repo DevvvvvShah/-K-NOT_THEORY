@@ -1,7 +1,7 @@
 import U2rs.Proofs.Child
 /-! # (c2) Obligation tests: `free_nbrs`, `ob_fine`, `obs_fine_from` against `usable`/`avail`, `fine`, `oblOk`
 
-Direction of all statements: if L42 accepts then Rust accepts.  The Rust cell table is wider than L42's
+Direction of all statements: if L42 accepts then Rust accepts.  The Rust cell table is equal to L42's
 (`allowedR` against `allowedB`), so the Rust count of free neighbours is at least the L42 count (`avail`).
 The occupancy in L42 is `occ' occ nx` (the array `occ` does not yet contain the new vertex `nx`).  The Rust
 array does (after `step_push`), and we only need the one-way fact: a Rust-occupied cell is `occ'`-occupied. -/

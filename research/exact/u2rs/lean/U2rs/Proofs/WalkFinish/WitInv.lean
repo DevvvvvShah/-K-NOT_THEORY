@@ -85,7 +85,6 @@ theorem whOk_of_bound {T : Srch → Prop} {env : DfsEnv} {s : Srch} (h : WhBound
 structure EnvBase (env : DfsEnv) (s : Srch) : Prop where
   hhd : s.hd.val = (env.hd : Int)
   htl : s.tl.val = (env.tl : Int)
-  hselfc : s.c.selfc = false
   hfull : s.gw.w_full.val = env.w_full
   hwr : s.gw.w_r.val = (env.w_r : Int)
   ht0 : s.gw.w3_t0.val = env.w3_t0
@@ -105,7 +104,7 @@ theorem envMatch_of_inv {T : Srch → Prop} (hT : Stable T) {env : DfsEnv} {s0 s
     (hW : WhOk T env s0) (hI : CacheInv T env s0 s) : EnvMatch env s := by
   have e := hI.scratch
   unfold Scratch at e
-  refine ⟨by rw [e]; exact B.hhd, by rw [e]; exact B.htl, by rw [e]; exact B.hselfc, by rw [e]; exact B.hfull,
+  refine ⟨by rw [e]; exact B.hhd, by rw [e]; exact B.htl, by rw [e]; exact B.hfull,
     by rw [e]; exact B.hwr, by rw [e]; exact B.ht0, by rw [e]; exact B.ht1, B.ht0_rng, B.ht1_rng,
     by rw [e]; exact B.hcinf_len, by rw [e]; exact B.hcinf_eq, by rw [e]; exact B.hcobl_len,
     by rw [e]; exact B.hcobl_eq, ?_, ?_⟩

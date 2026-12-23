@@ -16,7 +16,7 @@ theorem recompute_spec (s : Srch) (h : ∀ b, b < 3 → OwedRng s b) :
     u2rs.search.Search.step_face_loop0 s.c.n s.c.alt s.c.split s.c.part_r s.c.part_m s.c.threads s.c.bfs_limit
       s.c.reduce s.c.tauleaf s.c.tour s.c.aot s.c.aotm s.c.aotc s.c.aotp s.c.prime s.c.stair s.c.face s.c.plane4
       s.c.crank s.c.cycleaf s.c.adapt s.c.tau s.c.tauz s.c.tauax s.c.ax1d s.c.hkw s.c.hkk s.c.mstonly s.c.walk
-      s.c.walk_lo s.c.walk_hi s.c.gwlim s.c.gwk s.c.gwsel s.c.pre1 s.c.w3inc s.c.lib s.c.selfc s.allowed s.occ
+      s.c.walk_lo s.c.walk_hi s.c.gwlim s.c.gwk s.c.gwsel s.c.pre1 s.c.w3inc s.c.lib s.allowed s.occ
       s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st
       s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l
       s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
@@ -98,7 +98,7 @@ theorem face_then_recompute (s : Srch) (kn dir : Std.I32) (r : Std.I32) (hF : Fa
                 self1.c.tauax self1.c.ax1d self1.c.hkw self1.c.hkk
                 self1.c.mstonly self1.c.walk self1.c.walk_lo self1.c.walk_hi
                 self1.c.gwlim self1.c.gwk self1.c.gwsel self1.c.pre1
-                self1.c.w3inc self1.c.lib self1.c.selfc self1.allowed self1.occ
+                self1.c.w3inc self1.c.lib self1.allowed self1.occ
                 self1.cinf self1.cobl self1.pb self1.lb self1.nh self1.nt
                 self1.cnt self1.fa self1.la self1.obs self1.nobs self1.pend
                 self1.npend self1.ws self1.nwit self1.tour_giveup self1.st

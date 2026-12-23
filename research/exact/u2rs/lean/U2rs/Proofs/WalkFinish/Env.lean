@@ -94,7 +94,7 @@ theorem cache_fresh {s : Srch} {B : Nat → Nat → Int}
 /-- **`EnvMatch` from the tables.** `hwc` is needed at the start state only, because `wc_pass` reads no field that the
 search writes. -/
 theorem envMatch_of_tables {env : DfsEnv} {s : Srch}
-    (hhd : s.hd.val = (env.hd : Int)) (htl : s.tl.val = (env.tl : Int)) (hselfc : s.c.selfc = false)
+    (hhd : s.hd.val = (env.hd : Int)) (htl : s.tl.val = (env.tl : Int))
     (hfull : s.gw.w_full.val = env.w_full) (hwr : s.gw.w_r.val = (env.w_r : Int))
     (ht0 : s.gw.w3_t0.val = env.w3_t0) (ht1 : s.gw.w3_t1.val = env.w3_t1)
     (ht0_rng : env.w3_t0 < 6) (ht1_rng : env.w3_t1 < 6)
@@ -108,7 +108,7 @@ theorem envMatch_of_tables {env : DfsEnv} {s : Srch}
       env.wcPass r.val.toNat m2.val (a2.val % 32) ((a2.val / 32) % 32) ((a2.val / 1024) % 32) → b = true) :
     EnvMatch env s := by
   have hI : CacheInv T env s s := ⟨rfl, hts, cache_fresh hfresh⟩
-  refine ⟨hhd, htl, hselfc, hfull, hwr, ht0, ht1, ht0_rng, ht1_rng, hcinf_len, hcinf_eq, hcobl_len, hcobl_eq, ?_, ?_⟩
+  refine ⟨hhd, htl, hfull, hwr, ht0, ht1, ht0_rng, ht1_rng, hcinf_len, hcinf_eq, hcobl_len, hcobl_eq, ?_, ?_⟩
   · intro s1 r m2 h s2 hF h0 h1 hm hok
     have hI1 := reach_inv hT hW hF.2 hI
     obtain ⟨hI2, hnn, hle⟩ := hc_inv hT hW hI1 h0 h1 hm hok

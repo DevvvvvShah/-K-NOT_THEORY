@@ -29,8 +29,6 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   aot : c.aot = true
   prime : c.prime = false
   plane4 : c.plane4 = false
-  /-- `-selfc` off (the walk proof `WalkDfs.Sound` assumes it) -/
-  selfc : c.selfc = false
   /-- `-gwk K` at most `GWKMAX = 10`; any `-gwsel` -/
   gwk : c.gwk.val ≤ 10
   /-- `-hk K` with `K <= 8` when `-tour` is on (`main.rs` rejects a larger one) -/
