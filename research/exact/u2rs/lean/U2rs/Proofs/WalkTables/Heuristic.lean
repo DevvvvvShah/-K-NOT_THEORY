@@ -877,13 +877,15 @@ set_option maxHeartbeats 1000000 in
 theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat → Int)
     (hr : 0 ≤ r.val ∧ r.val < 131072) (hm2 : m2.val < 1024)
     (hCache : HcCacheOk s Bound)
+    (T : Srch → Prop) (hT : T s)
+    (hTw : ∀ (x : Srch) g n, T x → T { x with gw := { x.gw with ghh := g, w_hins := n } })
     (hw_h : ∀ h s1, u2rs.gw3.Search.w_h s r m2 = ok (h, s1) →
       s1 = { s with gw := { s.gw with w_br := s1.gw.w_br, w_brok := s1.gw.w_brok } } ∧
-      0 ≤ h.val ∧ h.val ≤ Bound r.val.toNat m2.val)
+      0 ≤ h.val ∧ h.val ≤ Bound r.val.toNat m2.val ∧ T s1)
     {h : Std.I32} {s' : Srch}
     (hok : u2rs.gw3.Search.w_hc s r m2 = ok (h, s')) :
     s' = { s with gw := { s.gw with ghh := s'.gw.ghh, w_hins := s'.gw.w_hins, w_br := s'.gw.w_br, w_brok := s'.gw.w_brok } } ∧
-    HcCacheOk s' Bound ∧ 0 ≤ h.val ∧ h.val ≤ Bound r.val.toNat m2.val := by
+    HcCacheOk s' Bound ∧ 0 ≤ h.val ∧ h.val ≤ Bound r.val.toNat m2.val ∧ T s' := by
   unfold u2rs.gw3.Search.w_hc at hok
   try simp only [lift, bind_ok] at hok
   obtain ⟨i1, hi1, hok⟩ := bind_eq_ok hok
@@ -914,7 +916,7 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
     omega
   have hloop_spec : ∃ h_out s_out, res = (h_out, packSearch s_out) ∧
       s_out = { s with gw := { s.gw with ghh := s_out.gw.ghh, w_hins := s_out.gw.w_hins, w_br := s_out.gw.w_br, w_brok := s_out.gw.w_brok } } ∧
-      HcCacheOk s_out Bound ∧ 0 ≤ h_out.val ∧ h_out.val ≤ Bound r.val.toNat m2.val := by
+      HcCacheOk s_out Bound ∧ 0 ≤ h_out.val ∧ h_out.val ≤ Bound r.val.toNat m2.val ∧ T s_out := by
     unfold u2rs.gw3.Search.w_hc_loop at hloop
     refine loop_ok_inv
       (fun hsh1 => u2rs.gw3.Search.w_hc_loop.body s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt
@@ -933,7 +935,7 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
       (fun _ => True)
       (fun p => ∃ h_out s_out, p = (h_out, packSearch s_out) ∧
         s_out = { s with gw := { s.gw with ghh := s_out.gw.ghh, w_hins := s_out.gw.w_hins, w_br := s_out.gw.w_br, w_brok := s_out.gw.w_brok } } ∧
-        HcCacheOk s_out Bound ∧ 0 ≤ h_out.val ∧ h_out.val ≤ Bound r.val.toNat m2.val)
+        HcCacheOk s_out Bound ∧ 0 ≤ h_out.val ∧ h_out.val ≤ Bound r.val.toNat m2.val ∧ T s_out)
       ?_ (UScalar.cast .Usize i3) res trivial hloop
     intro hsh1 cf _ hbody
     unfold u2rs.gw3.Search.w_hc_loop.body at hbody
@@ -962,7 +964,7 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
       obtain ⟨_, _, hbody⟩ := bind_eq_ok hbody
       obtain ⟨cap4, _, hbody⟩ := bind_eq_ok hbody
       try simp only [lift, bind_ok] at hbody
-      obtain ⟨hs1_eq, hh_nn, hh_le⟩ := hw_h h_val s1 hh_call
+      obtain ⟨hs1_eq, hh_nn, hh_le, hT1⟩ := hw_h h_val s1 hh_call
       obtain ⟨br', brok', hs1_eq'⟩ : ∃ br' brok',
           s1 = { s with gw := { s.gw with w_br := br', w_brok := brok' } } := ⟨_, _, hs1_eq⟩
       clear hs1_eq
@@ -970,7 +972,8 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
       clear hs1_eq'
       by_cases hover : hins1 > UScalar.hcast .I32 cap4
       · simp only [hover, ite_true] at hbody; replace hbody := Aeneas.Std.Result.ok_injective hbody; subst hbody
-        refine ⟨h_val, { s1 with gw := { s1.gw with w_hins := hins1 } }, rfl, by rw [hs1_eq], ?_, hh_nn, hh_le⟩
+        refine ⟨h_val, { s1 with gw := { s1.gw with w_hins := hins1 } }, rfl, by rw [hs1_eq], ?_, hh_nn, hh_le,
+          hTw s1 s1.gw.ghh hins1 hT1⟩
         intro idx hidx; dsimp only at hidx ⊢; rw [hs1_eq] at hidx ⊢; exact hCache idx hidx
       · simp only [hover, ite_false] at hbody
         obtain ⟨h1, hh1, hbody⟩ := bind_eq_ok hbody
@@ -1014,7 +1017,7 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
           exact (ok_of_spec hs hfb :)
         obtain ⟨_, _, hpk_key, hpk_hv⟩ := pack_ghh_fields hep_lt (show key.val < 2 ^ 32 from key.bv.isLt) (by omega : h1.val.toNat < 2 ^ 8)
         refine ⟨h_val, { s1 with gw := { s1.gw with ghh := fb _, w_hins := hins1 } }, rfl,
-          by rw [hs1_eq], ?_, hh_nn, hh_le⟩
+          by rw [hs1_eq], ?_, hh_nn, hh_le, hTw s1 _ hins1 hT1⟩
         intro idx hidx
         dsimp only at hidx ⊢
         rw [hfb_eq, alloc.vec.Vec.set_val_eq] at hidx ⊢
@@ -1071,7 +1074,7 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
           (by rw [← he_eq, hkey_match]; omega)
         rw [← he_eq, hkey_match, show (r.val.toNat * 1024 + m2.val) / 1024 = r.val.toNat by omega,
           show (r.val.toNat * 1024 + m2.val) % 1024 = m2.val by omega] at hc
-        exact ⟨UScalar.hcast .I32 (e &&& 255#u64), s, rfl, rfl, hCache, by omega, by rw [hh_v]; exact hc⟩
+        exact ⟨UScalar.hcast .I32 (e &&& 255#u64), s, rfl, rfl, hCache, by omega, by rw [hh_v]; exact hc, hT⟩
       · simp only [hhit, ite_false] at hbody
         obtain ⟨_, _, hbody⟩ := bind_eq_ok hbody
         obtain ⟨_, _, hbody⟩ := bind_eq_ok hbody
@@ -1080,12 +1083,12 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
         try simp only [lift, bind_ok] at hbody
         replace hbody := Aeneas.Std.Result.ok_injective hbody; subst hbody
         trivial
-  obtain ⟨h_out, s_out, hres_eq, hs_out, hC_out, hnn_out, hle_out⟩ := hloop_spec
+  obtain ⟨h_out, s_out, hres_eq, hs_out, hC_out, hnn_out, hle_out, hT_out⟩ := hloop_spec
   rw [hres_eq] at hok
   dsimp only [packSearch] at hok
   replace hok := Aeneas.Std.Result.ok_injective hok
   rw [Prod.mk.injEq] at hok
   obtain ⟨rfl, rfl⟩ := hok
-  exact ⟨hs_out, hC_out, hnn_out, hle_out⟩
+  exact ⟨hs_out, hC_out, hnn_out, hle_out, hT_out⟩
 
 end U2rs.WalkTables

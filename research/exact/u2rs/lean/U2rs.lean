@@ -36,3 +36,5 @@ import U2rs.Proofs.WalkDfs.SitesProof
 import U2rs.Proofs.WalkDfs.WcProof
 import U2rs.Proofs.WalkTables.BvHelpers
 import U2rs.Proofs.WalkTables.BvD
+import U2rs.Proofs.WalkFinish.Finish
+import U2rs.Proofs.WalkFinish.Env
