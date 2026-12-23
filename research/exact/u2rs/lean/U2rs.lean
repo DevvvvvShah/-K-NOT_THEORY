@@ -39,3 +39,5 @@ import U2rs.Proofs.WalkTables.BvD
 import U2rs.Proofs.WalkFinish.Finish
 import U2rs.Proofs.WalkFinish.Env
 import U2rs.Proofs.WalkFinish.BvPrep
+import U2rs.Proofs.WalkFinish.WhNonneg
+import U2rs.Proofs.WalkFinish.Hc
