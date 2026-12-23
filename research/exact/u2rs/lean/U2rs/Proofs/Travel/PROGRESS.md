@@ -9,7 +9,7 @@ Checked (lake build, axioms standard):
 - TourMaths.lean `gap_spans`, `gap_route`.
 
 Left:
-- Tour.lean: `tour_ok` itself (point collection loop, the `-hkw` witness loops, final branches).
+- Tour.lean: helpers check (single_site, mst_ready, hk_ready, the `-hkw` take/insert/cost specs); left: `tour_ok` itself.
 - `-ax1d` (`need3_ax1d`, `ax1d_collect`, `ax1d_best`; maths: `window` in MathPath/Travel.lean).
 - `owed` (justifies the hypothesis `cdef[q] <= gap letters` of the `-aotc` theorems).
 - Deriving PreOK / MultiOK / TourOK / PlaneState hypotheses from the search invariant.
