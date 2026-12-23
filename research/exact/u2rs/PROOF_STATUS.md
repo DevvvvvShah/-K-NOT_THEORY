@@ -24,6 +24,14 @@ sections around this one are older and list some of these as unwired.
 -ax1d; -aotc/-aotp only with -prime off, where they do nothing. Still pinned off: -lib, -crank, -prime, -stair,
 -plane4, -tau 1 (-tauz, -tauax), N other than 48. So it does not yet cover the rcFast preset.
 
+## Joined to the maths (2026-12-23), research/exact/u2rs/bridge (`cd bridge && lake build`)
+`U2rsBridge.campaign_finds_prime_knot`: for a prime knot type whose shortest length is 48, some task listed by
+`collect_prefixes 12` outputs a word of that type in every returning run (options `Opts`; axioms standard).
+`lower_bound_of_campaign48` adds the colour test: bound `t.L <= 50` if the shorter even lengths are separated
+(hypothesis `hshort`, not supplied by any code theorem) and every 48-letter output is separated.
+25 `lean`/`lean44` files have repaired copies under `bridge/port` for Lean 4.36; a change to an original with a
+copy must be ported again.
+
 ## Never proved, on any kernel
 - Termination of the Rust run (the theorems are about runs that return).
 - Every option `rcFast` adds to the default: prime, stair, aotc, aotp, face, plane4, crank, cycleaf, tau 1, tauz,
