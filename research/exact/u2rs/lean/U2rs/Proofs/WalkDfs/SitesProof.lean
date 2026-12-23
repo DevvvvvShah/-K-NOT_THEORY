@@ -65,7 +65,7 @@ private theorem u16_or_shl_bit (c : Std.U16) (j : Std.Usize) (hj : j.val < 16)
   rw [hs1v, Nat.testBit_two_pow, decide_eq_true_eq]
   exact eq_comm
 
-private theorem u64_or_shl_bit (b : Std.U64) (i : Std.Usize) (hi : i.val < 64)
+theorem u64_or_shl_bit (b : Std.U64) (i : Std.Usize) (hi : i.val < 64)
     {s1 : Std.U64} (h : 1#u64 <<< i = ok s1) :
     ∀ k, (b ||| s1).bv.getLsbD k = true ↔ b.bv.getLsbD k = true ∨ k = i.val := by
   have hs : 1#u64 <<< i ⦃ r => r.val = 2 ^ i.val ⦄ := by
