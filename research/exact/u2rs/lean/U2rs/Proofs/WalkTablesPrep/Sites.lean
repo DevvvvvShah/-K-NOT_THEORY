@@ -62,39 +62,36 @@ theorem gwalk3_body_loop0_spec (keep : Array Std.U64 224#usize) (kk : Std.Usize)
     have hjeq : j.val = kk.val := by scalar_tac
     rw [← hjeq]; exact hinv
 
-/-- `CinfTracked cinf0 s`: relative to a clean baseline `cinf0`, every cell `p` where `s.cinf[p]`
-differs from `cinf0[p]` has the same bit 7 as `cinf0[p]` AND is recorded in `s.gw.w_cl[0..w_ncl)`. -/
-def CinfTracked (cinf0 : alloc.vec.Vec Std.U8) (s : Srch) : Prop :=
-  s.cinf.val.length = cinf0.val.length ∧
+/-- `CoblTracked cobl0 s`: relative to a baseline `cobl0`, every cell `p` where `s.cobl[p]` differs from
+`cobl0[p]` is recorded in `s.gw.w_cl[0..w_ncl)`. -/
+def CoblTracked (cobl0 : alloc.vec.Vec Std.U16) (s : Srch) : Prop :=
+  s.cobl.val.length = cobl0.val.length ∧
   s.gw.w_ncl.val ≤ 64 ∧
-  (∀ p < cinf0.val.length, ((s.cinf.val[p]!).val &&& 128) = ((cinf0.val[p]!).val &&& 128)) ∧
-  (∀ p < cinf0.val.length, s.cinf.val[p]! ≠ cinf0.val[p]! →
+  (∀ p < cobl0.val.length, s.cobl.val[p]! ≠ cobl0.val[p]! →
     ∃ t < s.gw.w_ncl.val, (s.gw.w_cl.val[t]!).val = (p : Int))
 
-/-- Clearing the low 7 bits (`cinf[c] &= 0x80`) of every cell in `w_cl[0..w_ncl)` restores `cinf`
-identically to the clean baseline `cinf0` (and thus restores `CinfClean`). -/
-theorem cinf_clear_restores_clean {cinf0 cinf1 : alloc.vec.Vec Std.U8} {s : Srch}
-    (hclean0 : ∀ p < cinf0.val.length, ((cinf0.val[p]!).val &&& 127) = 0)
-    (htrack : CinfTracked cinf0 s)
-    (hlen : cinf1.val.length = s.cinf.val.length)
+/-- Zeroing `cobl` at every cell in `w_cl[0..w_ncl)` restores the baseline `cobl0`, if that was all zero. -/
+theorem cobl_clear_restores_clean {cobl0 cobl1 : alloc.vec.Vec Std.U16} {s : Srch}
+    (hclean0 : ∀ p < cobl0.val.length, cobl0.val[p]! = 0#u16)
+    (htrack : CoblTracked cobl0 s)
+    (hlen : cobl1.val.length = s.cobl.val.length)
     (hcleared : ∀ t < s.gw.w_ncl.val,
       let p := (s.gw.w_cl.val[t]!).val.toNat
-      p < cinf0.val.length → cinf1.val[p]! = s.cinf.val[p]! &&& 128#u8)
-    (hother : ∀ p < cinf0.val.length,
+      p < cobl0.val.length → cobl1.val[p]! = 0#u16)
+    (hother : ∀ p < cobl0.val.length,
       (∀ t < s.gw.w_ncl.val, (s.gw.w_cl.val[t]!).val ≠ (p : Int)) →
-      cinf1.val[p]! = s.cinf.val[p]!) :
-    cinf1 = cinf0 := by
-  obtain ⟨hslen, _, hbit7, hrec⟩ := htrack
+      cobl1.val[p]! = s.cobl.val[p]!) :
+    cobl1 = cobl0 := by
+  obtain ⟨hslen, _, hrec⟩ := htrack
   apply alloc.vec.Vec.ext
   apply list_ext_bang (by omega)
   intro p hp
-  have hp0 : p < cinf0.val.length := by omega
+  have hp0 : p < cobl0.val.length := by omega
   by_cases hhit : ∃ t < s.gw.w_ncl.val, (s.gw.w_cl.val[t]!).val = (p : Int)
   · obtain ⟨t, ht, htp⟩ := hhit
     have hcl := hcleared t ht (by omega)
     rw [show (s.gw.w_cl.val[t]!).val.toNat = p by omega] at hcl
-    rw [hcl]
-    exact u8_clear_low7_eq (hclean0 p hp0) (hbit7 p hp0)
+    rw [hcl, hclean0 p hp0]
   · have hall : ∀ t < s.gw.w_ncl.val, (s.gw.w_cl.val[t]!).val ≠ (p : Int) := fun t ht heq =>
       hhit ⟨t, ht, heq⟩
     rw [hother p hp0 hall]
@@ -103,7 +100,7 @@ theorem cinf_clear_restores_clean {cinf0 cinf1 : alloc.vec.Vec Std.U8} {s : Srch
 
 /-- Postcondition interface for `gw_sites_loop0` (whose body lies in `Funs.lean` lines < 5655):
 records every active site `i < m` (`used[i] = 1`) into `w_cell`, `w_x/y/z`, `w_st`, `w_cov`,
-`map`, updates `cinf[s] |= c`, and appends every modified cell `s` to `w_cl[w_ncl]`. -/
+`map`, updates `cobl[s] |= c`, and appends every modified cell `s` to `w_cl[w_ncl]`. -/
 def GwSitesLoop0Spec (s : Srch) (m kk : Std.Usize) (used : Std.U64) : Prop :=
   ∀ {v i a a1 a2 a3 a4 a5 a6 i1 map1},
     u2rs.gw3.Search.gw_sites_loop0 s.c s.allowed s.occ s.cinf
@@ -129,10 +126,9 @@ def GwSitesLoop0Spec (s : Srch) (m kk : Std.Usize) (used : Std.U64) : Prop :=
       s.gw.keep s.gw.ksz s.gw.kc s.gw.kns s.gw.kdm s.scr m kk used (Array.repeat 64#usize 0#usize) 0#usize =
       ok (v, i, a, a1, a2, a3, a4, a5, a6, i1, map1) →
     i.val ≤ m.val ∧ i1.val = s.gw.w_ncl.val + i.val ∧ i1.val ≤ 64 ∧
-    v.val.length = s.cinf.val.length ∧
-    (∀ p < s.cinf.val.length, ((v.val[p]!).val &&& 128) = ((s.cinf.val[p]!).val &&& 128)) ∧
+    v.val.length = s.cobl.val.length ∧
     (∀ t < s.gw.w_ncl.val, a6.val[t]! = s.gw.w_cl.val[t]!) ∧
-    (∀ p < s.cinf.val.length, v.val[p]! ≠ s.cinf.val[p]! →
+    (∀ p < s.cobl.val.length, v.val[p]! ≠ s.cobl.val[p]! →
       ∃ t, s.gw.w_ncl.val ≤ t ∧ t < i1.val ∧ (a6.val[t]!).val = (p : Int)) ∧
     (∀ idx < m.val, used.bv.getLsbD idx = true →
       (map1.val[idx]!).val < i.val ∧
@@ -144,26 +140,26 @@ def GwSitesLoop0Spec (s : Srch) (m kk : Std.Usize) (used : Std.U64) : Prop :=
       ((a1.val[wm / 16]!).val[wm % 16]!).val = L42.cy (a3.val[wm]!).val.toNat ∧
       ((a2.val[wm / 16]!).val[wm % 16]!).val = L42.cz (a3.val[wm]!).val.toNat ∧
       (∀ j < kk.val, (a5.val[wm]!).bv.getLsbD j = (s.gw.keep.val[j]!).bv.getLsbD idx) ∧
-      ((v.val[(a3.val[wm]!).val.toNat]!).val &&& 127) = (a5.val[wm]!).val)
+      (v.val[(a3.val[wm]!).val.toNat]!).val = (a5.val[wm]!).val)
 
 /-- Postcondition interface for `gw_sites_loop1` (remapping `keep[j]` through `map1` into `w_ob[j]`). -/
-def GwSitesLoop1Spec (w_ob : Array Std.U64 6#usize) (keep : Array Std.U64 224#usize)
+def GwSitesLoop1Spec (w_ob : Array Std.U64 10#usize) (keep : Array Std.U64 224#usize)
     (kk : Std.Usize) (map1 : Array Std.Usize 64#usize) (m wm : Std.Usize) (used : Std.U64) : Prop :=
   ∀ {a7},
     u2rs.gw3.Search.gw_sites_loop1 w_ob keep kk map1 0#usize = ok a7 →
     ∀ j < kk.val, ∀ idx < m.val, (keep.val[j]!).bv.getLsbD idx = true →
       used.bv.getLsbD idx = true → (a7.val[j]!).bv.getLsbD (map1.val[idx]!).val = true
 
-/-- Goal 4 (`gw_sites_spec`): `gw_sites` changes ONLY `cinf` (low 7 bits, tracked in `w_cl`) and
-the site-table fields of `gw`, preserves `CinfTracked`, and builds `w_cell`, `w_x/y/z`, `w_cov`,
+/-- Goal 4 (`gw_sites_spec`): `gw_sites` changes ONLY `cobl` (tracked in `w_cl`) and
+the site-table fields of `gw`, preserves `CoblTracked`, and builds `w_cell`, `w_x/y/z`, `w_cov`,
 and `w_ob` consistently with `cell_c` and `keep`. -/
-theorem gw_sites_spec (s : Srch) (cinf0 : alloc.vec.Vec Std.U8) (m kk : Std.Usize) (used : Std.U64)
-    (htrack0 : CinfTracked cinf0 s)
+theorem gw_sites_spec (s : Srch) (cobl0 : alloc.vec.Vec Std.U16) (m kk : Std.Usize) (used : Std.U64)
+    (htrack0 : CoblTracked cobl0 s)
     (hloop0 : GwSitesLoop0Spec s m kk used)
     (hloop1 : ∀ map1 wm, GwSitesLoop1Spec s.gw.w_ob s.gw.keep kk map1 m wm used)
     {s' : Srch}
     (hok : u2rs.gw3.Search.gw_sites s m kk used = ok s') :
-    s'.c = s.c ∧ s'.allowed = s.allowed ∧ s'.occ = s.occ ∧ s'.pb = s.pb ∧ s'.lb = s.lb ∧
+    s'.c = s.c ∧ s'.allowed = s.allowed ∧ s'.occ = s.occ ∧ s'.cinf = s.cinf ∧ s'.pb = s.pb ∧ s'.lb = s.lb ∧
     s'.nh = s.nh ∧ s'.nt = s.nt ∧ s'.cnt = s.cnt ∧ s'.fa = s.fa ∧ s'.la = s.la ∧
     s'.obs = s.obs ∧ s'.nobs = s.nobs ∧ s'.pend = s.pend ∧ s'.npend = s.npend ∧
     s'.hd = s.hd ∧ s'.tl = s.tl ∧ s'.cdef = s.cdef ∧ s'.zr4 = s.zr4 ∧ s'.rayidx = s.rayidx ∧
@@ -171,7 +167,7 @@ theorem gw_sites_spec (s : Srch) (cinf0 : alloc.vec.Vec Std.U8) (m kk : Std.Usiz
     s'.gw.w_ne = s.gw.w_ne ∧ s'.gw.w_ex = s.gw.w_ex ∧ s'.gw.w_ey = s.gw.w_ey ∧
     s'.gw.w_ez = s.gw.w_ez ∧ s'.gw.w_ne2 = s.gw.w_ne2 ∧ s'.gw.w_fx = s.gw.w_fx ∧
     s'.gw.w_fy = s.gw.w_fy ∧ s'.gw.w_fz = s.gw.w_fz ∧ s'.gw.w_f2 = s.gw.w_f2 ∧
-    CinfTracked cinf0 s' ∧
+    CoblTracked cobl0 s' ∧
     s'.gw.w_m.val ≤ m.val ∧
     (∀ wm < s'.gw.w_m.val, ∃ idx < m.val, used.bv.getLsbD idx = true ∧
       s'.gw.w_cell.val[wm]! = s.gw.cell_c.val[idx]! ∧
@@ -179,7 +175,7 @@ theorem gw_sites_spec (s : Srch) (cinf0 : alloc.vec.Vec Std.U8) (m kk : Std.Usiz
       ((s'.gw.w_y.val[wm / 16]!).val[wm % 16]!).val = L42.cy (s'.gw.w_cell.val[wm]!).val.toNat ∧
       ((s'.gw.w_z.val[wm / 16]!).val[wm % 16]!).val = L42.cz (s'.gw.w_cell.val[wm]!).val.toNat ∧
       (∀ j < kk.val, (s'.gw.w_cov.val[wm]!).bv.getLsbD j = (s.gw.keep.val[j]!).bv.getLsbD idx) ∧
-      ((s'.cinf.val[(s'.gw.w_cell.val[wm]!).val.toNat]!).val &&& 127) = (s'.gw.w_cov.val[wm]!).val) ∧
+      (s'.cobl.val[(s'.gw.w_cell.val[wm]!).val.toNat]!).val = (s'.gw.w_cov.val[wm]!).val) ∧
     (∀ j < kk.val, ∀ idx < m.val, (s.gw.keep.val[j]!).bv.getLsbD idx = true →
       used.bv.getLsbD idx = true →
       ∃ wm < s'.gw.w_m.val, s'.gw.w_cell.val[wm]! = s.gw.cell_c.val[idx]! ∧
@@ -189,14 +185,14 @@ theorem gw_sites_spec (s : Srch) (cinf0 : alloc.vec.Vec Std.U8) (m kk : Std.Usiz
   obtain ⟨a7, hl1, hok⟩ := bind_eq_ok hok
   simp only [ok.injEq] at hok
   subst hok
-  obtain ⟨hi_le, hi1_eq, hi1_64, hv_len, hv_b7, ha6_old, hv_rec, hmap_fwd, hmap_bwd⟩ := hloop0 hl0
+  obtain ⟨hi_le, hi1_eq, hi1_64, hv_len, ha6_old, hv_rec, hmap_fwd, hmap_bwd⟩ := hloop0 hl0
   have h1 := hloop1 map1 i hl1
-  obtain ⟨hc0_len, _, hc0_b7, hc0_rec⟩ := htrack0
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  obtain ⟨hc0_len, _, hc0_rec⟩ := htrack0
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hi_le, ?_, ?_⟩
-  · refine ⟨hv_len.trans hc0_len, hi1_64, fun p hp => (hv_b7 p (by omega)).trans (hc0_b7 p hp), ?_⟩
+  · refine ⟨hv_len.trans hc0_len, hi1_64, ?_⟩
     intro p hp hne
-    by_cases hchg : v.val[p]! = s.cinf.val[p]!
+    by_cases hchg : v.val[p]! = s.cobl.val[p]!
     · rw [hchg] at hne
       obtain ⟨t, ht, htp⟩ := hc0_rec p hp hne
       exact ⟨t, by dsimp only; omega, by dsimp only; rw [ha6_old t ht]; exact htp⟩

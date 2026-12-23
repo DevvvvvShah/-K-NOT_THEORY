@@ -47,14 +47,14 @@ private theorem u64_shr_and1_ne0_iff (x : Std.U64) (i : Std.Usize) (hi : i.val <
     have : (s1 &&& 1#u64).val = 0 := by rw [h0]; rfl
     omega
 
-private theorem u32_or_shl_bit (c : Std.U32) (j : Std.Usize) (hj : j.val < 32)
-    {s1 : Std.U32} (h : 1#u32 <<< j = ok s1) :
+private theorem u16_or_shl_bit (c : Std.U16) (j : Std.Usize) (hj : j.val < 16)
+    {s1 : Std.U16} (h : 1#u16 <<< j = ok s1) :
     ∀ k, (c ||| s1).bv.getLsbD k = true ↔ c.bv.getLsbD k = true ∨ k = j.val := by
-  have hs : 1#u32 <<< j ⦃ r => r.val = 2 ^ j.val ⦄ := by
+  have hs : 1#u16 <<< j ⦃ r => r.val = 2 ^ j.val ⦄ := by
     step as ⟨r, hr⟩
     rw [hr, Nat.shiftLeft_eq, one_mul, Nat.mod_eq_of_lt]
-    have hlt : 2 ^ j.val < 2 ^ 32 := Nat.pow_lt_pow_right (by omega) hj
-    simpa [U32.size, U32.numBits] using hlt
+    have hlt : 2 ^ j.val < 2 ^ 16 := Nat.pow_lt_pow_right (by omega) hj
+    simpa [U16.size, U16.numBits] using hlt
   have hs1v : s1.val = 2 ^ j.val := by
     rw [h] at hs; exact (WP.spec_ok s1).mp hs
   intro k
@@ -81,56 +81,16 @@ private theorem u64_or_shl_bit (b : Std.U64) (i : Std.Usize) (hi : i.val < 64)
   rw [hs1v, Nat.testBit_two_pow, decide_eq_true_eq]
   exact eq_comm
 
-private theorem u32_cast_u8_val_of_lt (c : Std.U32) (hlt : c.val < 128) :
-    (UScalar.cast UScalarTy.U8 c).val = c.val := by
-  rw [UScalar.cast_val_eq]
-  simp only [UScalarTy.numBits]
-  exact Nat.mod_eq_of_lt (by omega)
-
-private theorem u8_or_low7_clean_and_bit7 (b m : Std.U8)
-    (hb : (b.val &&& 127) = 0) (hm : m.val < 128) :
-    ((b ||| m).val &&& 128) = (b.val &&& 128) ∧
-    ((b ||| m).val &&& 127) = m.val := by
-  have hor : (b ||| m).val = b.val ||| m.val := by
-    show (b ||| m).bv.toNat = b.bv.toNat ||| m.bv.toNat
-    rw [UScalar.bv_or, BitVec.toNat_or]
-  rw [hor]
-  constructor
-  · apply Nat.eq_of_testBit_eq; intro k
-    rw [Nat.testBit_and, Nat.testBit_or, Nat.testBit_and]
-    by_cases hk : k = 7
-    · subst hk
-      have hmf : m.val.testBit 7 = false :=
-        Nat.testBit_eq_false_of_lt (by omega)
-      simp [hmf]
-    · have hf : (128 : Nat).testBit k = false := by
-        show (2 ^ 7).testBit k = false
-        rw [Nat.testBit_two_pow, decide_eq_false_iff_not]; exact Ne.symm hk
-      simp [hf]
-  · apply Nat.eq_of_testBit_eq; intro k
-    rw [Nat.testBit_and, Nat.testBit_or]
-    by_cases hk : k < 7
-    · have ht : (127 : Nat).testBit k = true := by
-        rw [show (127 : Nat) = 2 ^ 7 - 1 by decide, Nat.testBit_two_pow_sub_one]
-        exact decide_eq_true hk
-      have hbf : b.val.testBit k = false := by
-        have := congrArg (fun n => n.testBit k) hb
-        rw [Nat.testBit_and, ht, Bool.and_true, Nat.zero_testBit] at this
-        exact this
-      simp [ht, hbf]
-    · have hf : (127 : Nat).testBit k = false := by
-        rw [show (127 : Nat) = 2 ^ 7 - 1 by decide, Nat.testBit_two_pow_sub_one]
-        exact decide_eq_false hk
-      have hmf : m.val.testBit k = false :=
-        Nat.testBit_eq_false_of_lt (lt_of_lt_of_le hm (by
-          have : 2 ^ 7 ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) (by omega)
-          exact this))
-      simp [hf, hmf]
+private theorem u16_zero_or (b m : Std.U16) (hb : b = 0#u16) : (b ||| m).val = m.val := by
+  subst hb
+  show (0#u16 ||| m).bv.toNat = m.bv.toNat
+  rw [UScalar.bv_or, BitVec.toNat_or]
+  simp
 
 /-- `gw_sites_loop0_loop0` computes the bitmask `c1` whose bit `j < kk` equals `keep[j]`'s bit `i`. -/
 theorem gw_sites_loop0_loop0_spec (keep : Array Std.U64 224#usize) (kk i : Std.Usize)
-    (hkk : kk.val ≤ 6) (hi : i.val < 64) {c1 : Std.U32}
-    (hok : u2rs.gw3.Search.gw_sites_loop0_loop0 keep kk i 0#u32 0#usize = ok c1) :
+    (hkk : kk.val ≤ 10) (hi : i.val < 64) {c1 : Std.U16}
+    (hok : u2rs.gw3.Search.gw_sites_loop0_loop0 keep kk i 0#u16 0#usize = ok c1) :
     c1.val < 2 ^ kk.val ∧
     ∀ j < kk.val, c1.bv.getLsbD j = (keep.val[j]!).bv.getLsbD i.val := by
   unfold u2rs.gw3.Search.gw_sites_loop0_loop0 at hok
@@ -140,7 +100,7 @@ theorem gw_sites_loop0_loop0_spec (keep : Array Std.U64 224#usize) (kk i : Std.U
     (fun p => p.2.val ≤ kk.val ∧ p.1.val < 2 ^ p.2.val ∧
       ∀ j < p.2.val, p.1.bv.getLsbD j = (keep.val[j]!).bv.getLsbD i.val)
     (fun r => r.val < 2 ^ kk.val ∧ ∀ j < kk.val, r.bv.getLsbD j = (keep.val[j]!).bv.getLsbD i.val)
-    ?_ (0#u32, 0#usize) c1 ⟨Nat.zero_le _, by decide, fun _ h => by simp at h⟩ hok
+    ?_ (0#u16, 0#usize) c1 ⟨Nat.zero_le _, by decide, fun _ h => by simp at h⟩ hok
   rintro ⟨c, j⟩ cf ⟨hjle, hclt, hinv⟩ hbody
   dsimp only at hjle hclt hinv hbody
   unfold u2rs.gw3.Search.gw_sites_loop0_loop0.body at hbody
@@ -169,7 +129,7 @@ theorem gw_sites_loop0_loop0_spec (keep : Array Std.U64 224#usize) (kk i : Std.U
         subst hc2
         have hkt : (keep.val[j.val]!).bv.getLsbD i.val = true := by rw [← hwe]; exact hbit_iff.mp hnz
         intro k
-        rw [u32_or_shl_bit c j (by omega) hsh k]
+        rw [u16_or_shl_bit c j (by omega) hsh k]
         exact or_congr_right ⟨fun h => ⟨h, hkt⟩, fun h => h.1⟩
       · simp only [hnz, ite_false] at hc2
         replace hc2 := Aeneas.Std.Result.ok_injective hc2
@@ -296,9 +256,9 @@ theorem gw_sites_loop1_loop0_spec (map1 : Array Std.Usize 64#usize) (m : Std.Usi
         rw [hx0, Nat.zero_testBit]
       rw [this] at hx_t; cases hx_t
 
-theorem gw_sites_loop1_spec (w_ob : Array Std.U64 6#usize) (keep : Array Std.U64 224#usize)
+theorem gw_sites_loop1_spec (w_ob : Array Std.U64 10#usize) (keep : Array Std.U64 224#usize)
     (kk : Std.Usize) (map1 : Array Std.Usize 64#usize) (m : Std.Usize) (used : Std.U64)
-    (hkk : kk.val ≤ 6) (hm : m.val ≤ 64)
+    (hkk : kk.val ≤ 10) (hm : m.val ≤ 64)
     (hmap : ∀ idx < m.val, (map1.val[idx]!).val < 64)
     (hkeep_sub : ∀ j < kk.val, ∀ idx, (keep.val[j]!).bv.getLsbD idx = true → idx < m.val) :
     U2rs.WalkTablesPrep.GwSitesLoop1Spec w_ob keep kk map1 m 0#usize used := by
@@ -331,7 +291,7 @@ theorem gw_sites_loop1_spec (w_ob : Array Std.U64 6#usize) (keep : Array Std.U64
         have hs := Aeneas.Std.Array.index_usize_spec keep j (by show j.val < keep.val.length; rw [keep.property]; show j.val < 224; omega)
         rw [U2rs.WalkTablesPrep.ok_of_spec hs hx, ← U2rs.gb _ _ (by show j.val < keep.val.length; rw [keep.property]; show j.val < 224; omega)]
       have hob1e : ob1 = ob.set j b := by
-        have hs := Aeneas.Std.Array.update_spec ob j b (by show j.val < ob.val.length; rw [ob.property]; show j.val < 6; omega)
+        have hs := Aeneas.Std.Array.update_spec ob j b (by show j.val < ob.val.length; rw [ob.property]; show j.val < 10; omega)
         rw [hob1] at hs; exact (WP.spec_ok ob1).mp hs
       have hj1v : j1.val = j.val + 1 := by
         have := UScalar.add_equiv j 1#usize; rw [hj1] at this; exact this.2.1
@@ -341,7 +301,7 @@ theorem gw_sites_loop1_spec (w_ob : Array Std.U64 6#usize) (keep : Array Std.U64
       rw [hob1e, Std.Array.set_val_eq]
       by_cases heq : j' = j.val
       · subst heq
-        rw [gs_self _ _ _ (by show j.val < ob.val.length; rw [ob.property]; show j.val < 6; omega)]
+        rw [gs_self _ _ _ (by show j.val < ob.val.length; rw [ob.property]; show j.val < 10; omega)]
         exact hb_spec idx hidx (Or.inr (by rw [hxe]; exact hk'))
       · rw [gs_ne _ _ _ _ heq]
         exact hinv j' (by have : j' < j1.val := hj'; omega) idx hidx hk'
@@ -381,12 +341,12 @@ private theorem i32_cast_i16_val_sp (x : Std.I32) (hlo : -32768 ≤ x.val) (hhi 
 
 set_option maxHeartbeats 2000000 in
 /-- Full unconditional specification of `gw_sites_loop0`: builds `w_cell`, `w_x/y/z`, `w_st`,
-`w_cov`, `map`, updates `cinf[s] |= c1` (preserving bit 7 and recording every modified cell in
+`w_cov`, `map`, updates `cobl[s] |= c1` (recording every modified cell in
 `w_cl[w_ncl]`), and bounds `w_st[wm] ≤ R_rem` via `ent_dist_le` whenever `hR_of_idx` holds. -/
 theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (used : Std.U64)
-    (hm : m.val ≤ 64) (hkk : kk.val ≤ 6)
-    (hcinf_len : s.cinf.val.length = 131072)
-    (hclean : ∀ p < 131072, ((s.cinf.val[p]!).val &&& 127) = 0)
+    (hm : m.val ≤ 64) (hkk : kk.val ≤ 10)
+    (hcobl_len : s.cobl.val.length = 131072)
+    (hclean : ∀ p < 131072, s.cobl.val[p]! = 0#u16)
     (hncl0 : s.gw.w_ncl.val = 0)
     (hcell_rng : ∀ idx < m.val, 0 ≤ (s.gw.cell_c.val[idx]!).val ∧ (s.gw.cell_c.val[idx]!).val < 131072)
     (hwinf : 0 ≤ u2rs.gw3.WINF.val)
@@ -426,10 +386,9 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
       s.gw.keep s.gw.ksz s.gw.kc s.gw.kns s.gw.kdm s.scr m kk used (Array.repeat 64#usize 0#usize) 0#usize =
       ok (v, i, a, a1, a2, a3, a4, a5, a6, i1, map1)) :
     i.val ≤ m.val ∧ i1.val = s.gw.w_ncl.val + i.val ∧ i1.val ≤ 64 ∧
-    v.val.length = s.cinf.val.length ∧
-    (∀ p < s.cinf.val.length, ((v.val[p]!).val &&& 128) = ((s.cinf.val[p]!).val &&& 128)) ∧
+    v.val.length = s.cobl.val.length ∧
     (∀ t < s.gw.w_ncl.val, a6.val[t]! = s.gw.w_cl.val[t]!) ∧
-    (∀ p < s.cinf.val.length, v.val[p]! ≠ s.cinf.val[p]! →
+    (∀ p < s.cobl.val.length, v.val[p]! ≠ s.cobl.val[p]! →
       ∃ t, s.gw.w_ncl.val ≤ t ∧ t < i1.val ∧ (a6.val[t]!).val = (p : Int)) ∧
     (∀ idx < m.val, used.bv.getLsbD idx = true →
       (map1.val[idx]!).val < i.val ∧
@@ -441,7 +400,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
       ((a1.val[wm / 16]!).val[wm % 16]!).val = L42.cy (a3.val[wm]!).val.toNat ∧
       ((a2.val[wm / 16]!).val[wm % 16]!).val = L42.cz (a3.val[wm]!).val.toNat ∧
       (∀ j < kk.val, (a5.val[wm]!).bv.getLsbD j = (s.gw.keep.val[j]!).bv.getLsbD idx) ∧
-      ((v.val[(a3.val[wm]!).val.toNat]!).val &&& 127) = (a5.val[wm]!).val) ∧
+      (v.val[(a3.val[wm]!).val.toNat]!).val = (a5.val[wm]!).val) ∧
     (∀ wm < i.val, 0 ≤ (a4.val[wm]!).val ∧
       ∀ R_rem : Nat, 1 ≤ R_rem →
         ((∃ l < (16 : Nat), ((s.gw.w_ex.val[l]!) : Std.I16).val = L42.cx (a3.val[wm]!).val.toNat ∧
@@ -454,18 +413,17 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
               ((s.gw.w_fz.val[z / 16]!).val[z % 16]!).val = L42.cz c2 ∧
               (L42.mdist (a3.val[wm]!).val.toNat c2 + 2 : Int) ≤ (R_rem : Int))) →
         (a4.val[wm]!).val ≤ (R_rem : Int)) := by
-  let SInv := fun (st : alloc.vec.Vec Std.U8 × Std.Usize × Array (Array Std.I16 16#usize) 4#usize ×
+  let SInv := fun (st : alloc.vec.Vec Std.U16 × Std.Usize × Array (Array Std.I16 16#usize) 4#usize ×
       Array (Array Std.I16 16#usize) 4#usize × Array (Array Std.I16 16#usize) 4#usize ×
-      Array Std.I32 64#usize × Array Std.I32 64#usize × Array Std.U8 64#usize ×
+      Array Std.I32 64#usize × Array Std.I32 64#usize × Array Std.U16 64#usize ×
       Array Std.I32 64#usize × Std.Usize × Array Std.Usize 64#usize × Std.Usize) =>
     let (vc, wm, wx, wy, wz, wc, wst, wcov, wcl, ncl, mp, idx) := st
     idx.val ≤ m.val ∧ wm.val ≤ idx.val ∧ ncl.val = s.gw.w_ncl.val + wm.val ∧ ncl.val ≤ 64 ∧
-    vc.val.length = s.cinf.val.length ∧
-    (∀ p < s.cinf.val.length, ((vc.val[p]!).val &&& 128) = ((s.cinf.val[p]!).val &&& 128)) ∧
-    (∀ p < s.cinf.val.length, (∀ j < idx.val, (s.gw.cell_c.val[j]!).val.toNat ≠ p) →
-      vc.val[p]! = s.cinf.val[p]!) ∧
+    vc.val.length = s.cobl.val.length ∧
+    (∀ p < s.cobl.val.length, (∀ j < idx.val, (s.gw.cell_c.val[j]!).val.toNat ≠ p) →
+      vc.val[p]! = s.cobl.val[p]!) ∧
     (∀ t < s.gw.w_ncl.val, wcl.val[t]! = s.gw.w_cl.val[t]!) ∧
-    (∀ p < s.cinf.val.length, vc.val[p]! ≠ s.cinf.val[p]! →
+    (∀ p < s.cobl.val.length, vc.val[p]! ≠ s.cobl.val[p]! →
       ∃ t, s.gw.w_ncl.val ≤ t ∧ t < ncl.val ∧ (wcl.val[t]!).val = (p : Int)) ∧
     (∀ j < idx.val, used.bv.getLsbD j = true →
       (mp.val[j]!).val < wm.val ∧
@@ -477,7 +435,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
       ((wy.val[w / 16]!).val[w % 16]!).val = L42.cy (wc.val[w]!).val.toNat ∧
       ((wz.val[w / 16]!).val[w % 16]!).val = L42.cz (wc.val[w]!).val.toNat ∧
       (∀ k < kk.val, (wcov.val[w]!).bv.getLsbD k = (s.gw.keep.val[k]!).bv.getLsbD j) ∧
-      ((vc.val[(wc.val[w]!).val.toNat]!).val &&& 127) = (wcov.val[w]!).val) ∧
+      (vc.val[(wc.val[w]!).val.toNat]!).val = (wcov.val[w]!).val) ∧
     (∀ w < wm.val, 0 ≤ (wst.val[w]!).val ∧
       ∀ R_rem : Nat, 1 ≤ R_rem →
         ((∃ l < (16 : Nat), ((s.gw.w_ex.val[l]!) : Std.I16).val = L42.cx (wc.val[w]!).val.toNat ∧
@@ -498,10 +456,9 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
     (fun r =>
       let (vc, wm, wx, wy, wz, wc, wst, wcov, wcl, ncl, mp) := r
       wm.val ≤ m.val ∧ ncl.val = s.gw.w_ncl.val + wm.val ∧ ncl.val ≤ 64 ∧
-      vc.val.length = s.cinf.val.length ∧
-      (∀ p < s.cinf.val.length, ((vc.val[p]!).val &&& 128) = ((s.cinf.val[p]!).val &&& 128)) ∧
+      vc.val.length = s.cobl.val.length ∧
       (∀ t < s.gw.w_ncl.val, wcl.val[t]! = s.gw.w_cl.val[t]!) ∧
-      (∀ p < s.cinf.val.length, vc.val[p]! ≠ s.cinf.val[p]! →
+      (∀ p < s.cobl.val.length, vc.val[p]! ≠ s.cobl.val[p]! →
         ∃ t, s.gw.w_ncl.val ≤ t ∧ t < ncl.val ∧ (wcl.val[t]!).val = (p : Int)) ∧
       (∀ j < m.val, used.bv.getLsbD j = true →
         (mp.val[j]!).val < wm.val ∧
@@ -513,7 +470,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
         ((wy.val[w / 16]!).val[w % 16]!).val = L42.cy (wc.val[w]!).val.toNat ∧
         ((wz.val[w / 16]!).val[w % 16]!).val = L42.cz (wc.val[w]!).val.toNat ∧
         (∀ k < kk.val, (wcov.val[w]!).bv.getLsbD k = (s.gw.keep.val[k]!).bv.getLsbD j) ∧
-        ((vc.val[(wc.val[w]!).val.toNat]!).val &&& 127) = (wcov.val[w]!).val) ∧
+        (vc.val[(wc.val[w]!).val.toNat]!).val = (wcov.val[w]!).val) ∧
       (∀ w < wm.val, 0 ≤ (wst.val[w]!).val ∧
         ∀ R_rem : Nat, 1 ≤ R_rem →
           ((∃ l < (16 : Nat), ((s.gw.w_ex.val[l]!) : Std.I16).val = L42.cx (wc.val[w]!).val.toNat ∧
@@ -527,16 +484,16 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
                 (L42.mdist (wc.val[w]!).val.toNat c2 + 2 : Int) ≤ (R_rem : Int))) →
           (wst.val[w]!).val ≤ (R_rem : Int)))
     ?_
-    (s.cinf, 0#usize, s.gw.w_x, s.gw.w_y, s.gw.w_z, s.gw.w_cell, s.gw.w_st, s.gw.w_cov, s.gw.w_cl, s.gw.w_ncl,
+    (s.cobl, 0#usize, s.gw.w_x, s.gw.w_y, s.gw.w_z, s.gw.w_cell, s.gw.w_st, s.gw.w_cov, s.gw.w_cl, s.gw.w_ncl,
       Array.repeat 64#usize 0#usize, 0#usize)
     (v, i, a, a1, a2, a3, a4, a5, a6, i1, map1)
     ⟨Nat.zero_le _, Nat.zero_le _, by simp, by first | omega | scalar_tac | (simp; omega) | decide, rfl,
-      fun _ _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ h => absurd rfl h,
+      fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ h => absurd rfl h,
       fun _ h => by simp at h, fun _ h => by simp at h, fun _ h => by simp at h⟩
     hok
   rintro ⟨vc, wm, wx, wy, wz, wc, wst, wcov, wcl, ncl, mp, idx⟩ cf hI hbody
   dsimp (config := {zetaDelta := true}) only [SInv] at hI
-  obtain ⟨hidx_le, hwm_le, hncl_eq, hncl_64, hvc_len, hvc_b7, hvc_unt, hwcl_old, hvc_rec,
+  obtain ⟨hidx_le, hwm_le, hncl_eq, hncl_64, hvc_len, hvc_unt, hwcl_old, hvc_rec,
     hmp_fwd, hmp_bwd, hst_ok⟩ := hI
   unfold u2rs.gw3.Search.gw_sites_loop0.body at hbody
   by_cases hlt : idx < m
@@ -579,10 +536,6 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
       have hncl1v : ncl1.val = ncl.val + 1 := usize_add_ok_sp ncl 1#usize hncl1
       have hidx1v : idx1.val = idx.val + 1 := usize_add_ok_sp idx 1#usize hidx1
       obtain ⟨hc1_lt, hc1_bits⟩ := gw_sites_loop0_loop0_spec s.gw.keep kk idx hkk (by omega) hc1
-      have hc1_128 : c1.val < 128 := lt_of_lt_of_le hc1_lt (by
-        have : 2 ^ kk.val ≤ 2 ^ 6 := Nat.pow_le_pow_right (by omega) hkk
-        omega)
-      have hcast_c1 : (UScalar.cast UScalarTy.U8 c1).val = c1.val := u32_cast_u8_val_of_lt c1 hc1_128
       have hs2e : s2 = s.gw.cell_c.val[idx.val]! := array_index_ok_sp s.gw.cell_c idx (by scalar_tac) hs2
       have hs2r : 0 ≤ s2.val ∧ s2.val < 131072 := by rw [hs2e]; exact hcell_rng idx.val hlt'
       have hmp'e : mp' = mp.set idx wm := array_update_ok_sp mp idx wm (by scalar_tac) hmp'
@@ -614,30 +567,30 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
         array_update_ok_sp a54 (wm &&& 15#usize) (IScalar.cast .I16 i45) (show (wm &&& 15#usize).val < 16 by rw [hmod]; omega) ha55
       have ha56e : a56 = wc.set wm s2 := array_update_ok_sp wc wm s2 hwm_lt64 ha56
       have ha60e : a60 = wst.set wm i48 := array_update_ok_sp wst wm i48 hwm_lt64 ha60
-      have ha61e : a61 = wcov.set wm (UScalar.cast .U8 c1) := array_update_ok_sp wcov wm (UScalar.cast .U8 c1) hwm_lt64 ha61
+      have ha61e : a61 = wcov.set wm c1 := array_update_ok_sp wcov wm c1 hwm_lt64 ha61
       have ha62e : a62 = wcl.set ncl s2 := array_update_ok_sp wcl ncl s2 hncl_lt64 ha62
       have hcu_v : (IScalar.hcast UScalarTy.Usize s2).val = s2.val.toNat :=
         U2rs.WalkTablesPrep.i32_hcast_usize_val s2 hs2r.1
       have hlt_s2 : (IScalar.hcast UScalarTy.Usize s2).val < vc.val.length := by omega
       have hfb3p : i53 = vc.val[s2.val.toNat]! ∧
-          fb3 (i53 ||| UScalar.cast .U8 c1) = vc.set (IScalar.hcast .Usize s2) (i53 ||| UScalar.cast .U8 c1) := by
+          fb3 (i53 ||| c1) = vc.set (IScalar.hcast .Usize s2) (i53 ||| c1) := by
         have hs := alloc.vec.Vec.index_mut_usize_spec vc (IScalar.hcast .Usize s2) hlt_s2
         have hfb3' : alloc.vec.Vec.index_mut_usize vc (IScalar.hcast .Usize s2) = ok (i53, fb3) := by
           simpa [alloc.vec.Vec.index_mut_slice_index] using hfb3
         rw [hfb3'] at hs; obtain ⟨h1, h2⟩ := (WP.spec_ok _).mp hs
         exact ⟨by rw [h1, ← U2rs.gb _ _ hlt_s2, hcu_v], congrFun h2 _⟩
-      have hi53_eq_cinf : i53 = s.cinf.val[s2.val.toNat]! := by
+      have hi53_eq_cobl : i53 = s.cobl.val[s2.val.toNat]! := by
         rw [hfb3p.1]
         exact hvc_unt s2.val.toNat (by omega) (fun j hj he =>
           hnodup j idx.val (by omega) hlt' (by omega) (IScalar.eq_of_val_eq (by
             have hjr := hcell_rng j (by omega)
             rw [hs2e] at he hs2r; omega)))
-      have hor_props := u8_or_low7_clean_and_bit7 i53 (UScalar.cast .U8 c1)
-        (by rw [hi53_eq_cinf]; exact hclean s2.val.toNat (by omega)) (by rw [hcast_c1]; exact hc1_128)
-      have hv_new_len : (fb3 (i53 ||| UScalar.cast .U8 c1)).val.length = s.cinf.val.length := by
+      have hor_val : (i53 ||| c1).val = c1.val :=
+        u16_zero_or i53 c1 (by rw [hi53_eq_cobl]; exact hclean s2.val.toNat (by omega))
+      have hv_new_len : (fb3 (i53 ||| c1)).val.length = s.cobl.val.length := by
         rw [hfb3p.2, alloc.vec.Vec.set_val_eq, List.length_set, hvc_len]
-      have hv_new_get : ∀ p, (fb3 (i53 ||| UScalar.cast .U8 c1)).val[p]! =
-          if p = s2.val.toNat then i53 ||| UScalar.cast .U8 c1 else vc.val[p]! := by
+      have hv_new_get : ∀ p, (fb3 (i53 ||| c1)).val[p]! =
+          if p = s2.val.toNat then i53 ||| c1 else vc.val[p]! := by
         intro p
         rw [hfb3p.2, alloc.vec.Vec.set_val_eq, gsetv _ _ _ _ hlt_s2, hcu_v]
       have hcoord_new : ∀ w < wm.val + 1,
@@ -684,12 +637,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
           hi38v hi42v hi45v hwinf hR0 ?_ hi48).1
         exact hE0
       dsimp (config := {zetaDelta := true}) only [SInv]
-      refine ⟨⟨by omega, by omega, by omega, by omega, hv_new_len, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, by omega⟩
-      · intro p hp
-        rw [hv_new_get]
-        by_cases hps : p = s2.val.toNat
-        · subst hps; rw [if_pos rfl, hor_props.1, hi53_eq_cinf]
-        · rw [if_neg hps]; exact hvc_b7 p hp
+      refine ⟨⟨by omega, by omega, by omega, by omega, hv_new_len, ?_, ?_, ?_, ?_, ?_, ?_⟩, by omega⟩
       · intro p hp hall
         rw [hv_new_get]
         have hps : p ≠ s2.val.toNat := fun he => hall idx.val (by omega) (by rw [← hs2e]; exact he.symm)
@@ -717,8 +665,6 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
             gs_self _ _ _ (by show wm.val < wc.val.length; rw [wc.property]; show wm.val < 64; omega),
             gs_self _ _ _ (by show wm.val < wcov.val.length; rw [wcov.property]; show wm.val < 64; omega)]
           refine ⟨by omega, hs2e, fun k hk => ?_⟩
-          show ((UScalar.cast .U8 c1).val.testBit k) = _
-          rw [hcast_c1]
           exact hc1_bits k hk
         · rw [gs_ne _ _ _ _ hjeq]
           obtain ⟨hmj, hwcj, hcovj⟩ := hmp_fwd j (by omega) hju
@@ -739,11 +685,10 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
             by rw [gs_self _ _ _ (by show wm.val < wc.val.length; rw [wc.property]; show wm.val < 64; omega)]; exact hzw,
             fun k hk => ?_, ?_⟩
           · rw [gs_self _ _ _ (by show wm.val < wcov.val.length; rw [wcov.property]; show wm.val < 64; omega)]
-            show ((UScalar.cast .U8 c1).val.testBit k) = _
-            rw [hcast_c1]; exact hc1_bits k hk
+            exact hc1_bits k hk
           · rw [gs_self _ _ _ (by show wm.val < wc.val.length; rw [wc.property]; show wm.val < 64; omega),
               gs_self _ _ _ (by show wm.val < wcov.val.length; rw [wcov.property]; show wm.val < 64; omega),
-              hv_new_get, if_pos rfl, hor_props.2]
+              hv_new_get, if_pos rfl, hor_val]
         · have hwlt : w < wm.val := by omega
           obtain ⟨j, hj, hju, hmj, hwcj, _, _, _, hcovj, hciv⟩ := hmp_bwd w hwlt
           obtain ⟨hxw, hyw, hzw⟩ := hcoord_new w (by omega)
@@ -786,7 +731,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
         · rfl
         · exfalso; exact absurd (hbit_iff.mpr hb) hnz
       dsimp (config := {zetaDelta := true}) only [SInv]
-      refine ⟨⟨by omega, by omega, hncl_eq, hncl_64, hvc_len, hvc_b7,
+      refine ⟨⟨by omega, by omega, hncl_eq, hncl_64, hvc_len,
         fun p hp hall => hvc_unt p hp (fun j hj => hall j (by omega)),
         hwcl_old, hvc_rec,
         fun j hj hju => ?_,
@@ -801,5 +746,5 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
     subst hbody
     have hieq : idx.val = m.val := by scalar_tac
     rw [hieq] at hwm_le hmp_fwd hmp_bwd
-    exact ⟨hwm_le, hncl_eq, hncl_64, hvc_len, hvc_b7, hwcl_old, hvc_rec, hmp_fwd, hmp_bwd, hst_ok⟩
+    exact ⟨hwm_le, hncl_eq, hncl_64, hvc_len, hwcl_old, hvc_rec, hmp_fwd, hmp_bwd, hst_ok⟩
 
