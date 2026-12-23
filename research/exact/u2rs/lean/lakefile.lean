@@ -22,5 +22,8 @@ else
 
 require l42ci from "../../lean44/ci"
 
+/-- Aeneas output of the range driver's pure functions (`../drvcheck`). -/
+lean_lib U2drv
+
 @[default_target]
 lean_lib U2rs
