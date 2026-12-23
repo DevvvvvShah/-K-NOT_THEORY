@@ -19,6 +19,11 @@ Proved at node/leaf level, not yet wired to the top: -lib, -face, -crank, -cycle
 walk_hi <= 30, under `WordHyps`.  The other options, including the preset's face with prime, are still off.  The two
 sections around this one are older and list some of these as unwired.
 
+## Covered by `campaign_misses_nothing_opts` (2026-12-23)
+-cycleaf, -reduce, -face (with -prime off), -gwk <= 10 / any -gwsel, walk_hi <= 30, -tour (-hk <= 8, -hkw), -pre1,
+-ax1d; -aotc/-aotp only with -prime off, where they do nothing. Still pinned off: -lib, -crank, -prime, -stair,
+-plane4, -tau 1 (-tauz, -tauax), N other than 48. So it does not yet cover the rcFast preset.
+
 ## Never proved, on any kernel
 - Termination of the Rust run (the theorems are about runs that return).
 - Every option `rcFast` adds to the default: prime, stair, aotc, aotp, face, plane4, crank, cycleaf, tau 1, tauz,
