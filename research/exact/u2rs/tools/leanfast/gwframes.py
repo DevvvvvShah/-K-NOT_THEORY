@@ -28,6 +28,8 @@ CONFIGS = {
   'En': ('cobl gw.w_k gw.w_r gw.w_tx gw.w_ty gw.w_tz gw.w_full gw.cell_c gw.w_ncl gw.keep gw.msk'.split(),
          ['gw3.Search.gw_entries'], r'$^'),
   'AotK': ([f for f in ALL if f not in ('aot_l', 'scr')], ['search.Search.aot_ok'], r'$^'),
+  # `face_check` (-face) writes `nlo`, `nhi` only
+  'FaceW': ([f for f in ALL if f not in ('nlo', 'nhi')], ['search.Search.face_check'], r'$^'),
   'Pre': ([f for f in ALL if f not in ('obs', 'nobs', 'pend', 'aot_l', 'scr')],
           ['search.Search.upd_curtain', 'search.Search.upd_psi', 'search.Search.aot_ok'], r'$^'),
 }

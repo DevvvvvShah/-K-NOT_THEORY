@@ -393,7 +393,7 @@ theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
       gwlim := 100000#u64 } := by
   unfold u2rs.cfg.Cfg.new at h
   rw [← Aeneas.Std.Result.ok_injective h]
-  refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
   constructor <;> first
     | rfl
     | (show u2rs.cfg.GWKU.val ≤ 10

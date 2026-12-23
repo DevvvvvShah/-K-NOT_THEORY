@@ -164,7 +164,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
     (h0 : 0 ≤ s.nh.val) (h1 : 0 ≤ s.nt.val) (hn : sv.nobs = s.nobs) (hz : sv.svcd = s.cdef)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
     TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code := by
-  obtain ⟨-, q, o, l, u, x, sC, eC, hcase⟩ := tests_any hc h
+  obtain ⟨nlo, nhi, q, o, l, u, x, sC, eC, hcase⟩ := tests_any hc h
   have cC : Core s sC := by rw [eC]; rfl
   have tC : Tabs s sC := by rw [eC]; rfl
   have nC : sC.npend = s.npend := by rw [eC]

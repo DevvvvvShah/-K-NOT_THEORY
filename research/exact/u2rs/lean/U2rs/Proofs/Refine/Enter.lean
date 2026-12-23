@@ -25,6 +25,17 @@ theorem clean_push {s s2 : Srch} {n : Nat} (h : CinfClean s) (hn : n < 131072)
   · exact u8_or128_low _ (h2 n hn)
   · exact h2 p hp
 
+/-- the face test accepts a node of the representative word -/
+theorem face_accepts {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {side r : Std.I32} {x}
+    (hw : WordHyps s.c w) (hc : Opts s.c) (hR : Rel s occ st 48) (hI : Inv s) (hG : L42.SP.Good w occ st)
+    (hN : w.length = 48) (h : u2rs.search.Search.step_face s side r = ok x) : x.1.1 = true := by
+  by_cases hf : s.c.face = true
+  swap
+  · rw [face_off (by simpa using hf) hc.plane4 h]
+  have hs := U2rs.Face.step_face_spec (hw.face hf) (U2rs.Face.faceNode_of_rel hR hI hG hN) side r hc.prime
+  rw [h, WP.spec_ok] at hs
+  exact hs.1
+
 set_option maxHeartbeats 1000000 in
 /-- `update2` after a head push with the letter `dn` of `w`; `sC` is the pushed state, `s` the parent -/
 theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
@@ -176,14 +187,15 @@ theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
     (by rw [hci, List.length_set]; exact hI.inv.cinf_len) (by rw [ka]; exact hI.inv.allowed_len)
     (by rw [knobs]; exact hI.inv.nobs_rng)
   -- the tests before `update2`
-  obtain ⟨q, o, l, u, x, r1, hr1, hupd⟩ := tests_inv (T := st.H + st.T) (n := dn) hcfg2 (by rw [ht]; push_cast; rfl) hd (by omega)
-    (fun _ => by rw [kgw]; exact hwi) htests
+  obtain ⟨nlo, nhi, q, o, l, u, x, r1, hr1, hupd⟩ := tests_inv (T := st.H + st.T) (n := dn) hcfg2 (by rw [ht]; push_cast; rfl) hd (by omega)
+    (fun _ => by rw [kgw]; exact hwi)
+    (fun x hx => face_accepts (by rw [kc]; exact hI.word) hcfg2 hR2 hI2 hG hN hx) htests
   have xhd : s2.hd.val = (st1.hdE : Int) := by
     rw [X.hd, hR2.hH, show (60 + (st1.H : Int)).toNat = 60 + st1.H by omega]; exact hR2.hdE_eq
   have xtl : s2.tl.val = (st1.tlE : Int) := by
     rw [X.tl, hR2.hT, show (60 - (st1.T : Int)).toNat = 60 - st1.T by omega]; exact hR2.tlE_eq
   obtain ⟨f1, f2, f3, f4⟩ := upd_head W
-    (sC := { s2 with gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
+    (sC := { s2 with nlo := nlo, nhi := nhi, gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
     hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
     (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 (by show WordHyps s2.c w; rw [kc]; exact hI.word) (hcl2.congr rfl rfl) kobs knobs kpend knpend kray
     (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hB.2.2.2.2, hau])
@@ -340,14 +352,15 @@ theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
     (by rw [hci, List.length_set]; exact hI.inv.cinf_len) (by rw [ka]; exact hI.inv.allowed_len)
     (by rw [knobs]; exact hI.inv.nobs_rng)
   -- the tests before `update2`
-  obtain ⟨q, o, l, u, x, r1, hr1, hupd⟩ := tests_inv (T := st.H + st.T) (n := d.val.toNat) hcfg2 (by rw [ht]; push_cast; rfl) (by omega) (by omega)
-    (fun h => absurd h (by decide)) htests
+  obtain ⟨nlo, nhi, q, o, l, u, x, r1, hr1, hupd⟩ := tests_inv (T := st.H + st.T) (n := d.val.toNat) hcfg2 (by rw [ht]; push_cast; rfl) (by omega) (by omega)
+    (fun h => absurd h (by decide))
+    (fun x hx => face_accepts (by rw [kc]; exact hI.word) hcfg2 hR2 hI2 hG hN hx) htests
   have xhd : s2.hd.val = (st1.hdE : Int) := by
     rw [X.hd, hR2.hH, show (60 + (st1.H : Int)).toNat = 60 + st1.H by omega]; exact hR2.hdE_eq
   have xtl : s2.tl.val = (st1.tlE : Int) := by
     rw [X.tl, hR2.hT, show (60 - (st1.T : Int)).toNat = 60 - st1.T by omega]; exact hR2.tlE_eq
   obtain ⟨f1, f2, f3, f4⟩ := upd_tail W
-    (sC := { s2 with gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
+    (sC := { s2 with nlo := nlo, nhi := nhi, gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
     hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
     (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 (by show WordHyps s2.c w; rw [kc]; exact hI.word) (hcl2.congr rfl rfl) kobs knobs kpend knpend kray
     (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hofa, hau])

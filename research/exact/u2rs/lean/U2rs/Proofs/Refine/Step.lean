@@ -1,4 +1,5 @@
 import U2rs.Proofs.Refine.Node
+import U2rs.Proofs.Refine.FaceWGen
 
 /-! # One step of the Rust search at a node of the word `w`
 
@@ -124,25 +125,55 @@ theorem w3inc_ok {s : Srch} {side d t nx : Std.I32} {n T : Nat} {b : Bool} {s' :
   · obtain ⟨e1, e2⟩ := fin h
     subst e2; exact ⟨e1.symm, triv⟩
 
-/-- `step_tests` of the campaign: the face test and `pre1` are off, `step_w3inc` accepts, and the rest is `update2` -/
+/-- `step_face` without `-prime` and `-plane4`, from any state: only `nlo`, `nhi` change -/
+theorem face_frame {s : Srch} {side r : Std.I32} {x} (hp : s.c.prime = false) (h4 : s.c.plane4 = false)
+    (h : u2rs.search.Search.step_face s side r = ok x) : ∃ nlo nhi, x.2 = { s with nlo := nlo, nhi := nhi } := by
+  by_cases hf : s.c.face = true
+  swap
+  · rw [face_off (by simpa using hf) h4 h]; exact ⟨s.nlo, s.nhi, rfl⟩
+  unfold u2rs.search.Search.step_face at h
+  simp only [hf, ite_true] at h
+  obtain ⟨kn, -, h⟩ := ok_bind_inv h
+  obtain ⟨dir, -, h⟩ := ok_bind_inv h
+  obtain ⟨⟨⟨o2, ch⟩, s1⟩, hfc, h⟩ := ok_bind_inv h
+  have hH : U2rs.FaceW.H s s1 := (U2rs.FaceW.face_check_k (U2rs.FaceW.cl_H s) s kn dir (U2rs.FaceW.H.refl s) _ hfc).2
+  have e1 : s1 = { s with nlo := s1.nlo, nhi := s1.nhi } := by
+    unfold U2rs.FaceW.H at hH
+    simp only [Prod.mk.injEq] at hH
+    cases s; cases s1; simp_all
+  have hp1 : s1.c.prime = false := by rw [e1]; exact hp
+  have : x.2 = s1 := by
+    change (if o2 = true then (if ch = true then (if s1.c.prime = true then _ else ok ((o2, ch), s1))
+      else ok ((o2, ch), s1)) else ok ((o2, ch), s1)) = ok x at h
+    rw [if_neg (show ¬ s1.c.prime = true by rw [hp1]; decide)] at h
+    cases o2 <;> cases ch <;> exact (congrArg Prod.snd (Aeneas.Std.Result.ok_injective h)).symm
+  exact ⟨s1.nlo, s1.nhi, this.trans e1⟩
+
+/-- `step_tests` of the campaign: the face test accepts, `pre1` are off, `step_w3inc` accepts, and the rest is `update2` -/
 theorem tests_inv {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave} {n T : Nat}
     {b fchg : Bool} {s' : Srch} (hc : Opts s.c) (ht : t.val = (T : Int))
     (hd : d.val = (n : Int)) (hT : T < 58)
     (hw : side = 0#i32 → s.gw.wi_ok.val[T]! = true → (s.gw.wi_dead.val[T]!).val.testBit n = false)
+    (hface : ∀ x, u2rs.search.Search.step_face s side r = ok x → x.1.1 = true)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
-    ∃ q o l u x, ∃ r1 : Std.I32, r1.val = r.val - 1 ∧
+    ∃ nlo nhi q o l u x, ∃ r1 : Std.I32, r1.val = r.val - 1 ∧
       u2rs.search.Search.update2 { s with
-        gw := { s.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x }
+        nlo := nlo, nhi := nhi, gw := { s.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x }
         side sv.li nx sv.ofa sv.ola r1 = ok (b, s') := by
   unfold u2rs.search.Search.step_tests at h
   obtain ⟨x0, hx0, h⟩ := ok_bind_inv h
-  have := face_off hc.face hc.plane4 hx0
-  subst this
+  have hacc := hface x0 hx0
+  obtain ⟨nlo, nhi, hfr⟩ := face_frame hc.prime hc.plane4 hx0
+  obtain ⟨⟨o0, ch⟩, s0⟩ := x0
+  change o0 = true at hacc
+  change s0 = _ at hfr
+  subst hacc hfr
   dsimp only at h
   obtain ⟨x1, hx1, h⟩ := ok_bind_inv h
+  change (if true = true then _ else _) = _ at hx1
   rw [if_pos rfl] at hx1
   obtain ⟨⟨b3, s3⟩, hx2, hx1⟩ := ok_bind_inv hx1
-  obtain ⟨rfl, q, o, l, u, rfl⟩ := w3inc_ok ht hd hT hw hx2
+  obtain ⟨rfl, q, o, l, u, rfl⟩ := w3inc_ok (by exact ht) hd hT (by exact hw) hx2
   have := Aeneas.Std.Result.ok_injective hx1
   subst this
   obtain ⟨x3, hx3, h⟩ := ok_bind_inv h
@@ -162,7 +193,7 @@ theorem tests_inv {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
   have := Aeneas.Std.Result.ok_injective h
   simp only [Prod.mk.injEq] at this
   obtain ⟨⟨rfl, -⟩, rfl⟩ := this
-  exact ⟨q, o, l, u, _, r1, isub_inv hr1, hu⟩
+  exact ⟨nlo, nhi, q, o, l, u, _, r1, isub_inv hr1, hu⟩
 
 theorem pendRel_mono {obs pend} {t nn : Nat} {P P' : List (List Nat)} (h : PendRel obs pend t nn P)
     (hs : ∀ ob ∈ P, ob ∈ P') : PendRel obs pend t nn P' := by

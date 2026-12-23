@@ -66,16 +66,28 @@ theorem w3inc_any {s : Srch} {side d t nx : Std.I32} {b : Bool} {s' : Srch}
 theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave}
     {b fchg : Bool} {s' : Srch} (hc : Opts s.c)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
-    fchg = false ∧ ∃ q o l u x sC, sC = { s with
-        st := x, gw := { s.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u } } ∧
+    ∃ nlo nhi q o l u x sC, sC = { s with
+        nlo := nlo, nhi := nhi, st := x, gw := { s.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u } } ∧
       ((b = false ∧ s' = sC) ∨
        ∃ r1, u2rs.search.Search.update2 sC side sv.li nx sv.ofa sv.ola r1 = ok (b, s')) := by
   unfold u2rs.search.Search.step_tests at h
   obtain ⟨x0, hx0, h⟩ := ok_bind_inv h
-  have := face_off hc.face hc.plane4 hx0
-  subst this
+  obtain ⟨nlo, nhi, hfr⟩ := face_frame hc.prime hc.plane4 hx0
+  obtain ⟨⟨o0, ch⟩, s0⟩ := x0
+  change s0 = _ at hfr
+  subst hfr
+  cases o0 with
+  | false =>
+    simp only [Bool.false_eq_true, ite_false, bind_ok, Std.uncurry_apply_pair] at h
+    have h' := Aeneas.Std.Result.ok_injective h
+    simp only [Prod.mk.injEq] at h'
+    obtain ⟨⟨h1, _⟩, h3⟩ := h'
+    exact ⟨nlo, nhi, s.gw.cand_row, s.gw.cand_off, s.gw.cand_len, s.gw.cand_t, s.st, s', by rw [← h3],
+      Or.inl ⟨h1.symm, rfl⟩⟩
+  | true =>
   dsimp only at h
   obtain ⟨x1, hx1, h⟩ := ok_bind_inv h
+  change (if true = true then _ else _) = _ at hx1
   rw [if_pos rfl] at hx1
   obtain ⟨⟨b3, s3⟩, hx2, hx1⟩ := ok_bind_inv hx1
   obtain ⟨q, o, l, u, x, e3⟩ := w3inc_any hx2
@@ -87,19 +99,19 @@ theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
   | false =>
     rw [if_neg (by decide)] at hx3
     rw [← Aeneas.Std.Result.ok_injective hx3] at hh
-    change (if false = true then _ else ok ((false, false), s3)) = ok ((b, fchg), s') at hh
+    change (if false = true then _ else ok ((false, ch), s3)) = ok ((b, fchg), s') at hh
     rw [if_neg (by decide)] at hh
     have h' := Aeneas.Std.Result.ok_injective hh
     simp only [Prod.mk.injEq] at h'
     obtain ⟨⟨h1, h2⟩, h3⟩ := h'
-    exact ⟨h2.symm, q, o, l, u, x, s3, e3, Or.inl ⟨h1.symm, h3.symm⟩⟩
+    exact ⟨nlo, nhi, q, o, l, u, x, s3, e3, Or.inl ⟨h1.symm, h3.symm⟩⟩
   | true =>
     rw [if_pos rfl] at hx3
     obtain ⟨b4, hx4, hx3⟩ := ok_bind_inv hx3
     rw [if_neg (by rw [hc3, hc.pre1]; decide)] at hx4
     rw [← Aeneas.Std.Result.ok_injective hx4] at hx3
     rw [← Aeneas.Std.Result.ok_injective hx3] at hh
-    change (if true = true then _ else ok ((true, false), s3)) = ok ((b, fchg), s') at hh
+    change (if true = true then _ else ok ((true, ch), s3)) = ok ((b, fchg), s') at hh
     rw [if_pos rfl] at hh
     obtain ⟨i, -, hh⟩ := ok_bind_inv hh
     obtain ⟨r1, -, hh⟩ := ok_bind_inv hh
@@ -108,7 +120,7 @@ theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
     simp only [Prod.mk.injEq] at h'
     obtain ⟨⟨h1, h2⟩, h3⟩ := h'
     rw [h1, h3] at hu
-    exact ⟨h2.symm, q, o, l, u, _, _, by rw [e3], Or.inr ⟨r1, hu⟩⟩
+    exact ⟨nlo, nhi, q, o, l, u, _, _, by rw [e3], Or.inr ⟨r1, hu⟩⟩
 
 theorem pre_any {s : Srch} {nx : Std.I32} {t : Std.Usize} {a v nn} (h0 : 0 ≤ s.nh.val) (h1 : 0 ≤ s.nt.val)
     (h : upd2Pre s nx = ok (t, a, v, nn)) :
@@ -221,7 +233,7 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
     (h0 : 0 ≤ s.nh.val) (h1 : 0 ≤ s.nt.val)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
     GwReach s'.gw ∧ ∀ j : Nat, j < 58 → (j : Int) ≠ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j := by
-  obtain ⟨-, q, o, l, u, x, sC, eC, hcase⟩ := tests_any hc h
+  obtain ⟨nlo, nhi, q, o, l, u, x, sC, eC, hcase⟩ := tests_any hc h
   have gC : GwReach sC.gw := by rw [eC]; exact GwReach.cand q o l u hg
   have rC : ∀ j, wiRow sC.gw j = wiRow s.gw j := by intro j; rw [eC]; rfl
   have fC : sC.c = s.c ∧ sC.cinf = s.cinf ∧ sC.cobl = s.cobl ∧ sC.nh = s.nh ∧ sC.nt = s.nt := by
