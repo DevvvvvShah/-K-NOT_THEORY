@@ -1,3 +1,4 @@
+import U2rs.Proofs.Refine.WsLen
 import U2rs.Proofs.Refine.Body
 import U2rs.Proofs.Main
 
@@ -59,7 +60,8 @@ theorem NodeInv.nodeOk {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st :
 /-- a node stays a node of `w` when a sibling subtree has run -/
 theorem NodeInv.restore {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeInv w s occ st)
     (hR : DfsRestore s s') (hg : GwReach s'.gw)
-    (hr : ∀ j : Nat, j < 58 → (j : Int) ≤ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j) : NodeInv w s' occ st := by
+    (hr : ∀ j : Nat, j < 58 → (j : Int) ≤ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j)
+    (hws : s'.ws.val.length = s.ws.val.length) : NodeInv w s' occ st := by
   have hH := h.rel.hH
   have hT := h.rel.hT
   have hHT := h.rel.hHT
@@ -74,6 +76,8 @@ theorem NodeInv.restore {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {
   exact {
     good := h.good
     word := by rw [hR.c]; exact h.word
+    wsl := by rw [hws]; exact h.wsl
+    cdef0 := by rw [hR.cdef]; exact h.cdef0
     rel := hR.preserves_rel h.rel
     inv := {
       occ_len := by rw [hR.occ]; exact h.inv.occ_len
@@ -340,7 +344,7 @@ theorem from_visit (T : TreeFacts) {w : List Nat} {occ : _root_.Array Bool} {st 
           intro x hx
           have hR := T.body s side d0 t r x hside htn hI.nodeOk hI.cfg hI.gw hI.clean hx
           obtain ⟨g1, g2⟩ := T.gw s side d0 t r x hside htn hI.nodeOk hI.cfg hI.gw hI.clean hx
-          exact ⟨hR, hI.restore hR.1 g1 g2⟩
+          exact ⟨hR, hI.restore hR.1 g1 g2 (U2rs.Ws.step_body_len hx)⟩
         by_cases hlt : t < s.replay_len
         · rw [if_pos hlt] at hs1
           obtain ⟨i, -, hs1⟩ := ok_bind_inv hs1

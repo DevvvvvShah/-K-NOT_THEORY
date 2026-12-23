@@ -30,6 +30,10 @@ CONFIGS = {
   'AotK': ([f for f in ALL if f not in ('aot_l', 'scr')], ['search.Search.aot_ok'], r'$^'),
   # `face_check` (-face) writes `nlo`, `nhi` only
   'FaceW': ([f for f in ALL if f not in ('nlo', 'nhi')], ['search.Search.face_check'], r'$^'),
+  # the number of witness rows of `-hkw`, through the whole search
+  'Ws': (['ws.val.length'], ['search.Search.dfs'], r'$^'),
+  # `tour_ok` (-tour) writes only the witness rows, the scratch and a counter
+  'TourW': ([f for f in ALL if f not in ('nwit', 'ws', 'scr', 'tour_giveup')], ['search.Search.tour_ok'], r'$^'),
   'Pre': ([f for f in ALL if f not in ('obs', 'nobs', 'pend', 'aot_l', 'scr')],
           ['search.Search.upd_curtain', 'search.Search.upd_psi', 'search.Search.aot_ok'], r'$^'),
 }
@@ -178,6 +182,96 @@ def ClH (R : Srch → Prop) : Prop := ∀ (s s' : Srch) (i : Std.Usize) (v : Std
   obtain ⟨e, hw | ⟨i, v, hw, hv⟩⟩ := U2rs.WalkFinish.w_hc_write _ _ _ hp
   · exact ⟨trivial, hR self s' h_self (Prod.ext hw e)⟩
   · exact ⟨trivial, hH self s' i v h_self hv (Prod.ext hw e)⟩
+'''
+if NAME == 'Ws':
+    OWN['search.Search.ws_set'] = '''theorem ws_set_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (i1 : Std.Usize) (q : Std.Usize) (v : Std.I32) (h_self : R self) :
+    G (Kp.K R) (search.Search.ws_set self i1 q v) := by
+  intro r h
+  unfold search.Search.ws_set at h
+  obtain ⟨⟨a, back⟩, h1, h⟩ := ok_bind_inv h
+  obtain ⟨a1, -, h⟩ := ok_bind_inv h
+  have e : back = _ := (vec_index_mut_inv h1).2.2
+  rw [← Aeneas.Std.Result.ok_injective h]
+  refine hR self _ h_self ?_
+  show (back a1).val.length = self.ws.val.length
+  rw [e]; simp
+'''
+    OWN['search.Search.hkw_take_loop.body'] = '''theorem hkw_take_loop_body_k {R : Srch → Prop} (hR : Cl R) (i1 : Std.Usize) (k : Std.Usize) (sp : Std.I32) (m2 : Std.Usize) (self : search.Search) (i : Std.Usize) (found : Bool) (h_self : R self) :
+    G (fun cf => match cf with | .cont a => Kp.K R a | .done y => Kp.K R y) (search.Search.hkw_take_loop.body i1 k sp m2 self i found) := by
+  intro r h
+  unfold search.Search.hkw_take_loop.body at h
+  have done : ∀ b : Bool, Kp.K R (b, self) := fun b => ⟨trivial, h_self⟩
+  split at h
+  · split at h
+    · rw [← Aeneas.Std.Result.ok_injective h]; exact done _
+    · obtain ⟨u, -, h⟩ := ok_bind_inv h
+      split at h
+      · obtain ⟨_, -, h⟩ := ok_bind_inv h
+        rw [← Aeneas.Std.Result.ok_injective h]; exact ⟨h_self, trivial, trivial⟩
+      · obtain ⟨_, -, h⟩ := ok_bind_inv h
+        obtain ⟨_, -, h⟩ := ok_bind_inv h
+        split at h
+        · obtain ⟨_, -, h⟩ := ok_bind_inv h
+          obtain ⟨⟨a1, back⟩, h1, h⟩ := ok_bind_inv h
+          obtain ⟨a2, -, h⟩ := ok_bind_inv h
+          obtain ⟨_, -, h⟩ := ok_bind_inv h
+          have e : back = _ := (vec_index_mut_inv h1).2.2
+          rw [← Aeneas.Std.Result.ok_injective h]
+          refine ⟨hR self _ h_self ?_, trivial, trivial⟩
+          show (back a2).val.length = self.ws.val.length
+          rw [e]; simp
+        · obtain ⟨_, -, h⟩ := ok_bind_inv h
+          rw [← Aeneas.Std.Result.ok_injective h]; exact ⟨h_self, trivial, trivial⟩
+  · rw [← Aeneas.Std.Result.ok_injective h]; exact done _
+'''
+    OWN['search.Search.lib_obs_from'] = '''theorem admL {A1 A2 A3 B : Type} (R : A1 → Prop) (Q : B → Prop) :
+    Lean.Order.admissible (fun f : A1 → A2 → A3 → Result B => ∀ a1 a2 a3, R a1 → G Q (f a1 a2 a3)) := by
+  have h : Lean.Order.admissible (fun f : A1 → A2 → A3 → Result B => ∀ a1 a2 a3 r, f a1 a2 a3 = Aeneas.Std.Result.ok r → R a1 → Q r) :=
+    Lean.Order.admissible_pi_apply _ fun a1 => Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ =>
+      admissible_result_ok (fun r => R a1 → Q r)
+  intro c hc hP a1 a2 a3 ha r hr
+  exact h c hc (fun f hf a1 a2 a3 r hr ha => hP f hf a1 a2 a3 ha r hr) a1 a2 a3 r hr ha
+
+theorem lib_obs_from_k {R : Srch → Prop} (hR : Cl R) (self : search.Search) (i : Std.Usize) (key : Std.I32) (base : Std.I32) (t : Std.Usize) (nn : Std.Usize) (h_self : R self) :
+    G (Kp.K R) (search.Search.lib_obs_from self i key base t nn) := by
+  refine search.Search.lib_obs_from.fixpoint_induct key base t (fun f => ∀ s i nn, R s → G (Kp.K R) (f s i nn)) (admL R _) ?_ self i nn h_self
+  intro f ih self i nn h_self
+  frm R (first | (refine ih _ _ _ (by (kk; done))) | (refine G.bind (lib_row_k hR _ _ _ _ (by (kk; done))) (fun _ _ => ?_)))
+'''
+    OWN['search.Search.step_body'] = ''
+    OWN['search.Search.dfs_from'] = ''
+    OWN['search.Search.dfs'] = '''theorem adm1 {A1 B : Type} (R : A1 → Prop) (Q : B → Prop) :
+    Lean.Order.admissible (fun f : A1 → Result B => ∀ a1, R a1 → G Q (f a1)) := by
+  have h : Lean.Order.admissible (fun f : A1 → Result B => ∀ a1 r, f a1 = Aeneas.Std.Result.ok r → R a1 → Q r) :=
+    Lean.Order.admissible_pi_apply _ fun a1 => admissible_result_ok (fun r => R a1 → Q r)
+  intro c hc hP a1 ha r hr
+  exact h c hc (fun f hf a1 r hr ha => hP f hf a1 ha r hr) a1 r hr ha
+
+theorem adm5 {A1 A2 A3 A4 A5 B : Type} (R : A1 → Prop) (Q : B → Prop) :
+    Lean.Order.admissible (fun f : A1 → A2 → A3 → A4 → A5 → Result B => ∀ a1 a2 a3 a4 a5, R a1 → G Q (f a1 a2 a3 a4 a5)) := by
+  have h : Lean.Order.admissible (fun f : A1 → A2 → A3 → A4 → A5 → Result B =>
+      ∀ a1 a2 a3 a4 a5 r, f a1 a2 a3 a4 a5 = Aeneas.Std.Result.ok r → R a1 → Q r) :=
+    Lean.Order.admissible_pi_apply _ fun a1 => Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ => Lean.Order.admissible_pi_apply _ fun _ =>
+      admissible_result_ok (fun r => R a1 → Q r)
+  intro c hc hP a1 a2 a3 a4 a5 ha r hr
+  exact h c hc (fun f hf a1 a2 a3 a4 a5 r hr ha => hP f hf a1 a2 a3 a4 a5 ha r hr) a1 a2 a3 a4 a5 r hr ha
+
+set_option maxHeartbeats 20000000 in
+theorem mutual_k {R : Srch → Prop} (hR : Cl R) :
+    (∀ s side d t r, R s → G (Kp.K R) (search.Search.step_body s side d t r)) ∧
+    (∀ s, R s → G (Kp.K R) (search.Search.dfs s)) ∧
+    (∀ s side t r d, R s → G (Kp.K R) (search.Search.dfs_from s side t r d)) := by
+  refine search.Search.step_body.mutual_fixpoint_induct
+    (fun f => ∀ s side d t r, R s → G (Kp.K R) (f s side d t r))
+    (fun f => ∀ s, R s → G (Kp.K R) (f s))
+    (fun f => ∀ s side t r d, R s → G (Kp.K R) (f s side t r d))
+    (adm5 R _) (adm1 R _) (adm5 R _) ?_ ?_ ?_
+  · intro f2 ih self side d t r h_self
+    frm R (first | (refine G.bind (step_prime_in_k hR _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine G.bind (step_push_k hR _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine G.bind (step_tests_k hR _ _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine G.bind (collect_word_k hR _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine G.bind (ih _ (by (kk; done))) (fun _ _ => ?_)) | (refine ih _ (by (kk; done))) | (refine G.bind (step_pop_k hR _ _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine G.bind (step_prime_out_k hR _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine step_prime_out_k hR _ _ _ _ (by (kk; done))) | (refine step_pop_k hR _ _ _ _ _ _ (by (kk; done))) | (refine collect_word_k hR _ _ (by (kk; done))))
+  · intro f3 ih3 self h_self
+    frm R (first | (refine G.bind (closing_k hR _ (by (kk; done))) (fun _ _ => ?_)) | (refine closing_k hR _ (by (kk; done))) | (refine G.bind (ih3 _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine ih3 _ _ _ _ _ (by (kk; done))))
+  · intro f1 f3 ih1 ih3 self side t r d h_self
+    frm R (first | (refine G.bind (ih1 _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)) | (refine ih1 _ _ _ _ _ (by (kk; done))) | (refine ih3 _ _ _ _ _ (by (kk; done))) | (refine G.bind (ih3 _ _ _ _ _ (by (kk; done))) (fun _ _ => ?_)))
 '''
 if NAME == 'Ln':
     for f, args, lem, a in [('prep_d_loop', '(w_m : Std.Usize) (nv : Std.Usize) (j : Std.Usize)', 'prep_d_loop_lens', 'w_m nv j'),

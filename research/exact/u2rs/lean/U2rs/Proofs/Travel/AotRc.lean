@@ -252,7 +252,7 @@ theorem aot_ok_of_need3 (li nn : Std.Usize)
     (hcdef : s.c.aotc = true → ∀ q < 3, (s.cdef.val[q]!).val ≤ gq w H T q)
     (hplane : s.c.aotp = true → s.c.prime = true → ∀ q < 3, PlaneState s w H T q) :
     u2rs.search.Search.aot_ok s li nn ⦃ r => r.1 = true ∧
-      ∃ d l, r.2 = { s with scr := d, aot_l := l } ⦄ := by
+      ∃ d l, r.2 = { s with scr := d, aot_l := l } ∧ ∀ j < 3, (l.val[j]!).val ≤ (countAxis j w : Int) ⦄ := by
   have hgap := hN.gap
   have h48 := hN.len48
   have hhd := hN.hd0
@@ -390,7 +390,7 @@ theorem aot_ok_of_need3 (li nn : Std.Usize)
       let i2 ← x + y
       let i3 ← i2 + z
       ok (decide (i3 ≤ s2.c.n), { s2 with aot_l := l31 }))
-    (fun r => r.1 = true ∧ ∃ d l, r.2 = { s with scr := d, aot_l := l })
+    (fun r => r.1 = true ∧ ∃ d l, r.2 = { s with scr := d, aot_l := l } ∧ ∀ j < 3, (l.val[j]!).val ≤ (countAxis j w : Int))
   rw [g2, bind_ok, g1, bind_ok]
   have h0 := hl3 (0#usize).val (by simp)
   have h1 := hl3 (1#usize).val (by simp)
@@ -416,7 +416,7 @@ theorem aot_ok_of_need3 (li nn : Std.Usize)
   have hn : s2.c.n.val = w.length := by rw [hs2]; exact hN1.hn
   unfold accTest at acc
   have : i3'.val ≤ s2.c.n.val := by omega
-  refine ⟨by simpa using (show i3' ≤ s2.c.n by scalar_tac), d, l31, ?_⟩
+  refine ⟨by simpa using (show i3' ≤ s2.c.n by scalar_tac), d, l31, ?_, fun j hj => (hl3 j hj).2⟩
   dsimp only
   rw [hs2, hs1]
 
@@ -426,7 +426,7 @@ theorem aot_ok_rc_spec (li nn : Std.Usize) (hp : PreOK s w H T li nn) (hm : Mult
     (hcdef : s.c.aotc = true → ∀ q < 3, (s.cdef.val[q]!).val ≤ gq w H T q)
     (hplane : s.c.aotp = true → s.c.prime = true → ∀ q < 3, PlaneState s w H T q) :
     u2rs.search.Search.aot_ok s li nn ⦃ r => r.1 = true ∧
-      ∃ d l, r.2 = { s with scr := d, aot_l := l } ⦄ :=
+      ∃ d l, r.2 = { s with scr := d, aot_l := l } ∧ ∀ j < 3, (l.val[j]!).val ≤ (countAxis j w : Int) ⦄ :=
   aot_ok_of_need3 hN li nn (need3_gap_spec hN li nn hp hm (fun h => by rw [hax] at h; cases h)) hcdef hplane
 
 end

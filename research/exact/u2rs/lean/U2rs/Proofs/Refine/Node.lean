@@ -1,4 +1,5 @@
 import U2rs.Proofs.Refine.Step42
+import U2rs.Proofs.WalkGap
 import U2rs.Proofs.Face.Cyc
 import U2rs.Proofs.Face.FaceCheck
 import U2rs.Proofs.Red.Reducer
@@ -23,8 +24,6 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   adapt : c.adapt = 1#i32
   tau : c.tau = 0#i32
   aot : c.aot = true
-  aotc : c.aotc = false
-  aotp : c.aotp = false
   prime : c.prime = false
   plane4 : c.plane4 = false
   crank : c.crank = false
@@ -33,9 +32,8 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   selfc : c.selfc = false
   /-- `-gwk K` at most `GWKMAX = 10`; any `-gwsel` -/
   gwk : c.gwk.val ≤ 10
-  tour : c.tour = false
-  ax1d : c.ax1d = false
-  pre1 : c.pre1 = false
+  /-- `-hk K` with `K <= 8` when `-tour` is on (`main.rs` rejects a larger one) -/
+  hkk : c.tour = true → c.hkk.val ≤ 8
   w3inc : c.w3inc = 2#i32
   walk : c.walk = true
   walk_lo : c.walk_lo = 8#i32
@@ -50,6 +48,11 @@ structure Campaign (c : u2rs.cfg.Cfg) : Prop extends Opts c where
   gwk6 : c.gwk = u2rs.cfg.GWKU
   gwsel : c.gwsel = 0#i32
   walk_hi26 : c.walk_hi = 26#i32
+  aotc : c.aotc = false
+  aotp : c.aotp = false
+  ax1d : c.ax1d = false
+  pre1 : c.pre1 = false
+  tour : c.tour = false
 
 /-- the hypotheses on the representative word, one per option of `rcFast` that needs one; each is asked for only when
 the option is on -/
@@ -112,7 +115,7 @@ structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.S
   /-- `update2` clears the flag of the row before the walk; without this, a walk that stops early could leave an old
   row with any letters -/
   wi : s.gw.wi_ok.val[st.H + st.T]! = false
-  low : Aot.AotLow s st.c st.hdE st.tlE st.pend
+  low : U2rs.WalkGap.AotLow w s
 
 /-- What the refinement needs of the walk search (surface D).
 * `frame`: from a clean state an `ok` walk changes only `st` and `gw` (`cinf` comes back).
@@ -147,6 +150,10 @@ structure NodeInv (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.
   word : WordHyps s.c w
   clean : CinfClean s
   obs_len : s.obs.val.length = 224
+  /-- the witness rows of `-hkw` -/
+  wsl : s.ws.val.length = 58
+  /-- the crossing count of `-aotc` stays 0 without `-prime` -/
+  cdef0 : ∀ q < 3, (s.cdef.val[q]!).val ≤ 0
   pend_len : s.pend.val.length = 58
   /-- a step adds at most two obligations -/
   nobs : s.nobs.val ≤ 2 * (st.H + st.T)

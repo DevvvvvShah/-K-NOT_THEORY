@@ -1,4 +1,5 @@
 import U2rs.Proofs.Travel.TourMaths
+import U2rs.Proofs.Main
 /-! # `-tour`, `-hk`, `-hkw`: `tour_ok` never cuts the node of a representative word -/
 
 set_option maxRecDepth 20000
@@ -599,6 +600,24 @@ theorem succ64 (x : Std.U64) (h : x.val < 2 ^ 63) : ∃ y, x + 1#u64 = ok y ∧ 
   have h1 : (1#u64).val = 1 := by simp
   exact ⟨r, hr, by omega⟩
 
+/-- partial correctness: every run that returns satisfies `Q` (the counter `tour_giveup` may overflow) -/
+def PSpec {α : Type} (m : Result α) (Q : α → Prop) : Prop := ∀ r, m = ok r → Q r
+
+theorem PSpec.ok {α : Type} {x : α} {Q : α → Prop} (h : Q x) : PSpec (Result.ok x) Q :=
+  fun r e => by rw [← Aeneas.Std.Result.ok_injective e]; exact h
+
+theorem PSpec.bind {α β : Type} {m : Result α} {f : α → Result β} {Q : β → Prop}
+    (h : ∀ v, m = Result.ok v → PSpec (f v) Q) : PSpec (Aeneas.Std.bind m f) Q := by
+  intro r e
+  obtain ⟨v, hv, hf⟩ := U2rs.ok_bind_inv e
+  exact h v hv r hf
+
+theorem PSpec.bind_spec {α β : Type} {m : Result α} {f : α → Result β} {P : α → Prop} {Q : β → Prop}
+    (hm : m ⦃ x => P x ⦄) (h : ∀ v, P v → PSpec (f v) Q) : PSpec (Aeneas.Std.bind m f) Q := by
+  refine PSpec.bind (fun v hv => h v ?_)
+  rw [hv, WP.spec_ok] at hm
+  exact hm
+
 /-- what `tour_ok` gives at the node: it passes, and changes only the witness, the scratch and a counter -/
 def TourPost (s : Srch) (i1 : Nat) (r : Bool × Srch) : Prop :=
   r.1 = true ∧ ∃ n ws scr g, r.2 = { s with nwit := n, ws := ws, scr := scr, tour_giveup := g } ∧
@@ -607,9 +626,8 @@ def TourPost (s : Srch) (i1 : Nat) (r : Bool × Srch) : Prop :=
 theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) (i1 li nn : Std.Usize)
     (nx r1 : Std.I32) (h : TourOK s w H T li nn) (hnx : nx.val = (Pv w H : Int))
     (hr1 : ((w.length - T - H : ℕ) : ℤ) ≤ r1.val) (hhkk : s.c.hkk.val ≤ 8)
-    (hi1 : 1 ≤ i1.val) (hi58 : i1.val < 58) (hws : i1.val < s.ws.val.length)
-    (hwit : (s.nwit.val[i1.val - 1]!).val ≤ 224) (htg : s.tour_giveup.val < 2 ^ 63) :
-    u2rs.search.Search.tour_ok s i1 nx li nn r1 ⦃ r => TourPost s i1.val r ⦄ := by
+    (hi1 : 1 ≤ i1.val) (hi58 : i1.val < 58) (hws : i1.val < s.ws.val.length) :
+    PSpec (u2rs.search.Search.tour_ok s i1 nx li nn r1) (TourPost s i1.val) := by
   have hgap := hN.gap
   have h48 := hN.len48
   have hnn := h.hnn
@@ -642,7 +660,7 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
     rw [vp2 0 (by omega), if_neg (by omega), vp1 0 (by omega), v0, if_pos rfl]
   have p2_1 : p2.val[1]! = s.tl := by rw [vp2 1 (by omega), if_pos vn1'.symm]
   unfold u2rs.search.Search.tour_ok_loop0
-  apply WP.spec_bind (loop.spec_decr_nat (fun p => nn.val - p.2.2.val)
+  refine PSpec.bind_spec (loop.spec_decr_nat (fun p => nn.val - p.2.2.val)
     (fun p => p.2.2.val ≤ nn.val ∧ 2 ≤ p.2.1.val ∧ p.2.1.val ≤ 2 + p.2.2.val ∧ p.1.val[0]! = nx ∧
       p.1.val[1]! = s.tl ∧ ∀ j, 2 ≤ j → j < p.2.1.val → ∃ t, H ≤ t ∧ t ≤ w.length - T ∧
         (p.1.val[j]!).val = (Pv w t : Int))
@@ -653,7 +671,7 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
       show n2.val ≤ 2 + (0#usize).val
       omega, p2_0, p2_1, fun j h1 h2 => by
       have h2' : j < n2.val := h2
-      omega⟩)
+      omega⟩) ?_
   case body0 =>
     rintro ⟨q, np, idx⟩ ⟨hi, n2le, nle, q0, q1, qs⟩
     simp only at hi n2le nle q0 q1 qs ⊢
@@ -704,11 +722,10 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
       · exact qs j h1 (by omega)
   rintro ⟨P, np22⟩ ⟨n2le, nle, P0, P1, Ps⟩
   dsimp only at n2le nle P0 P1 Ps
-  show WP.spec (ite (np22 <= 3#usize) _ _) _
+  show PSpec (ite (np22 <= 3#usize) _ _) _
   by_cases h3 : np22 <= 3#usize
   · rw [if_pos h3]
-    obtain ⟨g, eg, _⟩ := succ64 s.tour_giveup htg
-    rw [eg, bind_ok, WP.spec_ok]
+    refine PSpec.bind (fun g _ => PSpec.ok ?_)
     refine ⟨rfl, a, s.ws, { s.scr with pts := P }, g, rfl, ?_, fun j hj hne => ?_, rfl⟩
     · rw [va _ hi58, if_pos rfl]; omega
     · rw [va j hj, if_neg hne]
@@ -789,30 +806,22 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
       ⟨s.ws, { s.scr with pts := P }, rfl, rfl, rfl⟩
     by_cases hc : ck ≤ s.c.hkk
     · rw [if_pos hc]
-      apply WP.spec_bind (hkR a _ (le_k hc) R)
+      refine PSpec.bind_spec (hkR a _ (le_k hc) R) ?_
       rintro ⟨i3, st1⟩ ⟨h1, h2⟩
       have h1' : ¬ i3 > r1 := by
         intro c
         have : r1.val < i3.val := c
         dsimp only at h1; omega
-      show WP.spec (ite (i3 > r1) _ _) _
+      show PSpec (ite (i3 > r1) _ _) _
       rw [if_neg h1']
-      have tg : st1.tour_giveup = s.tour_giveup := by
-        obtain ⟨_, _, e, _⟩ := h2; dsimp only at e; rw [e]
-      obtain ⟨g, eg, _⟩ := succ64 st1.tour_giveup (by rw [tg]; exact htg)
-      rw [eg, bind_ok, WP.spec_ok]
-      exact done a st1 h2 a_i1 a_other g
+      exact PSpec.bind (fun g _ => PSpec.ok (done a st1 h2 a_i1 a_other g))
     · rw [if_neg hc]
-      apply WP.spec_bind (mstR a _ R)
+      refine PSpec.bind_spec (mstR a _ R) ?_
       rintro ⟨b, st1⟩ ⟨h1, h2⟩
       dsimp only at h1 h2
-      show WP.spec (ite (b = true) _ _) _
+      show PSpec (ite (b = true) _ _) _
       rw [if_pos h1]
-      have tg : st1.tour_giveup = s.tour_giveup := by
-        obtain ⟨_, _, e, _⟩ := h2; rw [e]
-      obtain ⟨g, eg, _⟩ := succ64 st1.tour_giveup (by rw [tg]; exact htg)
-      rw [eg, bind_ok, WP.spec_ok]
-      exact done a st1 h2 a_i1 a_other g
+      exact PSpec.bind (fun g _ => PSpec.ok (done a st1 h2 a_i1 a_other g))
   rw [if_pos hkw]
   have l1 : u2rs.search.Search.tour_ok_loop1 s.scr.used k 0#usize ⦃ _ => True ⦄ := by
     unfold u2rs.search.Search.tour_ok_loop1
@@ -833,7 +842,7 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
       dsimp only
       exact ⟨by omega, by omega⟩
     case hInv => simp
-  apply WP.spec_bind l1
+  refine PSpec.bind_spec l1 ?_
   intro a4 _
   set x0 : Srch := { s with nwit := a, scr := { s.scr with pts := P, used := a4 } } with hx0
   have wit0 : Wit s P a i1.val x0 := ⟨⟨s.ws, { s.scr with pts := P, used := a4 }, rfl, rfl⟩, rfl⟩
@@ -842,18 +851,19 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
     obtain ⟨r, hr, e⟩ := wp_spec_to_exists
       (Std.Usize.sub_spec (x := i1) (y := 1#usize) (show (1#usize).val ≤ i1.val by omega))
     exact ⟨r, hr, by omega⟩
-  have prev : (a.val[j1.val]!).val ≤ 224 := by
-    rw [vj1, a_other _ (by omega) (by omega)]; exact hwit
-  have l2 : u2rs.search.Search.tour_ok_loop2 x0 i1 k 0#usize 0#usize ⦃ r => ∃ st m, r = tup st m ∧
-      Wit s P a i1.val st ∧ m.val ≤ nused st k.val ∧ ∀ q < m.val, V (wsE st i1.val q) ⦄ := by
-    unfold u2rs.search.Search.tour_ok_loop2
-    apply loop.spec_decr_nat (fun p => 224 - p.2.2.val)
+  have l2 : PSpec (u2rs.search.Search.tour_ok_loop2 x0 i1 k 0#usize 0#usize) (fun r => ∃ st m, r = tup st m ∧
+      Wit s P a i1.val st ∧ m.val ≤ nused st k.val ∧ ∀ q < m.val, V (wsE st i1.val q)) := by
+    intro res hres
+    unfold u2rs.search.Search.tour_ok_loop2 at hres
+    refine U2rs.Main.loop_ok_inv _
       (fun p => p.2.2.val ≤ 224 ∧ Wit s P a i1.val p.1 ∧ p.2.1.val ≤ nused p.1 k.val ∧
         ∀ q < p.2.1.val, V (wsE p.1 i1.val q))
-    case hBody =>
-      rintro ⟨y, m, t⟩ ⟨ht, hy, hm, hr⟩
-      simp only at ht hy hm hr ⊢
-      unfold u2rs.search.Search.tour_ok_loop2.body
+      (fun r => ∃ st m, r = tup st m ∧ Wit s P a i1.val st ∧ m.val ≤ nused st k.val ∧
+        ∀ q < m.val, V (wsE st i1.val q)) ?step _ res ⟨by simp, wit0, by simp, fun q hq => by simp at hq⟩ hres
+    case step =>
+      rintro ⟨y, m, t⟩ cf ⟨ht, hy, hm, hr⟩ hb
+      simp only at ht hy hm hr hb
+      unfold u2rs.search.Search.tour_ok_loop2.body at hb
       have yn : y.nwit = a := by
         obtain ⟨_, _, e, _⟩ := hy.frame; rw [e]
       have lj : j1.val < 58 := by omega
@@ -862,49 +872,63 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
         obtain ⟨r, hr', e⟩ := wp_spec_to_exists
           (Array.index_usize_spec a j1 (show j1.val < a.val.length by omega))
         exact ⟨r, by rw [yn]; exact hr', by rw [e, ← U2rs.gb _ _ (by omega)]⟩
-      rw [ej1, bind_ok, ei2, bind_ok]
+      rw [ej1, bind_ok, ei2, bind_ok] at hb
+      have jw : j1.val < y.ws.val.length := by rw [hy.len]; omega
       by_cases hlt : t < i2
       swap
-      · rw [if_neg hlt, WP.spec_ok]
+      · rw [if_neg hlt] at hb
+        rw [← Aeneas.Std.Result.ok_injective hb]
         exact ⟨y, m, rfl, hy, hm, hr⟩
-      rw [if_pos hlt]
+      rw [if_pos hlt] at hb
       have hlt' : t.val < 224 := by
-        have : t.val < i2.val := hlt
-        rw [vi2] at this; omega
-      have jw : j1.val < y.ws.val.length := by rw [hy.len]; omega
-      obtain ⟨y', e3, wit', post⟩ := wp_spec_to_exists
-        (take_spec s P a y i1 k m (wsE y j1.val t.val) hws k224 hy PV hm hr)
-      have mk : m.val ≤ k.val := le_trans hm (nused_le _ _)
-      obtain ⟨t', et, vt⟩ := usize_succ t (by omega)
-      rw [ws_row y j1 jw, bind_ok, idx224 _ t hlt', bind_ok]
-      have e3' : u2rs.search.Search.hkw_take y i1 k ((y.ws.val[j1.val]!).val[t.val]!) m = ok y' := e3
-      rw [e3', bind_ok]
-      obtain ⟨b, y2⟩ := y'
-      dsimp only at wit' post
-      have key : ∃ m', (if b = true then m + 1#usize else ok m) = ok m' ∧ m'.val ≤ nused y2 k.val ∧
-          ∀ q < m'.val, V (wsE y2 i1.val q) := by
-        cases b
-        · simp only [Bool.false_eq_true, ite_false] at post
-          exact ⟨m, rfl, by rw [post]; exact hm, by rw [post]; exact hr⟩
-        · simp only [ite_true] at post ⊢
-          obtain ⟨m', em, vm⟩ := usize_succ m (by omega)
-          exact ⟨m', em, by omega, fun q hq => post.2 q (by omega)⟩
-      obtain ⟨m', em, hm', hr'⟩ := key
-      show WP.spec (do
-        let m21 ← if b = true then m + 1#usize else ok m
-        let a2 ← t + 1#usize
-        ok (ControlFlow.cont (y2, m21, a2))) _
-      rw [em, bind_ok, et, bind_ok, WP.spec_ok]
-      dsimp only
-      exact ⟨⟨by omega, wit', hm', hr'⟩, by omega⟩
-    case hInv =>
-      exact ⟨by simp, wit0, by simp, fun q hq => by simp at hq⟩
-  apply WP.spec_bind l2
-  rintro r ⟨st, m, hr, hwit', hm, hrow⟩
+        by_contra hbig
+        rw [ws_row y j1 jw, bind_ok] at hb
+        have lr : (y.ws.val[j1.val]!).val.length = 224 := (y.ws.val[j1.val]!).property
+        have hf : ∀ z, Array.index_usize (y.ws.val[j1.val]!) t ≠ ok z := by
+          intro z hz
+          exact hbig (by have := (U2rs.arr_index_inv hz).1; omega)
+        obtain ⟨z, hz, -⟩ := U2rs.ok_bind_inv hb
+        exact hf z hz
+      have spec : WP.spec (ok cf : Result _) (fun cf => match cf with
+          | .done r => ∃ st m, r = tup st m ∧ Wit s P a i1.val st ∧ m.val ≤ nused st k.val ∧
+              ∀ q < m.val, V (wsE st i1.val q)
+          | .cont p => p.2.2.val ≤ 224 ∧ Wit s P a i1.val p.1 ∧ p.2.1.val ≤ nused p.1 k.val ∧
+              ∀ q < p.2.1.val, V (wsE p.1 i1.val q)) := by
+        rw [← hb]
+        obtain ⟨y', e3, wit', post⟩ := wp_spec_to_exists
+          (take_spec s P a y i1 k m (wsE y j1.val t.val) hws k224 hy PV hm hr)
+        have mk : m.val ≤ k.val := le_trans hm (nused_le _ _)
+        obtain ⟨t', et, vt⟩ := usize_succ t (by omega)
+        rw [ws_row y j1 jw, bind_ok, idx224 _ t hlt', bind_ok]
+        have e3' : u2rs.search.Search.hkw_take y i1 k ((y.ws.val[j1.val]!).val[t.val]!) m = ok y' := e3
+        rw [e3', bind_ok]
+        obtain ⟨b, y2⟩ := y'
+        dsimp only at wit' post
+        have key : ∃ m', (if b = true then m + 1#usize else ok m) = ok m' ∧ m'.val ≤ nused y2 k.val ∧
+            ∀ q < m'.val, V (wsE y2 i1.val q) := by
+          cases b
+          · simp only [Bool.false_eq_true, ite_false] at post
+            exact ⟨m, rfl, by rw [post]; exact hm, by rw [post]; exact hr⟩
+          · simp only [ite_true] at post ⊢
+            obtain ⟨m', em, vm⟩ := usize_succ m (by omega)
+            exact ⟨m', em, by omega, fun q hq => post.2 q (by omega)⟩
+        obtain ⟨m', em, hm', hr'⟩ := key
+        show WP.spec (do
+          let m21 ← if b = true then m + 1#usize else ok m
+          let a2 ← t + 1#usize
+          ok (ControlFlow.cont (y2, m21, a2))) _
+        rw [em, bind_ok, et, bind_ok, WP.spec_ok]
+        dsimp only
+        exact ⟨by omega, wit', hm', hr'⟩
+      rw [WP.spec_ok] at spec
+      cases cf <;> exact spec
+  refine PSpec.bind (fun r hr0 => ?_)
+  have l2r := l2 r hr0
+  obtain ⟨st, m, hr, hwit', hm, hrow⟩ := l2r
   rw [hr]
   unfold tup
   have l3 := insert_all_spec s P a st i1 k m nx hws k224 hwit' PV tlV nxV hm hrow
-  refine WP.spec_bind l3 ?_
+  refine PSpec.bind_spec l3 ?_
   rintro ⟨y, m21⟩ ⟨wity, hm21, hry⟩
   dsimp only at wity hm21 hry
   have yw : i1.val < y.ws.val.length := by rw [wity.len]; exact hws
@@ -918,11 +942,11 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
   obtain ⟨⟨old, back⟩, eb1, eb2⟩ := wp_spec_to_exists
     (Array.index_mut_usize_spec a i1 (show i1.val < a.val.length by omega))
   change old = a.val[i1.val] ∧ back = a.set i1 at eb2
-  refine WP.spec_bind (Pₘ := fun c => c = cost) (by
+  refine PSpec.bind_spec (P := fun c => c = cost) (by
     show WP.spec (u2rs.search.Search.hkw_cost y i1 nx m21) _
     rw [ecost, WP.spec_ok]) ?_
   intro c2 _
-  refine WP.spec_bind (Pₘ := fun p => p = (old, back)) (by
+  refine PSpec.bind_spec (P := fun p => p = (old, back)) (by
     show WP.spec (Array.index_mut_usize y.nwit i1) _
     rw [yn, eb1, WP.spec_ok]) ?_
   rintro ⟨o2, bk⟩ hp
@@ -941,16 +965,12 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
   have yc : y.c = s.c := by rw [ey]
   have ytg : y.tour_giveup = s.tour_giveup := by rw [ey]
   have fin : ∀ st : Srch, Ready { s with nwit := n2 } P st →
-      WP.spec (do
+      PSpec (do
         let i12 ← st.tour_giveup + 1#u64
-        ok (true, { st with tour_giveup := i12 })) (fun r => TourPost s i1.val r) := by
+        ok (true, { st with tour_giveup := i12 })) (TourPost s i1.val) := by
     intro st hst
-    have tg : st.tour_giveup = s.tour_giveup := by
-      obtain ⟨_, _, e, _⟩ := hst; rw [e]
-    obtain ⟨g, eg, _⟩ := succ64 st.tour_giveup (by rw [tg]; exact htg)
-    rw [eg, bind_ok, WP.spec_ok]
-    exact done n2 st hst n2_i1 n2_other g
-  show WP.spec (ite (c2 ≤ r1) _ _) _
+    exact PSpec.bind (fun g _ => PSpec.ok (done n2 st hst n2_i1 n2_other g))
+  show PSpec (ite (c2 ≤ r1) _ _) _
   by_cases hcost : c2 ≤ r1
   · rw [if_pos hcost]
     exact fin { y with nwit := n2 } R
@@ -960,30 +980,30 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
   have yhkk : y.c.hkk = s.c.hkk := by rw [yc]
   by_cases hc : ck ≤ s.c.hkk
   · rw [if_pos (show ck ≤ y.c.hkk by rw [yhkk]; exact hc)]
-    apply WP.spec_bind (mstR n2 _ R)
+    refine PSpec.bind_spec (mstR n2 _ R) ?_
     rintro ⟨b, st1⟩ ⟨h1, h2⟩
     dsimp only at h1 h2
-    show WP.spec (ite (b = true) _ _) _
+    show PSpec (ite (b = true) _ _) _
     rw [if_pos h1]
     have c1 : st1.c = s.c := by
       obtain ⟨_, _, e, _⟩ := h2; rw [e]
     rw [bind_ok, if_pos (show ck ≤ st1.c.hkk by rw [c1]; exact hc)]
-    apply WP.spec_bind (hkR n2 st1 (le_k hc) h2)
+    refine PSpec.bind_spec (hkR n2 st1 (le_k hc) h2) ?_
     rintro ⟨i3, st2⟩ ⟨h3, h4⟩
     dsimp only at h3 h4
     have h3' : ¬ i3 > r1 := by
       intro c
       have : r1.val < i3.val := c
       omega
-    show WP.spec (ite (i3 > r1) _ _) _
+    show PSpec (ite (i3 > r1) _ _) _
     rw [if_neg h3']
     exact fin st2 h4
   · rw [if_neg (show ¬ ck ≤ y.c.hkk by rw [yhkk]; exact hc)]
     rw [bind_ok, if_neg (show ¬ ck ≤ y.c.hkk by rw [yhkk]; exact hc)]
-    apply WP.spec_bind (mstR n2 _ R)
+    refine PSpec.bind_spec (mstR n2 _ R) ?_
     rintro ⟨b, st1⟩ ⟨h1, h2⟩
     dsimp only at h1 h2
-    show WP.spec (ite (b = true) _ _) _
+    show PSpec (ite (b = true) _ _) _
     rw [if_pos h1]
     exact fin st1 h2
 

@@ -1,3 +1,4 @@
+import U2rs.Proofs.Refine.TourWGen
 import U2rs.Proofs.Refine.Tree
 import U2rs.Proofs.Refine.Rows2
 import U2rs.Proofs.Refine.PreGen
@@ -108,8 +109,16 @@ theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
   | true =>
     rw [if_pos rfl] at hx3
     obtain ⟨b4, hx4, hx3⟩ := ok_bind_inv hx3
-    rw [if_neg (by rw [hc3, hc.pre1]; decide)] at hx4
-    rw [← Aeneas.Std.Result.ok_injective hx4] at hx3
+    cases b4 with
+    | false =>
+      rw [← Aeneas.Std.Result.ok_injective hx3] at hh
+      change (if false = true then _ else ok ((false, ch), s3)) = ok ((b, fchg), s') at hh
+      rw [if_neg (by decide)] at hh
+      have h' := Aeneas.Std.Result.ok_injective hh
+      simp only [Prod.mk.injEq] at h'
+      obtain ⟨⟨h1, _⟩, h3⟩ := h'
+      exact ⟨nlo, nhi, q, o, l, u, x, s3, e3, Or.inl ⟨h1.symm, h3.symm⟩⟩
+    | true =>
     rw [← Aeneas.Std.Result.ok_injective hx3] at hh
     change (if true = true then _ else ok ((true, ch), s3)) = ok ((b, fchg), s') at hh
     rw [if_pos rfl] at hh
@@ -204,28 +213,71 @@ theorem tail_any {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (h
     | true =>
       rw [if_pos rfl] at h
       obtain ⟨⟨x, back⟩, -, h⟩ := ok_bind_inv h
-      change (if s5.c.tour = true then _ else _) = _ at h
-      rw [if_neg (by rw [hc5.tour]; decide), if_pos hc5.walk] at h
-      by_cases hlo : r1 ≥ s5.c.walk_lo
-      · rw [if_pos hlo] at h
-        by_cases hhi : r1 ≤ s5.c.walk_hi
-        · rw [if_pos hhi] at h
-          obtain ⟨⟨b2, s6⟩, hg, h⟩ := ok_bind_inv h
-          right
-          have e : s6 = s' := by
-            change (if b2 = true then ok (false, s6) else ok (true, s6)) = _ at h
-            split at h <;> (have h' := Aeneas.Std.Result.ok_injective h; rw [Prod.mk.injEq] at h'; exact h'.2)
-          rw [e] at hg
-          refine ⟨_, b2, ?_, hg⟩
-          exact hk
-        · rw [if_neg hhi] at h
+      have walk : ∀ sT : Srch, PreKeep s4 sT → sT.c = s4.c →
+          (if sT.c.walk = true then (if r1 >= sT.c.walk_lo then (if r1 <= sT.c.walk_hi then (do
+              let (b3, s8) ← u2rs.gw3.Search.gwalk3 sT r1 t nn4
+              if b3 then ok (false, s8) else ok (true, s8)) else ok (true, sT)) else ok (true, sT))
+            else ok (true, sT)) = ok (b, s') →
+          s'.gw = s4.gw ∨ ∃ s5 bb, PreKeep s4 s5 ∧ u2rs.gw3.Search.gwalk3 s5 r1 t nn4 = ok (bb, s') := by
+        intro sT kp kc h
+        have kg : sT.gw = s4.gw := by
+          unfold PreKeep at kp
+          simp only [Prod.mk.injEq] at kp
+          exact kp.2.2.2.2.2
+        rw [if_pos (by rw [kc]; exact hc.walk)] at h
+        by_cases hlo : r1 ≥ sT.c.walk_lo
+        · rw [if_pos hlo] at h
+          by_cases hhi : r1 ≤ sT.c.walk_hi
+          · rw [if_pos hhi] at h
+            obtain ⟨⟨b2, s6⟩, hg, h⟩ := ok_bind_inv h
+            right
+            have e : s6 = s' := by
+              change (if b2 = true then ok (false, s6) else ok (true, s6)) = _ at h
+              split at h <;> (have h' := Aeneas.Std.Result.ok_injective h; rw [Prod.mk.injEq] at h'; exact h'.2)
+            rw [e] at hg
+            exact ⟨sT, b2, kp, hg⟩
+          · rw [if_neg hhi] at h
+            have h' := Aeneas.Std.Result.ok_injective h
+            rw [Prod.mk.injEq] at h'
+            left; rw [← h'.2]; exact kg
+        · rw [if_neg hlo] at h
           have h' := Aeneas.Std.Result.ok_injective h
           rw [Prod.mk.injEq] at h'
-          left; rw [← h'.2]; exact k5
-      · rw [if_neg hlo] at h
-        have h' := Aeneas.Std.Result.ok_injective h
-        rw [Prod.mk.injEq] at h'
-        left; rw [← h'.2]; exact k5
+          left; rw [← h'.2]; exact kg
+      have c5' : s5.c = s4.c := k1
+      have direct := walk { s5 with nwit := back 0#usize } (by exact hk) c5'
+      change (if s5.c.tour = true then _ else _) = _ at h
+      by_cases ht : s5.c.tour = true
+      · rw [if_pos ht] at h
+        by_cases h2 : nn4 >= 2#usize
+        · rw [if_pos h2] at h
+          obtain ⟨⟨b2, s7⟩, hto, h⟩ := ok_bind_inv h
+          have hH := (U2rs.TourW.tour_ok_k (U2rs.TourW.cl_H { s5 with nwit := back 0#usize }) _ _ _ _ _ _
+            (U2rs.TourW.H.refl _) _ hto).2
+          have e7 : s7 = { s5 with nwit := s7.nwit, ws := s7.ws, scr := s7.scr, tour_giveup := s7.tour_giveup } := by
+            change U2rs.TourW.H _ s7 at hH
+            unfold U2rs.TourW.H at hH
+            simp only [Prod.mk.injEq] at hH
+            clear walk direct
+            cases s5; cases s7; dsimp only at hH ⊢
+            simp only [u2rs.search.Search.mk.injEq]
+            simp only [hH, and_self, true_and]
+          cases b2 with
+          | false =>
+            change ok (false, s7) = _ at h
+            have h' := Aeneas.Std.Result.ok_injective h
+            rw [Prod.mk.injEq] at h'
+            left; rw [← h'.2, e7]; exact k5
+          | true =>
+            change (if true = true then _ else _) = _ at h
+            rw [if_pos rfl] at h
+            refine walk s7 ?_ ?_ h
+            all_goals rw [e7]
+            exacts [hk, c5']
+        · rw [if_neg h2] at h
+          exact direct h
+      · rw [if_neg ht] at h
+        exact direct h
 
 /-- the walk memory across `step_tests`, from any clean state -/
 theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave}

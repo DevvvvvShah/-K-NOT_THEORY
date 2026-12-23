@@ -216,7 +216,7 @@ theorem wh_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hdp : x.gw.w_hdp = 
 
 /-- **`wc_pass` on the gap**: the per-axis test passes at a gap cell, for any step counts at most those of the gap. -/
 theorem wc_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hcfg : Opts s.c)
-    (hlow : Aot.AotLow s st.c st.hdE st.tlE st.pend) (hwc : WcTableOk x)
+    (hlow : WalkGap.AotLow w s) (hwc : WcTableOk x)
     (r : Std.I32) (m2 a2 : Std.U32) (d1 : Std.I32) (b : Bool) (j : Nat) (hj : j < gapLen w st)
     (hr : r.val.toNat = gapV w st j) (hr0 : 0 ≤ r.val) (hr1 : r.val < 131072)
     (hm2 : m2.val = gmask (covAt w st x) j)
@@ -233,8 +233,7 @@ theorem wc_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hcfg : Opts s.c)
   have hpow : 2 ^ kk ≤ 1024 := le_trans (Nat.pow_le_pow_right (by omega) hkk6) (by omega)
   have hrel48 : Rel s occ st w.length := by rw [hN]; exact hrel
   have hcnt : WalkGap.CntEq w st := WalkGap.cntEq_of_eq hG.c
-  have hAot : WalkGap.AotLow w s :=
-    WalkGap.aotLow_of_evenUp_axNeed hS hN' hG hcnt hlow.2.1 hlow.2.2.1 hlow.2.2.2
+  have hAot : WalkGap.AotLow w s := hlow
   set rem := U2rs.WalkHK.rest x.gw.w_full.val m2.val with hrem
   have hrem_le : rem ≤ x.gw.w_full.val := U2rs.WalkHK.rest_le _ _
   have hax3 : ∀ A, A < 3 → ∀ p, p < 131072 → -48 - 100 ≤ WalkTables.axCoord A p := by

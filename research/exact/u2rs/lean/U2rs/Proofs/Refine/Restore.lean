@@ -1,3 +1,4 @@
+import U2rs.Proofs.Refine.TourWGen
 import U2rs.Proofs.Refine.OblKeep
 import U2rs.Proofs.Refine.AotKGen
 import U2rs.Proofs.Refine.LeafNode
@@ -89,27 +90,70 @@ theorem tail_frame {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} 
     | true =>
       rw [if_pos rfl] at h
       obtain ⟨⟨x, back⟩, -, h⟩ := ok_bind_inv h
-      change (if s5.c.tour = true then _ else _) = _ at h
-      rw [if_neg (by rw [hc5.tour]; decide), if_pos hc5.walk] at h
-      by_cases hlo : r1 ≥ s5.c.walk_lo
-      · rw [if_pos hlo] at h
-        by_cases hhi : r1 ≤ s5.c.walk_hi
-        · rw [if_pos hhi] at h
-          obtain ⟨⟨b2, s6⟩, hw, h⟩ := ok_bind_inv h
-          have e : s6 = s' := by
-            change (if b2 = true then ok (false, s6) else ok (true, s6)) = _ at h
-            split at h <;> (have h' := Aeneas.Std.Result.ok_injective h; rw [Prod.mk.injEq] at h'; exact h'.2)
-          rw [e] at hw
-          have hf := gwalk3_frame (by exact g5) (by exact cl5.congr rfl rfl) hw
-          rw [hf]; exact ⟨k1', k2', np5⟩
-        · rw [if_neg hhi] at h
+      have c5' : s5.c = s4.c := c5.1
+      -- the walk, on a state with the fields of `s5`
+      have walk : ∀ sT : Srch, Core s4 sT → Tabs s4 sT → (∀ j, j ≠ t.val → sT.npend.val[j]! = s4.npend.val[j]!) →
+          sT.cinf = s4.cinf → sT.cobl = s4.cobl → sT.c = s4.c → GwReach sT.gw →
+          (if sT.c.walk = true then (if r1 >= sT.c.walk_lo then (if r1 <= sT.c.walk_hi then (do
+              let (b3, s8) ← u2rs.gw3.Search.gwalk3 sT r1 t nn4
+              if b3 then ok (false, s8) else ok (true, s8)) else ok (true, sT)) else ok (true, sT))
+            else ok (true, sT)) = ok (b, s') →
+          Core s4 s' ∧ Tabs s4 s' ∧ ∀ j, j ≠ t.val → s'.npend.val[j]! = s4.npend.val[j]! := by
+        intro sT k1 k2 kn kci kco kc kg h
+        rw [if_pos (by rw [kc]; exact hc.walk)] at h
+        by_cases hlo : r1 ≥ sT.c.walk_lo
+        · rw [if_pos hlo] at h
+          by_cases hhi : r1 ≤ sT.c.walk_hi
+          · rw [if_pos hhi] at h
+            obtain ⟨⟨b2, s6⟩, hw, h⟩ := ok_bind_inv h
+            have e : s6 = s' := by
+              change (if b2 = true then ok (false, s6) else ok (true, s6)) = _ at h
+              split at h <;> (have h' := Aeneas.Std.Result.ok_injective h; rw [Prod.mk.injEq] at h'; exact h'.2)
+            rw [e] at hw
+            have hf := gwalk3_frame kg (hcl.congr kci kco) hw
+            rw [hf]; exact ⟨k1, k2, kn⟩
+          · rw [if_neg hhi] at h
+            have h' := Aeneas.Std.Result.ok_injective h
+            rw [Prod.mk.injEq] at h'
+            rw [← h'.2]; exact ⟨k1, k2, kn⟩
+        · rw [if_neg hlo] at h
           have h' := Aeneas.Std.Result.ok_injective h
           rw [Prod.mk.injEq] at h'
-          rw [← h'.2]; exact ⟨k1', k2', np5⟩
-      · rw [if_neg hlo] at h
-        have h' := Aeneas.Std.Result.ok_injective h
-        rw [Prod.mk.injEq] at h'
-        rw [← h'.2]; exact ⟨k1', k2', np5⟩
+          rw [← h'.2]; exact ⟨k1, k2, kn⟩
+      -- the states before the walk
+      have direct := walk { s5 with nwit := back 0#usize } k1' k2' np5 c5.2.1 c5.2.2 c5' g5
+      change (if s5.c.tour = true then _ else _) = _ at h
+      by_cases ht : s5.c.tour = true
+      · rw [if_pos ht] at h
+        by_cases h2 : nn4 >= 2#usize
+        · rw [if_pos h2] at h
+          obtain ⟨⟨b2, s7⟩, hto, h⟩ := ok_bind_inv h
+          have hH := (U2rs.TourW.tour_ok_k (U2rs.TourW.cl_H { s5 with nwit := back 0#usize }) _ _ _ _ _ _
+            (U2rs.TourW.H.refl _) _ hto).2
+          have e7 : s7 = { s5 with nwit := s7.nwit, ws := s7.ws, scr := s7.scr, tour_giveup := s7.tour_giveup } := by
+            change U2rs.TourW.H _ s7 at hH
+            unfold U2rs.TourW.H at hH
+            simp only [Prod.mk.injEq] at hH
+            clear walk direct
+            cases s5; cases s7; dsimp only at hH ⊢
+            simp only [u2rs.search.Search.mk.injEq]
+            simp only [hH, and_self, true_and]
+          cases b2 with
+          | false =>
+            change ok (false, s7) = _ at h
+            have h' := Aeneas.Std.Result.ok_injective h
+            rw [Prod.mk.injEq] at h'
+            rw [← h'.2, e7]; exact ⟨k1', k2', np5⟩
+          | true =>
+            change (if true = true then _ else _) = _ at h
+            rw [if_pos rfl] at h
+            refine walk s7 ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+            all_goals rw [e7]
+            exacts [k1', k2', np5, c5.2.1, c5.2.2, c5', g5]
+        · rw [if_neg h2] at h
+          exact direct h
+      · rw [if_neg ht] at h
+        exact direct h
 
 /-- the filter loop of `update2` writes row `t` only -/
 theorem pre_pend {s : Srch} {nx : Std.I32} {t : Std.Usize} {a v nn} (h : upd2Pre s nx = ok (t, a, v, nn)) :
