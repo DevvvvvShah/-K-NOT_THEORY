@@ -402,4 +402,19 @@ theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
     | (show (26 : Int) ≤ 30
        decide)
 
+/-- `Opts` with every covered `rcFast` addition on can be met: it does not make the theorem empty -/
+theorem campaign_options_fast {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
+    Opts { c with
+      n := 48#i32, mstonly := true, reduce := true, tour := false, tau := 0#i32, aot := true, aotm := true,
+      alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true, walk_lo := 8#i32, walk_hi := 30#i32, w3inc := 2#i32,
+      gwlim := 100000#u64, face := true, cycleaf := true, gwk := 7#usize, gwsel := 2#i32 } := by
+  unfold u2rs.cfg.Cfg.new at h
+  rw [← Aeneas.Std.Result.ok_injective h]
+  constructor <;> first
+    | rfl
+    | (show (7 : Nat) ≤ 10
+       decide)
+    | (show (30 : Int) ≤ 30
+       decide)
+
 end U2rs.Refine

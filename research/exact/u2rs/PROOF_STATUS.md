@@ -14,6 +14,11 @@ Proved at node/leaf level, not yet wired to the top: -lib, -face, -crank, -cycle
 -tau 1, -tauz, -tauax, -reduce (never drops the representative), walk obligation selection (any -gwk <= 10, -gwsel),
 -aotc, -aotp, -pre1, -ax1d, -tour, -hk/-hkw.
 
+## Wired since (claude/uproof-wire, Proofs/Refine/PROGRESS.md)
+`campaign_misses_nothing_opts` also covers -cycleaf, -reduce, -face (without -prime), -gwk <= 10, -gwsel and
+walk_hi <= 30, under `WordHyps`.  The other options, including the preset's face with prime, are still off.  The two
+sections around this one are older and list some of these as unwired.
+
 ## Never proved, on any kernel
 - Termination of the Rust run (the theorems are about runs that return).
 - Every option `rcFast` adds to the default: prime, stair, aotc, aotp, face, plane4, crank, cycleaf, tau 1, tauz,

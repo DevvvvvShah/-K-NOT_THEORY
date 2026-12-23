@@ -15,8 +15,8 @@ open Aeneas Aeneas.Std Result
 namespace U2rs.Refine
 open U2rs
 
-/-- the options of the N = 48 campaign, as the generated `Cfg` has them (vol-run.yml: `48 -mstonly -noreduce -notour
--tau 0 -aot -aotm -alt 4 -adapt 1 -walk 8 26 -gwv 1 -walkc 2 -w3ent 2 -w3nb 4 -w3inc 2 -gwlim 100000`) -/
+/-- what the refinement needs of the options.  Fields not listed here are free: the theorems hold for every value.
+Options of `--preset rcFast` that are still pinned off here are not covered (see `Refine/PROGRESS.md`). -/
 structure Opts (c : u2rs.cfg.Cfg) : Prop where
   n : c.n = 48#i32
   alt : c.alt = 4#i32
@@ -29,8 +29,7 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   plane4 : c.plane4 = false
   crank : c.crank = false
   lib : c.lib = false
-  /-- `-selfc` off and the default obligation cap and selection (`-gwk 6 -gwsel 0`): the walk proofs
-  (`WalkDfs.Sound`, `gw_dominate_spec`) assume them, so `WalkFinish` need only hold for these -/
+  /-- `-selfc` off (the walk proof `WalkDfs.Sound` assumes it) -/
   selfc : c.selfc = false
   /-- `-gwk K` at most `GWKMAX = 10`; any `-gwsel` -/
   gwk : c.gwk.val ≤ 10
