@@ -119,7 +119,7 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
         by_cases hpn : p = nxn <;> simp [hpn])
     hRC.alw
     (laOk_to_hla hI.la hd6 hola) hvl hvo (by omega) ⟨by omega, by omega⟩ (by omega)
-    hPR0 hLt0 hcurt hpsi hcC.crank (by rw [hcC.tau]; rfl)
+    hPR0 hLt0 hcurt hpsi hcC.crank (by rw [hcC.tau]; rfl) (by exact hcC.lib)
   rw [e4] at hupd
   have hends1 : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T := by
     rw [eH, eT]; intro h; exact ⟨by omega, hends (by omega)⟩
@@ -284,7 +284,7 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
         by_cases hpn : p = nxn <;> simp [hpn])
     hRC.alw
     (faOk_to_hla hI.fa hd6 hofa) hvl hvo (by omega) ⟨by omega, by omega⟩ (by omega)
-    hPR0 hLt0 hcurt hpsi hcC.crank (by rw [hcC.tau]; rfl)
+    hPR0 hLt0 hcurt hpsi hcC.crank (by rw [hcC.tau]; rfl) (by exact hcC.lib)
   rw [e4] at hupd
   have hends1 : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T := by
     rw [eH, eT]; intro h; exact ⟨hends (by omega), by omega⟩

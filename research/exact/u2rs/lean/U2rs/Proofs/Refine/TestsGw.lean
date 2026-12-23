@@ -162,9 +162,9 @@ theorem curtain_keep {s0 x y : Srch} {side li ofa ola e : Std.I32} {t nn : Std.U
 
 /-- the tail of `update2` from any state: the walk memory is kept, or it is what one walk leaves -/
 theorem tail_any {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (hc : Campaign s4.c)
-    (h : upd2Tail s4 t nn4 r1 = ok (b, s')) :
+    (h : upd2Tail0 s4 t nn4 r1 = ok (b, s')) :
     s'.gw = s4.gw ∨ ∃ s5 bb, PreKeep s4 s5 ∧ u2rs.gw3.Search.gwalk3 s5 r1 t nn4 = ok (bb, s') := by
-  unfold upd2Tail at h
+  unfold upd2Tail0 at h
   obtain ⟨a1, -, h⟩ := ok_bind_inv h
   obtain ⟨y, -, h⟩ := ok_bind_inv h
   cases y with

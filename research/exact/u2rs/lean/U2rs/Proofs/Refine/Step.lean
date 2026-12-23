@@ -189,7 +189,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     (hP2 : ∀ ob ∈ P2, ob ∈ st1.pend)
     (hfine : st1.pend.all (L42.fine occ0 nx st1.hdE st1.tlE (48 - st1.H - st1.T)) = true)
     (haot : L42.aotOk 48 st1.c st1.hdE st1.tlE st1.pend = true)
-    (hr1 : r1.val = (48 - st1.H - st1.T : Int)) (h : upd2Tail s4 t nn4 r1 = ok (b, s3)) :
+    (hr1 : r1.val = (48 - st1.H - st1.T : Int)) (h : upd2Tail0 s4 t nn4 r1 = ok (b, s3)) :
     b = true ∧ NodeInv w s3 (occ0.set! nx true) st1 ∧ Keep s2 s3 ∧
       ∀ j : Nat, j < 58 → j ≠ t.val → wiRow s3.gw j = wiRow s2.gw j := by
   have hc4 : Campaign s4.c := by rw [hF.c]; exact hc

@@ -4,7 +4,7 @@ import U2rs.Proofs.Update2
 
 `Update2.update2_head` / `update2_tail` ask that `gwalk3` returns `ok` on every state that fits a frame (`WalkHyp`).
 That is false: an epoch counter at its maximum makes `gwalk3` fail. Here `update2` is run only up to its tail:
-`update2 s .. = upd2Tail s4 t nn4 r1` for a state `s4` whose tables are described, with the bounds on the number of
+`update2 s .. = upd2Tail0 s4 t nn4 r1` for a state `s4` whose tables are described, with the bounds on the number of
 obligations (at most two new ones per step) and with the `gw` part known exactly. The tail is analysed on the call
 that is actually made (`upd2Tail_ok`). -/
 
@@ -205,12 +205,12 @@ theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
     (hcurt : L42.addCurtain occ nx d false st.backL st.backV P_filt = some P1)
     (hpsi : L42.addCorner occ nx
       (if st.H ≥ 1 then L42.cornerSite (st.hd.headD 0) d (st.hp.getD 1 0) nx else none) P1 = some P2)
-    (hcrank : s.c.crank = false) (htau : s.c.tau.val = 0) :
-    (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
+    (hcrank : s.c.crank = false) (htau : s.c.tau.val = 0) (hlib : s.c.lib = false) :
+    (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail0 s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
       PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
       nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
       s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) (upd2Mid s 0#i32 li nxr ofa ola r1 t a v nn) := by
-  generalize hQ : (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
+  generalize hQ : (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail0 s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
       PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
       nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
       s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) = Q
@@ -298,7 +298,7 @@ theorem upd2Mid_head_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
   have e1 := hAdd1.1
   have e2 := hAdd2.1
   rw [← hQ]
-  refine ⟨self2, nn2, rfl, hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_⟩
+  refine ⟨self2, nn2, upd2Tail_off self2 0#i32 li t nn2 r1 (by rw [hFr2.c]; exact hlib), hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_⟩
   clear hQ
   generalize self2.obs = x1 at e2 ⊢
   generalize self2.nobs = x2 at e2 ⊢
@@ -340,12 +340,12 @@ theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
     (hcurt : L42.addCurtain occ nx d true st.fwdL st.fwdV P_filt = some P1)
     (hpsi : L42.addCorner occ nx
       (if st.T ≥ 1 then L42.cornerSite d (st.td.headD 0) nx (st.tp.getD 1 0) else none) P1 = some P2)
-    (hcrank : s.c.crank = false) (htau : s.c.tau.val = 0) :
-    (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
+    (hcrank : s.c.crank = false) (htau : s.c.tau.val = 0) (hlib : s.c.lib = false) :
+    (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail0 s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
       PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
       nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
       s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) (upd2Mid s 1#i32 li nxr ofa ola r1 t a v nn) := by
-  generalize hQ : (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
+  generalize hQ : (fun r => ∃ (s4 : Srch) (nn4 : Std.Usize), r = upd2Tail0 s4 t nn4 r1 ∧ Inv s4 ∧ Update2Frame s s4 t.val ∧
       PendRel s4.obs s4.pend t.val nn4.val P2 ∧ PendLtNobs s4.pend t.val nn4.val s4.nobs.val ∧
       nn4.val ≤ nn.val + 2 ∧ s4.nobs.val ≤ s.nobs.val + 2 ∧ 
       s4 = { s with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := { s.gw with wi_ok := a } }) = Q
@@ -433,7 +433,7 @@ theorem upd2Mid_tail_pre (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Arr
   have e1 := hAdd1.1
   have e2 := hAdd2.1
   rw [← hQ]
-  refine ⟨self2, nn2, rfl, hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_⟩
+  refine ⟨self2, nn2, upd2Tail_off self2 1#i32 li t nn2 r1 (by rw [hFr2.c]; exact hlib), hI2, hFr2, hPR2, hLt2, hnn2_le2, hnobs2_le, ?_⟩
   clear hQ
   generalize self2.obs = x1 at e2 ⊢
   generalize self2.nobs = x2 at e2 ⊢
@@ -457,13 +457,13 @@ theorem upd2Tail_ok (s4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32) (l1 : Std.Arr
     (hfine : ∀ y, u2rs.search.Search.obs_fine_from { s4 with npend := s4.npend.set t nn4 } t 0#usize nn4 r1 = ok y → y = true)
     (haok : u2rs.search.Search.aot_ok { s4 with npend := s4.npend.set t nn4 } t nn4 =
       ok (true, { s4 with npend := s4.npend.set t nn4, aot_l := l1 }))
-    {b : Bool} {s' : Srch} (h : upd2Tail s4 t nn4 r1 = ok (b, s')) :
+    {b : Bool} {s' : Srch} (h : upd2Tail0 s4 t nn4 r1 = ok (b, s')) :
     (¬ (s4.c.walk_lo.val ≤ r1.val ∧ r1.val ≤ s4.c.walk_hi.val) ∧ b = true ∧
       s' = { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize }) ∨
     ((s4.c.walk_lo.val ≤ r1.val ∧ r1.val ≤ s4.c.walk_hi.val) ∧
       u2rs.gw3.Search.gwalk3
         { s4 with npend := s4.npend.set t nn4, aot_l := l1, nwit := s4.nwit.set t 0#usize } r1 t nn4 = ok (!b, s')) := by
-  unfold upd2Tail at h
+  unfold upd2Tail0 at h
   obtain ⟨a1, -, ha1, h⟩ := step_ok (Std.Array.update_spec s4.npend t nn4 (by simp; omega)) h
   subst ha1
   obtain ⟨y, hy, h⟩ := ok_bind_inv h

@@ -853,6 +853,13 @@ theorem upd_lib_off (s : Srch) (side li : Std.I32) (t nn : Std.Usize) (h : s.c.l
   unfold u2rs.search.Search.upd_lib
   simp [h]
 
+theorem upd2Tail_off (s4 : Srch) (side li : Std.I32) (t nn4 : Std.Usize) (r1 : Std.I32) (h : s4.c.lib = false) :
+    upd2Tail s4 side li t nn4 r1 = upd2Tail0 s4 t nn4 r1 := by
+  unfold upd2Tail
+  rw [upd_lib_off s4 side li t nn4 h]
+  simp only [bind_ok]
+  rfl
+
 /-- Specification of `upd2Tail` (everything after the tau stage: `npend[t] := nn4`,
 `obs_fine_from`, optional `aot_ok`, `nwit[t] := 0`, `-notour`, optional `gwalk3`). -/
 theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usize) (r1 : Std.I32)

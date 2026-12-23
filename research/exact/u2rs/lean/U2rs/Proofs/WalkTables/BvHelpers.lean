@@ -491,8 +491,8 @@ theorem prep_bv_loop1_spec (s5 s6 : Srch) (full : Std.Usize)
     have hrem1v : rem1.val = rem.val + 1 := by
       have := UScalar.add_equiv rem 1#usize; rw [hrem1] at this; exact this.2.1
     obtain ⟨hb, hae⟩ := upd_ok vb rem false ha
-    have hn : vb.val.length = 64 := vb.property
-    have hb' : rem.val < 64 := hb
+    have hn : vb.val.length = 1024 := vb.property
+    have hb' : rem.val < 1024 := hb
     refine ⟨⟨by show 1 ≤ rem1.val; omega, by show rem1.val ≤ full.val + 1; omega, rfl, fun r hr1 hr2 => ?_⟩,
       by show full.val + 1 - rem1.val < full.val + 1 - rem.val; omega⟩
     have hr2' : r < rem1.val := hr2

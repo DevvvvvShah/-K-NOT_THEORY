@@ -51,9 +51,9 @@ theorem aotK {s s' : Srch} {t nn : Std.Usize} {b : Bool} (h : u2rs.search.Search
 
 /-- the tail of `update2` from any clean state -/
 theorem tail_frame {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (hc : Campaign s4.c)
-    (hcl : CinfClean s4) (hg : GwReach s4.gw) (h : upd2Tail s4 t nn4 r1 = ok (b, s')) :
+    (hcl : CinfClean s4) (hg : GwReach s4.gw) (h : upd2Tail0 s4 t nn4 r1 = ok (b, s')) :
     Core s4 s' ∧ Tabs s4 s' ∧ ∀ j, j ≠ t.val → s'.npend.val[j]! = s4.npend.val[j]! := by
-  unfold upd2Tail at h
+  unfold upd2Tail0 at h
   obtain ⟨a1, ha1, h⟩ := ok_bind_inv h
   have np : ∀ j, j ≠ t.val → a1.val[j]! = s4.npend.val[j]! := by
     intro j hj

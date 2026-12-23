@@ -28,6 +28,7 @@ structure Campaign (c : u2rs.cfg.Cfg) : Prop where
   face : c.face = false
   plane4 : c.plane4 = false
   crank : c.crank = false
+  lib : c.lib = false
   tour : c.tour = false
   ax1d : c.ax1d = false
   pre1 : c.pre1 = false
