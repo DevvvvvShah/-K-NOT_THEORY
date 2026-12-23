@@ -29,6 +29,11 @@ structure Campaign (c : u2rs.cfg.Cfg) : Prop where
   plane4 : c.plane4 = false
   crank : c.crank = false
   lib : c.lib = false
+  /-- `-selfc` off and the default obligation cap and selection (`-gwk 6 -gwsel 0`): the walk proofs
+  (`WalkDfs.Sound`, `gw_dominate_spec`) assume them, so `WalkFinish` need only hold for these -/
+  selfc : c.selfc = false
+  gwk : c.gwk = u2rs.cfg.GWKU
+  gwsel : c.gwsel = 0#i32
   tour : c.tour = false
   ax1d : c.ax1d = false
   pre1 : c.pre1 = false
