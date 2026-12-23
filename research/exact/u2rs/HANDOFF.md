@@ -8,7 +8,7 @@ The repository's default branch does **not** have this work. Get the PR's branch
 ```bash
 git clone --branch claude/issues https://github.com/srinjoysom11/-K-NOT_THEORY && cd -- -K-NOT_THEORY
 ```
-Then read, take item **B** (free, needs nothing else), and claim it in a PR comment.
+Then read, pick a free item from the table below, and claim it in a PR comment.
 To check proofs you need only `elan`; the first build fetches Aeneas (GitHub, commit `bdd300bd`) and Mathlib:
 ```bash
 cd research/exact/u2rs/lean && lake update && lake exe cache get && lake build U2rs
@@ -71,7 +71,7 @@ Proved and on `claude/issues`:
 | Item | Instructions (`u2rs/plan/`) | Files | Needs | State |
 |---|---|---|---|---|
 | A. any even N <= 50 | `01_any_N.md` | `Proofs/Refine`, `Proofs/WalkFinish`, `bridge` | - | done |
-| B. tau phase 2 | `03_tau.md` section 4 | new `Proofs/Tau/Plane.lean` | - | **free, start here** |
+| B. tau phase 2 | `03_tau.md` section 4 | new `Proofs/Tau/Plane.lean` | - | **taken**: branch `claude/uproof-tau1` |
 | C. switch source to `a5a24329` + L42 box | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B merged; nobody else building (about 10 GB) | free |
 | D. prime phase 4 | `02_prime.md` | `Proofs/Refine` | C | free |
 | E. tau phases 3, 4 | `03_tau.md` | `Refine/Restore`, `TestsGw`, top | B, C, D | free |
@@ -97,6 +97,7 @@ The line numbers in the plan files are old: search by name. Plans mention `ship-
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Any even N (6 to 50) verified by a second build (u2rs, bridge, axioms) and on `claude/issues`.
 - Any even N from 6 to 50 merged (`opts_any_n`, `lower_bound_of_finished`).
 - Item A (`claude/uproof-anyN`, includes `claude/issues` a69ae474): `campaign_misses_nothing_opts` for every N from 6 to 50 with any split, `walk_hi + 2 <= N` or `walk_hi < 8`; bridge's `lower_bound_of_campaigns` clash resolved by naming the new theorem `lower_bound_of_finished`. Checked: both builds, the three standard axioms. Left: merge into `claude/issues`; N = 8-14 under rcFast `walk_hi` and N = 52 (item F); prime and tau wiring (D, E).
 - Tau phase 1 merged (`gapOK_ray`).
