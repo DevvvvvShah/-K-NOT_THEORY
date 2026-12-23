@@ -105,6 +105,7 @@ records every active site `i < m` (`used[i] = 1`) into `w_cell`, `w_x/y/z`, `w_s
 def GwSitesLoop0Spec (s : Srch) (m kk : Std.Usize) (used : Std.U64) : Prop :=
   ∀ {v i a a1 a2 a3 a4 a5 a6 i1 map1},
     u2rs.gw3.Search.gw_sites_loop0 s.c s.allowed s.occ s.cinf
+      s.cobl
       s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs
       s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup
       s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx

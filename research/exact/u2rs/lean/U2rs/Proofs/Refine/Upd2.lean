@@ -41,6 +41,7 @@ def upd2Pre (self : search.Search) (nx : Std.I32) :
   let nzb ← 1#u64 <<< i7
   let (v, nn) ←
     search.Search.update2_loop self.c self.allowed self.occ self.cinf 
+      self.cobl 
       self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs
       self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
       self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx

@@ -760,7 +760,7 @@ theorem need3_lo_body_spec (s : u2rs.search.Search) (li np a20 : Std.Usize) (lo 
     (hoi0 : 0 ≤ ((s.pend.val[li.val]!).val[a20.val]!).val)
     (hoi1 : ((s.pend.val[li.val]!).val[a20.val]!).val.toNat < s.obs.val.length)
     (hr : ((s.pend.val[li.val]!).val[a20.val]!).val ≠ s.rayidx.val) :
-    u2rs.search.Search.need3_lo_loop.body s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr li np lo a20 ⦃ r =>
+    u2rs.search.Search.need3_lo_loop.body s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr li np lo a20 ⦃ r =>
       ∃ lo' : Array Std.I32 3#usize, ∃ a22 : Std.Usize, r = ControlFlow.cont (lo', a22) ∧ a22.val = a20.val + 1 ∧ ∀ ob, s.obs.val[((s.pend.val[li.val]!).val[a20.val]!).val.toNat]? = some ob →
         ∀ j < 3, (lo'.val[j]!).val =
           if ob.cnt.val = 1 then min (lo.val[j]!).val (ob.c1.val[j]!).val else (lo.val[j]!).val ⦄ := by
@@ -860,7 +860,7 @@ theorem need3_lo_loop_spec (s : u2rs.search.Search) (li np : Std.Usize) (lo : Ar
     (hoi0 : ∀ k < np.val, 0 ≤ ((s.pend.val[li.val]!).val[k]!).val)
     (hoi1 : ∀ k < np.val, ((s.pend.val[li.val]!).val[k]!).val.toNat < s.obs.val.length)
     (hr : ∀ k < np.val, ((s.pend.val[li.val]!).val[k]!).val ≠ s.rayidx.val) :
-    u2rs.search.Search.need3_lo_loop s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr li np lo 0#usize ⦃ r => ∀ j < 3,
+    u2rs.search.Search.need3_lo_loop s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr li np lo 0#usize ⦃ r => ∀ j < 3,
       (r.val[j]!).val = ((sglList (sgOf s li.val j) np.val).foldr min (lo.val[j]!).val) ⦄ := by
   unfold u2rs.search.Search.need3_lo_loop
   apply loop.spec_decr_nat (fun p => np.val - p.2.val)
@@ -990,7 +990,7 @@ theorem need3_hi_body_spec (s : u2rs.search.Search) (li np a20 : Std.Usize) (lo 
     (hoi0 : 0 ≤ ((s.pend.val[li.val]!).val[a20.val]!).val)
     (hoi1 : ((s.pend.val[li.val]!).val[a20.val]!).val.toNat < s.obs.val.length)
     (hr : ((s.pend.val[li.val]!).val[a20.val]!).val ≠ s.rayidx.val) :
-    u2rs.search.Search.need3_hi_loop.body s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr li np lo a20 ⦃ r =>
+    u2rs.search.Search.need3_hi_loop.body s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr li np lo a20 ⦃ r =>
       ∃ lo' : Array Std.I32 3#usize, ∃ a22 : Std.Usize, r = ControlFlow.cont (lo', a22) ∧ a22.val = a20.val + 1 ∧ ∀ ob, s.obs.val[((s.pend.val[li.val]!).val[a20.val]!).val.toNat]? = some ob →
         ∀ j < 3, (lo'.val[j]!).val =
           if ob.cnt.val = 1 then max (lo.val[j]!).val (ob.c1.val[j]!).val else (lo.val[j]!).val ⦄ := by
@@ -1039,7 +1039,7 @@ theorem need3_hi_loop_spec (s : u2rs.search.Search) (li np : Std.Usize) (lo : Ar
     (hoi0 : ∀ k < np.val, 0 ≤ ((s.pend.val[li.val]!).val[k]!).val)
     (hoi1 : ∀ k < np.val, ((s.pend.val[li.val]!).val[k]!).val.toNat < s.obs.val.length)
     (hr : ∀ k < np.val, ((s.pend.val[li.val]!).val[k]!).val ≠ s.rayidx.val) :
-    u2rs.search.Search.need3_hi_loop s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr li np lo 0#usize ⦃ r => ∀ j < 3,
+    u2rs.search.Search.need3_hi_loop s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr li np lo 0#usize ⦃ r => ∀ j < 3,
       (r.val[j]!).val = ((sglList (sgOf s li.val j) np.val).foldr max (lo.val[j]!).val) ⦄ := by
   unfold u2rs.search.Search.need3_hi_loop
   apply loop.spec_decr_nat (fun p => np.val - p.2.val)

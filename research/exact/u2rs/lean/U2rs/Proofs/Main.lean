@@ -326,7 +326,7 @@ theorem leaf_pos_eq {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {N : Nat}
 `full_ok` connected to `U2rsLeaf.full_ok_model_of_leafOk` + `U2rsLeaf.psi_of_leafOk`, and
 `leaf_loop21` encoding through `DC`). -/
 structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) (c : Std.I32) : Prop where
-  loop0 : ∀ i a, u2rs.search.Search.leaf_loop0 s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt
+  loop0 : ∀ i a, u2rs.search.Search.leaf_loop0 s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt
       s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
       i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
       s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
@@ -335,7 +335,7 @@ structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) 
       s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
       s.nh 0#i32 = ok a →
     ∀ j < st.H, a.val[j]! = s.lb.val[60 + j]!
-  loop1 : ∀ i a1 a2, u2rs.search.Search.leaf_loop1 s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt
+  loop1 : ∀ i a1 a2, u2rs.search.Search.leaf_loop1 s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt
       s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
       i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
       s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
@@ -345,7 +345,7 @@ structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) 
       s.nh s.nt 0#i32 = ok a2 →
     (∀ j ≤ st.H, a2.val[j]! = a1.val[j]!) ∧
     (∀ k < st.T, a2.val[st.H + 1 + k]! = s.lb.val[60 - st.T + k]!)
-  loop2 : ∀ i a2 a3 a4, u2rs.search.Search.leaf_loop2 s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt
+  loop2 : ∀ i a2 a3 a4, u2rs.search.Search.leaf_loop2 s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt
       s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
       i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
       s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray
@@ -354,7 +354,7 @@ structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) 
       a2 a3 s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr
       s.nh 1#i32 = ok a4 →
     a4.val[0]! = a3.val[0]! ∧ ∀ j, 1 ≤ j → j ≤ st.H → a4.val[j]! = s.pb.val[60 + j]!
-  loop3 : ∀ i a2 a4 a5, u2rs.search.Search.leaf_loop3 s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt
+  loop3 : ∀ i a2 a4 a5, u2rs.search.Search.leaf_loop3 s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt
       s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st.ntest s.st.nodes
       i s.st.cand s.st.surv s.st.bfs_over s.st.giveup s.st.taudec s.st.tauob s.st.tauleaf
       s.st.w3calls s.st.w3wit s.st.w3wit2 s.st.w3d1 s.st.w3dead s.st.w3full s.st.w3fullray

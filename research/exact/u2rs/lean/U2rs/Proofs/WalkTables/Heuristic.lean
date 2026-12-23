@@ -910,7 +910,7 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
       HcCacheOk s_out Bound ∧ 0 ≤ h_out.val ∧ h_out.val ≤ Bound r.val.toNat m2.val := by
     unfold u2rs.gw3.Search.w_hc_loop at hloop
     refine loop_ok_inv
-      (fun hsh1 => u2rs.gw3.Search.w_hc_loop.body s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt
+      (fun hsh1 => u2rs.gw3.Search.w_hc_loop.body s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt
         s.cnt s.fa s.la s.obs s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out
         s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm
         s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on

@@ -130,7 +130,7 @@ def CurtOk (s : Srch) (j i back : Std.I32) (v' : alloc.vec.Vec u2rs.search.Ob) (
 
 /-- `curtain2_loop` for the state `s` with the obligation table `v` (a name for the long argument list). -/
 def c2loop (s : Srch) (v : alloc.vec.Vec u2rs.search.Ob) (i back : Std.I32) (oi : Std.Usize) (k : Std.I32) :=
-  u2rs.search.Search.curtain2_loop s.c s.allowed s.occ s.cinf s.pb s.lb s.nh s.nt s.cnt s.fa s.la v s.nobs s.pend
+  u2rs.search.Search.curtain2_loop s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la v s.nobs s.pend
     s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef
     s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay
     s.collect_on s.collected s.gw s.scr i back oi k

@@ -402,6 +402,7 @@ theorem gw_sites_loop0_spec_core (s : u2rs.search.Search) (m kk : Std.Usize) (us
               (L42.mdist (s.gw.cell_c.val[idx]!).val.toNat c2 + 2 : Int) ≤ (R_rem : Int))))
     {v i a a1 a2 a3 a4 a5 a6 i1 map1}
     (hok : u2rs.gw3.Search.gw_sites_loop0 s.c s.allowed s.occ s.cinf
+      s.cobl
       s.pb s.lb s.nh s.nt s.cnt s.fa s.la s.obs
       s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup
       s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx
