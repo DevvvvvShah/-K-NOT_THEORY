@@ -284,7 +284,7 @@ theorem w_hv_le (s : Srch) (q_i32 : Std.I32) (mask : Std.U32)
     (hpen_hd : q_i32 ≠ s.hd → 1 ≤ a)
     (hEnt_cur : ∀ x y z d, x.val = L42.cx (q a) → y.val = L42.cy (q a) → z.val = L42.cz (q a) →
       u2rs.gw3.Search.ent_dist s x y z = ok d → 0 ≤ d.val ∧ d.val ≤ (R - a : Int))
-    (hD : ∀ i j t1 t2, t1 ≤ t2 → t2 ≤ R → i < s.gw.w_m.val → j < s.gw.w_m.val →
+    (hD : ∀ i j t1 t2, a < t1 → t1 ≤ t2 → t2 ≤ R → i < s.gw.w_m.val → j < s.gw.w_m.val →
       q t1 = (s.gw.w_cell.val[i]!).val.toNat → q t2 = (s.gw.w_cell.val[j]!).val.toNat →
       L42.legD (s.gw.w_cell.val[j]!).val.toNat (wfMask s.gw.w_f (j / 16) (j % 16))
                (s.gw.w_cell.val[i]!).val.toNat (wfMask s.gw.w_f (i / 16) (i % 16)) ≤ t2 - t1)
@@ -436,9 +436,10 @@ theorem w_hv_le (s : Srch) (q_i32 : Std.I32) (mask : Std.U32)
       try dsimp only at this
       rw [Nat.testBit_and, ho'r, hcov', Nat.zero_testBit] at this
       exact Bool.noConfusion this
-    have hbv_bound := bv_hk_bound s hBv R q hD hE
+    have hbv_bound := bv_hk_bound s hBv R (a + 1) q
+      (fun i j t1 t2 h1 => hD i j t1 t2 (by omega)) hE
       (U2rs.WalkHK.rest rem.val (s.gw.w_cov.val[j]!).val) j (a + 1 + n)
-      (le_trans (U2rs.WalkHK.rest_le _ _) hrem_le) hj (by omega) hqj hcov_rest
+      (by omega) (le_trans (U2rs.WalkHK.rest_le _ _) hrem_le) hj (by omega) hqj hcov_rest
     have hbr_j : ((br.val[j / 16]!).val[j % 16]!).val ≤ (R - (a + 1 + n) : Int) := by
       rw [hbr_eq, hBv1.hbrok rem.val (by rw [hs1_eq]; exact hrem_le) hs1_brok j
         (by rw [hs1_eq]; exact hj) (by rw [hs1_eq]; exact hrcj)]
@@ -645,6 +646,149 @@ theorem w_h_loop1_loop0_spec (v : Array Std.I32 64#usize) (b0 : Std.U64) (mn0 : 
     subst hb0_eq
     exact ⟨hmn_le, fun i hi h => hinv i hi h (by simp)⟩
 
+/-- the scalar branch of `w_h` (fewer than two kept obligations): no Held-Karp tables are needed -/
+theorem w_h_scalar_le (s : Srch) (q_i32 : Std.I32) (mask : Std.U32)
+    (hm : s.gw.w_m.val ≤ 64) (hk : s.gw.w_k.val ≤ 6)
+    (hcell_rng : ∀ j < s.gw.w_m.val, 0 ≤ (s.gw.w_cell.val[j]!).val ∧ (s.gw.w_cell.val[j]!).val < 131072)
+    (hcoords : ∀ j < s.gw.w_m.val,
+      ((s.gw.w_x.val[j / 16]!).val[j % 16]!).val = L42.cx (s.gw.w_cell.val[j]!).val.toNat ∧
+      ((s.gw.w_y.val[j / 16]!).val[j % 16]!).val = L42.cy (s.gw.w_cell.val[j]!).val.toNat ∧
+      ((s.gw.w_z.val[j / 16]!).val[j % 16]!).val = L42.cz (s.gw.w_cell.val[j]!).val.toNat)
+    (hdp : s.gw.w_hdp = false) (R a : Nat) (q : Nat → Nat)
+    (ha : a < R) (hq_eq : q_i32.val = (q a : Int)) (hq_lt : q a < 131072) (htl_lt : q R < 131072)
+    (htx : s.gw.w_tx.val = L42.cx (q R)) (hty : s.gw.w_ty.val = L42.cy (q R))
+    (htz : s.gw.w_tz.val = L42.cz (q R))
+    (hmd_end : (L42.mdist (q a) (q R) : Int) ≤ (R - a : Int))
+    (hmd_step : ∀ t, a ≤ t → t < R → (L42.mdist (q a) (q t) : Int) ≤ (t - a : Int))
+    (hE : ∀ i t, a ≤ t → t < R → i < s.gw.w_m.val → q t = (s.gw.w_cell.val[i]!).val.toNat →
+      (s.gw.w_st.val[i]!).val ≤ (R - t : Int))
+    (hob_unmet : ∀ o < s.gw.w_k.val, mask.val.testBit o = false →
+      ∃ t j, a ≤ t ∧ t < R ∧ j < s.gw.w_m.val ∧ q t = (s.gw.w_cell.val[j]!).val.toNat ∧
+        (s.gw.w_ob.val[o]!).bv.getLsbD j = true)
+    {res : Std.I32} {s' : Srch}
+    (hok : u2rs.gw3.Search.w_h s q_i32 mask = ok (res, s')) :
+    s' = s ∧ 0 ≤ res.val ∧ res.val ≤ (R - a : Int) := by
+  unfold u2rs.gw3.Search.w_h at hok
+  simp only [hdp, Bool.false_eq_true, ite_false] at hok
+  obtain ⟨x, hx, hok⟩ := bind_eq_ok hok
+  obtain ⟨y, hy, hok⟩ := bind_eq_ok hok
+  obtain ⟨z, hz, hok⟩ := bind_eq_ok hok
+  obtain ⟨i, hi, hok⟩ := bind_eq_ok hok
+  obtain ⟨i1, hi1, hok⟩ := bind_eq_ok hok
+  obtain ⟨i2, hi2, hok⟩ := bind_eq_ok hok
+  obtain ⟨i3, hi3, hok⟩ := bind_eq_ok hok
+  obtain ⟨i4, hi4, hok⟩ := bind_eq_ok hok
+  obtain ⟨i5, hi5, hok⟩ := bind_eq_ok hok
+  obtain ⟨i6, hi6, hok⟩ := bind_eq_ok hok
+  obtain ⟨h, hh, hok⟩ := bind_eq_ok hok
+  have hxv : x.val = L42.cx (q a) := by
+    have := ok_of_spec (Geometry.cx_spec q_i32 (by omega)) hx
+    rw [show q_i32.val.toNat = q a by omega] at this
+    exact this.1
+  have hyv : y.val = L42.cy (q a) := by
+    have := ok_of_spec (Geometry.cy_spec q_i32 (by omega)) hy
+    rw [show q_i32.val.toNat = q a by omega] at this
+    exact this.1
+  have hzv : z.val = L42.cz (q a) := by
+    have := ok_of_spec (Geometry.cz_spec q_i32 (by omega) (by omega)) hz
+    rw [show q_i32.val.toNat = q a by omega] at this
+    exact this.1
+  have i32_sub_ok : ∀ (p r1 r2 : Std.I32), p - r1 = ok r2 → r2.val = p.val - r1.val := by
+    intro p r1 r2 hsub
+    by_cases hb : IScalar.inBounds .I32 (p.val - r1.val)
+    · obtain ⟨w, hw, hwv⟩ := StdSpecs.tryMk_ok hb
+      have : p - r1 = ok w := hw; rw [this] at hsub; replace hsub := Aeneas.Std.Result.ok_injective hsub; subst hsub; exact hwv
+    · have : p - r1 = fail .integerOverflow := StdSpecs.tryMk_overflow hb; rw [this] at hsub; simp at hsub
+  have i32_add_ok : ∀ (p r1 r2 : Std.I32), p + r1 = ok r2 → r2.val = p.val + r1.val := by
+    intro p r1 r2 hadd
+    by_cases hb : IScalar.inBounds .I32 (p.val + r1.val)
+    · obtain ⟨w, hw, hwv⟩ := StdSpecs.tryMk_ok hb
+      have : p + r1 = ok w := hw; rw [this] at hadd; replace hadd := Aeneas.Std.Result.ok_injective hadd; subst hadd; exact hwv
+    · have : p + r1 = fail .integerOverflow := StdSpecs.tryMk_overflow hb; rw [this] at hadd; simp at hadd
+  have hh_val : h.val = (L42.mdist (q a) (q R) : Int) := by
+    rw [i32_add_ok _ _ _ hh, i32_add_ok _ _ _ hi4, i32_abs_eq_ok hi1, i32_abs_eq_ok hi3,
+      i32_abs_eq_ok hi6, i32_sub_ok _ _ _ hi, i32_sub_ok _ _ _ hi2, i32_sub_ok _ _ _ hi5,
+      hxv, hyv, hzv, htx, hty, htz, mdist_eq_abs_coords hq_lt htl_lt]
+  by_cases hfull : mask = s.gw.w_full
+  · simp only [hfull, ite_true] at hok
+    replace hok := Aeneas.Std.Result.ok_injective hok
+    rw [Prod.mk.injEq] at hok
+    obtain ⟨rfl, rfl⟩ := hok
+    exact ⟨rfl, by omega, by omega⟩
+  · simp only [hfull, ite_false] at hok
+    obtain ⟨v1, hv1, hok⟩ := bind_eq_ok hok
+    obtain ⟨h1, hh1, hok⟩ := bind_eq_ok hok
+    replace hok := Aeneas.Std.Result.ok_injective hok
+    rw [Prod.mk.injEq] at hok
+    obtain ⟨rfl, rfl⟩ := hok
+    have hv1_spec := w_h_loop0_spec s.gw.w_m s.gw.w_x s.gw.w_y s.gw.w_z s.gw.w_st x y z _ hm hv1
+    have hh1_bounds : 0 ≤ h1.val ∧ h1.val ≤ (R - a : Int) := by
+      unfold u2rs.gw3.Search.w_h_loop1 at hh1
+      refine loop_ok_inv
+        _
+        (fun p => p.2.val ≤ s.gw.w_k.val ∧ 0 ≤ p.1.val ∧ p.1.val ≤ (R - a : Int))
+        (fun r => 0 ≤ r.val ∧ r.val ≤ (R - a : Int))
+        ?_ (h, 0#usize) h1 ⟨by simp, by show 0 ≤ h.val; omega, by show h.val ≤ (R - a : Int); omega⟩ hh1
+      rintro ⟨hc, o⟩ cf ⟨hole, hcnn, hcle⟩ hbody
+      try dsimp only at *
+      unfold u2rs.gw3.Search.w_h_loop1.body at hbody
+      by_cases holt : o < s.gw.w_k
+      · simp only [holt, ite_true] at hbody
+        have holt' : o.val < s.gw.w_k.val := by scalar_tac
+        obtain ⟨sh, hsh, hbody⟩ := bind_eq_ok hbody
+        try simp only [lift, bind_ok] at hbody
+        have hk6 := hk
+        have hshv : sh.val = mask.val / 2 ^ o.val := by
+          have hs : mask >>> o ⦃ r => r.val = mask.val / 2 ^ o.val ⦄ := by
+            step*; all_goals first | scalar_tac | (try rw [Nat.shiftRight_eq_div_pow]; omega)
+          exact (ok_of_spec hs hsh :)
+        by_cases hbit0 : (sh &&& 1#u32) = 0#u32
+        · simp only [hbit0, ite_true] at hbody
+          obtain ⟨b, hb, hbody⟩ := bind_eq_ok hbody
+          obtain ⟨mn0, _, hbody⟩ := bind_eq_ok hbody
+          obtain ⟨mn1, hmn1, hbody⟩ := bind_eq_ok hbody
+          obtain ⟨h2, hh2, hbody⟩ := bind_eq_ok hbody
+          obtain ⟨o1, ho1, hbody⟩ := bind_eq_ok hbody
+          first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
+          have hbit_f : mask.val.testBit o.val = false := by
+            have hv : (sh &&& 1#u32).val = sh.val % 2 := by
+              show (sh &&& 1#u32).bv.toNat = _
+              rw [UScalar.bv_and, BitVec.toNat_and]
+              have h1 : (1#u32).bv.toNat = 1 := rfl
+              rw [h1]; simpa using Nat.and_two_pow_sub_one_eq_mod sh.val 1
+            have h0 : sh.val % 2 = 0 := by rw [← hv, hbit0]; rfl
+            rw [Nat.testBit_eq_decide_div_mod_eq, ← hshv, h0]; rfl
+          have hb_eq : b = s.gw.w_ob.val[o.val]! := by
+            rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize s.gw.w_ob o ⦃ r => r = s.gw.w_ob.val[o.val]'(by simp; omega) ⦄) hb,
+              ← gb _ _ (by simp; omega)]
+          obtain ⟨t, j, ht1, ht2, hj, hqt, hob_j⟩ := hob_unmet o.val holt' hbit_f
+          obtain ⟨_, hmn1_all⟩ := w_h_loop1_loop0_spec v1 b mn0 hmn1
+          have hmn1_j := hmn1_all j (by have := hm; omega) (by rw [hb_eq]; exact hob_j)
+          have hv1_j := hv1_spec j hj
+          obtain ⟨hcxj, hcyj, hczj⟩ := hcoords j hj
+          rw [hxv, hyv, hzv, hcxj, hcyj, hczj, ← hqt, ← mdist_eq_abs_coords hq_lt (by rw [hqt]; have := hcell_rng j hj; omega)] at hv1_j
+          have hmd_t := hmd_step t ht1 ht2
+          have hE_t := hE j t ht1 ht2 hj hqt
+          have hmn1_le : mn1.val ≤ (R - a : Int) := by omega
+          have ho1v : o1.val = o.val + 1 := (ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : o + 1#usize ⦃ r => r.val = o.val + 1 ⦄) ho1 :)
+          by_cases hgt : mn1 > hc
+          · simp only [hgt, ite_true] at hh2; replace hh2 := Aeneas.Std.Result.ok_injective hh2; subst hh2
+            have hgt' : hc.val < mn1.val := by scalar_tac
+            try dsimp only
+            exact ⟨by omega, by omega, hmn1_le⟩
+          · simp only [hgt, Bool.false_eq_true, ite_false] at hh2; replace hh2 := Aeneas.Std.Result.ok_injective hh2; subst hh2
+            try dsimp only
+            exact ⟨by omega, hcnn, hcle⟩
+        · simp only [hbit0, ite_false] at hbody
+          obtain ⟨o1, ho1, hbody⟩ := bind_eq_ok hbody
+          first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
+          have ho1v : o1.val = o.val + 1 := (ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : o + 1#usize ⦃ r => r.val = o.val + 1 ⦄) ho1 :)
+          try dsimp only
+          exact ⟨by omega, hcnn, hcle⟩
+      · simp only [holt, Bool.false_eq_true, ite_false] at hbody; replace hbody := Aeneas.Std.Result.ok_injective hbody; subst hbody
+        exact ⟨hcnn, hcle⟩
+    exact ⟨rfl, hh1_bounds.1, hh1_bounds.2⟩
+
 /-- Goal 2b (`w_h_le`): `w_h` returns a non-negative lower bound on `R - a` for both `w_hdp = true`
 (`w_hv_le`) and `w_hdp = false` (scalar heuristic), preserving `BvTableOk`. -/
 theorem w_h_le (s : Srch) (q_i32 : Std.I32) (mask : Std.U32)
@@ -684,127 +828,12 @@ theorem w_h_le (s : Srch) (q_i32 : Std.I32) (mask : Std.U32)
   | true =>
     try simp only [hdp, ite_true] at hok
     exact w_hv_le s q_i32 mask hBv R a q ha hq_eq hq_lt hmask_le hpen_hd hEnt_cur
-      hD hHalf hE hrem_strict hok
+      (fun i j t1 t2 _ => hD i j t1 t2) hHalf hE hrem_strict hok
   | false =>
-    try simp only [hdp, Bool.false_eq_true, ite_false] at hok
-    obtain ⟨x, hx, hok⟩ := bind_eq_ok hok
-    obtain ⟨y, hy, hok⟩ := bind_eq_ok hok
-    obtain ⟨z, hz, hok⟩ := bind_eq_ok hok
-    obtain ⟨i, hi, hok⟩ := bind_eq_ok hok
-    obtain ⟨i1, hi1, hok⟩ := bind_eq_ok hok
-    obtain ⟨i2, hi2, hok⟩ := bind_eq_ok hok
-    obtain ⟨i3, hi3, hok⟩ := bind_eq_ok hok
-    obtain ⟨i4, hi4, hok⟩ := bind_eq_ok hok
-    obtain ⟨i5, hi5, hok⟩ := bind_eq_ok hok
-    obtain ⟨i6, hi6, hok⟩ := bind_eq_ok hok
-    obtain ⟨h, hh, hok⟩ := bind_eq_ok hok
-    have hxv : x.val = L42.cx (q a) := by
-      have := ok_of_spec (Geometry.cx_spec q_i32 (by omega)) hx
-      rw [show q_i32.val.toNat = q a by omega] at this
-      exact this.1
-    have hyv : y.val = L42.cy (q a) := by
-      have := ok_of_spec (Geometry.cy_spec q_i32 (by omega)) hy
-      rw [show q_i32.val.toNat = q a by omega] at this
-      exact this.1
-    have hzv : z.val = L42.cz (q a) := by
-      have := ok_of_spec (Geometry.cz_spec q_i32 (by omega) (by omega)) hz
-      rw [show q_i32.val.toNat = q a by omega] at this
-      exact this.1
-    have i32_sub_ok : ∀ (p r1 r2 : Std.I32), p - r1 = ok r2 → r2.val = p.val - r1.val := by
-      intro p r1 r2 hsub
-      by_cases hb : IScalar.inBounds .I32 (p.val - r1.val)
-      · obtain ⟨w, hw, hwv⟩ := StdSpecs.tryMk_ok hb
-        have : p - r1 = ok w := hw; rw [this] at hsub; replace hsub := Aeneas.Std.Result.ok_injective hsub; subst hsub; exact hwv
-      · have : p - r1 = fail .integerOverflow := StdSpecs.tryMk_overflow hb; rw [this] at hsub; simp at hsub
-    have i32_add_ok : ∀ (p r1 r2 : Std.I32), p + r1 = ok r2 → r2.val = p.val + r1.val := by
-      intro p r1 r2 hadd
-      by_cases hb : IScalar.inBounds .I32 (p.val + r1.val)
-      · obtain ⟨w, hw, hwv⟩ := StdSpecs.tryMk_ok hb
-        have : p + r1 = ok w := hw; rw [this] at hadd; replace hadd := Aeneas.Std.Result.ok_injective hadd; subst hadd; exact hwv
-      · have : p + r1 = fail .integerOverflow := StdSpecs.tryMk_overflow hb; rw [this] at hadd; simp at hadd
-    have hh_val : h.val = (L42.mdist (q a) (q R) : Int) := by
-      rw [i32_add_ok _ _ _ hh, i32_add_ok _ _ _ hi4, i32_abs_eq_ok hi1, i32_abs_eq_ok hi3,
-        i32_abs_eq_ok hi6, i32_sub_ok _ _ _ hi, i32_sub_ok _ _ _ hi2, i32_sub_ok _ _ _ hi5,
-        hxv, hyv, hzv, htx, hty, htz, mdist_eq_abs_coords hq_lt htl_lt]
-    by_cases hfull : mask = s.gw.w_full
-    · simp only [hfull, ite_true] at hok
-      replace hok := Aeneas.Std.Result.ok_injective hok
-      rw [Prod.mk.injEq] at hok
-      obtain ⟨rfl, rfl⟩ := hok
-      exact ⟨rfl, hBv, by omega, by omega⟩
-    · simp only [hfull, ite_false] at hok
-      obtain ⟨v1, hv1, hok⟩ := bind_eq_ok hok
-      obtain ⟨h1, hh1, hok⟩ := bind_eq_ok hok
-      replace hok := Aeneas.Std.Result.ok_injective hok
-      rw [Prod.mk.injEq] at hok
-      obtain ⟨rfl, rfl⟩ := hok
-      have hv1_spec := w_h_loop0_spec s.gw.w_m s.gw.w_x s.gw.w_y s.gw.w_z s.gw.w_st x y z _ hBv.hm hv1
-      have hh1_bounds : 0 ≤ h1.val ∧ h1.val ≤ (R - a : Int) := by
-        unfold u2rs.gw3.Search.w_h_loop1 at hh1
-        refine loop_ok_inv
-          _
-          (fun p => p.2.val ≤ s.gw.w_k.val ∧ 0 ≤ p.1.val ∧ p.1.val ≤ (R - a : Int))
-          (fun r => 0 ≤ r.val ∧ r.val ≤ (R - a : Int))
-          ?_ (h, 0#usize) h1 ⟨by simp, by show 0 ≤ h.val; omega, by show h.val ≤ (R - a : Int); omega⟩ hh1
-        rintro ⟨hc, o⟩ cf ⟨hole, hcnn, hcle⟩ hbody
-        try dsimp only at *
-        unfold u2rs.gw3.Search.w_h_loop1.body at hbody
-        by_cases holt : o < s.gw.w_k
-        · simp only [holt, ite_true] at hbody
-          have holt' : o.val < s.gw.w_k.val := by scalar_tac
-          obtain ⟨sh, hsh, hbody⟩ := bind_eq_ok hbody
-          try simp only [lift, bind_ok] at hbody
-          have hk6 := hBv.hk
-          have hshv : sh.val = mask.val / 2 ^ o.val := by
-            have hs : mask >>> o ⦃ r => r.val = mask.val / 2 ^ o.val ⦄ := by
-              step*; all_goals first | scalar_tac | (try rw [Nat.shiftRight_eq_div_pow]; omega)
-            exact (ok_of_spec hs hsh :)
-          by_cases hbit0 : (sh &&& 1#u32) = 0#u32
-          · simp only [hbit0, ite_true] at hbody
-            obtain ⟨b, hb, hbody⟩ := bind_eq_ok hbody
-            obtain ⟨mn0, _, hbody⟩ := bind_eq_ok hbody
-            obtain ⟨mn1, hmn1, hbody⟩ := bind_eq_ok hbody
-            obtain ⟨h2, hh2, hbody⟩ := bind_eq_ok hbody
-            obtain ⟨o1, ho1, hbody⟩ := bind_eq_ok hbody
-            first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
-            have hbit_f : mask.val.testBit o.val = false := by
-              have hv : (sh &&& 1#u32).val = sh.val % 2 := by
-                show (sh &&& 1#u32).bv.toNat = _
-                rw [UScalar.bv_and, BitVec.toNat_and]
-                have h1 : (1#u32).bv.toNat = 1 := rfl
-                rw [h1]; simpa using Nat.and_two_pow_sub_one_eq_mod sh.val 1
-              have h0 : sh.val % 2 = 0 := by rw [← hv, hbit0]; rfl
-              rw [Nat.testBit_eq_decide_div_mod_eq, ← hshv, h0]; rfl
-            have hb_eq : b = s.gw.w_ob.val[o.val]! := by
-              rw [ok_of_spec (by step; all_goals (first | assumption | omega | (simp; omega) | simp_all) : Array.index_usize s.gw.w_ob o ⦃ r => r = s.gw.w_ob.val[o.val]'(by simp; omega) ⦄) hb,
-                ← gb _ _ (by simp; omega)]
-            obtain ⟨t, j, ht1, ht2, hj, hqt, hob_j⟩ := hob_unmet o.val holt' hbit_f
-            obtain ⟨_, hmn1_all⟩ := w_h_loop1_loop0_spec v1 b mn0 hmn1
-            have hmn1_j := hmn1_all j (by have := hBv.hm; omega) (by rw [hb_eq]; exact hob_j)
-            have hv1_j := hv1_spec j hj
-            obtain ⟨hcxj, hcyj, hczj⟩ := hBv.hcoords j hj
-            rw [hxv, hyv, hzv, hcxj, hcyj, hczj, ← hqt, ← mdist_eq_abs_coords hq_lt (by rw [hqt]; have := hBv.hcell_rng j hj; omega)] at hv1_j
-            have hmd_t := hmd_step t ht1 ht2
-            have hE_t := hE j t (by omega) hj hqt
-            have hmn1_le : mn1.val ≤ (R - a : Int) := by omega
-            have ho1v : o1.val = o.val + 1 := (ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : o + 1#usize ⦃ r => r.val = o.val + 1 ⦄) ho1 :)
-            by_cases hgt : mn1 > hc
-            · simp only [hgt, ite_true] at hh2; replace hh2 := Aeneas.Std.Result.ok_injective hh2; subst hh2
-              have hgt' : hc.val < mn1.val := by scalar_tac
-              try dsimp only
-              exact ⟨by omega, by omega, hmn1_le⟩
-            · simp only [hgt, Bool.false_eq_true, ite_false] at hh2; replace hh2 := Aeneas.Std.Result.ok_injective hh2; subst hh2
-              try dsimp only
-              exact ⟨by omega, hcnn, hcle⟩
-          · simp only [hbit0, ite_false] at hbody
-            obtain ⟨o1, ho1, hbody⟩ := bind_eq_ok hbody
-            first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
-            have ho1v : o1.val = o.val + 1 := (ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : o + 1#usize ⦃ r => r.val = o.val + 1 ⦄) ho1 :)
-            try dsimp only
-            exact ⟨by omega, hcnn, hcle⟩
-        · simp only [holt, Bool.false_eq_true, ite_false] at hbody; replace hbody := Aeneas.Std.Result.ok_injective hbody; subst hbody
-          exact ⟨hcnn, hcle⟩
-      exact ⟨rfl, hBv, hh1_bounds.1, hh1_bounds.2⟩
+    obtain ⟨e, h1, h2⟩ := w_h_scalar_le s q_i32 mask hBv.hm hBv.hk hBv.hcell_rng hBv.hcoords hdp R a q ha hq_eq
+      hq_lt htl_lt htx hty htz hmd_end hmd_step (fun i t _ h => hE i t (by omega)) hob_unmet hok
+    subst e
+    exact ⟨rfl, hBv, h1, h2⟩
 
 /-- Cache invariant for `w_hc` (`ghh` table): every entry matching the current 24-bit epoch
 `gh_ep & 0xffffff` stores a non-negative value `≤ 255` that is bounded by `Bound r m2`

@@ -508,15 +508,23 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
               U2rs.WalkTables.axCoord q (s2.gw.w_cell.val[i]!).val.toNat ≤ ((p.1.gw.wc_l.val[q]!).val[rem]!).val) ∧
           (∃ o < s2.gw.w_k.val, rem.testBit o = true ∧
             ∀ i < s2.gw.w_m.val, (s2.gw.w_ob.val[o]!).bv.getLsbD i = true →
-              ((p.1.gw.wc_h.val[q]!).val[rem]!).val ≤ U2rs.WalkTables.axCoord q (s2.gw.w_cell.val[i]!).val.toNat)))
+              ((p.1.gw.wc_h.val[q]!).val[rem]!).val ≤ U2rs.WalkTables.axCoord q (s2.gw.w_cell.val[i]!).val.toNat)) ∧
+        (∀ q < 3, ∀ r, r < p.2.val → ((p.1.gw.wc_l.val[q]!).val[r]!).val ≤ 100 ∧
+          -100 ≤ ((p.1.gw.wc_h.val[q]!).val[r]!).val))
       (fun r => ∃ s3, r = U2rs.WalkTables.packSearch s3 ∧
         s3 = { s2 with gw := { s2.gw with wc_l := s3.gw.wc_l, wc_h := s3.gw.wc_h } } ∧
         U2rs.WalkTables.WcTableOk s3)
       ?_ (s2, 1#usize) res
       ⟨show 1 ≤ 1 from le_refl _, show 1 ≤ s2.gw.w_full.val + 1 from Nat.le_add_left 1 _, rfl, hinit0,
-        fun _ _ _ h1 h2 => absurd (lt_of_le_of_lt h1 h2) (show ¬ (1 : Nat) < 1 by omega)⟩ hl1
-    rintro ⟨sc, rem⟩ cf ⟨hrem1, hrem_le, hsceq, hz0, hinv⟩ hbody
-    dsimp only at hrem1 hrem_le hsceq hz0 hinv hbody
+        fun _ _ _ h1 h2 => absurd (lt_of_le_of_lt h1 h2) (show ¬ (1 : Nat) < 1 by omega),
+        fun q hq r hr => by
+          have h1 : (1#usize : Std.Usize).val = 1 := rfl
+          change r < 1 at hr
+          have : r = 0 := by omega
+          subst this
+          rw [(hinit0 q hq).1, (hinit0 q hq).2]; omega⟩ hl1
+    rintro ⟨sc, rem⟩ cf ⟨hrem1, hrem_le, hsceq, hz0, hinv, hrg⟩ hbody
+    dsimp only at hrem1 hrem_le hsceq hz0 hinv hrg hbody
     generalize sc.gw.wc_l = v1 at hsceq
     generalize sc.gw.wc_h = v2 at hsceq
     subst hsceq
@@ -684,7 +692,7 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
         have h := hcell i (by omega)
         rw [hcl]
         exact coord_rng q _ hq (by omega)
-      refine ⟨show 1 ≤ rem1.val by omega, show rem1.val ≤ s2.gw.w_full.val + 1 by omega, rfl, ?_, ?_⟩
+      refine ⟨show 1 ≤ rem1.val by omega, show rem1.val ≤ s2.gw.w_full.val + 1 by omega, rfl, ?_, ?_, ?_⟩
       · intro q hq
         have z0 : (0#usize).val = 0 := rfl
         have z1 : (1#usize).val = 1 := rfl
@@ -792,6 +800,56 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
               hfb0p.2 a3, hfb1p.2 a7]
             simp (disch := first | decide | omega) only [Std.Array.set_val_eq, z0, z1, z2, gs_ne]
             exact hinv 2 (by decide) r hr1 hrlt
+      · intro q hq r hr
+        have hlf := hfb4p.2 a22; have hhf := hfb5p.2 a27
+        rw [hfb2p.2 a12, hfb0p.2 a3] at hlf; rw [hfb3p.2 a17, hfb1p.2 a7] at hhf
+        dsimp only; rw [hlf, hhf]
+        have z0 : (0#usize).val = 0 := rfl
+        have z1 : (1#usize).val = 1 := rfl
+        have z2 : (2#usize).val = 2 := rfl
+        by_cases hreq : r = rem.val
+        · subst hreq
+          rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
+          · rw [arr3_get0, arr3_get0, ha3e, ha7e]
+            simp only [Std.Array.set_val_eq]
+            rw [gs_self _ _ _ (by show rem.val < a2.val.length; rw [a2.property]; show rem.val < 1024; omega),
+              gs_self _ _ _ (by show rem.val < a6.val.length; rw [a6.property]; show rem.val < 1024; omega)]
+            have x := (hrg 0 (by decide) (rem &&& rm1).val hr0_lt)
+            rw [← hi2e, ← hi5e] at x
+            refine ⟨by rw [hi4v]; exact le_trans (min_le_left _ _) x.1, by rw [hi7v]; exact le_trans x.2 (le_max_left _ _)⟩
+          · rw [arr3_get1, arr3_get1, ha12e, ha17e]
+            simp only [Std.Array.set_val_eq]
+            rw [gs_self _ _ _ (by show rem.val < a11.val.length; rw [a11.property]; show rem.val < 1024; omega),
+              gs_self _ _ _ (by show rem.val < a16.val.length; rw [a16.property]; show rem.val < 1024; omega)]
+            have x := (hrg 1 (by decide) (rem &&& rm1).val hr0_lt)
+            rw [← hi8e, ← hi11e] at x
+            refine ⟨by rw [hi10v]; exact le_trans (min_le_left _ _) x.1, by rw [hi13v]; exact le_trans x.2 (le_max_left _ _)⟩
+          · rw [arr3_get2, arr3_get2, ha22e, ha27e]
+            simp only [Std.Array.set_val_eq]
+            rw [gs_self _ _ _ (by show rem.val < a21.val.length; rw [a21.property]; show rem.val < 1024; omega),
+              gs_self _ _ _ (by show rem.val < a26.val.length; rw [a26.property]; show rem.val < 1024; omega)]
+            have x := (hrg 2 (by decide) (rem &&& rm1).val hr0_lt)
+            rw [← hi14e, ← hi17e] at x
+            refine ⟨by rw [hi16v]; exact le_trans (min_le_left _ _) x.1, by rw [hi19v]; exact le_trans x.2 (le_max_left _ _)⟩
+        · have hrlt : r < rem.val := by
+            have h : r < rem1.val := hr
+            omega
+          rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
+          · rw [arr3_get0, arr3_get0, ha3e, ha7e]
+            simp only [Std.Array.set_val_eq]
+            rw [gs_ne _ _ _ _ hreq, gs_ne _ _ _ _ hreq, hfb0p.1, hfb1p.1]
+            exact hrg 0 (by decide) r hrlt
+          · rw [arr3_get1, arr3_get1, ha12e, ha17e]
+            simp only [Std.Array.set_val_eq]
+            rw [gs_ne _ _ _ _ hreq, gs_ne _ _ _ _ hreq, hfb2p.1, hfb3p.1, hfb0p.2 a3, hfb1p.2 a7]
+            simp (disch := first | decide | omega) only [Std.Array.set_val_eq, z0, z1, z2, gs_ne]
+            exact hrg 1 (by decide) r hrlt
+          · rw [arr3_get2, arr3_get2, ha22e, ha27e]
+            simp only [Std.Array.set_val_eq]
+            rw [gs_ne _ _ _ _ hreq, gs_ne _ _ _ _ hreq, hfb4p.1, hfb5p.1, hfb2p.2 a12, hfb3p.2 a17,
+              hfb0p.2 a3, hfb1p.2 a7]
+            simp (disch := first | decide | omega) only [Std.Array.set_val_eq, z0, z1, z2, gs_ne]
+            exact hrg 2 (by decide) r hrlt
     · simp only [hrle, ite_false] at hbody
       replace hbody := Aeneas.Std.Result.ok_injective hbody
       subst hbody
@@ -800,6 +858,8 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
         omega
       exact ⟨_, rfl, rfl, fun q hq => ⟨(hz0 q hq).1, (hz0 q hq).2, fun r hr hne =>
         hinv q hq r (by omega) (by
+          have h : r ≤ s2.gw.w_full.val := hr
+          rw [hreq]; omega), fun r hr => hrg q hq r (by
           have h : r ≤ s2.gw.w_full.val := hr
           rw [hreq]; omega)⟩⟩
   exact U2rs.WalkTables.wc_prep_spec s hloop0 hloop1 hok
