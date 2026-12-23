@@ -33,12 +33,6 @@ theorem node_reads {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42
       List.getElem!_eq_getElem?_getD, g_tpW, if_pos (by omega)]
     simp only [Option.getD_some]; congr 2; omega
 
-theorem hcast_nat {x : Std.I32} {i : Std.Usize} (h : lift (IScalar.hcast .Usize x) = ok i) (h0 : 0 ≤ x.val) :
-    i.val = x.val.toNat := by
-  have hs : lift (IScalar.hcast UScalarTy.Usize x) ⦃ r => r.val = x.val.toNat ⦄ := by step*; omega
-  have := ok_post hs h
-  exact this
-
 /-- the output loop writes the letters through `DC` -/
 theorem out_loop {n : Std.I32} {a : Std.Array Std.I32 57#usize} {w1 : alloc.vec.Vec Std.U8} {w : List Nat}
     {w0 : alloc.vec.Vec Std.U8} (h0 : w0.val = []) (hn : n = 48#i32) (hN : w.length = 48) (h6 : ∀ d ∈ w, d < 6)

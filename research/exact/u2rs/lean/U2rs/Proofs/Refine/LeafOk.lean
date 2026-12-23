@@ -14,17 +14,35 @@ open Lean42.Spec L42.SP
 namespace U2rs.Refine
 open U2rs U2rs.Main
 
+theorem mod_cases {a n : Nat} (h : a < 2 * n) : (a < n ∧ a % n = a) ∨ (n ≤ a ∧ a % n = a - n) := by
+  by_cases h1 : a < n
+  · exact Or.inl ⟨h1, Nat.mod_eq_of_lt h1⟩
+  · exact Or.inr ⟨by omega, by rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]⟩
+theorem tmod_small {a n : Int} (h1 : -n < a) (h2 : a < n) : a.tmod n = a := by
+  rcases Int.le_total 0 a with h | h
+  · exact Int.tmod_eq_of_lt h h2
+  · have := Int.tmod_eq_of_lt (a := -a) (b := n) (by omega) (by omega)
+    rw [Int.neg_tmod] at this; omega
+theorem tmod_add {a n : Int} (h1 : 0 ≤ a) (h2 : a < n) : (a + n).tmod n = a := by
+  rw [Int.tmod_eq_emod_of_nonneg (by omega), Int.add_emod_right, Int.emod_eq_of_lt h1 h2]
+
 structure Arr (w : List Nat) (s : Srch) : Prop where
-  n : s.c.n = 48#i32
-  dirs : ∀ j < 48, (s.dirs.val[j]!).val = (Lean42.Spec.dir w j : Int)
-  pos : ∀ j ≤ 48, (s.pos.val[j]!).val = (Pv w j : Int)
+  n : s.c.n.val = w.length
+  dirs : ∀ j < w.length, (s.dirs.val[j]!).val = (Lean42.Spec.dir w j : Int)
+  pos : ∀ j ≤ w.length, (s.pos.val[j]!).val = (Pv w j : Int)
   occ_len : s.occ.val.length = 131072
   occ : ∀ v ∈ vset w, (s.occ.val[pk v]!).val ≠ 0
 
-theorem n_usize {s : Srch} (h : s.c.n = 48#i32) : (IScalar.hcast UScalarTy.Usize s.c.n).val = 48 := by
-  rw [h]
-  have hs : lift (IScalar.hcast UScalarTy.Usize 48#i32) ⦃ r => r.val = 48 ⦄ := by step*
-  rw [lift, WP.spec_ok] at hs; exact hs
+theorem hcast_nat {x : Std.I32} {i : Std.Usize} (h : lift (IScalar.hcast .Usize x) = ok i) (h0 : 0 ≤ x.val) :
+    i.val = x.val.toNat := by
+  have hs : lift (IScalar.hcast UScalarTy.Usize x) ⦃ r => r.val = x.val.toNat ⦄ := by step*; omega
+  have := ok_post hs h
+  exact this
+
+theorem n_usize {s : Srch} {n : Nat} (h : s.c.n.val = n) : (IScalar.hcast UScalarTy.Usize s.c.n).val = n := by
+  have h0 : 0 ≤ s.c.n.val := by omega
+  have hs : lift (IScalar.hcast UScalarTy.Usize s.c.n) ⦃ r => r.val = s.c.n.val.toNat ⦄ := by step*; omega
+  rw [lift, WP.spec_ok] at hs; omega
 
 theorem uadd_inv {p q k : Std.Usize} (h : p + k = ok q) (hp : p.val < 131072) (hk : k.val < 131072) :
     q.val = p.val + k.val := by
@@ -47,7 +65,7 @@ theorem irem_inv {p q k : Std.I32} (h : p % k = ok q) (hk : k.val ≠ 0) : q.val
   have := ok_post (IScalar.rem_spec p hk) h
   exact this
 
-variable {w : List Nat} (hS : Survive w) (hN : w.length = 48)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50)
 include hS hN
 
 theorem no_back_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.full_no_back s 0#usize = ok b) :
@@ -56,7 +74,7 @@ theorem no_back_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.
   simp only [lift] at h
   obtain ⟨nu, hnu, h⟩ := ok_bind_inv h
   have hnu' := Aeneas.Std.Result.ok_injective hnu
-  have hnv : nu.val = 48 := by rw [← hnu']; exact n_usize hA.n
+  have hnv : nu.val = w.length := by rw [← hnu']; exact n_usize hA.n
   unfold u2rs.search.Search.full_no_back_loop at h
   refine loop_ok_inv _ (fun x => x.1 = true) (fun r => r = true) ?_ _ b rfl h
   rintro ⟨o, i⟩ cf ho hb
@@ -65,7 +83,7 @@ theorem no_back_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.
   unfold u2rs.search.Search.full_no_back_loop.body at hb
   by_cases hlt : i < nu
   · rw [if_pos hlt, if_pos rfl] at hb
-    have hi : i.val < 48 := by scalar_tac
+    have hi : i.val < w.length := by scalar_tac
     obtain ⟨i1, h1, hb⟩ := ok_bind_inv hb
     obtain ⟨i2, h2, hb⟩ := ok_bind_inv hb
     obtain ⟨i3, h3, hb⟩ := ok_bind_inv hb
@@ -77,11 +95,11 @@ theorem no_back_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.
     rw [← hb']
     dsimp only
     have v2 : i2.val = i.val + 2 := uadd_inv h2 (by omega) (by simp)
-    have v3 : i3.val = (i.val + 2) % 48 := by rw [urem_inv h3 (by omega), v2, hnv]
+    have v3 : i3.val = (i.val + 2) % w.length := by rw [urem_inv h3 (by omega), v2, hnv]
     have e1 := (arr_index_inv h1).2
     have e4 := (arr_index_inv h4).2
     have d1 := hA.dirs i.val hi
-    have d4 := hA.dirs i3.val (by omega)
+    have d4 := hA.dirs i3.val (by rw [v3]; exact Nat.mod_lt _ (by omega))
     rw [← e1] at d1; rw [← e4] at d4
     have h5' : i4 ^^^ 1#i32 = i5 := Aeneas.Std.Result.ok_injective h5
     have l4 := dir_lt hS.1.2.1 i3.val
@@ -90,7 +108,7 @@ theorem no_back_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.
       have hx := xor1_rv i4 (by omega) (by omega)
       rw [h5', ← he, d1, d4, Int.toNat_natCast] at hx
       have h2' := noU2 hS (by omega) (i := i.val) (by omega)
-      rw [hN, ← v3] at h2'
+      rw [← v3] at h2'
       apply h2'
       have : Lean42.Spec.dir w i.val = L42.rv (Lean42.Spec.dir w i3.val) := by exact_mod_cast hx
       rw [this]; exact (rv_rv _).symm
@@ -105,14 +123,14 @@ theorem counts_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.f
   simp only [lift] at h
   obtain ⟨nu, hnu, h⟩ := ok_bind_inv h
   have hnu' := Aeneas.Std.Result.ok_injective hnu
-  have hnv : nu.val = 48 := by rw [← hnu']; exact n_usize hA.n
+  have hnv : nu.val = w.length := by rw [← hnu']; exact n_usize hA.n
   obtain ⟨c1, hc1, h⟩ := ok_bind_inv h
   obtain ⟨i, hi, h⟩ := ok_bind_inv h
   obtain ⟨i1, hi1, h⟩ := ok_bind_inv h
   have key : ∀ q < 3, (c1.val[q]!).val = (countAxis q w : Int) := by
     unfold u2rs.search.Search.full_counts_loop at hc1
     refine loop_ok_inv _
-      (fun x => x.2.val ≤ 48 ∧ ∀ q < 3, (x.1.val[q]!).val = (countAxis q (w.take x.2.val) : Int))
+      (fun x => x.2.val ≤ w.length ∧ ∀ q < 3, (x.1.val[q]!).val = (countAxis q (w.take x.2.val) : Int))
       (fun r => ∀ q < 3, (r.val[q]!).val = (countAxis q w : Int)) ?_ _ c1
       ⟨by simp, fun q hq => by
         rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl <;> simp [Std.Array.repeat, countAxis]⟩ hc1
@@ -121,7 +139,7 @@ theorem counts_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.f
     unfold u2rs.search.Search.full_counts_loop.body at hb
     by_cases hlt : j < nu
     · rw [if_pos hlt] at hb
-      have hjv : j.val < 48 := by scalar_tac
+      have hjv : j.val < w.length := by scalar_tac
       obtain ⟨j1, h1, hb⟩ := ok_bind_inv hb
       obtain ⟨j2, h2, hb⟩ := ok_bind_inv hb
       obtain ⟨j3, h3, hb⟩ := ok_bind_inv hb
@@ -155,7 +173,7 @@ theorem counts_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.f
       have hb' := Aeneas.Std.Result.ok_injective hb
       rw [← hb']
       dsimp only
-      have hj48 : j.val = 48 := by scalar_tac
+      have hj48 : j.val = w.length := by scalar_tac
       intro q hq
       rw [hinv q hq, hj48, List.take_of_length_le (by omega)]
   have e0 := key 0 (by omega); have e1 := key 1 (by omega); have e2 := key 2 (by omega)
@@ -186,12 +204,12 @@ theorem occ_run {s : Srch} (hA : Arr w s) {x : Std.I32} {v : V3} {b : Bool} (hv 
   rw [this, hx, Int.toNat_natCast]
   exact decide_eq_true (hA.occ v hv)
 
-theorem pos_box (m : Nat) (hm : m ≤ 48) : allowedR (Pv w m) = true ∨ Pv w m = 14368 := by
+theorem pos_box (m : Nat) (hm : m ≤ w.length) : allowedR (Pv w m) = true ∨ Pv w m = 14368 := by
   have h0 : (14368 : Nat) = L42.ORG := by decide
   by_cases h1 : m = 0
   · right; rw [h1]; unfold Pv; rw [L42.SP.vtx_zero, h0, ORG_eq]
-  · by_cases h2 : m = 48
-    · right; rw [h2, ← hN]; unfold Pv; rw [hS.1.2.2.1, h0, ORG_eq]
+  · by_cases h2 : m = w.length
+    · right; rw [h2]; unfold Pv; rw [hS.1.2.2.1, h0, ORG_eq]
     · left
       have hlt : Pv w m < 131072 := pk_lt (vtx_inB hS (by omega) (by omega))
       have ha : L42.allowed (Pv w m) = true := allowed_vtx hS (by omega) (by omega) (by omega)
@@ -209,7 +227,7 @@ theorem psi_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.full
   simp only [lift] at h
   obtain ⟨nu, hnu, h⟩ := ok_bind_inv h
   have hnu' := Aeneas.Std.Result.ok_injective hnu
-  have hnv : nu.val = 48 := by rw [← hnu']; exact n_usize hA.n
+  have hnv : nu.val = w.length := by rw [← hnu']; exact n_usize hA.n
   unfold u2rs.search.Search.full_psi_loop at h
   refine loop_ok_inv _ (fun x => x.1 = true ∧ 1 ≤ x.2.val) (fun r => r = true) ?_ _ b ⟨rfl, by simp⟩ h
   rintro ⟨o, i⟩ cf ⟨ho, hi1⟩ hb
@@ -218,7 +236,7 @@ theorem psi_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.full
   unfold u2rs.search.Search.full_psi_loop.body at hb
   by_cases hlt : i < nu
   · rw [if_pos hlt, if_pos rfl] at hb
-    have hi : i.val < 48 := by scalar_tac
+    have hi : i.val < w.length := by scalar_tac
     obtain ⟨j0, h0, hb⟩ := ok_bind_inv hb
     obtain ⟨p0, hp0, hb⟩ := ok_bind_inv hb
     obtain ⟨d0, hd0, hb⟩ := ok_bind_inv hb
@@ -326,15 +344,15 @@ theorem axL_last (w : List Nat) (a n : Nat) {q x : Nat} (hx : x < n) (hq : q + 1
   · rw [c] at e'; omega
 
 /-- the pair test at two cyclically consecutive letters of an axis: `T` is their cyclic distance -/
-theorem pair_ok {s : Srch} (hA : Arr w s) {j j2 : Std.Usize} {T : Nat} {b : Bool} (hj : j.val < 48) (hj2 : j2.val < 48)
-    (hT1 : 1 ≤ T) (hT : T ≤ 48) (hTj : (j.val + T) % 48 = j2.val)
-    (hgap : ∀ t, 1 ≤ t → t < T → Lean42.Spec.dir w ((j.val + t) % 48) / 2 ≠ Lean42.Spec.dir w j.val / 2)
+theorem pair_ok {s : Srch} (hA : Arr w s) {j j2 : Std.Usize} {T : Nat} {b : Bool} (hj : j.val < w.length) (hj2 : j2.val < w.length)
+    (hT1 : 1 ≤ T) (hT : T ≤ w.length) (hTj : (j.val + T) % w.length = j2.val)
+    (hgap : ∀ t, 1 ≤ t → t < T → Lean42.Spec.dir w ((j.val + t) % w.length) / 2 ≠ Lean42.Spec.dir w j.val / 2)
     (h : u2rs.search.Search.full_pair s j j2 = ok b) : b = true := by
   unfold u2rs.search.Search.full_pair at h
   simp only [lift] at h
   obtain ⟨nu, hnu, h⟩ := ok_bind_inv h
   have hnu' := Aeneas.Std.Result.ok_injective hnu
-  have hnv : nu.val = 48 := by rw [← hnu']; exact n_usize hA.n
+  have hnv : nu.val = w.length := by rw [← hnu']; exact n_usize hA.n
   obtain ⟨i, hi, h⟩ := ok_bind_inv h
   obtain ⟨i1, hi1, h⟩ := ok_bind_inv h
   obtain ⟨i2, hi2, h⟩ := ok_bind_inv h
@@ -349,22 +367,21 @@ theorem pair_ok {s : Srch} (hA : Arr w s) {j j2 : Std.Usize} {T : Nat} {b : Bool
     have hrev : Lean42.Spec.dir w j2.val = rev (Lean42.Spec.dir w j.val) := by
       rw [he, hx] at a; have : L42.rv (Lean42.Spec.dir w j.val) = Lean42.Spec.dir w j2.val := by exact_mod_cast a
       exact this.symm
-    have hTlt : T < 48 := by
+    have hTlt : T < w.length := by
       by_contra hc
-      have : T = 48 := by omega
+      have : T = w.length := by omega
       rw [this, Nat.add_mod_right, Nat.mod_eq_of_lt hj] at hTj
       rw [← hTj] at hrev; exact rev_ne hrev.symm
     have hT2 : 2 ≤ T := by
       by_contra hc
       have : T = 1 := by omega
       have := noU1 hS (by omega) (j := j.val) (by omega)
-      rw [hN, ← ‹T = 1›, hTj] at this
+      rw [← ‹T = 1›, hTj] at this
       exact this hrev
     -- the curtain condition of the word
     obtain ⟨u0, hu2, huk, hv⟩ := hS.2.2.2.2.1 j.val (T - 1) (by omega) (by omega) (by omega)
-      (fun t h1 h2 => by rw [hN]; exact hgap t h1 (by omega))
-      (by rw [hN, show j.val + (T - 1) + 1 = j.val + T by omega, hTj]; exact hrev)
-    rw [hN] at hv
+      (fun t h1 h2 => hgap t h1 (by omega))
+      (by rw [show j.val + (T - 1) + 1 = j.val + T by omega, hTj]; exact hrev)
     obtain ⟨i3, hi3, h⟩ := ok_bind_inv h
     obtain ⟨i4, hi4, h⟩ := ok_bind_inv h
     obtain ⟨i5, hi5, h⟩ := ok_bind_inv h
@@ -375,7 +392,7 @@ theorem pair_ok {s : Srch} (hA : Arr w s) {j j2 : Std.Usize} {T : Nat} {b : Bool
     obtain ⟨i9, hi9, h⟩ := ok_bind_inv h
     obtain ⟨i10, hi10, h⟩ := ok_bind_inv h
     obtain ⟨back, hback, h⟩ := ok_bind_inv h
-    have n48 : s.c.n.val = 48 := by rw [hA.n]; rfl
+    have n48 : s.c.n.val = w.length := hA.n
     have w3 : i3.val = (j2.val : Int) := by
       rw [← Aeneas.Std.Result.ok_injective hi3, UScalar.hcast_val_eq]
       simp only [IScalarTy.numBits, Int.bmod]; norm_num; split_ifs <;> omega
@@ -390,17 +407,12 @@ theorem pair_ok {s : Srch} (hA : Arr w s) {j j2 : Std.Usize} {T : Nat} {b : Bool
     have o1 : (1#i32 : Std.I32).val = 1 := rfl
     have hkv : k.val = (T : Int) - 1 := by
       rw [n48] at w7 w8 wk
-      have hjT : (j.val + T = j2.val) ∨ (j.val + T = j2.val + 48) := by omega
-      have e6 : i6.val = (T : Int) - 1 ∨ i6.val = (T : Int) - 1 - 48 := by omega
-      rcases e6 with e6 | e6
-      · rw [e6, Int.tmod_eq_emod_of_nonneg (by omega), Int.emod_eq_of_lt (by omega) (by omega)] at w7
-        rw [wk, w8, w7, Int.tmod_eq_emod_of_nonneg (by omega)]; omega
-      · have : i7.val = (T : Int) - 1 - 48 := by
-          rw [w7, e6]
-          have : ((T : Int) - 1 - 48).tmod 48 = -((48 - ((T : Int) - 1)).tmod 48) := by
-            rw [← Int.neg_tmod]; congr 1; omega
-          rw [this, Int.tmod_eq_emod_of_nonneg (by omega), Int.emod_eq_of_lt (by omega) (by omega)]; omega
-        rw [wk, w8, this, Int.tmod_eq_emod_of_nonneg (by omega), Int.emod_eq_of_lt (by omega) (by omega)]; omega
+      have hjT : (j.val + T = j2.val) ∨ (j.val + T = j2.val + w.length) := by
+        rcases mod_cases (show j.val + T < 2 * w.length by omega) with ⟨a, b⟩ | ⟨a, b⟩ <;> omega
+      rw [tmod_small (by omega) (by omega)] at w7
+      rcases hjT with h' | h'
+      · rw [wk, w8, show i7.val = (T : Int) - 1 by omega, tmod_add (by omega) (by omega)]
+      · rw [wk, w8, show i7.val + (w.length : Int) = (T : Int) - 1 by omega, tmod_small (by omega) (by omega)]
     have e9 : i1 ^^^ 1#i32 = i9 := Aeneas.Std.Result.ok_injective hi9
     have e10 : IScalar.hcast UScalarTy.Usize i9 = i10 := Aeneas.Std.Result.ok_injective hi10
     have v9 : i9.val = (L42.rv (Lean42.Spec.dir w j.val) : Int) := by rw [← e9, hi2', hx]
@@ -446,7 +458,7 @@ theorem pair_ok {s : Srch} (hA : Arr w s) {j j2 : Std.Usize} {T : Nat} {b : Bool
         have v25 := uadd_inv h25 (by omega) (by omega)
         have v26 := urem_inv h26 (by omega)
         rw [v25, v24, hnv] at v26
-        have hm48 : i26.val < 48 := by omega
+        have hm48 : i26.val < w.length := by rw [v26]; exact Nat.mod_lt _ (by omega)
         have a27 := hA.pos i26.val (by omega)
         rw [← (arr_index_inv h27).2] at a27
         have hge : 4096 ≤ Pv w i26.val := by
@@ -474,24 +486,24 @@ theorem pair_ok {s : Srch} (hA : Arr w s) {j j2 : Std.Usize} {T : Nat} {b : Bool
 
 theorem axis_positions_ok {s : Srch} (hA : Arr w s) {a : Std.I32} {an : Nat} (ha : a.val = (an : Int))
     {ia : Std.Array Std.Usize 56#usize} {m : Std.Usize} (h : u2rs.search.Search.axis_positions s a = ok (ia, m)) :
-    m.val = (axL w an 48).length ∧ ∀ q < m.val, (ia.val[q]!).val = (axL w an 48)[q]! := by
+    m.val = (axL w an w.length).length ∧ ∀ q < m.val, (ia.val[q]!).val = (axL w an w.length)[q]! := by
   unfold u2rs.search.Search.axis_positions at h
   simp only [lift] at h
   obtain ⟨nu, hnu, h⟩ := ok_bind_inv h
   have hnu' := Aeneas.Std.Result.ok_injective hnu
-  have hnv : nu.val = 48 := by rw [← hnu']; exact n_usize hA.n
+  have hnv : nu.val = w.length := by rw [← hnu']; exact n_usize hA.n
   unfold u2rs.search.Search.axis_positions_loop at h
   refine loop_ok_inv _
-    (fun x => x.2.2.val ≤ 48 ∧ x.2.1.val = (axL w an x.2.2.val).length ∧
+    (fun x => x.2.2.val ≤ w.length ∧ x.2.1.val = (axL w an x.2.2.val).length ∧
       ∀ q < x.2.1.val, (x.1.val[q]!).val = (axL w an x.2.2.val)[q]!)
-    (fun r => r.2.val = (axL w an 48).length ∧ ∀ q < r.2.val, (r.1.val[q]!).val = (axL w an 48)[q]!) ?_ _ (ia, m)
+    (fun r => r.2.val = (axL w an w.length).length ∧ ∀ q < r.2.val, (r.1.val[q]!).val = (axL w an w.length)[q]!) ?_ _ (ia, m)
     ⟨by simp, by simp [axL], fun q hq => by simp at hq⟩ h
   rintro ⟨ib, m1, i⟩ cf ⟨hi, hm, hinv⟩ hb
   dsimp only at hi hm hinv hb
   unfold u2rs.search.Search.axis_positions_loop.body at hb
   by_cases hlt : i < nu
   · rw [if_pos hlt] at hb
-    have hiv : i.val < 48 := by scalar_tac
+    have hiv : i.val < w.length := by scalar_tac
     have hml := axL_len w an i.val
     obtain ⟨i1, h1, hb⟩ := ok_bind_inv hb
     obtain ⟨i2, h2, hb⟩ := ok_bind_inv hb
@@ -535,7 +547,7 @@ theorem axis_positions_ok {s : Srch} (hA : Arr w s) {a : Std.I32} {an : Nat} (ha
   · rw [if_neg hlt] at hb
     rw [← Aeneas.Std.Result.ok_injective hb]
     dsimp only
-    have : i.val = 48 := by scalar_tac
+    have : i.val = w.length := by scalar_tac
     rw [this] at hm hinv
     exact ⟨hm, hinv⟩
 
@@ -545,7 +557,7 @@ theorem axis_ok {s : Srch} (hA : Arr w s) {a : Std.I32} (ha0 : 0 ≤ a.val) {b :
   unfold u2rs.search.Search.full_axis at h
   obtain ⟨⟨ia, m⟩, hp, h⟩ := ok_bind_inv h
   obtain ⟨hm, hia⟩ := axis_positions_ok hS hN hA ha hp
-  have hml := axL_len w an 48
+  have hml := axL_len w an w.length
   change u2rs.search.Search.full_axis_loop s ia m true 0#usize = ok b at h
   unfold u2rs.search.Search.full_axis_loop at h
   refine loop_ok_inv _ (fun x => x.1 = true) (fun r => r = true) ?_ _ b rfl h
@@ -571,40 +583,40 @@ theorem axis_ok {s : Srch} (hA : Arr w s) {a : Std.I32} (ha0 : 0 ≤ a.val) {b :
     rw [← (arr_index_inv hj).2] at ej
     have ej2 := hia i2.val hq2
     rw [← (arr_index_inv hj2).2] at ej2
-    have mem : ∀ r, r < m.val → (axL w an 48)[r]! < 48 ∧ Lean42.Spec.dir w ((axL w an 48)[r]!) / 2 = an := by
+    have mem : ∀ r, r < m.val → (axL w an w.length)[r]! < w.length ∧ Lean42.Spec.dir w ((axL w an w.length)[r]!) / 2 = an := by
       intro r hr
-      rw [gb _ _ (show r < (axL w an 48).length by omega)]
-      exact (axL_mem w an 48 _).mp (List.getElem_mem _)
+      rw [gb _ _ (show r < (axL w an w.length).length by omega)]
+      exact (axL_mem w an w.length _).mp (List.getElem_mem _)
     have mj := mem q.val hq
     have mj2 := mem i2.val hq2
     rw [← ej] at mj; rw [← ej2] at mj2
     by_cases hlast : q.val + 1 < m.val
     · rw [Nat.mod_eq_of_lt hlast] at v2
-      have hlt2 := axL_lt w an 48 (show q.val + 1 < _ by omega) (Nat.lt_succ_self q.val)
+      have hlt2 := axL_lt w an w.length (show q.val + 1 < _ by omega) (Nat.lt_succ_self q.val)
       rw [← ej] at hlt2
       rw [v2] at ej2; rw [← ej2] at hlt2
       refine pair_ok hS hN hA (T := j2.val - j.val) mj.1 mj2.1 (by omega) (by omega)
         (by rw [show j.val + (j2.val - j.val) = j2.val by omega]; exact Nat.mod_eq_of_lt mj2.1) ?_ ho2
       intro t t1 t2
       rw [Nat.mod_eq_of_lt (by omega), mj.2]
-      exact axL_gap w an 48 (q := q.val) (by omega) (by rw [← ej]; omega) (by rw [← ej2]; omega)
+      exact axL_gap w an w.length (q := q.val) (by omega) (by rw [← ej]; omega) (by rw [← ej2]; omega)
     · have hqm : q.val + 1 = m.val := by omega
       rw [hqm, Nat.mod_self] at v2
       rw [v2] at ej2
       have hle : j2.val ≤ j.val := by
         rcases Nat.eq_zero_or_pos q.val with c | c
         · rw [c] at ej; omega
-        · have := axL_lt w an 48 (show q.val < _ by omega) c; omega
-      refine pair_ok hS hN hA (T := j2.val + 48 - j.val) mj.1 mj2.1 (by omega) (by omega)
-        (by rw [show j.val + (j2.val + 48 - j.val) = j2.val + 48 by omega, Nat.add_mod_right]
+        · have := axL_lt w an w.length (show q.val < _ by omega) c; omega
+      refine pair_ok hS hN hA (T := j2.val + w.length - j.val) mj.1 mj2.1 (by omega) (by omega)
+        (by rw [show j.val + (j2.val + w.length - j.val) = j2.val + w.length by omega, Nat.add_mod_right]
             exact Nat.mod_eq_of_lt mj2.1) ?_ ho2
       intro t t1 t2
       rw [mj.2]
-      by_cases hw' : j.val + t < 48
+      by_cases hw' : j.val + t < w.length
       · rw [Nat.mod_eq_of_lt hw']
-        exact axL_last w an 48 (q := q.val) hw' (by omega) (by rw [← ej]; omega)
-      · rw [show (j.val + t) % 48 = j.val + t - 48 by omega]
-        exact axL_first w an 48 (by omega) (by omega) (by rw [← ej2]; omega)
+        exact axL_last w an w.length (q := q.val) hw' (by omega) (by rw [← ej]; omega)
+      · rw [((mod_cases (show j.val + t < 2 * w.length by omega)).resolve_left (by omega)).2]
+        exact axL_first w an w.length (by omega) (by omega) (by rw [← ej2]; omega)
   · rw [if_neg hlt] at hb
     rw [← Aeneas.Std.Result.ok_injective hb]
 
@@ -637,20 +649,21 @@ theorem full_ok_true {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Searc
   obtain ⟨i2, hi2, h⟩ := ok_bind_inv h
   obtain ⟨i3, hi3, h⟩ := ok_bind_inv h
   obtain ⟨i4, hi4, h⟩ := ok_bind_inv h
-  have vi : i.val = 48 := by rw [← Aeneas.Std.Result.ok_injective hi]; exact n_usize hA.n
-  have v1 : i1.val = 47 := by have := usub_inv hi1 (by rw [vi]; decide); rw [this, vi]; rfl
-  have a2 := hA.dirs i1.val (by omega); rw [← (arr_index_inv hi2).2, v1] at a2
-  have a4 := hA.dirs 0 (by omega)
+  have vi : i.val = w.length := by rw [← Aeneas.Std.Result.ok_injective hi]; exact n_usize hA.n
+  have h1v : (1#usize).val = 1 := rfl
+  have v1 : i1.val = (w.length - 1) := by
+    have := usub_inv hi1 (by rw [vi, h1v]; have := hS.1.1; omega); rw [this, vi, h1v]
+  have a2 := hA.dirs i1.val (by have := hS.1.1; omega); rw [← (arr_index_inv hi2).2, v1] at a2
+  have a4 := hA.dirs 0 (by have := hS.1.1; omega)
   have e4 := (arr_index_inv hi4).2
   change i4 = s.dirs.val[0]! at e4
   rw [← e4] at a4
-  have l2 := dir_lt hS.1.2.1 47
+  have l2 := dir_lt hS.1.2.1 (w.length - 1)
   have hx := xor1_rv i2 (by omega) (by omega)
   have e3 : i2 ^^^ 1#i32 = i3 := Aeneas.Std.Result.ok_injective hi3
   rw [e3, a2, Int.toNat_natCast] at hx
   have h4 := hS.2.2.1
-  rw [hN] at h4
-  have h4' : Lean42.Spec.dir w 0 < L42.rv (Lean42.Spec.dir w 47) := h4
+  have h4' : Lean42.Spec.dir w 0 < L42.rv (Lean42.Spec.dir w (w.length - 1)) := h4
   rw [if_pos (show i3 > i4 from (show i4.val < i3.val by omega))] at h
   obtain ⟨b2, h2, h⟩ := ok_bind_inv h
   rw [if_pos (curtains_ok hS hN hA h2)] at h
