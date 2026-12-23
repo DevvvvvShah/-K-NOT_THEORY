@@ -53,3 +53,14 @@ flowchart TD
 4. **No `total` spec on functions that increment `Stats` counters**: With `Stats.kh` added in Item C, `gw_dominate_total` becomes partial (`= ok` / `PSpec`), matching `Tau/Node.lean` (`upd_tau_pspec`).
 5. **Small-N scope (`SPEC.md`)**: `L42/SP/Len8.lean` (`survive_len8`) is already merged and used in `Bridge/Campaign.lean`. Item F skips Parts B and C (`walk_hi_n` stays in `Opts` — for `n = 8..14`, `walk_hi < 8` satisfies `walk_hi_n` if those lengths are run with walk disabled, while `rcFast` covers `16 <= n <= 52` directly).
 6. **Never edit `Funs.lean`, `Types.lean`, or `*Gen.lean` by hand**: Regenerate via `./aeneas.sh` and `gwframes.py`.
+
+---
+
+## 4. Agent Survival Kit (Lean 4.36 / Aeneas / 15 GB RAM)
+
+- **Fast iteration loop**: Never run `lake build` while editing a lemma. Use `tools/leanfast/lf.py check <File> <decl> -g` per lemma → `lf.py file <File>` → `lf.py verify --one <File>` → `lf.py sweep` after wide refactors. Reserve `lake build U2rs` and `cd bridge && lake build` for final verification, and **never run two Lean/Aeneas builds concurrently** (15 GB RAM ceiling).
+- **48-field `Srch` record hygiene**:
+  - Recursive frame equalities (`s1 = { s with f := s1.f, ... }`) fail `rw`/`subst` with `motive is not type correct` — always `generalize s1.f = x1 at e ⊢` for each listed field before `subst e` (see `Tau/Ray.lean:142` or `Plane/Undo.lean:restore_put`).
+  - If `simp` or `omega` stalls on a goal containing `Srch`, `clear` unfolded monadic/record hypotheses or extract scalar facts (`have := ...`) before calling `omega`.
+- **Zero `bridge/port/` re-porting needed for Items B–G**: None of the files edited in `lean44/L42/` (`Search`, `SP/Basic`, `SP/Walk`, `SP/State`, `SP/GW/Cell`, `Final`, `MathPath/{Capstone,Main,NoPrime}`) have copies in `u2rs/bridge/port/lean44/`.
+
