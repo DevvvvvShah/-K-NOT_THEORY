@@ -35,7 +35,7 @@ finished runs for every even length below it, with any options the theorem allow
 ## Code map (under `research/exact/`)
 | Path | What it is |
 |---|---|
-| `u2rs/src/{search,gw3,reducer,cfg,main,driver}.rs` | the Rust kernel and driver (NOT yet identical to `a5a24329`) |
+| `u2rs/src/{search,gw3,reducer,cfg,main,driver}.rs` | the Rust kernel and driver (identical to `a5a24329`) |
 | `u2rs/aeneas.sh`, `aeneas/SETUP.md` | translation and toolchain setup |
 | `u2rs/lean/U2rs/{Funs,Types}.lean` | generated; never edit by hand |
 | `u2rs/lean/U2rs/Proofs/Refine/Node.lean` | `structure Opts`: the options the top theorem allows |
@@ -94,9 +94,9 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 |---|---|---|---|---|---|
 | A. any even N <= 50 | - | `01_any_N.md` | `Refine`, `WalkFinish`, `bridge` | - | done |
 | B. tau phase 2 | [`B_tau_plane.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/B_tau_plane.md) | `03_tau.md` s.4 | new `Proofs/Tau/Plane.lean` | - | done |
-| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | **taken** (`claude/uproof-src`): done on `claude/uproof-src`; both builds and axioms pass; to merge into `claude/issues` |
-| D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | free |
-| F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | free |
+| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | done |
+| D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | **taken**: `claude/uproof-d` |
+| F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | **taken**: `claude/uproof-fa` |
 | E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | free |
 | F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | free |
 | G. final theorem, certificates | [`G_top_bridge_certs.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/G_top_bridge_certs.md) | `07_top.md` | `Refine/Kernel.lean`, `bridge` | E, F-D | free |
@@ -112,7 +112,8 @@ Rules that hold across items:
 The line numbers in the older notes are stale: search by name. They mention `ship-fast`: use `claude/issues`.
 
 ## Traps
-- The deployed binaries are built from `a5a24329`; our translated source differs (`selfc`, box height, a counter).
+- The deployed binaries are built from `a5a24329`, which is now the translated source. `check42` runs made before the
+  box change are evidence for the old box only.
 - The finished N48-prime run used an older binary and will not be covered.
 - Overflow is not proven impossible; a proof covers only runs where no checked operation fails.
 - A change to a `lean44/L42` file that has a copy in `u2rs/bridge/port/` must be re-ported.
@@ -128,6 +129,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item C landed: source `a5a24329`, cell box (27, 27, 24); u2rs, bridge and axiom checks pass. D and F-A claimed.
 - Item C done on `claude/uproof-src`: source `a5a24329`, L42 box (27, 27, 24). Checked: `check_generated.sh`, `lake build U2rs`, bridge `lake build` and `MathPathX`, `ci` `L42`; the three standard axioms on `campaign_misses_nothing_opts` and the bridge lower-bound theorems; no `selfc` in `Types`/`Funs`. Changed statements: `Opts.selfc` gone; `Select.gw_dominate_total` now starts from a returned value (checked counter); two unused theorems about `gw_dominate` removed.
 - Item C: `lake build U2rs` passes on `claude/uproof-src` (`a5a24329` source). Bridge build and axiom check next.
 - Item C (unbuilt): `PROOF_STATUS.md`, `plan/SPEC.md`, `Refine/PROGRESS.md` name `a5a24329` as the source. Sweep still running; no proof errors listed so far.
