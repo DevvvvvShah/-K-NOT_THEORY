@@ -16,12 +16,12 @@ set_option linter.internalConstructors false
 set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
-set_option maxRecDepth 2048
+set_option maxRecDepth 20000
 
 namespace u2rs
 
 /-- [u2rs::cfg::Cfg]
-    Source: 'src/cfg.rs', lines 161:0-208:1
+    Source: 'src/cfg.rs', lines 161:0-206:1
     Visibility: public -/
 structure cfg.Cfg where
   n : Std.I32
@@ -61,7 +61,6 @@ structure cfg.Cfg where
   pre1 : Bool
   w3inc : Std.I32
   lib : Bool
-  selfc : Bool
 
 /-- [u2rs::gw3::WgState]
     Source: 'src/gw3.rs', lines 11:0-18:1
@@ -86,7 +85,7 @@ structure gw3.WpState where
   res : Std.I32
 
 /-- [u2rs::search::XE]
-    Source: 'src/search.rs', lines 119:0-123:1
+    Source: 'src/search.rs', lines 126:0-130:1
     Visibility: public -/
 structure search.XE where
   ep : Std.U32
@@ -163,7 +162,7 @@ structure gw3.Gw where
   kdm : Array Std.I32 224#usize
 
 /-- [u2rs::search::Scr]
-    Source: 'src/search.rs', lines 179:0-188:1
+    Source: 'src/search.rs', lines 186:0-195:1
     Visibility: public -/
 structure search.Scr where
   bb : Array Std.I32 225#usize
@@ -176,7 +175,7 @@ structure search.Scr where
   used : Array Bool 226#usize
 
 /-- [u2rs::search::Stats]
-    Source: 'src/search.rs', lines 46:0-69:1
+    Source: 'src/search.rs', lines 46:0-71:1
     Visibility: public -/
 structure search.Stats where
   ntest : Std.U64
@@ -201,6 +200,7 @@ structure search.Stats where
   w3states : Std.U64
   w3ray : Std.U64
   w3r : Array (Array Std.U64 5#usize) 57#usize
+  kh : Array Std.U64 22#usize
 
 /-- [u2rs::search::Ob]
     Source: 'src/search.rs', lines 16:0-21:1
@@ -224,7 +224,7 @@ structure reducer.Reducer where
   mask : Std.Usize
 
 /-- [u2rs::search::Search]
-    Source: 'src/search.rs', lines 125:0-176:1
+    Source: 'src/search.rs', lines 132:0-183:1
     Visibility: public -/
 structure search.Search where
   c : cfg.Cfg
@@ -277,7 +277,7 @@ structure search.Search where
   scr : search.Scr
 
 /-- [u2rs::search::StairSave]
-    Source: 'src/search.rs', lines 214:0-218:1
+    Source: 'src/search.rs', lines 221:0-225:1
     Visibility: public -/
 structure search.StairSave where
   rm : Array Std.I32 3#usize
@@ -285,7 +285,7 @@ structure search.StairSave where
   lev : Array Std.I32 3#usize
 
 /-- [u2rs::search::PrimeSave]
-    Source: 'src/search.rs', lines 191:0-198:1
+    Source: 'src/search.rs', lines 198:0-205:1
     Visibility: public -/
 structure search.PrimeSave where
   ok : Bool
@@ -296,7 +296,7 @@ structure search.PrimeSave where
   ss : search.StairSave
 
 /-- [u2rs::search::StepSave]
-    Source: 'src/search.rs', lines 201:0-211:1
+    Source: 'src/search.rs', lines 208:0-218:1
     Visibility: public -/
 structure search.StepSave where
   ofa : Std.I32
