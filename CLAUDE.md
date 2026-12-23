@@ -41,6 +41,8 @@ Iterate with leanfast, not with `lake build` or whole-file `lake env lean`.
 - Coordinators: when an agent is quiet for long, look at its processes; give it the lemma plan of its item when it
   starts, and again if the plan changes.
 - Run long commands in the background. Commit and push at least every 30 minutes, "(unbuilt)" if so.
+- Never wait with a fixed `sleep`. Act on the completion notice, or wait on the process itself, and work on
+  something else meanwhile (`sweep` prints failures file by file: start on the first while it runs).
 - A passing build of your worktree says nothing about the merged branch: build again after merging.
 - Push by adding commits. No force-push and no deleting remote branches.
 
