@@ -60,7 +60,7 @@ def upd2Pre (self : search.Search) (nx : Std.I32) :
       self.gw.wi_dead a self.gw.cand_row self.gw.cand_off self.gw.cand_len
       self.gw.cand_t self.gw.wpc self.gw.w_fl self.gw.w_dead1 self.gw.w_cl
       self.gw.cell_c self.gw.w_ncl self.gw.w3_t0 self.gw.w3_t1 self.gw.msk
-      self.gw.keep self.gw.ksz self.scr nx t no 0#usize nxb nyb nzb 0#usize
+      self.gw.keep self.gw.ksz self.gw.kc self.gw.kns self.gw.kdm self.scr nx t no 0#usize nxb nyb nzb 0#usize
   ok (t, a, v, nn)
 
 theorem bind_pre {α β γ : Type} {e : Result α} {g : α → Result β} {h : β → Result γ} {g' : α → Result γ}

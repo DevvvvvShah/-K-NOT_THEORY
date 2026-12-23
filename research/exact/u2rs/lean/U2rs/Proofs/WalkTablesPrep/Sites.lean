@@ -124,7 +124,7 @@ def GwSitesLoop0Spec (s : Srch) (m kk : Std.Usize) (used : Std.U64) : Prop :=
       s.gw.wi_ok s.gw.cand_row s.gw.cand_off s.gw.cand_len
       s.gw.cand_t s.gw.wpc s.gw.w_fl s.gw.w_dead1 s.gw.w_cl
       s.gw.cell_c s.gw.w_ncl s.gw.w3_t0 s.gw.w3_t1 s.gw.msk
-      s.gw.keep s.gw.ksz s.scr m kk used (Array.repeat 64#usize 0#usize) 0#usize =
+      s.gw.keep s.gw.ksz s.gw.kc s.gw.kns s.gw.kdm s.scr m kk used (Array.repeat 64#usize 0#usize) 0#usize =
       ok (v, i, a, a1, a2, a3, a4, a5, a6, i1, map1) →
     i.val ≤ m.val ∧ i1.val = s.gw.w_ncl.val + i.val ∧ i1.val ≤ 64 ∧
     v.val.length = s.cinf.val.length ∧

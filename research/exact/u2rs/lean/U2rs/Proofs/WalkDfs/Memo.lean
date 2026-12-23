@@ -9,7 +9,9 @@ open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkDfs
 
-scoped instance : Inhabited u2rs.search.XE := ⟨⟨0#u32, 0#u32, 0#u32⟩⟩
+set_option maxRecDepth 20000
+
+scoped instance : Inhabited u2rs.search.XE := ⟨⟨0#u32, 0#u64, 0#u32⟩⟩
 
 /-! ## 3. Goal 1: `w3c_memo_spec` and pre-order memo invariant `MemoInv` -/
 
@@ -115,7 +117,7 @@ theorem MemoInv.of_fresh_epoch (env : DfsEnv) (B : List DfsState) (s : Srch)
 
 /-- Goal 1 (`w3c_memo_spec`): probe-loop specification for `w3c_memo`. -/
 theorem w3c_memo_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
-    (s : Srch) (key a : Std.U32) (Y : DfsState)
+    (s : Srch) (key : Std.U64) (a : Std.U32) (Y : DfsState)
     (hY : ValidChild env.l1_root Y) (hkey : key.val = Y.memoKey) (ha : a.val = Y.packA)
     (hM : MemoInv env B s)
     {enter : Bool} {s' : Srch}

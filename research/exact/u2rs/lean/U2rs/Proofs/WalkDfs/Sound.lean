@@ -158,7 +158,7 @@ theorem EnvMatch.of_frame {env : DfsEnv} {s s1 : Srch} (hE : EnvMatch env s) (hF
 structure ValidNode (env : DfsEnv) (P : DfsState) : Prop where
   hq : P.q < 131072
   hq_ok : P.q = env.hd ∨ (env.cinf P.q &&& 128) = 0
-  hmask : P.mask < 64
+  hmask : P.mask < 1024
   hdepth : P.depth ≤ env.w_r
   hl1 : P.l1 < 6 ∨ (P.depth = 0 ∧ P.l1 = 7)
   hl2 : P.l2 < 6 ∨ P.l2 = 7
@@ -696,7 +696,7 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                 change mask.val ||| (UScalar.cast .U32 ci).val = _
                 rw [u8_cast_u32_val, hPm, hci_val]
               have hm2_lt64 : m2_u.val < 64 := by
-                rw [hm2_v]; exact Nat.or_lt_two_pow (by have := hV.hmask; omega : P.mask < 2 ^ 6) (by omega)
+                rw [hm2_v]; exact Nat.or_lt_two_pow (by have := hV.hmask; omega : P.mask < 2 ^ 10) (by omega)
               obtain ⟨⟨h, sc1⟩, hhc_call, hbody⟩ := bind_eq_ok hbody
               obtain ⟨i8, hi8, hbody⟩ := bind_eq_ok hbody
               obtain ⟨i9, hi9, hbody⟩ := bind_eq_ok hbody

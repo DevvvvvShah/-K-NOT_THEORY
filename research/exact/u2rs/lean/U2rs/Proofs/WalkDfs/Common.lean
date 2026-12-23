@@ -162,7 +162,7 @@ theorem u8_clear_low7_eq {b0 b : Std.U8}
 
 /-- Pack all 107 fields of `s : Srch` (matching `w3c_memo_loop`'s return tuple). -/
 def packSearch (s : Srch) :=
-  (s.c, s.allowed, s.occ, s.cinf, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
+  (s.c, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
    s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st, s.red, s.out, s.hd, s.tl, s.tst, s.zr4,
    s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo, s.nhi, s.badl, s.runm, s.aot_l,
    s.occ_clean, s.dirs, s.pos, s.code, s.split_depth, s.replay_len, s.replay, s.collect_on,
@@ -174,7 +174,7 @@ def packSearch (s : Srch) :=
    s.gw.wc_bmn, s.gw.wc_bmx, s.gw.wg_ep, s.gw.wg_epc, s.gw.wi_c, s.gw.wi_l, s.gw.wi_dead,
    s.gw.wi_ok, s.gw.cand_row, s.gw.cand_off, s.gw.cand_len, s.gw.cand_t, s.gw.wpc, s.gw.w_fl,
    s.gw.w_dead1, s.gw.w_cl, s.gw.cell_c, s.gw.w_ncl, s.gw.w3_t0, s.gw.w3_t1, s.gw.msk,
-   s.gw.keep, s.gw.ksz, s.scr)
+   s.gw.keep, s.gw.ksz, s.gw.kc, s.gw.kns, s.gw.kdm, s.scr)
 
 /-- Pack all 106 fields of `s : Srch` except `w_ncl` (matching `gwalk3_loop`'s return tuple). -/
 def packNoNcl (s : Srch) :=
@@ -211,7 +211,7 @@ def DfsState.packA (P : DfsState) : Nat := P.ax + 32 * P.ay + 1024 * P.az
 
 /-- Memo key `((q * 37 + (l2' * 6 + l1) + 1) << 6) | mask` where `l2' = if l2 < 6 then l2 else 0`. -/
 def DfsState.memoKey (P : DfsState) : Nat :=
-  (P.q * 37 + ((if P.l2 < 6 then P.l2 else 0) * 6 + P.l1) + 1) * 64 + P.mask
+  (P.q * 37 + ((if P.l2 < 6 then P.l2 else 0) * 6 + P.l1) + 1) * 1024 + P.mask
 
 /-- Domination slack on `l2` (`SPRINT.md` item 8 Detail): `l2 = 7` has weaker letter rules than `l2 = 0`. -/
 def l2Dom (a b : Nat) : Prop := a = b ∨ (a = 7 ∧ b = 0)
@@ -235,7 +235,7 @@ theorem l2Dom_forbid {a b k : Nat} (h : l2Dom a b) (hk : k < 6) (hnb : k ≠ b ^
 /-- Validity predicate for a non-root (child) state inserted into `w3c_memo` (with root `l1_root`). -/
 structure ValidChild (l1_root : Nat) (P : DfsState) : Prop where
   hq : P.q < 131072
-  hmask : P.mask < 64
+  hmask : P.mask < 1024
   hl1 : P.l1 < 6
   hl2 : P.l2 < 6 ∨ P.l2 = 7
   hax : P.ax < 32

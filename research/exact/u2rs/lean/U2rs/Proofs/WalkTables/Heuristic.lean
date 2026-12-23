@@ -921,7 +921,7 @@ theorem w_hc_le (s : Srch) (r : Std.I32) (m2 : Std.U32) (Bound : Nat → Nat →
         s.gw.w_fx s.gw.w_fy s.gw.w_fz s.gw.w_f2 s.gw.wc_l s.gw.wc_h s.gw.wc_bmn s.gw.wc_bmx
         s.gw.wg_ep s.gw.wg_epc s.gw.wi_c s.gw.wi_l s.gw.wi_dead s.gw.wi_ok s.gw.cand_row
         s.gw.cand_off s.gw.cand_len s.gw.cand_t s.gw.wpc s.gw.w_fl s.gw.w_dead1 s.gw.w_cl
-        s.gw.cell_c s.gw.w_ncl s.gw.w3_t0 s.gw.w3_t1 s.gw.msk s.gw.keep s.gw.ksz s.scr r m2 key
+        s.gw.cell_c s.gw.w_ncl s.gw.w3_t0 s.gw.w3_t1 s.gw.msk s.gw.keep s.gw.ksz s.gw.kc s.gw.kns s.gw.kdm s.scr r m2 key
         (UScalar.cast .U64 (s.gw.gh_ep &&& 16777215#u32)) hsh1)
       (fun _ => True)
       (fun p => ∃ h_out s_out, p = (h_out, packSearch s_out) ∧
