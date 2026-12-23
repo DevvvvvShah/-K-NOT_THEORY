@@ -3,6 +3,7 @@ import U2rs.Proofs.Refine.Tree
 import U2rs.Proofs.Refine.Rows2
 import U2rs.Proofs.Refine.PreGen
 import U2rs.Proofs.Sat
+import U2rs.Proofs.Plane.Undo
 
 /-! # The walk memory across the tests of a step, from any state
 
@@ -67,24 +68,26 @@ theorem w3inc_any {s : Srch} {side d t nx : Std.I32} {b : Bool} {s' : Srch}
 theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave}
     {b fchg : Bool} {s' : Srch} (hc : Opts s.c)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
-    ∃ nlo nhi q o l u x sC, sC = { s with
-        nlo := nlo, nhi := nhi, st := x, gw := { s.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u } } ∧
+    ∃ nlo nhi cdef q o l u x sC, sC = { s with
+        nlo := nlo, nhi := nhi, cdef := cdef, st := x, gw := { s.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u } } ∧
+      (fchg = false → cdef = s.cdef) ∧
       ((b = false ∧ s' = sC) ∨
        ∃ r1, u2rs.search.Search.update2 sC side sv.li nx sv.ofa sv.ola r1 = ok (b, s')) := by
   unfold u2rs.search.Search.step_tests at h
   obtain ⟨x0, hx0, h⟩ := ok_bind_inv h
-  obtain ⟨nlo, nhi, hfr⟩ := face_frame hc.prime hc.plane4 hx0
+  obtain ⟨nlo, nhi, cdef, hfr, hcd⟩ := U2rs.Plane.face_frame_any hx0
   obtain ⟨⟨o0, ch⟩, s0⟩ := x0
   change s0 = _ at hfr
+  change ch = false → cdef = s.cdef at hcd
   subst hfr
   cases o0 with
   | false =>
     simp only [Bool.false_eq_true, ite_false, bind_ok, Std.uncurry_apply_pair] at h
     have h' := Aeneas.Std.Result.ok_injective h
     simp only [Prod.mk.injEq] at h'
-    obtain ⟨⟨h1, _⟩, h3⟩ := h'
-    exact ⟨nlo, nhi, s.gw.cand_row, s.gw.cand_off, s.gw.cand_len, s.gw.cand_t, s.st, s', by rw [← h3],
-      Or.inl ⟨h1.symm, rfl⟩⟩
+    obtain ⟨⟨h1, h2⟩, h3⟩ := h'
+    exact ⟨nlo, nhi, cdef, s.gw.cand_row, s.gw.cand_off, s.gw.cand_len, s.gw.cand_t, s.st, s', by rw [← h3],
+      fun h => hcd (h2.trans h), Or.inl ⟨h1.symm, rfl⟩⟩
   | true =>
   dsimp only at h
   obtain ⟨x1, hx1, h⟩ := ok_bind_inv h
@@ -105,7 +108,7 @@ theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
     have h' := Aeneas.Std.Result.ok_injective hh
     simp only [Prod.mk.injEq] at h'
     obtain ⟨⟨h1, h2⟩, h3⟩ := h'
-    exact ⟨nlo, nhi, q, o, l, u, x, s3, e3, Or.inl ⟨h1.symm, h3.symm⟩⟩
+    exact ⟨nlo, nhi, cdef, q, o, l, u, x, s3, e3, fun h => hcd (h2.trans h), Or.inl ⟨h1.symm, h3.symm⟩⟩
   | true =>
     rw [if_pos rfl] at hx3
     obtain ⟨b4, hx4, hx3⟩ := ok_bind_inv hx3
@@ -116,8 +119,8 @@ theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
       rw [if_neg (by decide)] at hh
       have h' := Aeneas.Std.Result.ok_injective hh
       simp only [Prod.mk.injEq] at h'
-      obtain ⟨⟨h1, _⟩, h3⟩ := h'
-      exact ⟨nlo, nhi, q, o, l, u, x, s3, e3, Or.inl ⟨h1.symm, h3.symm⟩⟩
+      obtain ⟨⟨h1, h2⟩, h3⟩ := h'
+      exact ⟨nlo, nhi, cdef, q, o, l, u, x, s3, e3, fun h => hcd (h2.trans h), Or.inl ⟨h1.symm, h3.symm⟩⟩
     | true =>
     rw [← Aeneas.Std.Result.ok_injective hx3] at hh
     change (if true = true then _ else ok ((true, ch), s3)) = ok ((b, fchg), s') at hh
@@ -129,7 +132,7 @@ theorem tests_any {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
     simp only [Prod.mk.injEq] at h'
     obtain ⟨⟨h1, h2⟩, h3⟩ := h'
     rw [h1, h3] at hu
-    exact ⟨nlo, nhi, q, o, l, u, _, _, by rw [e3], Or.inr ⟨r1, hu⟩⟩
+    exact ⟨nlo, nhi, cdef, q, o, l, u, _, _, by rw [e3], fun h => hcd (h2.trans h), Or.inr ⟨r1, hu⟩⟩
 
 theorem pre_any {s : Srch} {nx : Std.I32} {t : Std.Usize} {a v nn} (h0 : 0 ≤ s.nh.val) (h1 : 0 ≤ s.nt.val)
     (h : upd2Pre s nx = ok (t, a, v, nn)) :
@@ -285,7 +288,7 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
     (h0 : 0 ≤ s.nh.val) (h1 : 0 ≤ s.nt.val)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
     GwReach s'.gw ∧ ∀ j : Nat, j < 58 → (j : Int) ≠ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j := by
-  obtain ⟨nlo, nhi, q, o, l, u, x, sC, eC, hcase⟩ := tests_any hc h
+  obtain ⟨nlo, nhi, cdef, q, o, l, u, x, sC, eC, -, hcase⟩ := tests_any hc h
   have gC : GwReach sC.gw := by rw [eC]; exact GwReach.cand q o l u hg
   have rC : ∀ j, wiRow sC.gw j = wiRow s.gw j := by intro j; rw [eC]; rfl
   have fC : sC.c = s.c ∧ sC.cinf = s.cinf ∧ sC.cobl = s.cobl ∧ sC.nh = s.nh ∧ sC.nt = s.nt := by
