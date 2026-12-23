@@ -68,6 +68,20 @@ Proved and on `claude/issues`:
 - [x] Range driver: `driver_perm_bijective`, `reported_range_done`; `lower_bound_of_campaigns` (still takes the
       kernel theorem as a hypothesis).
 
+## Definition of done
+1. The translated source is that of `a5a24329`.
+2. The final lower-bound theorem in `u2rs/bridge` takes no "the kernel finds it" hypothesis. Its only assumptions are
+   finished ranges (a stated hypothesis), `PlanePrime` and the reference polygon check.
+3. It allows every `rcFast` rule, every `gwk` in 1..10, any `split` and every even N from 36 to 52, with examples
+   showing the options are satisfiable at N = 36, 48, 50 and 52.
+4. `lake build` passes in `u2rs/lean` and `u2rs/bridge`; `#print axioms` on the final theorem shows only `propext`,
+   `Classical.choice`, `Quot.sound`; no `sorry`, `axiom` or `native_decide`.
+5. `PROOF_STATUS.md` lists what stays trusted: no overflow, Charon and Aeneas, the driver's threads and task packing,
+   the binary matching the source, the run ledger.
+
+Not required: composite knots, rule proofs for N below 36, proving overflow impossible, finishing a search campaign or
+its certificate, merging into chai314. Never weaken a theorem to make it compile; report a counterexample instead.
+
 ## Open items
 Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 
