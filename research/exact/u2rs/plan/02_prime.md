@@ -1,6 +1,6 @@
 # Components 2 and 3: `-prime -stair -plane4` (with `-face`, `-aotc`, `-aotp`) in the top theorem
 
-For the implementing agent. Read `/tmp/claude-0/s/007451722107/scratchpad/uproof_brief.md` first (locks, commits, no `sorry` at the end).
+For the implementing agent. Read the root `CLAUDE.md` first (no `sorry` at the end).
 `P/` = `research/exact/u2rs/lean/U2rs/Proofs/`. Line numbers are of ship-fast 751a3dee.
 
 Two skeleton files come with this plan. **Every statement in them elaborates against the current build** (checked), with `sorry` for the open proofs:
@@ -29,8 +29,7 @@ The any-N agent (`01_any_N.md`, branch `claude/uproof-anyN`) edits Rel, Geo, Chi
 | 5 | bridge | after any-N, and after the coordinator says who holds the bridge |
 
 Work in your own worktree and branch `claude/uproof-prime` from ship-fast:
-`git -C /home/user/chai314/wt-ship worktree add /home/user/chai314/wt-u-prime -b claude/uproof-prime claude/ship-fast`, then copy `lean/.lake` (about 1 GB) and `lean44/ci/.lake`
-from wt-ship. Do not edit any file of phase 4 before the merge, not even `Node.lean`. New statements use `w.length`, which fits both versions
+`git switch -c claude/uproof-prime origin/claude/issues`. Do not edit any file of phase 4 before the merge, not even `Node.lean`. New statements use `w.length`, which fits both versions
 (today `w.length = 48`).
 
 ## 3. Phase 1: `P/Plane/Undo.lean`

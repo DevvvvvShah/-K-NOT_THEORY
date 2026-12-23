@@ -1,19 +1,35 @@
 # HANDOFF: proving that the rcFast kernel misses no knot
 
-This file is the pull request description. **Whoever commits updates it in the same commit** (status boxes, "Log").
+This file is the description of [PR 26](https://github.com/srinjoysom11/-K-NOT_THEORY/pull/26).
+**Whoever commits updates it in the same commit** (status boxes, "Log").
+
+## Start here (fresh agent)
+The repository's default branch does **not** have this work. Get the PR's branch first:
+```bash
+git clone --branch claude/issues https://github.com/srinjoysom11/-K-NOT_THEORY && cd -- -K-NOT_THEORY
+```
+Then read, take item **B** (free, needs nothing else), and claim it in a PR comment.
+To check proofs you need only `elan`; the first build fetches Aeneas (GitHub, commit `bdd300bd`) and Mathlib:
+```bash
+cd research/exact/u2rs/lean && lake update && lake exe cache get && lake build U2rs
+```
+This first-time setup has not been tried on a clean machine. A module build can take over 15 GB of memory.
+Charon and Aeneas themselves ([`aeneas/SETUP.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/aeneas/SETUP.md)) are needed only to regenerate `Funs.lean` (item C).
 
 ## The goal
 Show in Lean that the Aeneas translation of the Rust search `research/exact/u2rs` is correct: if the runs covering
 all tasks return and report no word for a prime knot at length N, the knot has no lattice polygon of that length
 (and a reported word is a witness). Target: commit `a5a24329`, `--preset rcFast -range LO HI -perm affine-phi-v1`,
-with `gwk`, `split` and even `N <= 52` generic. **Not reached yet: there is no end-to-end theorem for `rcFast`.**
+with `gwk`, `split` and even `36 <= N <= 52` generic (lengths below 36 need no rule proofs; a lower bound still needs
+finished runs for every even length below it, with any options the theorem allows). **Not reached yet: there is no end-to-end theorem for `rcFast`.**
 
 ## Read these, in this order
-1. `CLAUDE.md`: rules and how to check Lean.
-2. `research/exact/u2rs/plan/SPEC.md`: required scope. All rules must be proved.
-3. This file, then the plan file of the item you take (table below).
-4. `research/exact/u2rs/PROOF_STATUS.md`: what each theorem covers.
-`u2rs/PROOF_PLAN.md`, `SPRINT.md`, `N52_UPGRADE.md`, `plan/HIGH_LEVEL.md` are history: do not plan from them.
+1. [`CLAUDE.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/CLAUDE.md): rules and how to check Lean.
+2. [`u2rs/plan/SPEC.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/SPEC.md): required scope. All rules must be proved.
+3. This file, then the plan file of your item (all in [`u2rs/plan/`](https://github.com/srinjoysom11/-K-NOT_THEORY/tree/claude/issues/research/exact/u2rs/plan)).
+4. [`u2rs/PROOF_STATUS.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/PROOF_STATUS.md): what each theorem covers.
+
+`PROOF_PLAN.md`, `SPRINT.md`, `N52_UPGRADE.md` and `plan/HIGH_LEVEL.md` under `u2rs/` are history: do not plan from them.
 
 ## Code map (under `research/exact/`)
 | Path | What it is |
@@ -42,9 +58,10 @@ No `sorry`, `axiom` or `native_decide`. `#print axioms` must show only `propext`
 
 ## Status
 Proved and on `claude/issues`:
-- [x] `campaign_misses_nothing_opts`, **N = 48 only**: `-lib`, `-crank`, `-cycleaf`, `-reduce`, `-tour`, `-hk <= 8`,
-      `-pre1`, `-ax1d`, any `-gwsel`, `gwk <= 10`, walk <= 31 steps, `-face`/`-aotc`/`-aotp` with `-prime` off.
-      `Opts` still forces `prime = false`, `plane4 = false`, `tau = 0`, `selfc = false`.
+- [x] `campaign_misses_nothing_opts`, **every even N from 6 to 50**: `-lib`, `-crank`, `-cycleaf`, `-reduce`, `-tour`,
+      `-hk <= 8`, `-pre1`, `-ax1d`, any `-gwsel`, `gwk <= 10`, walk <= 31 steps, `-face`/`-aotc`/`-aotp` with
+      `-prime` off. `Opts` still forces `prime = false`, `plane4 = false`, `tau = 0`, `selfc = false`.
+- [x] Lower bound from finished searches: `lower_bound_of_finished` (same `Opts` limits).
 - [x] Prime phases 1-3 (`Plane/Undo.lean`, `Plane/NodeInv.lean`: `planeAt_step`).
 - [x] Tau phase 1 (`Tau/{Frame,Node,Ray}.lean`: `gapOK_ray`).
 - [x] Range driver: `driver_perm_bijective`, `reported_range_done`; `lower_bound_of_campaigns` (still takes the
@@ -53,13 +70,15 @@ Proved and on `claude/issues`:
 ## Open items
 | Item | Instructions (`u2rs/plan/`) | Files | Needs | State |
 |---|---|---|---|---|
-| A. any even N <= 50 | `01_any_N.md` | `Proofs/Refine`, `Proofs/WalkFinish`, `bridge` | - | **done, both builds pass**, on branch `claude/uproof-anyN` (not yet in `claude/issues`); rcFast `walk_hi` leaves N = 8-14 to item F |
-| B. tau phase 2 | `03_tau.md` section 4 | new `Proofs/Tau/Plane.lean` | prime 1-3, tau 1 (done) | free |
-| C. switch source to `a5a24329` + L42 box | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | A, B merged; nobody else building (about 10 GB) | free |
+| A. any even N <= 50 | `01_any_N.md` | `Proofs/Refine`, `Proofs/WalkFinish`, `bridge` | - | done |
+| B. tau phase 2 | `03_tau.md` section 4 | new `Proofs/Tau/Plane.lean` | - | **free, start here** |
+| C. switch source to `a5a24329` + L42 box | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B merged; nobody else building (about 10 GB) | free |
 | D. prime phase 4 | `02_prime.md` | `Proofs/Refine` | C | free |
-| E. tau phases 3, 4 | `03_tau.md` | `Refine/Restore`, `TestsGw`, top | A, C, D | free |
-| F. N = 52 and small N | `05_n52_smallN.md`, `05_Len8.lean` | walk proofs, bounds | A, C | free |
-| G. final theorem, range certificates | `07_top.md` | `bridge` | D, E, F | free |
+| E. tau phases 3, 4 | `03_tau.md` | `Refine/Restore`, `TestsGw`, top | B, C, D | free |
+| F. N = 52 (32-step walk) | `05_n52_smallN.md` parts A and D | walk proofs, bounds | C | free; parts B, C (small N) are not needed |
+| G. final theorem, range certificates | `07_top.md` (first: discharge `FinishedRange.kernel`) | `bridge` | D, E, F | free |
+
+The line numbers in the plan files are old: search by name. Plans mention `ship-fast`: use `claude/issues`.
 
 ## Traps
 - The deployed binaries are built from `a5a24329`; our translated source differs (`selfc`, box height, a counter).
@@ -69,13 +88,16 @@ Proved and on `claude/issues`:
 - Do not frame-prove `Search.leaf` with `split at hok`; use `Plane.leaf_keeps_any`.
 
 ## How to work on this
-1. Comment on the PR: which item, which files. Do not take files another claim holds.
-2. Branch from `claude/issues` (`srinjoysom11/-K-NOT_THEORY`). Commit small, push often.
-3. With each commit update the status and log here, and comment on the PR what changed, what was checked,
+1. Comment on PR 26: which item, which files. Do not take files another claim holds.
+2. Branch from `claude/issues`. Commit small, push often.
+3. With each commit update the status and log here, and comment on PR 26 what changed, what was checked,
    and what is left. If your token can edit the PR description, copy this file into it.
-4. Merge into `claude/issues` only when both builds pass.
+4. Merge into `claude/issues` only when both builds pass (`lake build U2rs` in `u2rs/lean`, `lake build` in
+   `u2rs/bridge`).
+5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Any even N from 6 to 50 merged (`opts_any_n`, `lower_bound_of_finished`).
 - Item A (`claude/uproof-anyN`, includes `claude/issues` a69ae474): `campaign_misses_nothing_opts` for every N from 6 to 50 with any split, `walk_hi + 2 <= N` or `walk_hi < 8`; bridge's `lower_bound_of_campaigns` clash resolved by naming the new theorem `lower_bound_of_finished`. Checked: both builds, the three standard axioms. Left: merge into `claude/issues`; N = 8-14 under rcFast `walk_hi` and N = 52 (item F); prime and tau wiring (D, E).
 - Tau phase 1 merged (`gapOK_ray`).
 - Range driver proofs and campaign glue merged.

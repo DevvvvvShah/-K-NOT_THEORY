@@ -24,6 +24,6 @@ Iterate with leanfast, not with `lake build` or whole-file `lake env lean`.
 - A full-file check of a big proof file takes minutes (WalkDfs/Sound: 134 s against 10 s for one lemma).
 
 ## Shared PR
-`research/exact/u2rs/HANDOFF.md` is the description of the PR from `srinjoysom11:claude/issues` into
-`chai314:claude/issues`. With every commit: update its status and log in the same commit, and comment on the PR
-(what changed, what was checked, what is left). Claim an item in a comment before editing its files.
+`research/exact/u2rs/HANDOFF.md` is the description of PR 26 (`srinjoysom11/-K-NOT_THEORY`, head `claude/issues`).
+With every commit: update its status and log in the same commit, and comment on the PR (what changed, what was
+checked, what is left). Claim an item in a comment before editing its files.
