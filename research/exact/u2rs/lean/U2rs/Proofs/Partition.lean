@@ -5,6 +5,8 @@ import U2rs.Proofs.PartitionFrame
 `partitionBridge` discharges `Main.PartitionBridge`, given that the two runs return `ok`.
 Nothing here says anything about the hand-written driver; see `PartitionCampaign`. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Main

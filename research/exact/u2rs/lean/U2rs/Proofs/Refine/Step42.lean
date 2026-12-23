@@ -2,6 +2,8 @@ import U2rs.Proofs.Refine.Rel2
 
 /-! # What an accepted L42 step says, part by part -/
 
+set_option maxRecDepth 20000
+
 open L42 Lean42.Spec
 
 namespace U2rs.Refine

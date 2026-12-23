@@ -7,6 +7,8 @@ Every memo entry has an epoch at most `gh_ep` in every memory that a run can hol
 raises the epoch: so no entry of an earlier walk is read (`fresh_atEntries`), the hypothesis `hfresh` of
 `WalkDfs.w3_dfsc_root_not_zero`. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 open u2rs
 

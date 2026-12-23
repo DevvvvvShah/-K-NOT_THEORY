@@ -3,6 +3,8 @@ import U2rs.Proofs.Refine.EpGen
 /-! # `gwalk3` from `gwalk3_body` for the memo epochs (in a file of its own: the tactic `kk` of several frame
 frameworks would clash) -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 open u2rs
 

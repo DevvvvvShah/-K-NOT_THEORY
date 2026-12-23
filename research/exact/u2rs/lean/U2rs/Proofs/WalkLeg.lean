@@ -13,6 +13,8 @@ Setting: cells `c s, ..., c t` (`s < t`), consecutive cells adjacent, the inner 
 even number (parity), so by at least 2.
 -/
 
+set_option maxRecDepth 20000
+
 namespace U2rs.WalkLeg
 open L42 L42.SP Lean42.Spec
 

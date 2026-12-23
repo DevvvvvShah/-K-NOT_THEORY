@@ -4,6 +4,8 @@ import U2rs.Proofs.Masks
 import U2rs.Proofs.WalkHK
 import U2rs.Proofs.WalkLeg
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkTables
@@ -132,6 +134,12 @@ theorem i32_cast_i16_val (x : Std.I32) (h1 : -32768 ≤ x.val) (h2 : x.val ≤ 3
   simpa [WP.spec_ok] using hs
 
 theorem u8_cast_usize_val (x : Std.U8) : (UScalar.cast UScalarTy.Usize x).val = x.val := by
+  have hs : lift (UScalar.cast UScalarTy.Usize x) ⦃ r => r.val = x.val ⦄ := by
+    step*; all_goals omega
+  rw [lift] at hs
+  simpa [WP.spec_ok] using hs
+
+theorem u16_cast_usize_val (x : Std.U16) : (UScalar.cast UScalarTy.Usize x).val = x.val := by
   have hs : lift (UScalar.cast UScalarTy.Usize x) ⦃ r => r.val = x.val ⦄ := by
     step*; all_goals omega
   rw [lift] at hs
@@ -330,7 +338,7 @@ theorem u64_clear_lsb (b b1 : Std.U64) (n : Std.U32)
 /-- Pack all 107 fields of `s : Srch` (with `s.gw` expanded) into the tuple returned by
 `w_hc_loop` and `wc_prep_loop0/1`. -/
 def packSearch (s : Srch) :=
-  (s.c, s.allowed, s.occ, s.cinf, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
+  (s.c, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
    s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st, s.red, s.out, s.hd, s.tl, s.tst, s.zr4,
    s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo, s.nhi, s.badl, s.runm, s.aot_l,
    s.occ_clean, s.dirs, s.pos, s.code, s.split_depth, s.replay_len, s.replay, s.collect_on,
@@ -342,11 +350,11 @@ def packSearch (s : Srch) :=
    s.gw.wc_bmn, s.gw.wc_bmx, s.gw.wg_ep, s.gw.wg_epc, s.gw.wi_c, s.gw.wi_l, s.gw.wi_dead,
    s.gw.wi_ok, s.gw.cand_row, s.gw.cand_off, s.gw.cand_len, s.gw.cand_t, s.gw.wpc, s.gw.w_fl,
    s.gw.w_dead1, s.gw.w_cl, s.gw.cell_c, s.gw.w_ncl, s.gw.w3_t0, s.gw.w3_t1, s.gw.msk,
-   s.gw.keep, s.gw.ksz, s.scr)
+   s.gw.keep, s.gw.ksz, s.gw.kc, s.gw.kns, s.gw.kdm, s.scr)
 
 /-- Pack `s` and `row` into the 108-tuple returned by `w_brow_loop`. -/
 def packBrow (s : Srch) (row : Array (Array Std.I16 16#usize) 4#usize) :=
-  (s.c, s.allowed, s.occ, s.cinf, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
+  (s.c, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
    s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st, s.red, s.out, s.hd, s.tl, s.tst, s.zr4,
    s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo, s.nhi, s.badl, s.runm, s.aot_l,
    s.occ_clean, s.dirs, s.pos, s.code, s.split_depth, s.replay_len, s.replay, s.collect_on,
@@ -358,7 +366,7 @@ def packBrow (s : Srch) (row : Array (Array Std.I16 16#usize) 4#usize) :=
    s.gw.wc_bmn, s.gw.wc_bmx, s.gw.wg_ep, s.gw.wg_epc, s.gw.wi_c, s.gw.wi_l, s.gw.wi_dead,
    s.gw.wi_ok, s.gw.cand_row, s.gw.cand_off, s.gw.cand_len, s.gw.cand_t, s.gw.wpc, s.gw.w_fl,
    s.gw.w_dead1, s.gw.w_cl, s.gw.cell_c, s.gw.w_ncl, s.gw.w3_t0, s.gw.w3_t1, s.gw.msk,
-   s.gw.keep, s.gw.ksz, s.scr, row)
+   s.gw.keep, s.gw.ksz, s.gw.kc, s.gw.kns, s.gw.kdm, s.scr, row)
 
 /-- 6-bit free-neighbor mask extracted from Rust's `w_f[0..5][c][l]`. -/
 def wfMask (wf : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) (c l : Nat) : Nat :=

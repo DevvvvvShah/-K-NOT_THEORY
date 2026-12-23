@@ -7,6 +7,8 @@ A point of the Rust search is an `i32` `p`. It is a valid packed point when `0 <
 (`PtOK`). Then `p = (x+32) + 64 (y+32) + 4096 (z+3)`, as in L42. All lemmas here say that the Rust
 function returns (no panic) and that its value is the L42 value.
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs.Geometry

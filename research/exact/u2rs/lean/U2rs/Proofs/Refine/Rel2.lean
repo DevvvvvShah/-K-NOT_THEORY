@@ -7,6 +7,8 @@ import L42.SP.Dfs
 
 /-! # `Rel` and `Inv` after a push, from the word `w` of the node -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result
 
 namespace U2rs.Refine

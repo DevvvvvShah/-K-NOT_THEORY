@@ -1,5 +1,7 @@
 import U2rs.Proofs.Rel
 /-! # (c1) `step_nf_ok` against the normal-form part of `headCheap` / `tailCheap` -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

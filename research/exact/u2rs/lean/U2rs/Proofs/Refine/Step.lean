@@ -4,6 +4,8 @@ import U2rs.Proofs.Refine.Node
 
 `tests_node`: at the letter of `w` the tests of `step_body` accept, and the state they leave is a node of `w`. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result
 
 namespace U2rs.Refine

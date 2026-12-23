@@ -6,6 +6,8 @@ import U2rs.Proofs.Cheap
 tests as `step_prune`, but the normal-form test has no guard on `t` (the node has `H + T >= 2` letters) and the start
 rule `step_start_ok` is inside `child_geom_ok`.  With `H >= 1` and `T >= 1` the start rule is vacuous, and
 `child_ok` equals `headCheap` (side 0) or `tailCheap` with the stored letter `rv d` (side 1). -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

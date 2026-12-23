@@ -3,6 +3,8 @@ import U2rs.Proofs.Refine.WalkLive
 
 /-! # The N = 48 campaign misses no surviving word, given `WalkFinish` only -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Refine

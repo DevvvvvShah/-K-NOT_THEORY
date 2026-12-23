@@ -1,5 +1,7 @@
 import U2rs.Proofs.Start
 /-! # (c3) `step_geom_ok` / `child_geom_ok` against the cell part of `headCheap` / `tailCheap` -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

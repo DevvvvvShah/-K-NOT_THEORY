@@ -3,6 +3,8 @@ import U2rs.Proofs.Refine.CleanSites
 
 /-! # The tests of a step do not disturb the obligations of the parent, from any state -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Refine

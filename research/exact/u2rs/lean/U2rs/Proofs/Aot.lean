@@ -19,6 +19,8 @@ Part 1 (this section, no Rust): integer and list lemmas about the L42 travel fun
   multi-site Rust obligation has an L42 obligation whose sites are among its sites (`hrm`), and each one-site
   Rust coordinate is the site of an L42 one-site obligation (`hrs`).
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs.Aot

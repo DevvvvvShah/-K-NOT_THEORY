@@ -4,6 +4,8 @@ import U2rs.Proofs.Masks
 import U2rs.Proofs.WalkTablesPrep.Common
 import U2rs.Proofs.WalkTablesPrep.Collect
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkTablesPrep

@@ -5,6 +5,8 @@ import U2rs.Proofs.Refine.Tree
 `Ready s`: a search object that `start` turns into the root node. `ready_new`: `Search::new` makes one from the
 campaign options. `start_node`: after `start` the state is the root node of every surviving word. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Refine

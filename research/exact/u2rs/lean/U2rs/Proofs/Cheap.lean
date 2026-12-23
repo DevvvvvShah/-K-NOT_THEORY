@@ -2,6 +2,8 @@ import U2rs.Proofs.Rel
 /-! # (c0) The cheap tests of a step against `headCheap` / `tailCheap`
 
 `child_count_ok` is exactly L42 `cntOk` after the letter is counted. -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

@@ -9,6 +9,8 @@ import U2rs.Proofs.Refine.Node
 `gw_sites` is the only function of the walk that writes `cinf`: it sets low bits (at most 6 obligations are kept, so
 bit 7 is not touched) and lists the cells in `w_cl`; `gwalk3` clears the low bits of the listed cells at the end. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 open u2rs
 

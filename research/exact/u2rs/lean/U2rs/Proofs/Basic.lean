@@ -1,5 +1,7 @@
 import U2rs.Funs
 /-! # Basic facts used by all proofs: constants, list helpers, casts, `pp` and `lt` -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

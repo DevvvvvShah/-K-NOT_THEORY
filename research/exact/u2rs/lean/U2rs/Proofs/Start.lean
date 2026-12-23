@@ -1,5 +1,7 @@
 import U2rs.Proofs.Nf
 /-! # (c2) `step_start_ok` against the DMON4 test of `headStep` / `tailStep` -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

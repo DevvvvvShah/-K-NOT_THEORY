@@ -34,6 +34,8 @@ Structure of the proof:
    parts `r < M`) containment.
 -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Main

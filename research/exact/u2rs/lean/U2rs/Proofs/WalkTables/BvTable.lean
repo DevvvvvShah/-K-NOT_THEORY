@@ -6,6 +6,8 @@ import U2rs.Proofs.WalkLeg
 import U2rs.Proofs.WalkTables.Common
 import U2rs.Proofs.WalkTables.EntDist
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkTables
@@ -262,7 +264,7 @@ theorem w_brow_spec (s : Srch) (rem : Std.Usize) (hBv : BvTableOk s) (hrem : rem
       have hcov_eq : cov_j = s.gw.w_cov.val[j.val]! := by
         rw [ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : Array.index_usize s.gw.w_cov j ⦃ r => r = s.gw.w_cov.val[j.val]'(by simp; omega) ⦄) hcov_j, ← gb _ _ (by simp; omega)]
       have hcjv : (UScalar.cast UScalarTy.Usize cov_j).val = (s.gw.w_cov.val[j.val]!).val := by
-        rw [u8_cast_usize_val, hcov_eq]
+        rw [u16_cast_usize_val, hcov_eq]
       have hj1v : j1.val = j.val + 1 := (ok_of_spec (by (step <;> first | assumption | omega | scalar_tac | (simp; omega) | simp_all) : j + 1#usize ⦃ r => r.val = j.val + 1 ⦄) hj1 :)
       have hand_val : (UScalar.cast UScalarTy.Usize cov_j &&& rem).val =
           (s.gw.w_cov.val[j.val]!).val &&& rem.val := by

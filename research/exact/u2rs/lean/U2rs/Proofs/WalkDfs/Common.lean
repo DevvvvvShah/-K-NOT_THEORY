@@ -4,6 +4,8 @@ import U2rs.Proofs.Masks
 import U2rs.Proofs.WalkAbs
 import L42.SP.GW.Gap
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkDfs
@@ -178,7 +180,7 @@ def packSearch (s : Srch) :=
 
 /-- Pack all 106 fields of `s : Srch` except `w_ncl` (matching `gwalk3_loop`'s return tuple). -/
 def packNoNcl (s : Srch) :=
-  (s.c, s.allowed, s.occ, s.cinf, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
+  (s.c, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
    s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st, s.red, s.out, s.hd, s.tl, s.tst, s.zr4,
    s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo, s.nhi, s.badl, s.runm, s.aot_l,
    s.occ_clean, s.dirs, s.pos, s.code, s.split_depth, s.replay_len, s.replay, s.collect_on,
@@ -190,7 +192,7 @@ def packNoNcl (s : Srch) :=
    s.gw.wc_bmn, s.gw.wc_bmx, s.gw.wg_ep, s.gw.wg_epc, s.gw.wi_c, s.gw.wi_l, s.gw.wi_dead,
    s.gw.wi_ok, s.gw.cand_row, s.gw.cand_off, s.gw.cand_len, s.gw.cand_t, s.gw.wpc, s.gw.w_fl,
    s.gw.w_dead1, s.gw.w_cl, s.gw.cell_c, s.gw.w3_t0, s.gw.w3_t1, s.gw.msk, s.gw.keep,
-   s.gw.ksz, s.scr)
+   s.gw.ksz, s.gw.kc, s.gw.kns, s.gw.kdm, s.scr)
 
 /-! ## 2. Abstract DFS transition system `dfsSys` (instantiating `WalkAbs.Sys`) -/
 

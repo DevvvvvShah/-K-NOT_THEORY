@@ -6,6 +6,8 @@ import U2rs.Proofs.Main
 A lemma of `Gen.lean` says: if `R` is closed under `H` and holds of the input state, it holds of every
 state in every `ok` result. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 

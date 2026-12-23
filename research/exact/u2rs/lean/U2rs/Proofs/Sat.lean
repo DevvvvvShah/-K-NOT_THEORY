@@ -8,6 +8,8 @@ import U2rs.Proofs.Main
   `SearchStepHyps` hold. `SearchStepHyps` is stated for both settings of `-prime`, so it stays assumed as a
   whole. `tests_frame`, `RefinementHyps` and `PartitionBridge` are not discharged at all.
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Main

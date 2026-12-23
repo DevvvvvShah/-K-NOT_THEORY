@@ -20,6 +20,8 @@ This file completes Surface A (`SPRINT.md`):
    Surface D `gwalk3`) via `Update2Split.update2_eq_split2`.
 -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

@@ -2,6 +2,8 @@ import U2rs.Proofs.Refine.Enter
 
 /-! # `step_body` with the letter of `w`: the call reaches the child node of `w` -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result
 
 namespace U2rs.Refine

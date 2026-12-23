@@ -5,6 +5,8 @@ import U2rs.Proofs.WalkTablesPrep.Common
 
 One lemma per helper, so that `WPrepBvHelpers` can be built without assuming it. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkTables

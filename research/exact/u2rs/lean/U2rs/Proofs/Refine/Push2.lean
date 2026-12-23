@@ -4,6 +4,8 @@ import U2rs.Proofs.Push
 
 `Push.push_inv` leaves the new letter unnamed and does not mention `hd`, `tl`, `code`. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

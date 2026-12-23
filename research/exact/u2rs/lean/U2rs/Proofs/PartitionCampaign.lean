@@ -21,6 +21,8 @@ functions; the rest of what is assumed about it is the hypotheses of `campaign_c
   nothing.
 * D6 `hcov`: the recorded ranges cover `[0, T)` (`coversCheck`, decidable). -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Main

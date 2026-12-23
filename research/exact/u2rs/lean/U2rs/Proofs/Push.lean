@@ -5,6 +5,8 @@ import U2rs.Proofs.Basic
 `occ[nx] = 1`. `step_pop` undoes it. The lemmas here describe the fields they change. The fields they do
 not name are unchanged (they are the other fields of the structure update in the generated code).
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

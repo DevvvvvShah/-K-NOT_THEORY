@@ -5,3 +5,5 @@ import U2rs.Proofs.WalkTablesPrep.Entries
 import U2rs.Proofs.WalkTablesPrep.Sites
 
 /-! Umbrella module re-exporting `U2rs.WalkTablesPrep` sub-modules. -/
+
+set_option maxRecDepth 20000

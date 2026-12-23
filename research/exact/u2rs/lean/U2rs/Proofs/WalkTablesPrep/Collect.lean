@@ -3,6 +3,8 @@ import U2rs.Proofs.StdSpecs
 import U2rs.Proofs.Masks
 import U2rs.Proofs.WalkTablesPrep.Common
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkTablesPrep
@@ -205,7 +207,7 @@ theorem gw_collect_loop0_frame (s : Srch) (li nn : Std.Usize) {res : Srch × Boo
 /-- Pack a `Search` state together with `(m, status, b)` into the 50-tuple returned by
 `gw_collect_loop1_loop0`. -/
 def packCollect (s : Srch) (m : Std.Usize) (status : Std.I32) (b : Std.U64) :=
-  (s.c, s.allowed, s.occ, s.cinf, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
+  (s.c, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs,
    s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st, s.red, s.out, s.hd, s.tl, s.tst, s.zr4,
    s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo, s.nhi, s.badl, s.runm, s.aot_l,
    s.occ_clean, s.dirs, s.pos, s.code, s.split_depth, s.replay_len, s.replay, s.collect_on,

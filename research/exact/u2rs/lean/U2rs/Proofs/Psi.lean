@@ -6,6 +6,8 @@ DMON7 asks a vertex at one site next to the corner. `psi_site` (Rust) and `corne
 by the same four rules; `single` (Rust) and `addCorner` (L42) then add it as a one-site obligation unless it is
 already a vertex.
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

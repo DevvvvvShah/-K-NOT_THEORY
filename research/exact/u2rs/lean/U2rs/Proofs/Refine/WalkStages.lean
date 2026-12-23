@@ -8,6 +8,8 @@ all the frame facts of that structure are proved in this folder, its `finish` an
 with `used = 0` no site is marked, the walk never sees a full mask, and `gw_finish` answers "dead"), and it does not
 speak of the letters recorded as dead. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Rows

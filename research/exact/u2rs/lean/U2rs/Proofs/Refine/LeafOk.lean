@@ -6,6 +6,8 @@ import U2rs.Proofs.Refine.Tree
 origin again), and `occ` holds its vertices. Then every test of `full_ok` passes. `Main.LeafHyps` does not say that
 `pos[N]` is the origin, and its `loop21` allows any initial word: both fields are false as stated, so it is not used. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 open Lean42.Spec L42.SP
 

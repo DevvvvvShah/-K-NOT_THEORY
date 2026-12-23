@@ -2,6 +2,8 @@ import U2rs.Proofs.Refine.LeafOk
 
 /-! # The leaf: `closing` at the last node of `w` outputs `w` -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 open Lean42.Spec L42.SP
 

@@ -6,6 +6,8 @@ import U2rs.Proofs.Main
 `PathNode w occ st`: a node on the path of `w` in the search tree (the side is the one that both searches choose).
 `dfs_finds`: from a path node `dfs` outputs `w`, also while a prefix that agrees with the path is replayed. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Refine

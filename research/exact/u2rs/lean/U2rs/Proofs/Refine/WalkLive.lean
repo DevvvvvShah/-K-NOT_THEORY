@@ -7,6 +7,8 @@ import U2rs.Proofs.Geometry
 
 What is left of the walk search is `WalkFinish`: the search `gw_finish` itself. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Refine

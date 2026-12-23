@@ -2,6 +2,8 @@ import U2rs.Proofs.WalkTables.BvHelpers
 
 /-! # `prep_d`: one lane of `d_chunk`, the lane loop, `d_row`, and the table -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 set_option maxHeartbeats 8000000

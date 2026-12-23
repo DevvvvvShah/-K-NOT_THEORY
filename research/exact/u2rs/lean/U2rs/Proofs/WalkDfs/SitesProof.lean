@@ -3,6 +3,8 @@ import U2rs.Proofs.WalkTables.EntDist
 import U2rs.Proofs.Geometry
 import U2rs.Proofs.Basic
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkDfs

@@ -8,6 +8,8 @@ That is false: an epoch counter at its maximum makes `gwalk3` fail. Here `update
 obligations (at most two new ones per step) and with the `gw` part known exactly. The tail is analysed on the call
 that is actually made (`upd2Tail_ok`). -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow u2rs
 
 namespace U2rs

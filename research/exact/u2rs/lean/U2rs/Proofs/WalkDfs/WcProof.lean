@@ -1,5 +1,7 @@
 import U2rs.Proofs.WalkTables.WcTable
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkDfs

@@ -2,6 +2,8 @@ import U2rs.Proofs.Refine.Rows
 
 /-! # The witness rows across `gwalk3` -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 open u2rs
 

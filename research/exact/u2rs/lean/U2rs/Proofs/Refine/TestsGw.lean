@@ -8,6 +8,8 @@ import U2rs.Proofs.Sat
 `tests_gw`: with the campaign options `step_tests` keeps the walk memory reachable and the witness rows of the other
 depths, on every state (also on those that Rust visits and L42 does not). -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Refine

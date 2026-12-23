@@ -14,6 +14,8 @@ The first loop of `update2` copies the parent's obligations to the new node, lea
 vertex `nx` satisfies. `u2loop_spec`: an entry that Rust copies does not have `nx` as a site. So the L42
 obligation behind it does not contain `nx` either, and L42 keeps it in `pend0`.
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

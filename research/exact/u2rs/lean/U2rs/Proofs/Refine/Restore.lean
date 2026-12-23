@@ -7,6 +7,8 @@ import U2rs.Proofs.Refine.LeafNode
 `tests_frame`: the frame of `step_tests` (`Main.TestsFrame`), from any clean state of the campaign.
 `treeFacts`: `step_body`, `dfs`, `dfs_from` restore the state and keep the walk rows of the nodes above. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Refine
@@ -16,7 +18,7 @@ open U2rs U2rs.Main
 def Core (s s' : Srch) : Prop :=
   (s'.c, s'.allowed, s'.occ, s'.cinf, s'.pb, s'.lb, s'.nh, s'.nt, s'.cnt, s'.fa, s'.la, s'.out, s'.zr4, s'.rayidx,
     s'.cdef, s'.replay_len, s'.replay, s'.collect_on, s'.split_depth, s'.collected, s'.code) =
-  (s.c, s.allowed, s.occ, s.cinf, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.out, s.zr4, s.rayidx,
+  (s.c, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.out, s.zr4, s.rayidx,
     s.cdef, s.replay_len, s.replay, s.collect_on, s.split_depth, s.collected, s.code)
 
 theorem Core.trans {a b c : Srch} (h1 : Core a b) (h2 : Core b c) : Core a c := Eq.trans h2 h1

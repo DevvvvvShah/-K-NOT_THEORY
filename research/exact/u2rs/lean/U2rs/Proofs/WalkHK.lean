@@ -20,6 +20,8 @@ Here the walk is a function `q : Nat → Nat` from step index to cell, and the t
 satisfies the two inequalities above (Rust's table is the minimum, so it satisfies them).
 -/
 
+set_option maxRecDepth 20000
+
 namespace U2rs.WalkHK
 
 /-- the obligations of `s` that site `j` does not cover (Rust: `s & !c`) -/

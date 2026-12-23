@@ -13,6 +13,8 @@ Pure statements about the verified search `L42.dfs` (Search.lean). No Rust here.
   the letters does not change the union. Rust tries the tail letters in the order 1,0,3,2,5,4 (PROOF_PLAN
   finding 2); `mem_perm` shows this order gives the same set. -/
 
+set_option maxRecDepth 20000
+
 namespace L42
 
 namespace TreeL42

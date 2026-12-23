@@ -12,6 +12,8 @@ array `occ`.  L42 lists are newest first.  The Rust arrays `pb` (positions) and 
 from the origin of the word, at offset `OFS = 60`: head index `k` (`0 <= k <= H`) is at `60 + k`; tail index
 `k` (`0 <= k <= T`, counted back from the origin) is at `60 - k`.
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

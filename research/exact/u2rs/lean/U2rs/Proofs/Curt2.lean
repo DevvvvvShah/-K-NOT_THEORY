@@ -7,6 +7,8 @@ list; Rust reads it from the arrays `la` (last index per axis) and `fa` (first i
 first gives the plain list facts (`foa_some`, `foa_none`, `mem_window`), then the head and tail cases of
 `upd_curtain`.
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

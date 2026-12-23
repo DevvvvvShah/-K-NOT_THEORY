@@ -26,6 +26,8 @@ This file establishes all gap-walk properties needed by D3 (`WalkTables.lean`) a
    and under `AotLow` both the remaining-step bound `j + fut ≤ r1` and the DMON5 sorted test.
 -/
 
+set_option maxRecDepth 20000
+
 namespace U2rs.WalkGap
 open Aeneas L42 L42.SP Lean42.Spec
 

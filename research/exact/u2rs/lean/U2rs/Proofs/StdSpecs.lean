@@ -4,6 +4,8 @@ import U2rs.Funs
 `FunsExternal.lean` defines `abs`, `count_ones`, `trailing_zeros`, `Vec::clear` and `panic_bounds_check`
 (Aeneas has no model for them). Here we prove that these definitions mean what the Rust documentation says.
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs.StdSpecs

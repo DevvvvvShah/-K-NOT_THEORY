@@ -10,6 +10,8 @@ The only assumption is `WalkAlive` (the walk search, surface D).
 * `run_prefix_finds`: the task of `w` outputs `w`.
 * `campaign_finds`: both together, for a worker that has run any tasks before. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Refine

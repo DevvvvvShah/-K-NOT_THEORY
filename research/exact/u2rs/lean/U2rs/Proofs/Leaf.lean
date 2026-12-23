@@ -20,6 +20,8 @@ distinctness of the placed vertices and from the cheap tests):
 * `NoSameUTurn w`: no `w_i = a, w_{i+1}` on the axis of `a`, `w_{i+2} = rv a` (a repeated vertex).
 
 Not covered: `full_psi` (DMON7 corners) and the generated Aeneas function `full_ok` itself. -/
+
+set_option maxRecDepth 20000
 namespace U2rsLeaf
 
 open L42

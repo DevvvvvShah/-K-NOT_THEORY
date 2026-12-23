@@ -6,6 +6,8 @@ import U2rs.Proofs.Masks
 The two scans meet in the statement "`q` is in `W` iff `q = pb[60+k]` for some `k` of the window", so the
 order of the sites inside an obligation does not matter (Rust ascends in `k`, L42 follows `backV`).
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

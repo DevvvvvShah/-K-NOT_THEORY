@@ -6,6 +6,8 @@ import L42.SP.GW.Gap
 import U2rs.Proofs.WalkDfs.Common
 import U2rs.Proofs.WalkDfs.Memo
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkDfs

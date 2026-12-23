@@ -6,6 +6,8 @@ import U2rs.Proofs.WalkLeg
 import U2rs.Proofs.WalkTables.Common
 import U2rs.Proofs.WalkTables.BvTable
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.WalkTables

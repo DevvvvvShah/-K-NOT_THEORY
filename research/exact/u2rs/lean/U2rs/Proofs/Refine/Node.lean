@@ -5,6 +5,8 @@ import U2rs.Proofs.Refine.Step42
 `NodeInv w s occ st`: the Rust state `s` and the L42 node `(occ, st)` are the node of the word `w` with `st.H`
 letters at the head and `st.T` at the tail. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result
 
 namespace U2rs.Refine

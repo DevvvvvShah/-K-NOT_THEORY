@@ -7,6 +7,8 @@ The filter is only safe if no site is missing from the masks: that is `MaskOk`. 
 answers `false` only when the point is not a site (`ob_has_site_spec`). This is the direction the proof needs:
 Rust keeps an obligation only when L42 keeps it too.
 -/
+
+set_option maxRecDepth 20000
 open Aeneas Aeneas.Std Result
 
 namespace U2rs

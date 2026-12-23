@@ -7,6 +7,8 @@ import U2rs.Proofs.Main
 `step_pop` are proved; for `closing` and `step_tests` this is assumed (`FrameHyps`); the prime helpers are
 the identity because the campaign runs with `-prime` off. -/
 
+set_option maxRecDepth 20000
+
 open Aeneas Aeneas.Std Result ControlFlow
 
 namespace U2rs.Main
