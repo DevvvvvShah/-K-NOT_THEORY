@@ -3,7 +3,8 @@
 Target: `chai314/-K-NOT_THEORY` main @ `a5a24329`, `research/exact/u2rs/src/{cfg,driver,gw3,main,reducer,search}.rs`,
 `--preset rcFast -range LO HI -perm affine-phi-v1`.
 
-Keep generic: `gwk` in 1..=10; even N in 4..52 (top bounds cover L = 52, 54); `split` symbolic in 1..MAX_SPLIT.
+Keep generic: `gwk` in 1..=10; even N in 36..52 (top bounds cover L = 52, 54); `split` symbolic in 1..MAX_SPLIT.
+(User, later the same day: only N >= 36 matters. Skip any work that only serves smaller N.)
 
 Prove (P = 1): prime, stair, plane4, aot, aotm, aotc, aotp, face, crank, cycleaf, tau = 1, tauz, tauax, ax1d, pre1,
 reduce, tour, lib; gwsel 2; walk, walk_lo 8, walk_hi N/2+6, gwlim 100000, gwv 1, walkc 2, w3ent 2, w3nb 4, w3inc 2;

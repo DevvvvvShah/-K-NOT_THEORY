@@ -1,6 +1,6 @@
 # Component 4: `-tau 1` (`tauz`, `tauax`, the tau leaf test) in the top theorem
 
-For the implementing agent. Read `/tmp/claude-0/s/007451722107/scratchpad/uproof_brief.md` first. `P/` = `research/exact/u2rs/lean/U2rs/Proofs/`.
+For the implementing agent. Read the root `CLAUDE.md` first. `P/` = `research/exact/u2rs/lean/U2rs/Proofs/`.
 Scope (SPEC.md): `tau = 1`, `tauz = tauax = true`, `prime = stair = true`. There is no `tau = 0` case in the final statement.
 
 Skeletons, checked against the current build (every statement elaborates, `sorry` where open):

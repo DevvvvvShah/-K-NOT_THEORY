@@ -1,7 +1,7 @@
 # Component 1: replace the length 48 by any length from 6 to 50
 
 For the implementing agent. You need nothing else from the high-level plan. Read
-`/tmp/claude-0/s/007451722107/scratchpad/uproof_brief.md` first (locks, commits, no `sorry`/`axiom`/`native_decide` at the end).
+the root `CLAUDE.md` first (no `sorry`/`axiom`/`native_decide` at the end).
 Line numbers are those of `claude/ship-fast` at 08ace89f; they drift, so search for the quoted text.
 `P/` means `research/exact/u2rs/lean/U2rs/Proofs/`.
 
@@ -15,8 +15,6 @@ needs `6 ≤ n`. Lemmas without `Opts` get `4 ≤ w.length` from `Survive w` (`h
 
 ## 2. Setup
 - Work alone in P/Refine and P/WalkFinish: this change touches almost every file there. Ask the coordinator to confirm that nobody else edits them.
-- Use a worktree that already has a build. `/home/user/chai314/wt-u-wire3` does; if the coordinator says it is idle:
-  `git -C /home/user/chai314/wt-u-wire3 switch -c claude/uproof-anyN claude/ship-fast`.
 - Do not edit Funs.lean, Types.lean, the Rust, lean44, or any `*Gen.lean` (I checked: no `*Gen.lean` in Refine contains 47 or 48).
 
 ## 3. The convention (use it everywhere)
