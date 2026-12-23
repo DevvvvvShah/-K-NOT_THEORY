@@ -63,6 +63,7 @@ import U2rs.Proofs.Plane.Closing
 import U2rs.Proofs.Plane.Face
 import U2rs.Proofs.Plane.FaceStep
 import U2rs.Proofs.Plane.Math
+import U2rs.Proofs.Plane.NodeInv
 import U2rs.Proofs.Plane.Owed
 import U2rs.Proofs.Plane.Stair
 import U2rs.Proofs.Plane.StairSound
