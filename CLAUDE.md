@@ -22,3 +22,8 @@ Iterate with leanfast, not with `lake build` or whole-file `lake env lean`.
 - After a change that breaks many files, run `sweep` first; `lake build` stops at the first failing module.
 - Imports must already be built. It manages its own slots; keep `lake build` to two at once on a 4-core machine.
 - A full-file check of a big proof file takes minutes (WalkDfs/Sound: 134 s against 10 s for one lemma).
+
+## Shared PR
+`research/exact/u2rs/HANDOFF.md` is the description of the PR from `srinjoysom11:claude/issues` into
+`chai314:claude/issues`. With every commit: update its status and log in the same commit, and comment on the PR
+(what changed, what was checked, what is left). Claim an item in a comment before editing its files.
