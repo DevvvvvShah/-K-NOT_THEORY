@@ -15,19 +15,19 @@ namespace U2rs.Refine
 open U2rs U2rs.Main
 
 /-- the side (0 head, 1 tail) that the search extends at a node -/
-def sideAt (occ : _root_.Array Bool) (st : L42.St) : Nat := L42.chooseSide occ 48 st (48 - st.H - st.T)
+def sideAt (N : Nat) (occ : _root_.Array Bool) (st : L42.St) : Nat := L42.chooseSide occ N st (N - st.H - st.T)
 
 /-- the direction letter that Rust uses for the letter of `w` at a node (mirrored at the tail) -/
 def letterAt (w : List Nat) (occ : _root_.Array Bool) (st : L42.St) : Nat :=
-  if sideAt occ st = 0 then Lean42.Spec.dir w st.H else L42.rv (Lean42.Spec.dir w (47 - st.T))
+  if sideAt w.length occ st = 0 then Lean42.Spec.dir w st.H else L42.rv (Lean42.Spec.dir w (w.length - st.T - 1))
 
 inductive PathNode (w : List Nat) : _root_.Array Bool → L42.St → Prop
   | root : PathNode w ((_root_.Array.replicate L42.NS false).set! L42.ORG true)
       ⟨0, 0, [L42.ORG], [], [L42.ORG], [], ⟨0, 0, 0⟩, [], 0⟩
-  | step {occ st occ1 st1} : PathNode w occ st → L42.SP.Good w occ st → st.H + st.T + 2 ≤ 48 →
+  | step {occ st occ1 st1} : PathNode w occ st → L42.SP.Good w occ st → st.H + st.T + 2 ≤ w.length →
       L42.SP.Good w occ1 st1 →
-      st1.H = (if sideAt occ st = 0 then st.H + 1 else st.H) →
-      st1.T = (if sideAt occ st = 0 then st.T else st.T + 1) → PathNode w occ1 st1
+      st1.H = (if sideAt w.length occ st = 0 then st.H + 1 else st.H) →
+      st1.T = (if sideAt w.length occ st = 0 then st.T else st.T + 1) → PathNode w occ1 st1
 
 /-- the letters of the path and the collected task prefixes: a run keeps the first and appends to the second -/
 structure Log (s s' : Srch) : Prop where
@@ -118,14 +118,14 @@ theorem NodeInv.restore {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {
     wi := by unfold WiOk; rw [hrow.1, hrow.2]; exact h.wi
     ends := h.ends }
 
-theorem side_01 {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) {occ : _root_.Array Bool}
-    {st : L42.St} (hG : L42.SP.Good w occ st) (hge : st.H + st.T + 2 ≤ 48) :
-    sideAt occ st = 0 ∨ sideAt occ st = 1 := by
+theorem side_01 {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) {occ : _root_.Array Bool}
+    {st : L42.St} (hG : L42.SP.Good w occ st) (hge : st.H + st.T + 2 ≤ w.length) :
+    sideAt w.length occ st = 0 ∨ sideAt w.length occ st = 1 := by
   have := L42.SP.chooseSide_ok hS (by omega) hG (by omega)
-  rw [hN] at this; exact this
+  exact this
 
-theorem side_low {occ : _root_.Array Bool} {st : L42.St} (h : st.H + st.T < 4) :
-    sideAt occ st = (st.H + st.T) % 2 := by
+theorem side_low {N : Nat} {occ : _root_.Array Bool} {st : L42.St} (h : st.H + st.T < 4) :
+    sideAt N occ st = (st.H + st.T) % 2 := by
   unfold sideAt L42.chooseSide; dsimp only; rw [if_pos h]
 
 theorem letterAt_lt {w : List Nat} (hS : Lean42.Spec.Survive w) (occ : _root_.Array Bool) (st : L42.St) :
@@ -143,7 +143,7 @@ theorem PathNode.low {w : List Nat} {occ : _root_.Array Bool} {st : L42.St} (h :
   | @step occ st occ1 st1 hp _ _ _ e1 e2 ih =>
     obtain ⟨a, b⟩ := ih
     by_cases hlt : st.H + st.T < 4
-    · have hs := side_low (occ := occ) hlt
+    · have hs := side_low (N := w.length) (occ := occ) hlt
       rw [hs] at e1 e2
       have a' := a (by omega)
       split_ifs at e1 e2 <;> omega
@@ -151,10 +151,10 @@ theorem PathNode.low {w : List Nat} {occ : _root_.Array Bool} {st : L42.St} (h :
 
 /-- one step of the search with the letter of `w` -/
 theorem node_step (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
-    {side d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w)
-    (hI : NodeInv w s occ st) (hP : PathNode w occ st) (hge : st.H + st.T + 2 ≤ 48)
-    (hside : side = if sideAt occ st = 0 then 0#i32 else 1#i32) (hd : d.val = (letterAt w occ st : Int))
-    (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (48 - st.H - st.T : Int))
+    {side d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hτ : Lean42.Spec.TauOK w)
+    (hI : NodeInv w s occ st) (hP : PathNode w occ st) (hge : st.H + st.T + 2 ≤ w.length)
+    (hside : side = if sideAt w.length occ st = 0 then 0#i32 else 1#i32) (hd : d.val = (letterAt w occ st : Int))
+    (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (w.length - st.H - st.T : Int))
     (hok : u2rs.search.Search.step_body s side d t r = ok s_out) :
     ∃ sc s4 s5 occ1 st1, NodeInv w sc occ1 st1 ∧ PathNode w occ1 st1 ∧ st1.H + st1.T = st.H + st.T + 1 ∧
       ChildOf s sc t d ∧ Recurse sc s4 t ∧
@@ -169,15 +169,15 @@ theorem node_step (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
       intro h
       by_cases h2 : 2 ≤ st.H + st.T
       · exact (hlow.2 h2).2
-      · exfalso; have := side_low (occ := occ) (st := st) (by omega); omega
+      · exfalso; have := side_low (N := w.length) (occ := occ) (st := st) (by omega); omega
     obtain ⟨sc, s4, s5, occ1, st1, a, b, c, e, f, g, k⟩ := body_head W hS hN hτ hI hge hd ht hr hends hok
     exact ⟨sc, s4, s5, occ1, st1, a, .step hP hI.good hge a.good (by rw [if_pos h0]; exact b) (by rw [if_pos h0]; exact c),
       by omega, e, f, g, k⟩
-  · have h0 : ¬ sideAt occ st = 0 := by omega
+  · have h0 : ¬ sideAt w.length occ st = 0 := by omega
     rw [if_neg h0] at hside hd
     subst hside
     have h1' : 1 ≤ st.H + st.T := by
-      by_contra hc; have := side_low (occ := occ) (st := st) (by omega); omega
+      by_contra hc; have := side_low (N := w.length) (occ := occ) (st := st) (by omega); omega
     have hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.H := by
       intro h
       by_cases h2 : 2 ≤ st.H + st.T
@@ -189,17 +189,17 @@ theorem node_step (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
 
 /-- `dfs` at a node of `w` above the leaves tries the children on the side `sideAt` -/
 theorem dfs_side {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
-    (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hI : NodeInv w s occ st) (hP : PathNode w occ st)
-    (hge : st.H + st.T + 2 ≤ 48) (hok : u2rs.search.Search.dfs s = ok s_out) :
-    ∃ t r : Std.I32, t.val = (st.H + st.T : Int) ∧ r.val = (48 - st.H - st.T : Int) ∧
-      u2rs.search.Search.dfs_from s (if sideAt occ st = 0 then 0#i32 else 1#i32) t r 0#i32 = ok s_out := by
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hI : NodeInv w s occ st) (hP : PathNode w occ st)
+    (hge : st.H + st.T + 2 ≤ w.length) (hok : u2rs.search.Search.dfs s = ok s_out) :
+    ∃ t r : Std.I32, t.val = (st.H + st.T : Int) ∧ r.val = (w.length - st.H - st.T : Int) ∧
+      u2rs.search.Search.dfs_from s (if sideAt w.length occ st = 0 then 0#i32 else 1#i32) t r 0#i32 = ok s_out := by
   have hc := hI.cfg
   rw [u2rs.search.Search.dfs] at hok
   obtain ⟨t, ht, hok⟩ := ok_bind_inv hok
   obtain ⟨r, hr, hok⟩ := ok_bind_inv hok
   have htv : t.val = (st.H + st.T : Int) := by rw [iadd_inv ht, hI.rel.hH, hI.rel.hT]
-  have hrv : r.val = (48 - st.H - st.T : Int) := by
-    rw [isub_inv hr, htv, hc.n]; show (48 : Int) - _ = _; omega
+  have hrv : r.val = (w.length - st.H - st.T : Int) := by
+    rw [isub_inv hr, htv, hI.rel.hN]; omega
   refine ⟨t, r, htv, hrv, ?_⟩
   have hr1 : ¬ r = 1#i32 := fun h => by rw [h] at hrv; have : (1#i32 : Std.I32).val = 1 := rfl; omega
   rw [if_neg hr1] at hok
@@ -213,8 +213,8 @@ theorem dfs_side {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st :
     have hng : ¬ t ≥ 4#i32 := by scalar_tac
     rw [if_neg hng] at hok
     rw [if_pos hlt] at hside0
-    have hs := side_low (occ := occ) ht4
-    have key : side0 = if sideAt occ st = 0 then 0#i32 else 1#i32 := by
+    have hs := side_low (N := w.length) (occ := occ) ht4
+    have key : side0 = if sideAt w.length occ st = 0 then 0#i32 else 1#i32 := by
       obtain ⟨i, hi, hside0⟩ := ok_bind_inv hside0
       have hi' : t &&& 1#i32 = i := Aeneas.Std.Result.ok_injective hi
       subst hi'
@@ -244,19 +244,19 @@ theorem dfs_side {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st :
     obtain ⟨c0, hc0, hok⟩ := ok_bind_inv hok
     obtain ⟨c1, hc1, hok⟩ := ok_bind_inv hok
     obtain ⟨hH1, hT1⟩ := hI.ends (by omega)
-    have hrn : r.val.toNat = 48 - st.H - st.T := by omega
+    have hrn : r.val.toNat = w.length - st.H - st.T := by omega
     have e0 := ok_post (count_children_L42 hI.rel hI.inv 0#i32 r (Or.inl rfl) (by omega) (by omega) (by omega) hH1 hT1) hc0
     have e1 := ok_post (count_children_L42 hI.rel hI.inv 1#i32 r (Or.inr rfl) (by omega) (by omega) (by omega) hH1 hT1) hc1
     simp only [hrn] at e0 e1
-    have hsr : sideAt occ st = L42.TreeL42.sideRule (st.H + st.T)
-        ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ 48 st d (48 - st.H - st.T))
-        ([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ 48 st d (48 - st.H - st.T)) := rfl
-    have e0' : c0.val = (([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ 48 st d (48 - st.H - st.T) : Nat) : Int) := by
+    have hsr : sideAt w.length occ st = L42.TreeL42.sideRule (st.H + st.T)
+        ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ w.length st d (w.length - st.H - st.T))
+        ([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ w.length st d (w.length - st.H - st.T)) := rfl
+    have e0' : c0.val = (([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ w.length st d (w.length - st.H - st.T) : Nat) : Int) := by
       simpa using e0
-    have e1' : c1.val = (([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ 48 st d (48 - st.H - st.T) : Nat) : Int) := by
+    have e1' : c1.val = (([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ w.length st d (w.length - st.H - st.T) : Nat) : Int) := by
       simpa using e1
-    generalize ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ 48 st d (48 - st.H - st.T)) = n0 at hsr e0'
-    generalize ([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ 48 st d (48 - st.H - st.T)) = n1 at hsr e1'
+    generalize ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ w.length st d (w.length - st.H - st.T)) = n0 at hsr e0'
+    generalize ([0, 1, 2, 3, 4, 5].countP fun d => L42.tailCheap occ w.length st d (w.length - st.H - st.T)) = n1 at hsr e1'
     unfold L42.TreeL42.sideRule at hsr
     rw [if_neg ht4] at hsr
     have hnd : ¬ (n0 = 0 ∨ n1 = 0) := by
@@ -269,7 +269,7 @@ theorem dfs_side {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st :
     have z1 : ¬ c1 = 0#i32 := fun h => by rw [h] at e1'; have : (0#i32 : Std.I32).val = 0 := rfl; omega
     rw [if_neg z0, if_neg z1] at hok
     obtain ⟨side1, hside1, hok⟩ := ok_bind_inv hok
-    have key : side1 = if sideAt occ st = 0 then 0#i32 else 1#i32 := by
+    have key : side1 = if sideAt w.length occ st = 0 then 0#i32 else 1#i32 := by
       by_cases hlt : c1 < c0
       · rw [if_pos hlt] at hside1
         have : c1.val < c0.val := by scalar_tac
@@ -360,12 +360,12 @@ theorem from_visit (T : TreeFacts) {w : List Nat} {occ : _root_.Array Bool} {st 
 
 /-- the replayed prefix agrees with the path of `w` -/
 def RepOk (w : List Nat) (s : Srch) : Prop :=
-  ∀ occ st, PathNode w occ st → st.H + st.T + 2 ≤ 48 → (st.H + st.T : Int) < s.replay_len.val →
+  ∀ occ st, PathNode w occ st → st.H + st.T + 2 ≤ w.length → (st.H + st.T : Int) < s.replay_len.val →
     (s.replay.val[st.H + st.T]!).val = (letterAt w occ st : Int)
 
 /-- `closing` at a node of `w` with one letter missing outputs `w` -/
 def ClosingFinds (w : List Nat) : Prop :=
-  ∀ s occ st s', NodeInv w s occ st → st.H + st.T + 1 = 48 →
+  ∀ s occ st s', NodeInv w s occ st → st.H + st.T + 1 = w.length →
     u2rs.search.Search.closing s = ok s' → wordInOut w s'
 
 theorem exists_i32 (n : Nat) (h : n < 6) : ∃ d : Std.I32, d.val = (n : Int) := by
@@ -373,9 +373,9 @@ theorem exists_i32 (n : Nat) (h : n < 6) : ∃ d : Std.I32, d.val = (n : Int) :=
   exacts [⟨0#i32, rfl⟩, ⟨1#i32, rfl⟩, ⟨2#i32, rfl⟩, ⟨3#i32, rfl⟩, ⟨4#i32, rfl⟩, ⟨5#i32, rfl⟩]
 
 /-- one level of the tree at a path node: the call for the letter of `w`, reached in a node state, and what follows it -/
-theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48)
+theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50)
     (hτ : Lean42.Spec.TauOK w) {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St} (hI : NodeInv w s occ st)
-    (hP : PathNode w occ st) (hge : st.H + st.T + 2 ≤ 48) (hrep : RepOk w s)
+    (hP : PathNode w occ st) (hge : st.H + st.T + 2 ≤ w.length) (hrep : RepOk w s)
     (hok : u2rs.search.Search.dfs s = ok s_out) :
     ∃ s_pre s_post sc s4 occ1 st1, ∃ t d : Std.I32, t.val = (st.H + st.T : Int) ∧ d.val = (letterAt w occ st : Int) ∧
       (DfsRestore s s_pre ∧ Log s s_pre) ∧ NodeInv w sc occ1 st1 ∧ PathNode w occ1 st1 ∧ st1.H + st1.T = st.H + st.T + 1 ∧
@@ -384,8 +384,8 @@ theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Sp
   obtain ⟨t, r, ht, hr, hfrom⟩ := dfs_side hS hN hI hP hge hok
   obtain ⟨dt, hdt⟩ := exists_i32 _ (letterAt_lt hS occ st)
   have hl := letterAt_lt hS occ st
-  have hside : (if sideAt occ st = 0 then (0#i32 : Std.I32) else 1#i32) = 0#i32 ∨
-      (if sideAt occ st = 0 then (0#i32 : Std.I32) else 1#i32) = 1#i32 := by
+  have hside : (if sideAt w.length occ st = 0 then (0#i32 : Std.I32) else 1#i32) = 0#i32 ∨
+      (if sideAt w.length occ st = 0 then (0#i32 : Std.I32) else 1#i32) = 1#i32 := by
     split
     · exact Or.inl rfl
     · exact Or.inr rfl
@@ -399,9 +399,9 @@ theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Sp
   exact ⟨s_pre, s_post, sc, s4, occ1, st1, t, dt, ht, hdt, hR1, a, b, c, e, f, fun hc => body_rest hc g k, hR2⟩
 
 /-- **The Rust search outputs `w`** from any node of the path of `w`. -/
-theorem dfs_finds (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48)
+theorem dfs_finds (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50)
     (hτ : Lean42.Spec.TauOK w) (hC : ClosingFinds w) :
-    ∀ f (s s_out : Srch) occ st, NodeInv w s occ st → PathNode w occ st → st.H + st.T + (f + 1) = 48 →
+    ∀ f (s s_out : Srch) occ st, NodeInv w s occ st → PathNode w occ st → st.H + st.T + (f + 1) = w.length →
       s.collect_on = false → RepOk w s → u2rs.search.Search.dfs s = ok s_out → wordInOut w s_out := by
   intro f
   induction f with
@@ -412,7 +412,7 @@ theorem dfs_finds (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Sp
     obtain ⟨t, ht, hok⟩ := ok_bind_inv hok
     obtain ⟨r, hr, hok⟩ := ok_bind_inv hok
     have hrv : r.val = 1 := by
-      rw [isub_inv hr, iadd_inv ht, hI.rel.hH, hI.rel.hT, hI.cfg.n]; show (48 : Int) - _ = _; omega
+      rw [isub_inv hr, iadd_inv ht, hI.rel.hH, hI.rel.hT, hI.rel.hN]; omega
     rw [if_pos (IScalar.eq_of_val_eq (by rw [hrv]; rfl))] at hok
     exact hok
   | succ f ih =>
