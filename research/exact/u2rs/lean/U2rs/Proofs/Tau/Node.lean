@@ -1,5 +1,9 @@
 import U2rs.Proofs.Tau.Upd
-/-! # `upd_tau` on the node of a representative word: the whole rule -/
+import U2rs.Proofs.Tau.Frame
+import U2rs.Proofs.PSpec
+/-! # `upd_tau` on the node of a representative word: the whole rule
+
+The statement is about the runs that return (`PSpec`), so it asks for no room in the tables or the counters. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 20000
@@ -68,35 +72,52 @@ theorem owedP_zr (stair : Bool) (zr4 zr4' : Int) (a : Nat) (ha : a ≠ 2) (cr : 
     intro p; unfold U2rs.Plane.reqB; simp [ha]
   unfold U2rs.Plane.owedP U2rs.Plane.owedK; simp only [h]
 
-/-- **The tau rule never cuts the node of a representative word.** -/
-theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 : Std.I32) (nn : Std.Usize)
+theorem index_mut_ok {α : Type} {n : Std.Usize} {a : Std.Array α n} {i : Std.Usize} {p : α × (α → Std.Array α n)}
+    (h : Std.Array.index_mut_usize a i = ok p) : i.val < a.val.length ∧ p.2 = a.set i := by
+  unfold Std.Array.index_mut_usize at h
+  obtain ⟨x, hx, h⟩ := U2rs.ok_bind_inv h
+  have h' := Aeneas.Std.Result.ok_injective h
+  refine ⟨?_, by rw [← h']⟩
+  unfold Std.Array.index_usize at hx
+  cases e : a[i]? with
+  | none => rw [e] at hx; simp at hx
+  | some v =>
+    have hv : a.val[i.val]? = some v := by simpa using e
+    exact (List.getElem?_eq_some_iff.mp hv).1
+
+/-- **The tau rule never cuts the node of a representative word** (for the runs that return). -/
+theorem upd_tau_pspec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 : Std.I32) (nn : Std.Usize)
     (hL : TauNode s w H T) (hs : Survive w) (hτ : TauOK w) (hlen : w.length ≤ 50)
-    (ht : t.val = H + T) (ht1 : 1 ≤ t.val) (ht2 : t.val < 58)
-    (hr1 : (w.length : Int) - H - T ≤ r1.val) (hr2 : r1.val ≤ 1000)
-    (hnn : nn.val < 224) (hnobs : s.nobs.val < s.obs.val.length) (hnob2 : s.nobs.val < 1000000)
-    (hpend : t.val < s.pend.val.length)
-    (hc1 : s.st.taudec.val < 1000000000000) (hc2 : s.st.tauob.val < 1000000000000)
+    (ht : t.val = H + T) (ht1 : 1 ≤ t.val) (hr1 : r1.val = (w.length - H - T : Int))
+    (hnn : nn.val ≤ 224) (hobl : s.obs.val.length = 224) (hnobs : s.nobs.val ≤ 224) (hpend : t.val < s.pend.val.length)
     (hzr : s.c.tauz = true → s.c.stair = true → ZrHyp s w H T) :
-    u2rs.search.Search.upd_tau s t r1 nn ⦃ p => p.1.1 = true ∧ TauPost s w H T t.val nn p ⦄ := by
+    PSpec (u2rs.search.Search.upd_tau s t r1 nn) (fun p => p.1.1 = true ∧ TauPost s w H T t.val nn p ∧
+      p.1.2.val ≤ 224 ∧ p.2.nobs.val ≤ 224) := by
+  have hg := hL.gap
+  have ht2 : t.val < 58 := by omega
+  have hnob2 : s.nobs.val < 1000000 := by omega
+  have stop : ∀ (y : Srch), y = { s with tst := y.tst, tk := y.tk, st := y.st } → y.nobs = s.nobs →
+      PSpec (ok ((true, nn), y)) (fun p => p.1.1 = true ∧ TauPost s w H T t.val nn p ∧
+        p.1.2.val ≤ 224 ∧ p.2.nobs.val ≤ 224) := by
+    intro y hy hn
+    exact PSpec.ok ⟨rfl, quiet_post rfl hy, hnn, by show y.nobs.val ≤ 224; rw [hn]; exact hnobs⟩
   unfold u2rs.search.Search.upd_tau
   by_cases ct : (s.c.tau != 0#i32) = true
   swap
-  · rw [if_neg ct]; simp only [WP.spec_ok]
-    exact ⟨trivial, quiet_post rfl rfl⟩
+  · rw [if_neg ct]; exact stop _ rfl rfl
   rw [if_pos ct]
   have htst : s.tst.val.length = 58 := s.tst.property
-  step as ⟨i, hi⟩
-  step as ⟨i1, hi1⟩
-  step as ⟨a, ha⟩
-  step as ⟨i2, hi2⟩
+  refine PSpec.bind (fun i _ => ?_)
+  refine PSpec.bind (fun i1 _ => ?_)
+  refine PSpec.bind (fun a _ => ?_)
+  refine PSpec.bind (fun i2 _ => ?_)
   by_cases cm : i2 = (-1)#i32
   swap
-  · rw [if_neg cm]; simp only [WP.spec_ok]
-    exact ⟨trivial, quiet_post rfl rfl⟩
+  · rw [if_neg cm]; exact stop _ rfl rfl
   rw [if_pos cm]
   have hL' : FaceNode { s with tst := a } w H T :=
     ⟨hL.hn, hL.hH, hL.hT, hL.gap, hL.letters, hL.pos, hL.occ_len, hL.allowed_len, hL.occR, hL.alw⟩
-  refine WP.spec_bind (tau_dec_spec _ w H T hL' hs.1 hlen) ?_
+  refine PSpec.bind_spec (tau_dec_spec _ w H T hL' hs.1 hlen) ?_
   rintro ⟨d, self1⟩ ⟨hfr, hrange, hone⟩
   dsimp only at hfr hrange hone ⊢
   simp only [Std.uncurry]
@@ -104,32 +125,31 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
   dsimp only at hone ⊢
   by_cases cd : (d != (-1)#i32) = true
   swap
-  · rw [if_neg cd]; simp only [WP.spec_ok]
-    exact ⟨trivial, quiet_post rfl rfl⟩
+  · rw [if_neg cd]; exact stop _ rfl rfl
   rw [if_pos cd]
   have hat : t.val < a.val.length := by
     have : a.val.length = 58 := by simp
     omega
-  step as ⟨x0, back0, hx0, hback0⟩
+  refine PSpec.bind (fun p0 hp0 => ?_)
+  obtain ⟨x0, back0⟩ := p0
+  simp only [Std.uncurry_apply_pair, Std.uncurry]
   by_cases d1 : d = 1#i32
   swap
-  · rw [if_neg d1]; simp only [WP.spec_ok]
-    exact ⟨trivial, quiet_post rfl rfl⟩
+  · rw [if_neg d1]; exact stop _ rfl rfl
   rw [if_pos d1]
   obtain ⟨hk, hkH, hbig⟩ := hone (by rw [d1]; rfl)
-  have hg := hL.gap
   have h4 := hs.1.1
   have hkN := leadE_lt w (by omega) hs.1.2.2.1
-  step as ⟨i3, hi3⟩
-  step as ⟨x, hx⟩
+  refine PSpec.bind (fun i3 _ => ?_)
+  refine PSpec.bind_spec (P := fun x : Std.I32 => x.val = k.val + 1) (by step as ⟨y, hy⟩; omega) (fun x hx => ?_)
   have hxv : x.val = leadE w + 1 := by omega
-  refine WP.spec_bind (hit_loop
+  refine PSpec.bind_spec (hit_loop
     { s with tst := back0 0#i32, tk := k, st := { s.st with taudec := i3 } } (by exact hL.occ_len) x (by omega))
     (fun hit hhit => ?_)
   cases hit with
   | true =>
-    simp only [ite_true, WP.spec_ok]
-    exact ⟨trivial, quiet_post rfl rfl⟩
+    simp only [ite_true]
+    exact stop _ rfl rfl
   | false =>
     simp only [Bool.false_eq_true, ite_false]
     have hfree := hhit rfl
@@ -149,8 +169,12 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
       have hno : ¬ (j ≤ H ∨ w.length - T ≤ j) := fun h =>
         (hL.occR _ hPjlt).2 ⟨j, h, by omega, rfl⟩ hocc
       omega
-    step as ⟨o, back1, ho, hback1⟩
-    step as ⟨x1, hx1⟩
+    refine PSpec.bind (fun p1 hp1 => ?_)
+    obtain ⟨o, back1⟩ := p1
+    obtain ⟨hnobs', -, hback1⟩ := vec_index_mut_inv hp1
+    dsimp only at hback1
+    simp only [Std.uncurry_apply_pair, Std.uncurry]
+    refine PSpec.bind_spec (P := fun x : Std.I32 => x.val = k.val + 1) (by step as ⟨y, hy⟩; omega) (fun x1 hx1 => ?_)
     set v0 := back1 { o with cnt := 0#usize } with hv0
     have hv0s : v0 = s.obs.set s.nobs { o with cnt := 0#usize } := by rw [hv0, hback1]
     have hv0len : v0.val.length = s.obs.val.length := by rw [hv0s]; simp [alloc.vec.Vec.set_val_eq]
@@ -158,7 +182,7 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
       intro q hq; rw [hv0s]
       simp [alloc.vec.Vec.set_val_eq, List.getElem!_eq_getElem?_getD, List.getElem?_set, Ne.symm hq]
     have hv0c : (v0.val[s.nobs.val]!).cnt.val = 0 := by
-      rw [hv0s]; simp [alloc.vec.Vec.set_val_eq, hnobs]
+      rw [hv0s]; simp [alloc.vec.Vec.set_val_eq, hnobs']
     have hPH : Pv w H < 131072 := by
       have := (vtx_VB hs (by omega) (m := H) (by omega)).inB
       unfold Pv pk; unfold InB at this; omega
@@ -167,7 +191,7 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
       unfold Pv pk; unfold InB at this; omega
     have hhd := hL.hd
     have htl := hL.tl
-    refine WP.spec_bind (sites_loop
+    refine PSpec.bind_spec (sites_loop
       { s with tst := back0 0#i32, tk := k, st := { s.st with taudec := i3 } } (by exact hL.allowed_len)
       (show 0 ≤ s.hd.val ∧ s.hd.val < 131072 by omega) (show 0 ≤ s.tl.val ∧ s.tl.val < 131072 by omega)
       r1 s.nobs v0 (by omega) hv0c x1 (by omega)) (fun v1 hv1 => ?_)
@@ -193,9 +217,9 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
       exact ⟨u, hu, by rw [hv]; omega⟩
     have hv1len : v1.val.length = s.obs.val.length := by rw [inv.len, hv0len]
     have hv1o : s.nobs.val < v1.val.length := by omega
-    step as ⟨o1, ho1⟩
-    have eo1 : o1 = v1.val[s.nobs.val]! := by
-      rw [ho1, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hv1o]; rfl
+    refine PSpec.bind_spec (P := fun o1 => o1 = v1.val[s.nobs.val]!) (by
+      step as ⟨o1, ho1⟩
+      rw [ho1, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hv1o]; rfl) (fun o1 eo1 => ?_)
     have hcpos : 1 ≤ o1.cnt.val := by
       obtain ⟨u, hu, -⟩ := hmem
       rw [eo1]; omega
@@ -204,10 +228,12 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
       rw [eo1]; omega
     have hc0 : ¬ o1.cnt = 0#usize := fun h => by rw [h] at hcpos; simp at hcpos
     simp only [hc0, ite_false]
-    step as ⟨i4, hi4⟩
-    step as ⟨o2, back2, ho2, hback2⟩
-    have eo2 : o2 = v1.val[s.nobs.val]! := by
-      rw [ho2, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hv1o]; rfl
+    refine PSpec.bind (fun i4 _ => ?_)
+    refine PSpec.bind (fun p2 hp2 => ?_)
+    obtain ⟨o2, back2⟩ := p2
+    obtain ⟨-, eo2, hback2⟩ := vec_index_mut_inv hp2
+    dsimp only at eo2 hback2
+    simp only [Std.uncurry_apply_pair, Std.uncurry]
     have hsites : ∀ u < o2.cnt.val, ∃ y : Int, (leadE w : Int) < y ∧ y ≤ 27 ∧
         (o2.site.val[u]!).val = 14368 + y := by
       intro u hu
@@ -227,7 +253,7 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
       · rw [e, cy_pk hb]
       · rw [e, cz_pk hb]
     have ec : o2.cnt = o1.cnt := by rw [eo2, eo1]
-    refine WP.spec_bind (ob_masks_spec2 o2 (by rw [ec]; exact hcpos) (by rw [ec]; exact hcle)
+    refine PSpec.bind_spec (ob_masks_spec2 o2 (by rw [ec]; exact hcpos) (by rw [ec]; exact hcle)
       (fun u hu => ⟨(hsiteR u hu).1, (hsiteR u hu).2.1⟩)) (fun o3 ho3 => ?_)
     obtain ⟨e3c, e3s, hmask, -, e3y, e3z⟩ := ho3
     have hray3 : RayOb w H T o3 := by
@@ -239,19 +265,32 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
       · rw [e3c] at hu; rw [e3s]; exact ⟨(hsiteR u hu).2.2.2.1, (hsiteR u hu).2.2.2.2⟩
       · rw [e3y]; exact (hsiteR 0 (by rw [ec]; omega)).2.2.2.1
       · rw [e3z]; exact (hsiteR 0 (by rw [ec]; omega)).2.2.2.2
-    step as ⟨i5, hi5⟩
-    step as ⟨a2, back3, ha2, hback3⟩
+    refine PSpec.bind_spec (P := fun i : Std.I32 => i.val = (s.nobs.val : Int)) (by
+      simp only [lift, WP.spec_ok]; exact hcast_val _ hnob2) (fun i5 hi5v => ?_)
+    refine PSpec.bind (fun p3 hp3 => ?_)
+    obtain ⟨a2, back3⟩ := p3
+    obtain ⟨-, ea2, hback3⟩ := vec_index_mut_inv hp3
+    dsimp only at ea2 hback3
+    simp only [Std.uncurry_apply_pair, Std.uncurry]
+    refine PSpec.bind (fun p4 hp4 => ?_)
+    obtain ⟨w0, back4⟩ := p4
+    obtain ⟨hnn224, hback4⟩ := index_mut_ok hp4
+    dsimp only at hback4
     have ha2len : a2.val.length = 224 := by simp
-    step as ⟨w0, back4, hw0, hback4⟩
-    step as ⟨i6, hi6⟩
-    step as ⟨nn1, hnn1⟩
-    step as ⟨i7, hi7⟩
+    have hnn' : nn.val < 224 := by omega
+    simp only [Std.uncurry_apply_pair, Std.uncurry]
+    refine PSpec.bind_spec (P := fun i : Std.I32 => i.val = (s.nobs.val : Int)) (by
+      simp only [lift, WP.spec_ok]; exact hcast_val _ hnob2) (fun i6 hi6v => ?_)
+    refine PSpec.bind_spec (P := fun i : Std.Usize => i.val = nn.val + 1) (by step as ⟨y, hy⟩; omega) (fun nn1 hnn1 => ?_)
+    refine PSpec.bind_spec (P := fun i : Std.Usize => i.val = s.nobs.val + 1) (by step as ⟨y, hy⟩; omega) (fun i7 hi7 => ?_)
+    have hi7le : i7.val ≤ 224 := by omega
+    have hnn1le : nn1.val ≤ 224 := by omega
+    have hv2s : v2 = v1.set s.nobs o3 := by rw [hv2, hback2]
+    have hv3s : v3 = s.pend.set t (a2.set nn i6) := by rw [hv3, hback3, hback4]
     set v2 := back2 o3 with hv2
     set v3 := back3 (back4 i6) with hv3
     have hv2s : v2 = v1.set s.nobs o3 := by rw [hv2, hback2]
     have hv3s : v3 = s.pend.set t (a2.set nn i6) := by rw [hv3, hback3, hback4]
-    have hi5v : i5.val = (s.nobs.val : Int) := by rw [hi5]; exact hcast_val _ hnob2
-    have hi6v : i6.val = (s.nobs.val : Int) := by rw [hi6]; exact hcast_val _ hnob2
     -- the parts of the post that do not depend on the z planes
     have add : ∀ (z : Std.I32) (nh cd : Std.Array Std.I32 3#usize) (st' : u2rs.search.Stats), (¬ (s.c.tauz = true ∧ s.c.stair = true) → z = s.zr4 ∧ nh = s.nhi ∧ cd = s.cdef) →
         (s.c.tauz = true → s.c.stair = true → z.val = 1 ∧
@@ -259,8 +298,6 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
         TauPost s w H T t.val nn ((true, nn1), { s with obs := v2, nobs := i7, pend := v3, st := st', tst := back0 0#i32, tk := k, zr4 := z, rayidx := i5, cdef := cd, nhi := nh }) := by
       intro z nh cd st' hno hyes
       have hrow : (s.pend.val[t.val]!).val.length = 224 := by simp
-      have ea2 : a2 = s.pend.val[t.val]! := by
-        rw [ha2, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hpend]; rfl
       refine ⟨rfl, Or.inr ⟨by show nn1.val = _; omega, by show i7.val = _; omega, hi5v,
         by show v2.val.length = _; rw [hv2s]; simp [alloc.vec.Vec.set_val_eq, hv1len], ?_, ?_, ?_, ?_, ?_, hno, hyes⟩⟩
       · intro q hq
@@ -297,12 +334,12 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
           rw [e]
     by_cases ctz : s.c.tauz = true
     swap
-    · simp only [ctz, Bool.false_eq_true, ite_false, WP.spec_ok]
-      exact ⟨trivial, add _ _ _ _ (fun _ => ⟨rfl, rfl, rfl⟩) (fun h => absurd h ctz)⟩
+    · simp only [ctz, Bool.false_eq_true, ite_false]
+      exact PSpec.ok ⟨rfl, add _ _ _ _ (fun _ => ⟨rfl, rfl, rfl⟩) (fun h => absurd h ctz), hnn1le, hi7le⟩
     by_cases cst : s.c.stair = true
     swap
-    · simp only [ctz, cst, Bool.false_eq_true, ite_true, ite_false, WP.spec_ok]
-      exact ⟨trivial, add _ _ _ _ (fun _ => ⟨rfl, rfl, rfl⟩) (fun _ h => absurd h cst)⟩
+    · simp only [ctz, cst, Bool.false_eq_true, ite_true, ite_false]
+      exact PSpec.ok ⟨rfl, add _ _ _ _ (fun _ => ⟨rfl, rfl, rfl⟩) (fun _ h => absurd h cst), hnn1le, hi7le⟩
     simp only [ctz, cst, ite_true]
     have Z := hzr ctz cst
     have hB := Z.book.toBookC
@@ -401,7 +438,7 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
     have run : ∀ (nh : Std.Array Std.I32 3#usize),
         ((nh = s.nhi ∧ 1 ≤ (s.nhi.val[2]!).val) ∨ (nh = s.nhi.set 2#usize 1#i32 ∧ (s.nhi.val[2]!).val < 1)) →
         ∀ st' : u2rs.search.Stats,
-        WP.spec (do
+        PSpec (do
           let i9 ← u2rs.search.Search.owed { s with obs := v2, nobs := i7, pend := v3, st := st', tst := back0 0#i32, tk := k, zr4 := 1#i32, rayidx := i5, nhi := nh } 2#usize
           let a5 ← Std.Array.update s.cdef 2#usize i9
           let i10 ← Std.Array.index_usize a5 0#usize
@@ -413,37 +450,37 @@ theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 :
             ok ((false, nn1), { s with obs := v2, nobs := i7, pend := v3, st := st', tst := back0 0#i32, tk := k, zr4 := 1#i32, rayidx := i5, cdef := a5, nhi := nh })
           else
             ok ((true, nn1), { s with obs := v2, nobs := i7, pend := v3, st := st', tst := back0 0#i32, tk := k, zr4 := 1#i32, rayidx := i5, cdef := a5, nhi := nh }))
-          (fun p => p.1.1 = true ∧ TauPost s w H T t.val nn p) := by
+          (fun p => p.1.1 = true ∧ TauPost s w H T t.val nn p ∧ p.1.2.val ≤ 224 ∧ p.2.nobs.val ≤ 224) := by
       intro nh hnh st'
-      refine WP.spec_bind (fit nh { s with obs := v2, nobs := i7, pend := v3, st := st', tst := back0 0#i32, tk := k, zr4 := 1#i32, rayidx := i5, nhi := nh } rfl rfl rfl rfl rfl rfl rfl rfl rfl hnh) (fun i9 hi9 => ?_)
+      refine PSpec.bind_spec (fit nh { s with obs := v2, nobs := i7, pend := v3, st := st', tst := back0 0#i32, tk := k, zr4 := 1#i32, rayidx := i5, nhi := nh } rfl rfl rfl rfl rfl rfl rfl rfl rfl hnh) (fun i9 hi9 => ?_)
       obtain ⟨cd, rfl, Z1, e0, e1, e2, e3, hle⟩ := hi9
       have b0 := hbounds 0 (by omega)
       have b1 := hbounds 1 (by omega)
       have hcl : (s.cdef.set 2#usize i9).val.length = 3 := by simp
-      step as ⟨a5, ha5⟩
+      refine PSpec.bind_spec (P := fun a => a = s.cdef.set 2#usize i9) (by step; assumption) (fun a5 ha5 => ?_)
       subst ha5
-      step as ⟨i10, hi10⟩
-      step as ⟨i11, hi11⟩
-      have h10 : i10.val = ((s.cdef.set 2#usize i9).val[0]!).val := by rw [hi10, U2rs.gb _ _ (by omega)]
-      have h11 : i11.val = ((s.cdef.set 2#usize i9).val[1]!).val := by rw [hi11, U2rs.gb _ _ (by omega)]
-      step as ⟨i12, hi12⟩
-      step as ⟨i13, hi13⟩
-      have h13 : i13.val = ((s.cdef.set 2#usize i9).val[2]!).val := by rw [hi13, U2rs.gb _ _ (by omega)]
-      step as ⟨i14, hi14⟩
+      refine PSpec.bind_spec (P := fun x : Std.I32 => x.val = ((s.cdef.set 2#usize i9).val[0]!).val) (by
+        step as ⟨x, hx⟩; rw [hx, U2rs.gb _ _ (by omega)]) (fun i10 h10 => ?_)
+      refine PSpec.bind_spec (P := fun x : Std.I32 => x.val = ((s.cdef.set 2#usize i9).val[1]!).val) (by
+        step as ⟨x, hx⟩; rw [hx, U2rs.gb _ _ (by omega)]) (fun i11 h11 => ?_)
+      refine PSpec.bind_spec (P := fun x : Std.I32 => x.val = i10.val + i11.val) (by step as ⟨y, hy⟩; omega) (fun i12 hi12 => ?_)
+      refine PSpec.bind_spec (P := fun x : Std.I32 => x.val = ((s.cdef.set 2#usize i9).val[2]!).val) (by
+        step as ⟨x, hx⟩; rw [hx, U2rs.gb _ _ (by omega)]) (fun i13 h13 => ?_)
+      refine PSpec.bind_spec (P := fun x : Std.I32 => x.val = i12.val + i13.val) (by step as ⟨y, hy⟩; omega) (fun i14 hi14 => ?_)
       have hno : ¬ i14 > r1 := by
         intro h
         have : r1.val < i14.val := h
         omega
-      simp only [hno, ite_false, WP.spec_ok]
-      refine ⟨trivial, add _ _ _ _ (fun h => absurd ⟨ctz, cst⟩ h) (fun _ _ => ⟨rfl, Z1⟩)⟩
-    step as ⟨i8, hi8⟩
-    have h8 : i8.val = (s.nhi.val[2]!).val := by rw [hi8, U2rs.gb _ _ (by simp)]
+      simp only [hno, ite_false]
+      exact PSpec.ok ⟨rfl, add _ _ _ _ (fun h => absurd ⟨ctz, cst⟩ h) (fun _ _ => ⟨rfl, Z1⟩), hnn1le, hi7le⟩
+    refine PSpec.bind_spec (P := fun x : Std.I32 => x.val = (s.nhi.val[2]!).val) (by
+      step as ⟨x, hx⟩; rw [hx, U2rs.gb _ _ (by simp)]) (fun i8 h8 => ?_)
     by_cases c8 : i8 < 1#i32
     · have c8' : (s.nhi.val[2]!).val < 1 := by
         have : i8.val < 1 := c8
         omega
       simp only [c8, ite_true]
-      step as ⟨a3, ha3⟩
+      refine PSpec.bind_spec (P := fun a => a = s.nhi.set 2#usize 1#i32) (by step; assumption) (fun a3 ha3 => ?_)
       exact run a3 (Or.inr ⟨ha3, c8'⟩) _
     · have c8' : 1 ≤ (s.nhi.val[2]!).val := by
         have : ¬ i8.val < 1 := fun h => c8 h
