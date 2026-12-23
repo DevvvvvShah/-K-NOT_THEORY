@@ -131,6 +131,15 @@ def env():
     own = str((R/'.lake/build').resolve()).lower() if IS_WIN else str(R/'.lake/build')
     parts = [x for x in pf.read_text(encoding='utf-8').split(os.pathsep) if x]
     kept = [x for x in parts if not (str(pathlib.Path(x).resolve()).lower().startswith(own) if IS_WIN else x.startswith(own))]
+    # the package's other library (`U2drv`, the translated driver) is filtered out with the rest of .lake/build;
+    # it is generated code that no check stubs, so the overlay gets the built files as they are
+    drv, to = R/'.lake/build/lib/lean/U2drv', ov()/'U2drv'
+    if drv.is_dir() and not to.exists():
+        to.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if IS_WIN: shutil.copytree(drv, to)
+            else: to.symlink_to(drv, target_is_directory=True)
+        except FileExistsError: pass
     return dict(os.environ, LEAN_PATH=os.pathsep.join([str(ov())] + kept))
 
 def lean(args, mem, tmo):
