@@ -10,6 +10,7 @@
                                    line; --from starts at the branch on LINE, -d stops after N levels
   lf.py verify [--one] FILE...     real `lake build` of the module: errors, sorries, non-standard axioms
   lf.py reset                      delete all stubs and rebuild them
+  lf.py sweep [FILE...] [--max N]  every error in the tree (or below FILEs) in one pass: check, stub, go on
   lf.py health                     files never built, sorries, assumption bundles (static, instant)
 Options: --mem MB (default 9000; isolate 1500, so that a blow-up is cut short)  --timeout S (default 900)  --root DIR (the lean/ directory)
 FILE is relative to lean/ (U2rs/Proofs/X.lean), or just X or WalkDfs/X.
@@ -378,6 +379,41 @@ def health():
             if m: print(f'ASSUMPTION BUNDLE {f}:{i}: {m[1]}')
     return not orphans
 
+# ---------------------------------------------------------------- sweep
+def sweep(roots, full=False, max_errs=25):
+    """Every error in the tree in one pass.  Files are taken in dependency order; a file that is stale is
+    checked in full, then stubbed (every `by` proof becomes sorry) so that the files importing it are still
+    checked.  Only an error that survives stubbing (a broken statement or definition) hides its importers."""
+    order, seen = [], set()
+    def visit(rel):
+        if rel in seen or 'Proofs' not in rel or not (R/rel).exists(): return
+        seen.add(rel)
+        for d in imports(rel): visit(d)
+        order.append(rel)
+    for r in roots or [f.relative_to(R).as_posix() for f in sorted((R/'U2rs/Proofs').rglob('*.lean'))]: visit(r)
+    failed, blocked, checked = [], {}, 0
+    for rel in order:
+        cause = next((blocked[d] for d in imports(rel) if d in blocked), None)
+        if cause: blocked[rel] = cause; continue
+        try:
+            ready_all(imports(rel))
+            b = built(rel)
+            fresh = b.exists() and b.stat().st_mtime >= (R/rel).stat().st_mtime and not any(_key.get(d, '').startswith('stub') for d in imports(rel))
+            if fresh: continue
+            checked += 1
+            if not check_file(rel, full, max_errs): failed.append(rel)
+            ready_all([rel])
+        except SystemExit as e:
+            if isinstance(e.code, str): print(f'-- {rel}: {e.code}')
+            blocked[rel] = rel
+            if rel not in failed: failed.append(rel)
+    causes = sorted(set(blocked.values()))
+    print(f'\nSWEEP: {len(order)} modules, {checked} checked, {len(failed)} with problems, {len(blocked) - len(causes)} not checked')
+    for f in failed: print(('  STATEMENT/DEFINITION ERROR (blocks its importers) ' if f in causes else '  proof errors ') + f)
+    for f, c in blocked.items():
+        if f != c: print(f'  not checked {f}  (blocked by {c})')
+    return not failed
+
 # ---------------------------------------------------------------- verify
 def verify(rels, one=False):
     """one: build one module at a time in one slot, next to the checks of other agents"""
@@ -414,10 +450,11 @@ def main():
         nonlocal a
         if n in a: i = a.index(n); v = f(a[i + 1]); a = a[:i] + a[i + 2:]; return v
     MEM = opt('--mem', int) or (1500 if a[:1] == ['isolate'] else MEM); TMO = opt('--timeout', int) or TMO; R = opt('--root', pathlib.Path) or R; d = opt('-d', int) or 99; at = opt('--from', int); max_errs = opt('--max', int) or 25
-    if not a or a[0] not in ('ls', 'file', 'check', 'checkall', 'isolate', 'verify', 'reset', 'health'): print(__doc__); return 2
+    if not a or a[0] not in ('ls', 'file', 'check', 'checkall', 'isolate', 'verify', 'reset', 'health', 'sweep'): print(__doc__); return 2
     if a[0] == 'health': return 0 if health() else 1
     init(); op = a[0]
     if op == 'reset': return 0 if reset() else 1
+    if op == 'sweep': return 0 if sweep([rel_of(f) for f in a[1:]], full, max_errs) else 1
     if op == 'verify': return 0 if verify([rel_of(f) for f in a[1:] if f != '--one'], '--one' in a) else 1
     rel = rel_of(a[1])
     if op == 'file': return 0 if check_file(rel, full, max_errs) else 1

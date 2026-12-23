@@ -13,3 +13,6 @@ The imports must already be built. Supports both Linux (/proc + fcntl) and Windo
 
 `lf.py verify --one` builds in one slot with one thread, next to the checks of other agents.
 `gwframes.py` generates the frame lemmas of the walk and of `update2` (which fields a function keeps), see its header.
+
+After a change that breaks many files (a kernel change), start with `lf.py sweep`: it reports the errors of every
+file in one pass instead of stopping at the first module that fails, as `lake build` does.
