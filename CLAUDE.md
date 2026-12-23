@@ -1,7 +1,13 @@
 # claude/issues: shipping and proof branch
 
 The fast kernel (`--preset rcFast`), its maths proofs (`research/exact/lean44`) and the proof that the translated
-Rust does not miss a knot (`research/exact/u2rs`). Start at `research/exact/u2rs/PROOF_STATUS.md`.
+Rust does not miss a knot (`research/exact/u2rs`).
+
+## Start here if you are picking up work
+1. `research/exact/u2rs/HANDOFF.md`: open items, their order, who has claimed what.
+2. **Your item's lemma plan: `research/exact/u2rs/plan/lemmas/<item>_*.md`** (index and corrections: `README.md` there).
+   Read it before writing any Lean. It was not compiled: check its statements against the code.
+3. `research/exact/u2rs/plan/SPEC.md` (required scope) and `PROOF_STATUS.md` (what each theorem covers).
 
 The optimisation-research charter under `research/exact/optim/` is for the agent on `claude/research-optim` only;
 it does not apply here.
@@ -26,6 +32,17 @@ Iterate with leanfast, not with `lake build` or whole-file `lake env lean`.
 - After a change that breaks many files, run `sweep` first; `lake build` stops at the first failing module.
 - `check` needs the imports already built. It manages its own slots; run one full `lake build` at a time, never beside Aeneas.
 - A full-file check of a big proof file takes minutes (WalkDfs/Sound: 134 s against 10 s for one lemma).
+
+## Guards against wasted time and lost work
+- Before a build: is the branch current, and are its `.lake` directories already built somewhere (`git worktree list`)?
+  Copy them, or check your file in the worktree that has them.
+- A check of one small file that runs for more than 5 minutes is rebuilding something. Look at what `lean` is
+  compiling (`ps -eo etime,args | grep bin/lean`) and do not just wait.
+- Coordinators: when an agent is quiet for long, look at its processes; give it the lemma plan of its item when it
+  starts, and again if the plan changes.
+- Run long commands in the background. Commit and push at least every 30 minutes, "(unbuilt)" if so.
+- A passing build of your worktree says nothing about the merged branch: build again after merging.
+- Push by adding commits. No force-push and no deleting remote branches.
 
 ## Shared PR
 `research/exact/u2rs/HANDOFF.md` is the description of PR 26 (`srinjoysom11/-K-NOT_THEORY`, head `claude/issues`).
