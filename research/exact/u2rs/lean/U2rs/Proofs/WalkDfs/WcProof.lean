@@ -423,12 +423,12 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       have hfb3p := array_index_mut_ok_wc (fb1 a3) 1#usize (by decide) hfb3
       have hfb4p := array_index_mut_ok_wc (fb2 a6) 2#usize (by decide) hfb4
       have hfb5p := array_index_mut_ok_wc (fb3 a9) 2#usize (by decide) hfb5
-      have ha1e := array_update_ok_wc a o mn0 (show o.val < 8 by omega) ha1
-      have ha3e := array_update_ok_wc a2 o mx0 (show o.val < 8 by omega) ha3
-      have ha6e := array_update_ok_wc a5 o mn1 (show o.val < 8 by omega) ha6
-      have ha9e := array_update_ok_wc a8 o mx1 (show o.val < 8 by omega) ha9
-      have ha12e := array_update_ok_wc a11 o mn2 (show o.val < 8 by omega) ha12
-      have ha15e := array_update_ok_wc a14 o mx2 (show o.val < 8 by omega) ha15
+      have ha1e := array_update_ok_wc a o mn0 (show o.val < 10 by omega) ha1
+      have ha3e := array_update_ok_wc a2 o mx0 (show o.val < 10 by omega) ha3
+      have ha6e := array_update_ok_wc a5 o mn1 (show o.val < 10 by omega) ha6
+      have ha9e := array_update_ok_wc a8 o mx1 (show o.val < 10 by omega) ha9
+      have ha12e := array_update_ok_wc a11 o mn2 (show o.val < 10 by omega) ha12
+      have ha15e := array_update_ok_wc a14 o mx2 (show o.val < 10 by omega) ha15
       refine ⟨by scalar_tac, rfl, fun q hq o' ho' i hi hbit => ?_⟩
       have hmn_fin := hfb4p.2 a12
       have hmx_fin := hfb5p.2 a15
@@ -446,8 +446,8 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
         try simp only [Std.Array.set_val_eq, z0, z1, z2]
         by_cases heq : o' = o.val
         · subst heq
-          rw [gs_self _ _ _ (by rw [a.property]; show o.val < 8; omega),
-            gs_self _ _ _ (by rw [a2.property]; show o.val < 8; omega)]
+          rw [gs_self _ _ _ (by rw [a.property]; show o.val < 10; omega),
+            gs_self _ _ _ (by rw [a2.property]; show o.val < 10; omega)]
           rw [hobe] at hs0; exact hs0 i hi hbit
         · rw [gs_ne _ _ _ _ heq, gs_ne _ _ _ _ heq, hfb0p.1, hfb1p.1]
           exact hbox 0 (by decide) o' (by scalar_tac) i hi hbit
@@ -457,8 +457,8 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
         try simp only [Std.Array.set_val_eq, z0, z1, z2]
         by_cases heq : o' = o.val
         · subst heq
-          rw [gs_self _ _ _ (by rw [a5.property]; show o.val < 8; omega),
-            gs_self _ _ _ (by rw [a8.property]; show o.val < 8; omega)]
+          rw [gs_self _ _ _ (by rw [a5.property]; show o.val < 10; omega),
+            gs_self _ _ _ (by rw [a8.property]; show o.val < 10; omega)]
           rw [hobe] at hs1; exact hs1 i hi hbit
         · rw [gs_ne _ _ _ _ heq, gs_ne _ _ _ _ heq, hfb2p.1, hfb3p.1,
             hfb0p.2 a1, hfb1p.2 a3]
@@ -471,8 +471,8 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
         try simp only [Std.Array.set_val_eq, z0, z1, z2]
         by_cases heq : o' = o.val
         · subst heq
-          rw [gs_self _ _ _ (by rw [a11.property]; show o.val < 8; omega),
-            gs_self _ _ _ (by rw [a14.property]; show o.val < 8; omega)]
+          rw [gs_self _ _ _ (by rw [a11.property]; show o.val < 10; omega),
+            gs_self _ _ _ (by rw [a14.property]; show o.val < 10; omega)]
           rw [hobe] at hs2; exact hs2 i hi hbit
         · rw [gs_ne _ _ _ _ heq, gs_ne _ _ _ _ heq, hfb4p.1, hfb5p.1,
             hfb2p.2 a6, hfb3p.2 a9, hfb0p.2 a1, hfb1p.2 a3]
@@ -597,10 +597,10 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
         have hf : rem.val.testBit tz'.val = false :=
           Nat.testBit_eq_false_of_lt (lt_of_lt_of_le hrm_lt_pow (Nat.pow_le_pow_right (by omega) (by omega)))
         rw [hrem_bit] at hf; cases hf
-      have hrm_lt64 : rem.val < 64 := lt_of_lt_of_le hrm_lt_pow (by
+      have hrm_lt64 : rem.val < 1024 := lt_of_lt_of_le hrm_lt_pow (by
         have : 2 ^ s2.gw.w_k.val ≤ 2 ^ 6 := Nat.pow_le_pow_right (by omega) (by omega)
         omega)
-      have htz_lt8 : tz'.val < 8 := by omega
+      have htz_lt8 : tz'.val < 10 := by omega
       have hr0_lt : (rem &&& rm1).val < rem.val :=
         (usize_clear_lsb_of_low rem rm1 tz' (by omega) hrm1v htz_bit htz_low).1
       have hfb0p := array_index_mut_ok_wc v1 0#usize (by decide) hfb0
@@ -619,22 +619,22 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       have hi10v := imin_val_wc hi10; have hi13v := imax_val_wc hi13
       have hi16v := imin_val_wc hi16; have hi19v := imax_val_wc hi19
       have hi3e : i3 = (s2.gw.wc_bmx.val[0]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a1 _ (by rw [ho_v]; show tz'.val < 8; omega) hi3, array_index_ok_wc s2.gw.wc_bmx 0#usize (by decide) ha1, ho_v]
+        rw [array_index_ok_wc a1 _ (by rw [ho_v]; show tz'.val < 10; omega) hi3, array_index_ok_wc s2.gw.wc_bmx 0#usize (by decide) ha1, ho_v]
         rfl
       have hi6e : i6 = (s2.gw.wc_bmn.val[0]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a5 _ (by rw [ho_v]; show tz'.val < 8; omega) hi6, array_index_ok_wc s2.gw.wc_bmn 0#usize (by decide) ha5, ho_v]
+        rw [array_index_ok_wc a5 _ (by rw [ho_v]; show tz'.val < 10; omega) hi6, array_index_ok_wc s2.gw.wc_bmn 0#usize (by decide) ha5, ho_v]
         rfl
       have hi9e : i9 = (s2.gw.wc_bmx.val[1]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a10 _ (by rw [ho_v]; show tz'.val < 8; omega) hi9, array_index_ok_wc s2.gw.wc_bmx 1#usize (by decide) ha10, ho_v]
+        rw [array_index_ok_wc a10 _ (by rw [ho_v]; show tz'.val < 10; omega) hi9, array_index_ok_wc s2.gw.wc_bmx 1#usize (by decide) ha10, ho_v]
         rfl
       have hi12e : i12 = (s2.gw.wc_bmn.val[1]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a15 _ (by rw [ho_v]; show tz'.val < 8; omega) hi12, array_index_ok_wc s2.gw.wc_bmn 1#usize (by decide) ha15, ho_v]
+        rw [array_index_ok_wc a15 _ (by rw [ho_v]; show tz'.val < 10; omega) hi12, array_index_ok_wc s2.gw.wc_bmn 1#usize (by decide) ha15, ho_v]
         rfl
       have hi15e : i15 = (s2.gw.wc_bmx.val[2]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a20 _ (by rw [ho_v]; show tz'.val < 8; omega) hi15, array_index_ok_wc s2.gw.wc_bmx 2#usize (by decide) ha20, ho_v]
+        rw [array_index_ok_wc a20 _ (by rw [ho_v]; show tz'.val < 10; omega) hi15, array_index_ok_wc s2.gw.wc_bmx 2#usize (by decide) ha20, ho_v]
         rfl
       have hi18e : i18 = (s2.gw.wc_bmn.val[2]!).val[tz'.val]! := by
-        rw [array_index_ok_wc a25 _ (by rw [ho_v]; show tz'.val < 8; omega) hi18, array_index_ok_wc s2.gw.wc_bmn 2#usize (by decide) ha25, ho_v]
+        rw [array_index_ok_wc a25 _ (by rw [ho_v]; show tz'.val < 10; omega) hi18, array_index_ok_wc s2.gw.wc_bmn 2#usize (by decide) ha25, ho_v]
         rfl
       have hr0v : (rem &&& rm1).val = rem.val &&& rm1.val := by
         show (rem &&& rm1).bv.toNat = rem.bv.toNat &&& rm1.bv.toNat
@@ -649,30 +649,30 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
       have z1 : (1#usize).val = 1 := rfl
       have z2 : (2#usize).val = 2 := rfl
       have hi2e : i2 = (v1.val[0]!).val[(rem &&& rm1).val]! := by
-        rw [array_index_ok_wc a (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi2,
+        rw [array_index_ok_wc a (rem &&& rm1) (by show (rem &&& rm1).val < 1024; omega) hi2,
           array_index_ok_wc v1 0#usize (by decide) ha]
         rfl
       have hi5e : i5 = (v2.val[0]!).val[(rem &&& rm1).val]! := by
-        rw [array_index_ok_wc a4 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi5,
+        rw [array_index_ok_wc a4 (rem &&& rm1) (by show (rem &&& rm1).val < 1024; omega) hi5,
           array_index_ok_wc v2 0#usize (by decide) ha4]
         rfl
       have hi8e : i8 = (v1.val[1]!).val[(rem &&& rm1).val]! := by
-        rw [array_index_ok_wc a9 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi8,
+        rw [array_index_ok_wc a9 (rem &&& rm1) (by show (rem &&& rm1).val < 1024; omega) hi8,
           array_index_ok_wc (fb0 a3) 1#usize (by decide) ha9, hfb0p.2 a3]
         simp only [Std.Array.set_val_eq, z0, z1, z2]
         simp (disch := first | decide | omega) only [gs_ne]
       have hi11e : i11 = (v2.val[1]!).val[(rem &&& rm1).val]! := by
-        rw [array_index_ok_wc a14 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi11,
+        rw [array_index_ok_wc a14 (rem &&& rm1) (by show (rem &&& rm1).val < 1024; omega) hi11,
           array_index_ok_wc (fb1 a7) 1#usize (by decide) ha14, hfb1p.2 a7]
         simp only [Std.Array.set_val_eq, z0, z1, z2]
         simp (disch := first | decide | omega) only [gs_ne]
       have hi14e : i14 = (v1.val[2]!).val[(rem &&& rm1).val]! := by
-        rw [array_index_ok_wc a19 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi14,
+        rw [array_index_ok_wc a19 (rem &&& rm1) (by show (rem &&& rm1).val < 1024; omega) hi14,
           array_index_ok_wc (fb2 a12) 2#usize (by decide) ha19, hfb2p.2 a12, hfb0p.2 a3]
         simp only [Std.Array.set_val_eq, z0, z1, z2]
         simp (disch := first | decide | omega) only [gs_ne]
       have hi17e : i17 = (v2.val[2]!).val[(rem &&& rm1).val]! := by
-        rw [array_index_ok_wc a24 (rem &&& rm1) (by show (rem &&& rm1).val < 64; omega) hi17,
+        rw [array_index_ok_wc a24 (rem &&& rm1) (by show (rem &&& rm1).val < 1024; omega) hi17,
           array_index_ok_wc (fb3 a17) 2#usize (by decide) ha24, hfb3p.2 a17, hfb1p.2 a7]
         simp only [Std.Array.set_val_eq, z0, z1, z2]
         simp (disch := first | decide | omega) only [gs_ne]
@@ -727,8 +727,8 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
           rcases (show q = 0 ∨ q = 1 ∨ q = 2 by omega) with rfl | rfl | rfl
           · rw [arr3_get0, arr3_get0, ha3e, ha7e]
             simp only [Std.Array.set_val_eq]
-            rw [gs_self _ _ _ (by show rem.val < a2.val.length; rw [a2.property]; show rem.val < 64; omega),
-              gs_self _ _ _ (by show rem.val < a6.val.length; rw [a6.property]; show rem.val < 64; omega)]
+            rw [gs_self _ _ _ (by show rem.val < a2.val.length; rw [a2.property]; show rem.val < 1024; omega),
+              gs_self _ _ _ (by show rem.val < a6.val.length; rw [a6.property]; show rem.val < 1024; omega)]
             refine ⟨step_lo s2 0 s2.gw.w_k.val rem.val (rem &&& rm1).val tz'.val i2.val i3.val i4.val hi4v
               hlt_k hrem_bit
               (fun i hi hb => by rw [hi3e]; exact (hbox2 0 (by decide) tz'.val hlt_k i hi hb).2)
@@ -743,8 +743,8 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
               hsub⟩
           · rw [arr3_get1, arr3_get1, ha12e, ha17e]
             simp only [Std.Array.set_val_eq]
-            rw [gs_self _ _ _ (by show rem.val < a11.val.length; rw [a11.property]; show rem.val < 64; omega),
-              gs_self _ _ _ (by show rem.val < a16.val.length; rw [a16.property]; show rem.val < 64; omega)]
+            rw [gs_self _ _ _ (by show rem.val < a11.val.length; rw [a11.property]; show rem.val < 1024; omega),
+              gs_self _ _ _ (by show rem.val < a16.val.length; rw [a16.property]; show rem.val < 1024; omega)]
             refine ⟨step_lo s2 1 s2.gw.w_k.val rem.val (rem &&& rm1).val tz'.val i8.val i9.val i10.val hi10v
               hlt_k hrem_bit
               (fun i hi hb => by rw [hi9e]; exact (hbox2 1 (by decide) tz'.val hlt_k i hi hb).2)
@@ -759,8 +759,8 @@ theorem wc_prep_spec_uncond (s : u2rs.search.Search)
               hsub⟩
           · rw [arr3_get2, arr3_get2, ha22e, ha27e]
             simp only [Std.Array.set_val_eq]
-            rw [gs_self _ _ _ (by show rem.val < a21.val.length; rw [a21.property]; show rem.val < 64; omega),
-              gs_self _ _ _ (by show rem.val < a26.val.length; rw [a26.property]; show rem.val < 64; omega)]
+            rw [gs_self _ _ _ (by show rem.val < a21.val.length; rw [a21.property]; show rem.val < 1024; omega),
+              gs_self _ _ _ (by show rem.val < a26.val.length; rw [a26.property]; show rem.val < 1024; omega)]
             refine ⟨step_lo s2 2 s2.gw.w_k.val rem.val (rem &&& rm1).val tz'.val i14.val i15.val i16.val hi16v
               hlt_k hrem_bit
               (fun i hi hb => by rw [hi15e]; exact (hbox2 2 (by decide) tz'.val hlt_k i hi hb).2)
