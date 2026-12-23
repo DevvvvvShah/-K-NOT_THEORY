@@ -192,7 +192,7 @@ function facts(a, tel, typical) {
     const bits = [`${tel.vmsDone}/${tel.vmsTotal} VMs reported`];
     if (tel.tasksDone > 0) bits.push(`${tel.tasksDone.toLocaleString('en')} tasks done`);
     if (tel.nodesDone > 0) bits.push(`${big(tel.nodesDone)} nodes`);
-    if (tel.mnodesPerSec > 0) bits.push(`${tel.mnodesPerSec.toFixed(1)} Mnodes/s`);
+    if (tel.mnodesPerSec > 0) bits.push(`${Math.round(tel.mnodesPerSec * 1000)} Knodes/s`);
     if (tel.isEstimate && tel.stage === 2) bits.push('first 30m checkpoints in flight');
     return el('p', { class: 'c-facts' }, bits.join(' · '));
   }
@@ -481,7 +481,7 @@ function drawCampaign() {
     el('span', { class: 'wu' },
       pl(r.tasks, unit),
       r.mnodes_per_sec > 0
-        ? el('small', {}, `${r.mnodes_per_sec.toFixed(1)} Mnodes/s · ${r.pct.toFixed(1)}%`)
+        ? el('small', {}, `${Math.round(r.mnodes_per_sec * 1000)} Knodes/s · ${r.pct.toFixed(1)}%`)
         : (r.nodes > 0 ? el('small', {}, `${big(r.nodes)} nodes`) : '')))));
   if (!lb.length) $('credit').append(el('li', { class: 'note' }, rangeMode ? 'No tasks verified yet — Sprint 1 is in progress.' : 'No work unit is recorded yet.'));
 

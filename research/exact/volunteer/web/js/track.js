@@ -221,7 +221,7 @@ export class RaceTrack {
         const detail = tel.isRange
           ? `${tel.vmsDone}/${tel.vmsTotal} VMs · ${tel.tasksDone.toLocaleString('en')}/${tel.tasksTotal.toLocaleString('en')} tasks`
           : `${Object.values(a.parts || {}).filter(p => p.state === 'done').length}/${Object.keys(a.parts || {}).length} parts`;
-        const speed = tel.mnodesPerSec > 0 ? ` · ${tel.mnodesPerSec.toFixed(1)} Mnodes/s` : '';
+        const speed = tel.mnodesPerSec > 0 ? ` · ${Math.round(tel.mnodesPerSec * 1000)} Knodes/s` : '';
         const nodes = tel.nodesDone > 0 ? ` · ${big(tel.nodesDone)} nodes` : '';
         this.tooltip.innerHTML = '';
         const head = document.createElement('div');
@@ -495,7 +495,7 @@ export class RaceTrack {
             : `${Math.round(r.tel.computeFrac * 100)}%`)
         : (r.tel.stage >= 0 ? TRACK_GATES[r.tel.stage].label : r.a.state);
 
-      const speedText = r.tel.mnodesPerSec > 0 ? ` · ${r.tel.mnodesPerSec.toFixed(1)}M/s` : '';
+      const speedText = r.tel.mnodesPerSec > 0 ? ` · ${Math.round(r.tel.mnodesPerSec * 1000)}K/s` : '';
       const labelMain = r.a.owner;
       const labelSub = `${pctText}${speedText}`;
 
