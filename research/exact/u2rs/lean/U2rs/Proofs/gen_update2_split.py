@@ -15,6 +15,12 @@ end = next(i for i in range(tail_at, len(body)) if body[i] == ' ' * ind + 'else 
 def shift(lines, by): return [l[by:] if l[:by].strip() == '' else l for l in lines]
 tail = shift(body[tail_at:end], len(body[tail_at]) - len(body[tail_at].lstrip()) - 2)
 call = 'upd2Tail self4 side li t nn4 r1'
+# the tail after `upd_lib`: inside `if ok5 then ...`, up to the final `else ok (false, self5)`
+lib = next(i for i, l in enumerate(tail) if 'search.Search.upd_lib ' in l)
+ok5 = next(i for i in range(lib, len(tail)) if tail[i].strip() == 'if ok5')
+t_ind = len(tail[ok5]) - len(tail[ok5].lstrip())
+t_end = next(i for i in range(len(tail) - 1, ok5, -1) if tail[i] == ' ' * t_ind + 'else ok (false, self5)')
+tail0 = shift(tail[ok5 + 2:t_end], len(tail[ok5 + 2]) - len(tail[ok5 + 2].lstrip()) - 2)
 pad = body[tail_at][:len(body[tail_at]) - len(body[tail_at].lstrip())]
 mid = body[lt:tail_at] + [pad + call] + body[end:]
 mid = shift(mid, len(body[lt]) - len(body[lt].lstrip()) - 2)
@@ -36,10 +42,17 @@ namespace U2rs
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
 
+/-- the part of `update2` after the library stage -/
+def upd2Tail0 (self5 : search.Search) (t nn5 : Std.Usize) (r1 : Std.I32) : Result (Bool × search.Search) := do
+''' + '\n'.join(tail0) + '''
+
 /-- the part of `update2` after the tau stage -/
 def upd2Tail (self4 : search.Search) (side li : Std.I32) (t nn4 : Std.Usize) (r1 : Std.I32) :
     Result (Bool × search.Search) := do
-''' + '\n'.join(tail) + '''
+  let ((ok5, nn5), self5) ← search.Search.upd_lib self4 side li t nn4
+  if ok5
+  then upd2Tail0 self5 t nn5 r1
+  else ok (false, self5)
 
 /-- `update2` with its tail replaced by `upd2Tail` -/
 def update2Split

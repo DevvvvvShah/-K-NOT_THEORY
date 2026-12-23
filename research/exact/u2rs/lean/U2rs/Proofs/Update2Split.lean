@@ -13,74 +13,47 @@ namespace U2rs
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
 
-/-- the part of `update2` after the tau stage -/
-def upd2Tail (self4 : search.Search) (side li : Std.I32) (t nn4 : Std.Usize) (r1 : Std.I32) :
-    Result (Bool × search.Search) := do
-  let ((ok5, nn5), self5) ← search.Search.upd_lib self4 side li t nn4
-  if ok5
+/-- the part of `update2` after the library stage -/
+def upd2Tail0 (self5 : search.Search) (t nn5 : Std.Usize) (r1 : Std.I32) : Result (Bool × search.Search) := do
+  let a1 ← Array.update self5.npend t nn5
+  let b ←
+    search.Search.obs_fine_from { self5 with npend := a1 } t 0#usize
+      nn5 r1
+  if b
   then
-    let a1 ← Array.update self5.npend t nn5
-    let b ←
-      search.Search.obs_fine_from { self5 with npend := a1 } t 0#usize
-        nn5 r1
-    if b
+    if self5.c.aot
     then
-      if self5.c.aot
+      let (b1, self6) ←
+        search.Search.aot_ok { self5 with npend := a1 } t nn5
+      if b1
       then
-        let (b1, self6) ←
-          search.Search.aot_ok { self5 with npend := a1 } t nn5
-        if b1
+        let (_, index_mut_back) ←
+          Array.index_mut_usize self6.nwit t
+        if self6.c.tour
         then
-          let (_, index_mut_back) ←
-            Array.index_mut_usize self6.nwit t
-          if self6.c.tour
+          if nn5 >= 2#usize
           then
-            if nn5 >= 2#usize
+            let a2 := index_mut_back 0#usize
+            let (b2, self7) ←
+              search.Search.tour_ok { self6 with nwit := a2 } t
+                self6.hd t nn5 r1
+            if b2
             then
-              let a2 := index_mut_back 0#usize
-              let (b2, self7) ←
-                search.Search.tour_ok { self6 with nwit := a2 } t
-                  self6.hd t nn5 r1
-              if b2
+              if self7.c.walk
               then
-                if self7.c.walk
+                if r1 >= self7.c.walk_lo
                 then
-                  if r1 >= self7.c.walk_lo
+                  if r1 <= self7.c.walk_hi
                   then
-                    if r1 <= self7.c.walk_hi
-                    then
-                      let (b3, self8) ←
-                        gw3.Search.gwalk3 self7 r1 t nn5
-                      if b3
-                      then ok (false, self8)
-                      else ok (true, self8)
-                    else ok (true, self7)
+                    let (b3, self8) ←
+                      gw3.Search.gwalk3 self7 r1 t nn5
+                    if b3
+                    then ok (false, self8)
+                    else ok (true, self8)
                   else ok (true, self7)
                 else ok (true, self7)
-              else ok (false, self7)
-            else
-              if self6.c.walk
-              then
-                if r1 >= self6.c.walk_lo
-                then
-                  if r1 <= self6.c.walk_hi
-                  then
-                    let a2 := index_mut_back 0#usize
-                    let (b2, self7) ←
-                      gw3.Search.gwalk3 { self6 with nwit := a2 } r1 t
-                        nn5
-                    if b2
-                    then ok (false, self7)
-                    else ok (true, self7)
-                  else
-                    let a2 := index_mut_back 0#usize
-                    ok (true, { self6 with nwit := a2 })
-                else
-                  let a2 := index_mut_back 0#usize
-                  ok (true, { self6 with nwit := a2 })
-              else
-                let a2 := index_mut_back 0#usize
-                ok (true, { self6 with nwit := a2 })
+              else ok (true, self7)
+            else ok (false, self7)
           else
             if self6.c.walk
             then
@@ -104,58 +77,58 @@ def upd2Tail (self4 : search.Search) (side li : Std.I32) (t nn4 : Std.Usize) (r1
             else
               let a2 := index_mut_back 0#usize
               ok (true, { self6 with nwit := a2 })
-        else ok (false, self6)
-      else
-        let (_, index_mut_back) ← Array.index_mut_usize self5.nwit t
-        if self5.c.tour
-        then
-          if nn5 >= 2#usize
+        else
+          if self6.c.walk
           then
-            let a2 := index_mut_back 0#usize
-            let (b1, self6) ←
-              search.Search.tour_ok
-                { self5 with npend := a1, nwit := a2 } t self5.hd t nn5
-                r1
-            if b1
+            if r1 >= self6.c.walk_lo
             then
-              if self6.c.walk
+              if r1 <= self6.c.walk_hi
               then
-                if r1 >= self6.c.walk_lo
-                then
-                  if r1 <= self6.c.walk_hi
-                  then
-                    let (b2, self7) ←
-                      gw3.Search.gwalk3 self6 r1 t nn5
-                    if b2
-                    then ok (false, self7)
-                    else ok (true, self7)
-                  else ok (true, self6)
-                else ok (true, self6)
-              else ok (true, self6)
-            else ok (false, self6)
-          else
-            if self5.c.walk
-            then
-              if r1 >= self5.c.walk_lo
-              then
-                if r1 <= self5.c.walk_hi
-                then
-                  let a2 := index_mut_back 0#usize
-                  let (b1, self6) ←
-                    gw3.Search.gwalk3
-                      { self5 with npend := a1, nwit := a2 } r1 t nn5
-                  if b1
-                  then ok (false, self6)
-                  else ok (true, self6)
-                else
-                  let a2 := index_mut_back 0#usize
-                  ok (true, { self5 with npend := a1, nwit := a2 })
+                let a2 := index_mut_back 0#usize
+                let (b2, self7) ←
+                  gw3.Search.gwalk3 { self6 with nwit := a2 } r1 t
+                    nn5
+                if b2
+                then ok (false, self7)
+                else ok (true, self7)
               else
                 let a2 := index_mut_back 0#usize
-                ok (true, { self5 with npend := a1, nwit := a2 })
+                ok (true, { self6 with nwit := a2 })
             else
               let a2 := index_mut_back 0#usize
-              ok (true, { self5 with npend := a1, nwit := a2 })
+              ok (true, { self6 with nwit := a2 })
+          else
+            let a2 := index_mut_back 0#usize
+            ok (true, { self6 with nwit := a2 })
+      else ok (false, self6)
+    else
+      let (_, index_mut_back) ← Array.index_mut_usize self5.nwit t
+      if self5.c.tour
+      then
+        if nn5 >= 2#usize
+        then
+          let a2 := index_mut_back 0#usize
+          let (b1, self6) ←
+            search.Search.tour_ok
+              { self5 with npend := a1, nwit := a2 } t self5.hd t nn5
+              r1
+          if b1
+          then
+            if self6.c.walk
+            then
+              if r1 >= self6.c.walk_lo
+              then
+                if r1 <= self6.c.walk_hi
+                then
+                  let (b2, self7) ←
+                    gw3.Search.gwalk3 self6 r1 t nn5
+                  if b2
+                  then ok (false, self7)
+                  else ok (true, self7)
+                else ok (true, self6)
+              else ok (true, self6)
+            else ok (true, self6)
+          else ok (false, self6)
         else
           if self5.c.walk
           then
@@ -179,7 +152,37 @@ def upd2Tail (self4 : search.Search) (side li : Std.I32) (t nn4 : Std.Usize) (r1
           else
             let a2 := index_mut_back 0#usize
             ok (true, { self5 with npend := a1, nwit := a2 })
-    else ok (false, { self5 with npend := a1 })
+      else
+        if self5.c.walk
+        then
+          if r1 >= self5.c.walk_lo
+          then
+            if r1 <= self5.c.walk_hi
+            then
+              let a2 := index_mut_back 0#usize
+              let (b1, self6) ←
+                gw3.Search.gwalk3
+                  { self5 with npend := a1, nwit := a2 } r1 t nn5
+              if b1
+              then ok (false, self6)
+              else ok (true, self6)
+            else
+              let a2 := index_mut_back 0#usize
+              ok (true, { self5 with npend := a1, nwit := a2 })
+          else
+            let a2 := index_mut_back 0#usize
+            ok (true, { self5 with npend := a1, nwit := a2 })
+        else
+          let a2 := index_mut_back 0#usize
+          ok (true, { self5 with npend := a1, nwit := a2 })
+  else ok (false, { self5 with npend := a1 })
+
+/-- the part of `update2` after the tau stage -/
+def upd2Tail (self4 : search.Search) (side li : Std.I32) (t nn4 : Std.Usize) (r1 : Std.I32) :
+    Result (Bool × search.Search) := do
+  let ((ok5, nn5), self5) ← search.Search.upd_lib self4 side li t nn4
+  if ok5
+  then upd2Tail0 self5 t nn5 r1
   else ok (false, self5)
 
 /-- `update2` with its tail replaced by `upd2Tail` -/

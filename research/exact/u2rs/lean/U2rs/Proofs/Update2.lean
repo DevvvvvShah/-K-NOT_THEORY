@@ -845,9 +845,16 @@ def WalkHyp (s : Srch) (t : Std.Usize) (r1 : Std.I32) (P2 : List (List Nat))
 /-! ## 6. Tail (`upd2Tail_spec`), middle (`upd2Mid`), and full `update2` specs -/
 
 set_option maxHeartbeats 800000 in
+/-- With `-lib` off the library stage returns the node unchanged. -/
+theorem upd_lib_off (s : Srch) (side li : Std.I32) (t nn : Std.Usize) (h : s.c.lib = false) :
+    u2rs.search.Search.upd_lib s side li t nn = ok ((true, nn), s) := by
+  unfold u2rs.search.Search.upd_lib
+  simp [h]
+
 /-- Specification of `upd2Tail` (everything after the tau stage: `npend[t] := nn4`,
 `obs_fine_from`, optional `aot_ok`, `nwit[t] := 0`, `-notour`, optional `gwalk3`). -/
-theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
+theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usize) (r1 : Std.I32)
+    (hlib : self4.c.lib = false)
     (P2 : List (List Nat)) (AotP : Srch → Prop)
     (ht58 : t.val < 58) (hnn4 : nn4.val ≤ 224) (htour : self4.c.tour = false)
     (hI4 : Inv self4) (hFr4 : Update2Frame s_orig self4 t.val)
@@ -857,12 +864,16 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
     (hFine : FineHyp s_orig t r1 P2)
     (hAot : AotHyp s_orig t P2 AotP)
     (hWalk : WalkHyp s_orig t r1 P2 AotP) :
-    upd2Tail self4 t nn4 r1 ⦃ p =>
+    upd2Tail self4 side li t nn4 r1 ⦃ p =>
       p.1 = true ∧ Inv p.2 ∧ Update2Frame s_orig p.2 t.val ∧
       p.2.npend.val[t.val]! = nn4 ∧
       PendRel p.2.obs p.2.pend t.val nn4.val P2 ∧
       PendLtNobs p.2.pend t.val nn4.val p.2.nobs.val ⦄ := by
   unfold upd2Tail
+  rw [upd_lib_off self4 side li t nn4 hlib]
+  simp only [bind_ok]
+  show upd2Tail0 self4 t nn4 r1 ⦃ _ ⦄
+  unfold upd2Tail0
   step as ⟨a1, ha1⟩
   have ha1_t : a1.val[t.val]! = nn4 := by
     rw [ha1, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega), if_pos rfl]
@@ -1059,7 +1070,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (t nn4 : Std.Usize) (r1 : Std.I32)
 set_option maxHeartbeats 800000 in
 /-- Middle stage of `update2` on the head side (side 0): `lt` -> `upd_curtain_head` ->
 `upd_psi_head` -> `upd_crank_off` -> `upd_tau_off` -> `upd2Tail_spec`. -/
-theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
+theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (hlib : s.c.lib = false) (st : L42.St) (occ : _root_.Array Bool)
     (nx d : Nat) (P_filt P1 P2 : List (List Nat))
     (li nxr ofa ola r1 : Std.I32) (t nn : Std.Usize)
     (a : Std.Array Bool 58#usize) (v : alloc.vec.Vec (Std.Array Std.I32 224#usize))
@@ -1171,7 +1182,7 @@ theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
   rintro _ rfl
   apply WP.spec_bind (upd_tau_off self2 t r1 nn2 (by rw [hFr2.c]; exact htau))
   rintro _ rfl
-  refine WP.spec_mono (upd2Tail_spec s self2 t nn2 r1 P2 AotP (by omega) hnn2_le
+  refine WP.spec_mono (upd2Tail_spec s self2 0#i32 li t nn2 r1 (by rw [hFr2.c]; exact hlib) P2 AotP (by omega) hnn2_le
     (by rw [hFr2.c]; exact htour) hI2 hFr2 hPR2 hLt2 hAotP_nwit hFine hAot hWalk) ?_
   rintro p ⟨hp1, hpI, hpFr, hpnp, hpPR, hpLt⟩
   refine ⟨hp1, hpI, hpFr, rfl, ?_, ?_, ?_⟩
@@ -1182,7 +1193,7 @@ theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
 set_option maxHeartbeats 800000 in
 /-- Middle stage of `update2` on the tail side (side 1): `lt` -> `upd_curtain_tail` ->
 `upd_psi_tail` -> `upd_crank_off` -> `upd_tau_off` -> `upd2Tail_spec`. -/
-theorem upd2Mid_tail_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
+theorem upd2Mid_tail_spec (s : Srch) (hI : Inv s) (hlib : s.c.lib = false) (st : L42.St) (occ : _root_.Array Bool)
     (nx d : Nat) (P_filt P1 P2 : List (List Nat))
     (li nxr ofa ola r1 : Std.I32) (t nn : Std.Usize)
     (a : Std.Array Bool 58#usize) (v : alloc.vec.Vec (Std.Array Std.I32 224#usize))
@@ -1293,7 +1304,7 @@ theorem upd2Mid_tail_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
   rintro _ rfl
   apply WP.spec_bind (upd_tau_off self2 t r1 nn2 (by rw [hFr2.c]; exact htau))
   rintro _ rfl
-  refine WP.spec_mono (upd2Tail_spec s self2 t nn2 r1 P2 AotP (by omega) hnn2_le
+  refine WP.spec_mono (upd2Tail_spec s self2 1#i32 li t nn2 r1 (by rw [hFr2.c]; exact hlib) P2 AotP (by omega) hnn2_le
     (by rw [hFr2.c]; exact htour) hI2 hFr2 hPR2 hLt2 hAotP_nwit hFine hAot hWalk) ?_
   rintro p ⟨hp1, hpI, hpFr, hpnp, hpPR, hpLt⟩
   refine ⟨hp1, hpI, hpFr, ?_, ?_, ?_⟩
@@ -1302,7 +1313,7 @@ theorem upd2Mid_tail_spec (s : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Ar
   · rw [hpnp]; exact hpLt
 
 /-- Full WP specification of `update2` on the head side (side 0). -/
-theorem update2_head_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
+theorem update2_head_spec (s s_pre : Srch) (hI : Inv s) (hlib : s.c.lib = false) (st : L42.St) (occ : _root_.Array Bool)
     (nx d : Nat) (P0 P_filt P1 P2 : List (List Nat))
     (li nxr ofa ola r1 : Std.I32) (AotP : Srch → Prop)
     (hd6 : d < 6) (hli : li.val = st.H) (hnx : nxr.val = nx) (hnx_lt : nx < 131072)
@@ -1417,7 +1428,7 @@ theorem update2_head_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _ro
     have hno_r : no.val + 2 ≤ 224 := by rw [hno_eq]; exact hno_room
     exact Nat.le_trans (Nat.add_le_add_right hnn_le 2) hno_r
   have hla := laOk_to_hla hLa_pre hd6 hola
-  refine WP.spec_mono (upd2Mid_head_spec s hI st occ nx d P_filt P1 P2 li nxr ofa ola r1 t nn a v
+  refine WP.spec_mono (upd2Mid_head_spec s hI hlib st occ nx d P_filt P1 P2 li nxr ofa ola r1 t nn a v
     AotP hd6 hli hnx hnh hnt hHT htv hlb_new hbL hbV hlet hsm hpos hcor hnxp hocc halw hla
     hv_len hv_old (by omega) hnobs_room hnn_room hPR_mid hLt_mid hcurt hpsi hcrank htau htour
     hAotP_nwit (hFine t htv) (hAot t htv) (hWalk t htv)) ?_
@@ -1426,7 +1437,7 @@ theorem update2_head_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _ro
   exact ⟨hp1, hpI, hpFr, hpnp, hpPR, hpLt⟩
 
 /-- Full WP specification of `update2` on the tail side (side 1). -/
-theorem update2_tail_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
+theorem update2_tail_spec (s s_pre : Srch) (hI : Inv s) (hlib : s.c.lib = false) (st : L42.St) (occ : _root_.Array Bool)
     (nx d : Nat) (P0 P_filt P1 P2 : List (List Nat))
     (li nxr ofa ola r1 : Std.I32) (AotP : Srch → Prop)
     (hd6 : d < 6) (hli : li.val = -((st.T : Int) + 1)) (hnx : nxr.val = nx) (hnx_lt : nx < 131072)
@@ -1541,7 +1552,7 @@ theorem update2_tail_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _ro
     have hno_r : no.val + 2 ≤ 224 := by rw [hno_eq]; exact hno_room
     exact Nat.le_trans (Nat.add_le_add_right hnn_le 2) hno_r
   have hla := faOk_to_hla hFa_pre hd6 hofa
-  refine WP.spec_mono (upd2Mid_tail_spec s hI st occ nx d P_filt P1 P2 li nxr ofa ola r1 t nn a v
+  refine WP.spec_mono (upd2Mid_tail_spec s hI hlib st occ nx d P_filt P1 P2 li nxr ofa ola r1 t nn a v
     AotP hd6 hli hnx hnh hnt hHT htv hlb_new hfL hfV hlet hsm hpos hcor hnxp hocc halw hla
     hv_len hv_old (by omega) hnobs_room hnn_room hPR_mid hLt_mid hcurt hpsi hcrank htau htour
     hAotP_nwit (hFine t htv) (hAot t htv) (hWalk t htv)) ?_
@@ -1551,7 +1562,7 @@ theorem update2_tail_spec (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _ro
 
 /-- Main Surface A theorem (head side): returns `ok (true, s2)` with `Inv s2`,
 `Update2Frame s s2 (st.H + st.T + 1)`, `PendRel`, and `PendLtNobs`. -/
-theorem update2_head (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
+theorem update2_head (s s_pre : Srch) (hI : Inv s) (hlib : s.c.lib = false) (st : L42.St) (occ : _root_.Array Bool)
     (nx d : Nat) (P0 P_filt P1 P2 : List (List Nat))
     (li nxr ofa ola r1 : Std.I32) (AotP : Srch → Prop)
     (hd6 : d < 6) (hli : li.val = st.H) (hnx : nxr.val = nx) (hnx_lt : nx < 131072)
@@ -1588,7 +1599,7 @@ theorem update2_head (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.A
       PendRel s2.obs s2.pend (st.H + st.T + 1) (s2.npend.val[st.H + st.T + 1]!).val P2 ∧
       PendLtNobs s2.pend (st.H + st.T + 1) (s2.npend.val[st.H + st.T + 1]!).val s2.nobs.val := by
   obtain ⟨⟨b, s2⟩, hok, hb, hI2, hFr2, hnp2, hPR2, hLt2⟩ :=
-    wp_spec_to_exists (update2_head_spec s s_pre hI st occ nx d P0 P_filt P1 P2 li nxr ofa ola r1
+    wp_spec_to_exists (update2_head_spec s s_pre hI hlib st occ nx d P0 P_filt P1 P2 li nxr ofa ola r1
       AotP hd6 hli hnx hnx_lt hnh hnt hHT hlb_new hbL hbV hlet hsm hpos hcor hnxp hocc halw
       hLa_pre hola hpl hnobs_room hno_room hP0 hLt0 hfilt hcurt hpsi hcrank htau htour
       hAotP_nwit hFine hAot hWalk)
@@ -1597,7 +1608,7 @@ theorem update2_head (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.A
 
 /-- Main Surface A theorem (tail side): returns `ok (true, s2)` with `Inv s2`,
 `Update2Frame s s2 (st.H + st.T + 1)`, `PendRel`, and `PendLtNobs`. -/
-theorem update2_tail (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.Array Bool)
+theorem update2_tail (s s_pre : Srch) (hI : Inv s) (hlib : s.c.lib = false) (st : L42.St) (occ : _root_.Array Bool)
     (nx d : Nat) (P0 P_filt P1 P2 : List (List Nat))
     (li nxr ofa ola r1 : Std.I32) (AotP : Srch → Prop)
     (hd6 : d < 6) (hli : li.val = -((st.T : Int) + 1)) (hnx : nxr.val = nx) (hnx_lt : nx < 131072)
@@ -1634,7 +1645,7 @@ theorem update2_tail (s s_pre : Srch) (hI : Inv s) (st : L42.St) (occ : _root_.A
       PendRel s2.obs s2.pend (st.H + st.T + 1) (s2.npend.val[st.H + st.T + 1]!).val P2 ∧
       PendLtNobs s2.pend (st.H + st.T + 1) (s2.npend.val[st.H + st.T + 1]!).val s2.nobs.val := by
   obtain ⟨⟨b, s2⟩, hok, hb, hI2, hFr2, hnp2, hPR2, hLt2⟩ :=
-    wp_spec_to_exists (update2_tail_spec s s_pre hI st occ nx d P0 P_filt P1 P2 li nxr ofa ola r1
+    wp_spec_to_exists (update2_tail_spec s s_pre hI hlib st occ nx d P0 P_filt P1 P2 li nxr ofa ola r1
       AotP hd6 hli hnx hnx_lt hnh hnt hHT hlb_new hfL hfV hlet hsm hpos hcor hnxp hocc halw
       hFa_pre hofa hpl hnobs_room hno_room hP0 hLt0 hfilt hcurt hpsi hcrank htau htour
       hAotP_nwit hFine hAot hWalk)
