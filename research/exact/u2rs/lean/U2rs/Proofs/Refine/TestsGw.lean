@@ -140,17 +140,17 @@ theorem pre_any {s : Srch} {nx : Std.I32} {t : Std.Usize} {a v nn} (h0 : 0 ≤ s
 
 /-- the fields that the parts of `update2` before the walk keep -/
 def PreKeep (s s' : Srch) : Prop :=
-  (s'.c, s'.cinf, s'.nh, s'.nt, s'.gw) = (s.c, s.cinf, s.nh, s.nt, s.gw)
+  (s'.c, s'.cinf, s'.cobl, s'.nh, s'.nt, s'.gw) = (s.c, s.cinf, s.cobl, s.nh, s.nt, s.gw)
 
 theorem preKeep_cl (s : Srch) : Pre.Cl (PreKeep s) := by
   intro a b ha hb
   unfold Pre.H at hb
   unfold PreKeep at ha ⊢
   simp only [Prod.mk.injEq] at ha hb ⊢
-  obtain ⟨b1, -, -, b2, -, -, b3, b4, h⟩ := hb
-  refine ⟨b1.trans ha.1, b2.trans ha.2.1, b3.trans ha.2.2.1, b4.trans ha.2.2.2.1, ?_⟩
+  obtain ⟨b1, -, -, b2, bc, -, -, b3, b4, h⟩ := hb
+  refine ⟨b1.trans ha.1, b2.trans ha.2.1, bc.trans ha.2.2.1, b3.trans ha.2.2.2.1, b4.trans ha.2.2.2.2.1, ?_⟩
   have : b.gw = a.gw := by tauto
-  exact this.trans ha.2.2.2.2
+  exact this.trans ha.2.2.2.2.2
 
 theorem aot_keep {s0 x y : Srch} {t nn : Std.Usize} {b : Bool} (h : PreKeep s0 x)
     (hh : u2rs.search.Search.aot_ok x t nn = ok (b, y)) : PreKeep s0 y :=
@@ -180,7 +180,7 @@ theorem tail_any {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} (h
     have hk' := hk
     unfold PreKeep at hk'
     simp only [Prod.mk.injEq] at hk'
-    obtain ⟨k1, k2, k3, k4, k5⟩ := hk'
+    obtain ⟨k1, k2, kc, k3, k4, k5⟩ := hk'
     have hc5 : Campaign s5.c := by rw [k1]; exact hc
     change (if b1 = true then _ else ok (false, s5)) = _ at h
     cases b1 with
@@ -224,8 +224,9 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
   obtain ⟨-, q, o, l, u, x, sC, eC, hcase⟩ := tests_any hc h
   have gC : GwReach sC.gw := by rw [eC]; exact GwReach.cand q o l u hg
   have rC : ∀ j, wiRow sC.gw j = wiRow s.gw j := by intro j; rw [eC]; rfl
-  have fC : sC.c = s.c ∧ sC.cinf = s.cinf ∧ sC.nh = s.nh ∧ sC.nt = s.nt := by rw [eC]; exact ⟨rfl, rfl, rfl, rfl⟩
-  obtain ⟨c1, c2, c3, c4⟩ := fC
+  have fC : sC.c = s.c ∧ sC.cinf = s.cinf ∧ sC.cobl = s.cobl ∧ sC.nh = s.nh ∧ sC.nt = s.nt := by
+    rw [eC]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨c1, c2, cc, c3, c4⟩ := fC
   rcases hcase with ⟨-, rfl⟩ | ⟨r1, hu⟩
   · exact ⟨gC, fun j _ _ => rC j⟩
   · rw [update2_eq_pre] at hu
@@ -246,7 +247,7 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
     have fin0 : ∀ y : Srch, y.gw = s0.gw → GwReach y.gw ∧
         ∀ j : Nat, j < 58 → (j : Int) ≠ s.nh.val + s.nt.val → wiRow y.gw j = wiRow s.gw j := by
       intro y hy; rw [hy]; exact ⟨g0, r0⟩
-    have pk : ∀ y, PreKeep s0 y → y.c = s.c ∧ y.cinf = s.cinf ∧ y.nh = s.nh ∧ y.nt = s.nt ∧ y.gw = s0.gw := by
+    have pk : ∀ y, PreKeep s0 y → y.c = s.c ∧ y.cinf = s.cinf ∧ y.cobl = s.cobl ∧ y.nh = s.nh ∧ y.nt = s.nt ∧ y.gw = s0.gw := by
       intro y hy
       unfold PreKeep at hy
       simp only [Prod.mk.injEq] at hy
@@ -272,10 +273,10 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
         rw [if_neg (by decide)] at hu
         have h' := Aeneas.Std.Result.ok_injective hu
         rw [Prod.mk.injEq] at h'
-        rw [← h'.2]; exact fin0 s2 (pk s2 k2).2.2.2.2
+        rw [← h'.2]; exact fin0 s2 (pk s2 k2).2.2.2.2.2
       | true =>
         rw [if_pos rfl] at hu
-        obtain ⟨p1, p2, p3, p4, p5⟩ := pk s2 k2
+        obtain ⟨p1, p2, pc, p3, p4, p5⟩ := pk s2 k2
         have hc2 : Campaign s2.c := by rw [p1]; exact hc
         obtain ⟨y3, h3c, hu⟩ := ok_bind_inv hu
         have e3 := ok_post (upd_crank_off s2 side sv.li t1 nn2 e hc2.crank) h3c
@@ -291,9 +292,9 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
         · exact fin0 s' (hgw.trans p5)
         · unfold PreKeep at hk5
           simp only [Prod.mk.injEq] at hk5
-          obtain ⟨q1, q2, q3, q4, q5⟩ := hk5
+          obtain ⟨q1, q2, qc, q3, q4, q5⟩ := hk5
           have g5 : GwReach s5.gw := by rw [q5, p5]; exact g0
-          have cl5 : CinfClean s5 := by unfold CinfClean; rw [q2, p2]; exact hcl
+          have cl5 : CinfClean s5 := hcl.congr (q2.trans p2) (qc.trans pc)
           refine ⟨GwReach.walk g5 cl5 hw, fun j hj hne => ?_⟩
           have hr := gwalk3_rows (by rw [q3, p3]; exact h0) (by rw [q4, p4]; exact h1) hw j hj
             (by rw [q3, q4, p3, p4]; exact hne)

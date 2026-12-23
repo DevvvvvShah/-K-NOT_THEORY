@@ -370,7 +370,7 @@ theorem step_body_cases (hH : SearchStepHyps) {dfsF} (hG : GoodRec dfsF) {s s' :
     have hN1 : NodeOk { s with st := st_n } := hN.congr rfl rfl rfl rfl rfl rfl
     have hF_st : DfsRestore s { s with st := st_n } :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-       rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+       rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
        fun _ _ _ => rfl, fun _ h => h⟩
     have hF_pop := push_pop_restore { s with st := st_n } side d t nx _ sv s2 fchg s3 s4 s' hside hN1 hfree
       (hN.clear _ hnxlt hfree hallow) hpush hT h34.1 hpop

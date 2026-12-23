@@ -234,7 +234,7 @@ theorem closing_restore_noprime (s s' : Srch) (hs : InScope s.c) (hp : s.c.prime
     subst h'
     have h0 : DfsRestore s { s with st := { s.st with nodes := n } } :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-       rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+       rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
        fun _ _ _ => rfl, fun _ h => h⟩
     exact h0.trans R
   have key : G (u2rs.search.Search.closing s) := by

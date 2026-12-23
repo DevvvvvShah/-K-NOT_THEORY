@@ -140,6 +140,7 @@ structure DfsRestore (s s' : Srch) : Prop where
   allowed : s'.allowed = s.allowed
   occ : s'.occ = s.occ
   cinf : s'.cinf = s.cinf
+  cobl : s'.cobl = s.cobl
   nh : s'.nh = s.nh
   nt : s'.nt = s.nt
   cnt : s'.cnt = s.cnt
@@ -169,7 +170,7 @@ structure DfsRestore (s s' : Srch) : Prop where
 
 theorem DfsRestore.refl (s : Srch) : DfsRestore s s :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+   rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
    fun _ _ _ => rfl, fun _ h => h⟩
 
 theorem DfsRestore.trans {s1 s2 s3 : Srch} (h12 : DfsRestore s1 s2) (h23 : DfsRestore s2 s3) :
@@ -178,6 +179,7 @@ theorem DfsRestore.trans {s1 s2 s3 : Srch} (h12 : DfsRestore s1 s2) (h23 : DfsRe
   allowed := h23.allowed.trans h12.allowed
   occ := h23.occ.trans h12.occ
   cinf := h23.cinf.trans h12.cinf
+  cobl := h23.cobl.trans h12.cobl
   nh := h23.nh.trans h12.nh
   nt := h23.nt.trans h12.nt
   cnt := h23.cnt.trans h12.cnt
@@ -408,7 +410,7 @@ theorem leaf_restore (s : Srch) (c : Std.I32)
   | false =>
     simp only [Bool.false_eq_true, ite_false, ok.injEq] at hok; subst hok
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+      rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
       fun _ _ _ => rfl, fun _ h => h⟩
   | true =>
     have htau0 : s.c.tau = 0#i32 := IScalar.eq_of_val_eq htau
@@ -423,7 +425,7 @@ theorem leaf_restore (s : Srch) (c : Std.I32)
     simp only [ok.injEq] at hok; subst hok
     have hv_push : v.val = s.out.val ++ [w1] := push_ok_val hv
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+      rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
       fun _ _ _ => rfl, fun x hx => by dsimp only; rw [hv_push]; exact List.mem_append_left _ hx⟩
 
 set_option maxHeartbeats 2000000 in
@@ -615,6 +617,7 @@ structure TestsFrame (s : Srch) (sv : u2rs.search.StepSave) (fchg : Bool) (s' : 
   allowed : s'.allowed = s.allowed
   occ : s'.occ = s.occ
   cinf : s'.cinf = s.cinf
+  cobl : s'.cobl = s.cobl
   nh : s'.nh = s.nh
   nt : s'.nt = s.nt
   cnt : s'.cnt = s.cnt
@@ -681,7 +684,7 @@ theorem collect_restore (s : Srch) (t : Std.I32) (s' : Srch)
   have h' := Aeneas.Std.Result.ok_injective h4
   subst h' e
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+    rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
     fun _ _ _ => rfl, fun _ h => h⟩
 
 /-- `step_pop` undoes `step_push` (with the tests and the subtree in between), from `push_pop_head` /
@@ -779,6 +782,7 @@ theorem push_pop_restore (s1 : Srch) (side d t nx : Std.I32) (au : Std.Usize) (s
     { c := k (·.c) gc fc h34.c hT.c
       allowed := k (·.allowed) gal fal h34.allowed hT.allowed
       occ := c1, cinf := c2, nh := c3, nt := c4, cnt := c5, fa := c6, la := c7
+      cobl := k (·.cobl) (by rw [hFr]) (by rw [f2]) h34.cobl hT.cobl
       nobs := q3.trans sv1
       zr4 := q4.trans sv5
       rayidx := q5.trans sv6
@@ -1054,7 +1058,7 @@ theorem dfs_restore_sound (hH : SearchStepHyps) :
             · exact ihDfs s3 s4 hN3 hrec
         have hF_st : DfsRestore s1 { s1 with st := st_n } :=
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-           rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+           rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
            fun _ _ _ => rfl, fun _ h => h⟩
         have hF_pop := push_pop_restore { s1 with st := st_n } side d t nx
           (IScalar.hcast .Usize i2) sv s2 fchg s3 s4 s5 hside hN1 hfree1 hcin1 hpush hT hF34 hpop

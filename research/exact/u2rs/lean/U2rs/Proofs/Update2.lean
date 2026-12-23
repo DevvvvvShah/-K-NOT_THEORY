@@ -428,6 +428,7 @@ structure Update2Frame (s s2 : Srch) (t : Nat) : Prop where
   allowed : s2.allowed = s.allowed
   occ : s2.occ = s.occ
   cinf : s2.cinf = s.cinf
+  cobl : s2.cobl = s.cobl
   pb : s2.pb = s.pb
   lb : s2.lb = s.lb
   nh : s2.nh = s.nh
@@ -460,6 +461,7 @@ theorem Update2Frame.trans {s1 s2 s3 : Srch} {t : Nat}
   allowed := h23.allowed.trans h12.allowed
   occ := h23.occ.trans h12.occ
   cinf := h23.cinf.trans h12.cinf
+  cobl := h23.cobl.trans h12.cobl
   pb := h23.pb.trans h12.pb
   lb := h23.lb.trans h12.lb
   nh := h23.nh.trans h12.nh
@@ -528,6 +530,7 @@ structure WalkFrame (s1 s2 : Srch) : Prop where
   allowed : s2.allowed = s1.allowed
   occ : s2.occ = s1.occ
   cinf : s2.cinf = s1.cinf
+  cobl : s2.cobl = s1.cobl
   pb : s2.pb = s1.pb
   lb : s2.lb = s1.lb
   nh : s2.nh = s1.nh
@@ -554,6 +557,7 @@ theorem WalkFrame.to_update2Frame {s1 s2 : Srch} (h : WalkFrame s1 s2) (t : Nat)
   allowed := h.allowed
   occ := h.occ
   cinf := h.cinf
+  cobl := h.cobl
   pb := h.pb
   lb := h.lb
   nh := h.nh
@@ -732,6 +736,7 @@ theorem AddPost.frame {s s' : Srch} {t nn nn' : Std.Usize} {P1 : List (List Nat)
       allowed := by rw [hs']
       occ := by rw [hs']
       cinf := by rw [hs']
+      cobl := by rw [hs']
       pb := by rw [hs']
       lb := by rw [hs']
       nh := by rw [hs']
@@ -896,7 +901,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
       cnt_rng := hI4.cnt_rng, pos_ok := hI4.pos_ok, pos_dist := hI4.pos_dist
       nobs_rng := hI4.nobs_rng }
   have hFr_np4 : Update2Frame self4 s_np t.val :=
-    { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+    { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
       cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
       obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -920,7 +925,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
         nobs_rng := hI_np.nobs_rng }
     have hFr5 : Update2Frame s_orig { s_np with aot_l := l1 } t.val :=
       hFr_np.trans
-        { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+        { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
           nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
           cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
           obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -948,7 +953,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
                 nobs_rng := hI5.nobs_rng }
             have hFr_w : Update2Frame s_orig s_w t.val :=
               hFr5.trans
-                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
                   nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
                   cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
                   obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -970,7 +975,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
                   cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
                   nobs_rng := hI5.nobs_rng }
             · exact hFr5.trans
-                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
                   nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
                   cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
                   obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -983,7 +988,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
                 cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
                 nobs_rng := hI5.nobs_rng }
           · exact hFr5.trans
-              { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+              { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
                 nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
                 cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
                 obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -996,7 +1001,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
               cnt_rng := hI5.cnt_rng, pos_ok := hI5.pos_ok, pos_dist := hI5.pos_dist
               nobs_rng := hI5.nobs_rng }
         · exact hFr5.trans
-            { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+            { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
               nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
               cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
               obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -1022,7 +1027,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
                 nobs_rng := hI_np.nobs_rng }
             have hFr_w : Update2Frame s_orig s_w t.val :=
               hFr_np.trans
-                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
                   nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
                   cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
                   obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -1044,7 +1049,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
                   cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
                   nobs_rng := hI_np.nobs_rng }
             · exact hFr_np.trans
-                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+                { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
                   nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
                   cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
                   obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -1057,7 +1062,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
                 cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
                 nobs_rng := hI_np.nobs_rng }
           · exact hFr_np.trans
-              { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+              { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
                 nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
                 cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
                 obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -1070,7 +1075,7 @@ theorem upd2Tail_spec (s_orig self4 : Srch) (side li : Std.I32) (t nn4 : Std.Usi
               cnt_rng := hI_np.cnt_rng, pos_ok := hI_np.pos_ok, pos_dist := hI_np.pos_dist
               nobs_rng := hI_np.nobs_rng }
         · exact hFr_np.trans
-            { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+            { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
               nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
               cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
               obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -1126,7 +1131,7 @@ theorem upd2Mid_head_spec (s : Srch) (hI : Inv s) (hlib : s.c.lib = false) (st :
       cnt_rng := hI.cnt_rng, pos_ok := hI.pos_ok, pos_dist := hI.pos_dist
       nobs_rng := hI.nobs_rng }
   have hFr0 : Update2Frame s { s with pend := v, gw := { s.gw with wi_ok := a } } t.val :=
-    { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+    { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
       cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
       obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _
@@ -1248,7 +1253,7 @@ theorem upd2Mid_tail_spec (s : Srch) (hI : Inv s) (hlib : s.c.lib = false) (st :
       cnt_rng := hI.cnt_rng, pos_ok := hI.pos_ok, pos_dist := hI.pos_dist
       nobs_rng := hI.nobs_rng }
   have hFr0 : Update2Frame s { s with pend := v, gw := { s.gw with wi_ok := a } } t.val :=
-    { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, pb := rfl, lb := rfl
+    { c := rfl, allowed := rfl, occ := rfl, cinf := rfl, cobl := rfl, pb := rfl, lb := rfl
       nh := rfl, nt := rfl, cnt := rfl, fa := rfl, la := rfl, hd := rfl, tl := rfl
       cdef := rfl, zr4 := rfl, rayidx := rfl, nlo := rfl, nhi := rfl
       obs_len := rfl, obs_old := fun _ _ _ _ => rfl, nobs_ge := le_refl _

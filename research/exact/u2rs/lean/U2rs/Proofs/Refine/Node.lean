@@ -38,9 +38,16 @@ structure Campaign (c : u2rs.cfg.Cfg) : Prop where
   walk_hi : c.walk_hi = 26#i32
   gwlim : c.gwlim = 100000#u64
 
-/-- `cinf` has its 131072 entries and no scratch bits -/
-def CinfClean (s : Srch) : Prop :=
-  s.cinf.val.length = 131072 ∧ ∀ p < 131072, (s.cinf.val[p]!).val &&& 127 = 0
+/-- `cinf` has its 131072 entries and no scratch bits; `cobl` has its 131072 entries, all zero -/
+structure CinfClean (s : Srch) : Prop where
+  len : s.cinf.val.length = 131072
+  bytes : ∀ p < 131072, (s.cinf.val[p]!).val &&& 127 = 0
+  cobl_len : s.cobl.val.length = 131072
+  cobl0 : ∀ p < 131072, s.cobl.val[p]! = 0#u16
+
+theorem CinfClean.congr {s s' : Srch} (h : CinfClean s) (e1 : s'.cinf = s.cinf) (e2 : s'.cobl = s.cobl) :
+    CinfClean s' :=
+  ⟨by rw [e1]; exact h.len, by rw [e1]; exact h.bytes, by rw [e2]; exact h.cobl_len, by rw [e2]; exact h.cobl0⟩
 
 /-- The walk memories `gw` that a run can hold: `Gw::new`, then the writes of `step_w3inc` (the candidate), of
 `update2` (`wi_ok`), and `ok` walks from clean states. Every invariant of the memory that the walk proof needs (table
