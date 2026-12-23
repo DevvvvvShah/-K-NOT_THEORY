@@ -183,7 +183,7 @@ theorem startOkL_true (st : L42.St) (side e : Nat) (h1 : 1 ≤ st.H) (h2 : 1 ≤
 
 theorem child_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} (h : Rel s occ st N) (hI : Inv s)
     (side d r : Std.I32) (hside : side.val = 0 ∨ side.val = 1) (hd : 0 ≤ d.val ∧ d.val < 6)
-    (hr2 : 2 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ 48) (h1 : 1 ≤ st.H) (h2 : 1 ≤ st.T) :
+    (hr2 : 2 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ 50) (h1 : 1 ≤ st.H) (h2 : 1 ≤ st.T) :
     u2rs.search.Search.child_ok s side d r
       ⦃ b => b = cheapOf occ N st side.val.toNat d.val.toNat r.val.toNat ⦄ := by
   unfold u2rs.search.Search.child_ok
@@ -303,7 +303,7 @@ theorem child_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} (h :
 holds; for the loop over `d = 0, ..., 5`. -/
 theorem count_children_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} (h : Rel s occ st N) (hI : Inv s)
     (side r : Std.I32) (hside : side.val = 0 ∨ side.val = 1)
-    (hr2 : 2 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ 48) (h1 : 1 ≤ st.H) (h2 : 1 ≤ st.T) :
+    (hr2 : 2 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ 50) (h1 : 1 ≤ st.H) (h2 : 1 ≤ st.T) :
     u2rs.search.Search.count_children s side r
       ⦃ c => c.val = ((List.range 6).countP fun d => cheapOf occ N st side.val.toNat d r.val.toNat : Nat) ⦄ := by
   unfold u2rs.search.Search.count_children u2rs.search.Search.count_children_loop
@@ -362,7 +362,7 @@ theorem countP_rv (f : Nat → Bool) :
 /-- `count_children` returns the counts `c0` (side 0) and `c1` (side 1) used by `chooseSide` in L42. -/
 theorem count_children_L42 {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} (h : Rel s occ st N) (hI : Inv s)
     (side r : Std.I32) (hside : side.val = 0 ∨ side.val = 1)
-    (hr2 : 2 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ 48) (h1 : 1 ≤ st.H) (h2 : 1 ≤ st.T) :
+    (hr2 : 2 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ 50) (h1 : 1 ≤ st.H) (h2 : 1 ≤ st.T) :
     u2rs.search.Search.count_children s side r
       ⦃ c => c.val = (if side.val = 0
           then (([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ N st d r.val.toNat : Nat) : Int)

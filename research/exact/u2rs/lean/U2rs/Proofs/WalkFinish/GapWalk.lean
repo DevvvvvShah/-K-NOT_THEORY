@@ -153,14 +153,14 @@ theorem tableHyps : TableHyps := by
   obtain ⟨hlb, hnh, hnt⟩ := hlb2
   have hnhv : self2.nh.val = st.H := by rw [hnh]; exact hrel.hH
   have hntv : self2.nt.val = st.T := by rw [hnt]; exact hrel.hT
-  have hHT48 : st.H + st.T ≤ 48 := hrel.hHT
+  have hHT48 : st.H + st.T ≤ 50 := hrel.hHT
   have ltv : ∀ (k : Std.I32) (r : Std.I32), -60 ≤ k.val → k.val < 62 → u2rs.search.Search.lt self2 k = ok r →
       r = s.lb.val[(60 + k.val).toNat]! := by
     intro k r h1 h2 h
     have H := U2rs.lt_spec self2 k ⟨h1, h2⟩
     rw [h, WP.spec_ok, hlb] at H
     exact H
-  have negv : ∀ (a i : Std.I32), 0 ≤ a.val → a.val ≤ 48 → -. a = ok i → i.val = -a.val := by
+  have negv : ∀ (a i : Std.I32), 0 ≤ a.val → a.val ≤ 50 → -. a = ok i → i.val = -a.val := by
     intro a i h1 h2 h
     have hs : -. a ⦃ r => r.val = -a.val ⦄ := by step; omega
     rw [h, WP.spec_ok] at hs; exact hs

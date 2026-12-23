@@ -121,12 +121,12 @@ theorem allowed_eq (p : Nat) (h : p < L42.NS) : L42.allowed p = L42.allowedB p :
 
 /-- The Rust cell table is wider than L42's (|x|, |y| <= 27 against 24), but a vertex that passes the
 reach test `mdist nx other <= r - 1` of `child_geom_ok` / `step_geom_ok` lies in the L42 box when
-`N <= 48`. This is the arithmetic on one coordinate: the end `from` of the head is at distance at most `H`
+`N <= 50`. This is the arithmetic on one coordinate: the end `from` of the head is at distance at most `H`
 from the origin in this coordinate, the other end at most `T`, the new vertex `x` is next to `from`
 (`|x - xf| <= 1`) and within `r - 1` of the other end, and `H + T + r = N`. -/
-theorem box_arith (x xf xo : Int) (H T r N : Nat) (hN : N ≤ 48) (hsum : H + T + r = N)
+theorem box_arith (x xf xo : Int) (H T r N : Nat) (hN : N ≤ 50) (hsum : H + T + r = N)
     (hf : |xf| ≤ H) (ho : |xo| ≤ T) (hs : |x - xf| ≤ 1) (hd : |x - xo| ≤ (r : Int) - 1) :
-    |x| ≤ 24 := by
+    |x| ≤ 25 := by
   rw [abs_le] at *
   omega
 

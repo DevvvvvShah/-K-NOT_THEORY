@@ -28,7 +28,7 @@ theorem prune_true {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {side d t 
   rw [hnf] at e1; subst e1
   obtain ⟨b2, h2, h⟩ := ok_bind_inv h
   rw [if_pos rfl] at h2
-  have e2 := ok_post (step_geom_ok_spec hR hI side d t r hside hd (by omega) (by omega) (le_refl _)) h2
+  have e2 := ok_post (step_geom_ok_spec hR hI side d t r hside hd (by omega) (by omega) (by omega)) h2
   rw [show r.val.toNat = 48 - st.H - st.T by omega, hg] at e2
   have e2' : b2 = true := by
     rw [e2, Bool.true_and]

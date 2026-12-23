@@ -58,7 +58,7 @@ theorem cnt_push {s : Srch} {c : L42.Cnt} {au : Std.Usize} {d : Nat} {v : Std.I3
 /-- `Rel` after a head push -/
 theorem rel_push_head {s s2 : Srch} {sv : u2rs.search.StepSave} {occ : _root_.Array Bool} {st st1 : L42.St}
     {N d nxn : Nat} {dr t nx : Std.I32} {au : Std.Usize}
-    (hR : Rel s occ st N) (hsz : occ.size = 131072) (hHT : st.H + st.T + 1 ≤ 48)
+    (hR : Rel s occ st N) (hsz : occ.size = 131072) (hHT : st.H + st.T + 1 ≤ 50)
     (hlo : s.occ.val.length = 131072) (hlc : s.cinf.val.length = 131072)
     (P : PushInv s 0#i32 dr nx au (sv, s2)) (X : PushExtra s 0#i32 dr t s2)
     (hdr : dr.val = (d : Int)) (hd : d < 6) (hnx : nx.val = (nxn : Int)) (hau : au.val = ax d)
@@ -133,7 +133,7 @@ theorem rel_push_head {s s2 : Srch} {sv : u2rs.search.StepSave} {occ : _root_.Ar
 /-- `Rel` after a tail push; the stored letter is `e = dr ^ 1` -/
 theorem rel_push_tail {s s2 : Srch} {sv : u2rs.search.StepSave} {occ : _root_.Array Bool} {st st1 : L42.St}
     {N e nxn : Nat} {dr t nx : Std.I32} {au : Std.Usize}
-    (hR : Rel s occ st N) (hsz : occ.size = 131072) (hHT : st.H + st.T + 1 ≤ 48)
+    (hR : Rel s occ st N) (hsz : occ.size = 131072) (hHT : st.H + st.T + 1 ≤ 50)
     (hlo : s.occ.val.length = 131072) (hlc : s.cinf.val.length = 131072)
     (P : PushInv s 1#i32 dr nx au (sv, s2)) (X : PushExtra s 1#i32 dr t s2)
     (hdr : (dr ^^^ 1#i32).val = (e : Int)) (hd : e < 6) (hnx : nx.val = (nxn : Int)) (hau : au.val = ax e)
@@ -301,9 +301,9 @@ theorem inv_of_good {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L4
     · refine ⟨w.length - k.natAbs, by omega, ?_, by omega, by omega⟩
       rw [← posT k.natAbs (by omega)]; congr 3; omega
   have hlt : ∀ m, m ≤ w.length → Pv w m < 131072 := fun m hm => pk_lt (vtx_inB hS hN' hm)
-  have hsum : st.c.x ≤ 48 ∧ st.c.y ≤ 48 ∧ st.c.z ≤ 48 := by
+  have hsum : st.c.x ≤ 50 ∧ st.c.y ≤ 50 ∧ st.c.z ≤ 50 := by
     rw [hG.c]
-    have hpl : (placed w st.H st.T).length ≤ 48 := by unfold placed; simp; omega
+    have hpl : (placed w st.H st.T).length ≤ 50 := by unfold placed; simp; omega
     exact ⟨le_trans (countAxis_le _ _) hpl, le_trans (countAxis_le _ _) hpl, le_trans (countAxis_le _ _) hpl⟩
   exact {
     occ_len := l1

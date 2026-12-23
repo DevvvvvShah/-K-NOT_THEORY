@@ -321,7 +321,7 @@ L42); `hnxp` says that the new vertex is stored at index `H`. -/
 theorem upd_psi_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (nx d : Nat)
     (pend0 P1 : List (List Nat)) (li nxr e : Std.I32) (t nn : Std.Usize)
     (hd6 : d < 6) (he : e.val = d) (hli : li.val = st.H) (hnx : nxr.val = nx)
-    (hnh : s.nh.val = st.H + 1) (hnt : s.nt.val = st.T) (hHT : st.H + st.T ≤ 47)
+    (hnh : s.nh.val = st.H + 1) (hnt : s.nt.val = st.T) (hHT : st.H + st.T ≤ 49)
     (hcor : 1 ≤ st.H → (s.lb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hd.headD 0 : Int) ∧
       st.hd.headD 0 < 6 ∧ (s.pb.val[(60 + (st.H : Int) - 1).toNat]!).val = (st.hp.getD 1 0 : Int))
     (hnxp : (s.pb.val[(60 + (st.H : Int) + 1).toNat]!).val = (nx : Int))
@@ -409,7 +409,7 @@ by `P1` (`AddPost`). -/
 theorem upd_psi_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (nx d : Nat)
     (pend0 P1 : List (List Nat)) (li nxr e : Std.I32) (t nn : Std.Usize)
     (hd6 : d < 6) (he : e.val = d) (hli : li.val = -((st.T : Int) + 1)) (hnx : nxr.val = nx)
-    (hnh : s.nh.val = st.H) (hnt : s.nt.val = st.T + 1) (hHT : st.H + st.T ≤ 47)
+    (hnh : s.nh.val = st.H) (hnt : s.nt.val = st.T + 1) (hHT : st.H + st.T ≤ 49)
     (hcor : 1 ≤ st.T → (s.lb.val[(60 - (st.T : Int)).toNat]!).val = (st.td.headD 0 : Int) ∧
       st.td.headD 0 < 6 ∧ (s.pb.val[(60 - (st.T : Int) + 1).toNat]!).val = (st.tp.getD 1 0 : Int))
     (hnxp : (s.pb.val[(60 - ((st.T : Int) + 1)).toNat]!).val = (nx : Int))

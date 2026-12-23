@@ -245,8 +245,8 @@ theorem dfs_side {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st :
     obtain ⟨c1, hc1, hok⟩ := ok_bind_inv hok
     obtain ⟨hH1, hT1⟩ := hI.ends (by omega)
     have hrn : r.val.toNat = 48 - st.H - st.T := by omega
-    have e0 := ok_post (count_children_L42 hI.rel hI.inv 0#i32 r (Or.inl rfl) (by omega) (by omega) (le_refl _) hH1 hT1) hc0
-    have e1 := ok_post (count_children_L42 hI.rel hI.inv 1#i32 r (Or.inr rfl) (by omega) (by omega) (le_refl _) hH1 hT1) hc1
+    have e0 := ok_post (count_children_L42 hI.rel hI.inv 0#i32 r (Or.inl rfl) (by omega) (by omega) (by omega) hH1 hT1) hc0
+    have e1 := ok_post (count_children_L42 hI.rel hI.inv 1#i32 r (Or.inr rfl) (by omega) (by omega) (by omega) hH1 hT1) hc1
     simp only [hrn] at e0 e1
     have hsr : sideAt occ st = L42.TreeL42.sideRule (st.H + st.T)
         ([0, 1, 2, 3, 4, 5].countP fun d => L42.headCheap occ 48 st d (48 - st.H - st.T))

@@ -26,8 +26,8 @@ structure Inv (s : Srch) : Prop where
   occ_len : s.occ.val.length = 131072
   cinf_len : s.cinf.val.length = 131072
   allowed_len : s.allowed.val.length = 131072
-  /-- `N <= 48` (and `N >= 2`), so no `i32` overflows: all coordinates are in `[-48, 48]` -/
-  n_rng : 2 ≤ s.c.n.val ∧ s.c.n.val ≤ 48
+  /-- `N <= 50` (and `N >= 2`), so no `i32` overflows: all coordinates are in `[-50, 50]` -/
+  n_rng : 2 ≤ s.c.n.val ∧ s.c.n.val ≤ 50
   /-- head and tail letter counts -/
   nh_rng : 0 ≤ s.nh.val
   nt_rng : 0 ≤ s.nt.val
@@ -74,8 +74,8 @@ structure Rel (s : Srch) (occ : Array Bool) (st : L42.St) (N : Nat) : Prop where
   hN : s.c.n.val = N
   hH : s.nh.val = st.H
   hT : s.nt.val = st.T
-  /-- the word has at most 48 letters -/
-  hHT : st.H + st.T ≤ 48
+  /-- the word has at most 50 letters -/
+  hHT : st.H + st.T ≤ 50
   /-- shapes of the L42 lists -/
   hp_len : st.hp.length = st.H + 1
   tp_len : st.tp.length = st.T + 1
