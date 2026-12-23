@@ -32,6 +32,27 @@ bound (`-aot -aotm -aotc`); `-mstonly`, `-tourcap`, `-walkc`, `-w3*`, `-gwlim` c
 | Obligation cells of crankshaft, library (table checked by the kernel) and tau | `-crank -lib -tau` | MathPath/Cuts.lean `crank_cells`, `lib_cells`, `ray_cells` | proved |
 | Same completeness and lower bounds for any knot, prime or not, without the interior plane rule | all but `-prime` and what needs it | MathPath/NoPrime.lean `search_finds_any_knot`, `lower_bound_any_knot`, `lower_bound_main_any_knot` | proved, no primeness |
 
+## `--preset rcFast` (added 2026-12-23)
+
+`rcFast` is `rcFull` with `-gwk 7 -gwsel 2` and the walk run up to r1 = N/2+6.  Length <= 52.
+
+| Test | Where | State |
+|---|---|---|
+| any cap and any choice of walk obligations (`-gwk`, `-gwsel`), any walk window | Walk `gap_heuristic`, StepTests `walk_witness` | proved |
+| walk detour heuristic (`d_chunk`), tail entry (`ent_dist`), no `x x̄` / `x y x̄` | Walk `detour`, `tail_leg`, `no_back`, `no_hook` | proved |
+| axis-count test (`wc_pass`) | Walk `wc_sorted` with Cuts `gap_window` at the longer head | proved |
+| start-of-word rule, first letter not u, running axis counts | StepTests `start_rules`, `count_rule` | proved |
+| one shortest word of a prime knot type passes all of the above and all rules at once | RcFast `rcFast_survivor` | proved |
+
+Not proved here:
+- That the walk's DFS with its dominance memo and dead-direction bits, and the Held-Karp table, compute what these
+  statements say (`memo_mono` is only the monotonicity they rest on).  This is about the program, like the rest of
+  the u2rs proofs.
+- *Textbook prime implies `PlanePrime`* (below): cited, not proved.
+- Composite knots: the plane rules do **not** keep them, so no statement for them holds with `-prime`.
+- `length n` means: n is the shortest length of the type.  A search at length N says nothing by itself about words
+  shorter than N; the lower bound needs a run at every even length below the bound (`lower_bound_pruned`, `hsep`).
+
 Everything is built by `lake build L42.MathPath.NoPrime`.  Not part of this ledger: that the Rust program implements these
 rules and visits every word that passes them (the u2rs proofs).  `CompCert2` is about the Lean search of L42/Search.lean.
 
