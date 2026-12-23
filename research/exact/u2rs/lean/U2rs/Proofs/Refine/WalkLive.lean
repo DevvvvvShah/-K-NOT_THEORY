@@ -73,7 +73,7 @@ theorem i32_of_nat (n : Nat) (h : n < 2147483648) : ∃ c : Std.I32, c.val = (n 
   rw [BitVec.toInt_eq_toNat_of_lt (by rw [e]; omega), e]
 
 theorem gap_facts {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {r1 : Std.I32} {li nn : Std.Usize}
-    (h : AtWalk w s occ st r1 li nn) : w.length ≤ 52 ∧ gapLen w st = (48 - st.H - st.T) ∧ st.H + st.T < 48 := by
+    (h : AtWalk w s occ st r1 li nn) : w.length ≤ 52 ∧ gapLen w st = (w.length - st.H - st.T) ∧ st.H + st.T < w.length := by
   have := h.good.gap
   have := h.len
   unfold gapLen
@@ -142,7 +142,7 @@ theorem stage_entries {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : 
     intro k hk; rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
   have bnd : ∀ k < 6, U2rs.WalkTablesPrep.stepDelta k ≤ 4096 ∧ -4096 ≤ U2rs.WalkTablesPrep.stepDelta k := by
     intro k hk; rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-  refine (WalkTablesPrep.gw_entries_spec s2 (fun s i hlo hhi => U2rs.lt_spec s i ⟨hlo, by omega⟩) (by rw [hR.hT]; omega) (by rw [f13]; exact hA.clean.1)
+  refine (WalkTablesPrep.gw_entries_spec s2 (fun s i hlo hhi => U2rs.lt_spec s i ⟨hlo, by omega⟩) (by rw [hR.hT]; have := hA.len; have := hA.good.gap; omega) (by rw [f13]; exact hA.clean.1)
     ?_ ?_ ?_ hok).1
   · intro k hk
     have := bnd k hk
