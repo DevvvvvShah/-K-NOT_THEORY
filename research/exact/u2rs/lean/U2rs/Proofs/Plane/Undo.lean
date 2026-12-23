@@ -728,42 +728,56 @@ theorem restore_put {s s1 s5 : Srch} (h1 : PlaneOnly s s1) (h : Main.DfsRestore 
   subst h1
   exact { h with cdef := rfl }
 
-theorem leaf_plane {s s' : Srch} {c : Std.I32} (htau : s.c.tau.val = 0)
-    (h : u2rs.search.Search.leaf s c = ok s') : PlaneKeep s s' := by
-  unfold u2rs.search.Search.leaf at h
-  obtain ⟨_, _, h⟩ := ok_bind_inv h
-  obtain ⟨_, _, h⟩ := ok_bind_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := ok_bind_inv h
-  obtain ⟨_, _, h⟩ := ok_bind_inv h
-  obtain ⟨_, _, h⟩ := ok_bind_inv h
-  obtain ⟨_, _, h⟩ := ok_bind_inv h
-  obtain ⟨_, _, h⟩ := ok_bind_inv h
-  obtain ⟨_, _, h⟩ := ok_bind_inv h
-  obtain ⟨_, _, h⟩ := ok_bind_inv h
-  obtain ⟨b, _, h⟩ := ok_bind_inv h
-  have htau0 : s.c.tau = 0#i32 := IScalar.eq_of_val_eq htau
-  cases b with
-  | false =>
-    simp only [Bool.false_eq_true, ite_false, ok.injEq] at h; subst h
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  | true =>
-    simp only [ite_true, htau0, bne_self_eq_false, Bool.false_eq_true, ite_false] at h
-    repeat
-      any_goals
-        first
-          | (obtain ⟨⟨_, _⟩, _, h⟩ := ok_bind_inv h)
-          | (obtain ⟨_, _, h⟩ := ok_bind_inv h)
-          | (split at h)
-          | (simp only [lift, bind_ok] at h)
-          | (dsimp only at h)
-          | (simp only [Std.uncurry_apply_pair, Std.uncurry] at h)
-    all_goals
-      try simp only [ok.injEq] at h
-      subst h
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+/-- all that `leaf` keeps besides `DfsRestore` -/
+def LeafKeep (s s' : Srch) : Prop :=
+  (s'.gw, s'.collected, s'.code, s'.tst, s'.crs, s'.cmn, s'.cmx, s'.badl, s'.runm) =
+    (s.gw, s.collected, s.code, s.tst, s.crs, s.cmn, s.cmx, s.badl, s.runm)
 
-theorem closing_keeps {s s' : Srch} (htau : s.c.tau.val = 0) (h : u2rs.search.Search.closing s = ok s') :
+set_option maxHeartbeats 4000000 in
+/-- `leaf` for every value of `-tau` -/
+theorem leaf_keeps_any (s : Srch) (c : Std.I32) {s' : Srch} (hok : u2rs.search.Search.leaf s c = ok s') :
+    Main.DfsRestore s s' ∧ LeafKeep s s' := by
+  let G (e : Result Srch) : Prop := ∀ y, e = ok y → Main.DfsRestore s y ∧ LeafKeep s y
+  have gbind : ∀ {α : Type} (x : Result α) (f : α → Result Srch), (∀ a, x = ok a → G (f a)) → G (Aeneas.Std.bind x f) := by
+    intro α x f hf y hy
+    obtain ⟨a, hx, ha⟩ := Main.bind_eq_ok hy
+    exact hf a hx y ha
+  have gite : ∀ (c : Prop) [Decidable c] (a b : Result Srch), G a → G b → G (if c then a else b) := by
+    intro c _ a b ha hb; split <;> assumption
+  have R : ∀ (st : u2rs.search.Stats) (red : u2rs.reducer.Reducer) (d : Std.Array Std.I32 57#usize) (p : Std.Array Std.I32 58#usize)
+      (o : alloc.vec.Vec (alloc.vec.Vec Std.U8)), (∀ v ∈ s.out.val, v ∈ o.val) →
+      G (ok { s with st := st, red := red, dirs := d, pos := p, out := o }) := by
+    intro st red d p o ho y hy
+    rw [← Aeneas.Std.Result.ok_injective hy]
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+      fun _ _ _ => rfl, ho⟩, rfl⟩
+  have key : G (u2rs.search.Search.leaf s c) := by
+    unfold u2rs.search.Search.leaf
+    simp only [lift, bind_ok]
+    repeat' (first
+      | exact R _ _ _ _ _ (fun _ h => h)
+      | exact R _ _ _ _ _ (fun v h => by rw [Main.push_ok_val (by assumption)]; exact List.mem_append_left _ h)
+      | (with_reducible refine gite _ _ _ ?_ ?_)
+      | (with_reducible refine gbind _ _ (fun _ _ => ?_))
+      | (simp only [Std.uncurry_apply_pair, Std.uncurry]))
+  exact key s' hok
+theorem leaf_plane {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok s') : PlaneKeep s s' := by
+  have k := (leaf_keeps_any s c h).2
+  unfold LeafKeep at k
+  simp only [Prod.mk.injEq] at k
+  obtain ⟨-, -, -, -, a, b, c, d, e⟩ := k
+  exact ⟨a, b, c, d, e⟩
+
+theorem leaf_gw_code {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok s') :
+    (s'.gw, s'.collected, s'.code) = (s.gw, s.collected, s.code) := by
+  have k := (leaf_keeps_any s c h).2
+  unfold LeafKeep at k
+  simp only [Prod.mk.injEq] at k
+  obtain ⟨a, b, c, -⟩ := k
+  rw [a, b, c]
+
+theorem closing_keeps {s s' : Srch} (h : u2rs.search.Search.closing s = ok s') :
     Main.DfsRestore s s' ∧ (s'.gw, s'.collected, s'.code) = (s.gw, s.collected, s.code) ∧ PlaneKeep s s' := by
   let Q (y : Srch) : Prop :=
     Main.DfsRestore s y ∧ (y.gw, y.collected, y.code) = (s.gw, s.collected, s.code) ∧ PlaneKeep s y
@@ -835,11 +849,10 @@ theorem closing_keeps {s s' : Srch} (htau : s.c.tau.val = 0) (h : u2rs.search.Se
         have E : s1.c = s.c ∧ (s1.gw, s1.collected, s1.code) = (s.gw, s.collected, s.code) := by
           obtain ⟨-, -, -, -, -, v, lo, hi, de, -, e1⟩ := plane_step_inv h1
           rw [e1]; exact ⟨rfl, rfl⟩
-        have htau1 : s1.c.tau.val = 0 := by rw [E.1]; exact htau
-        have lk := Main.leaf_keeps s1 c htau1 hl
-        have hp2 : s2.c.prime = true := by rw [lk.1.c, E.1]; exact hp
+        have lk := (leaf_keeps_any s1 c hl).1
+        have hp2 : s2.c.prime = true := by rw [lk.c, E.1]; exact hp
         rw [if_pos hp2] at hy
-        exact finish _ _ _ _ _ _ _ _ _ h1 s2 y lk.1 (lk.2.trans E.2) (leaf_plane htau1 hl) hy
+        exact finish _ _ _ _ _ _ _ _ _ h1 s2 y lk ((leaf_gw_code hl).trans E.2) (leaf_plane hl) hy
       simp only [hp, ite_true, lift, bind_ok]
       repeat' (first
         | with_reducible exact gok
@@ -853,12 +866,13 @@ theorem closing_keeps {s s' : Srch} (htau : s.c.tau.val = 0) (h : u2rs.search.Se
             if s1.c.prime = true then k s1 else ok s1) := by
         intro n c k y hy
         obtain ⟨a, ha, hy⟩ := Main.bind_eq_ok hy
-        have lk := Main.leaf_keeps { s with st := { s.st with nodes := n } } c htau ha
-        have lp := leaf_plane (s := { s with st := { s.st with nodes := n } }) htau ha
-        have hac : a.c = s.c := lk.1.c
+        have lk := (leaf_keeps_any { s with st := { s.st with nodes := n } } c ha).1
+        have lg := leaf_gw_code ha
+        have lp := leaf_plane ha
+        have hac : a.c = s.c := lk.c
         rw [if_neg (by rw [hac]; exact hp)] at hy
         rw [← Aeneas.Std.Result.ok_injective hy]
-        exact ⟨(h0 n).trans lk.1, lk.2, ⟨lp.crs, lp.cmn, lp.cmx, lp.badl, lp.runm⟩⟩
+        exact ⟨(h0 n).trans lk, lg, ⟨lp.crs, lp.cmn, lp.cmx, lp.badl, lp.runm⟩⟩
       have hp' : s.c.prime = false := by simpa using hp
       simp only [hp', Bool.false_eq_true, ite_false, lift, bind_ok]
       repeat' (with_reducible (first

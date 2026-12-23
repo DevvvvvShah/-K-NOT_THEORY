@@ -577,7 +577,7 @@ theorem kept_sound :
     obtain ⟨r, _, hok⟩ := bind_eq_ok hok
     by_cases hr1 : r = 1#i32
     · simp only [hr1, ite_true] at hok
-      obtain ⟨res, e, pk⟩ := U2rs.Plane.closing_keeps (by rw [hN.cfg.tau]; rfl) hok
+      obtain ⟨res, e, pk⟩ := U2rs.Plane.closing_keeps hok
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2, e3⟩ := e
       exact ⟨res, by rw [e1]; exact hN.gw, fun j _ _ => by rw [e1], ⟨by rw [e2], fun i _ => by rw [e3]⟩, pk⟩
