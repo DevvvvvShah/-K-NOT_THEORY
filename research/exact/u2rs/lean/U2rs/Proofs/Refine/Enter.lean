@@ -223,13 +223,14 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
         exact ⟨by simp, by simp⟩)
     laC faC hcC hwC
     hclC hobl hpdl xhd xtl
-    (by rw [c8]; exact hI.ray) hgwC hends1 (by omega) (by omega) (by omega) hwsC hcdC hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
+    (by rw [c8]; exact hI.ray) hgwC hends1 (by show t1.val = st1.H + st1.T; omega) (by show st1.H + st1.T ≤ 47; omega)
+    (by show 1 ≤ st1.H + st1.T; omega) hwsC hcdC hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
     (by rw [← ha]; exact he4) (fun ob hob => by
       rcases List.mem_append.1 hob with h | h
       · exact List.mem_append_left _ (hP2 ob h)
       · exact List.mem_append_right _ h)
     hfx hax (by show r1.val = (48 - st1.H - st1.T : Int); rw [hr1, eH, eT]; push_cast; ring) hupd
-  refine ⟨r1b, ⟨_, rfl, rfl, by rw [ehdE]; exact r2b⟩, r3b, fun j hj hne => r4b j hj (by omega)⟩
+  refine ⟨r1b, ⟨{ st1 with pend := st1.pend ++ Q }, rfl, rfl, by rw [ehdE]; exact r2b⟩, r3b, fun j hj hne => r4b j hj (by omega)⟩
 
 set_option maxHeartbeats 1000000 in
 /-- the tests after a head push with the letter of `w` -/
@@ -418,13 +419,14 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
         exact ⟨by simp, by simp⟩)
     laC faC hcC hwC
     hclC hobl hpdl xhd xtl
-    (by rw [c8]; exact hI.ray) hgwC hends1 (by omega) (by omega) (by omega) hwsC hcdC hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
+    (by rw [c8]; exact hI.ray) hgwC hends1 (by show t1.val = st1.H + st1.T; omega) (by show st1.H + st1.T ≤ 47; omega)
+    (by show 1 ≤ st1.H + st1.T; omega) hwsC hcdC hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
     (by rw [← ha]; exact he4) (fun ob hob => by
       rcases List.mem_append.1 hob with h | h
       · exact List.mem_append_left _ (hP2 ob h)
       · exact List.mem_append_right _ h)
     hfx hax (by show r1.val = (48 - st1.H - st1.T : Int); rw [hr1, eH, eT]; push_cast; ring) hupd
-  refine ⟨r1b, ⟨_, rfl, rfl, by rw [etlE]; exact r2b⟩, r3b, fun j hj hne => r4b j hj (by omega)⟩
+  refine ⟨r1b, ⟨{ st1 with pend := st1.pend ++ Q }, rfl, rfl, by rw [etlE]; exact r2b⟩, r3b, fun j hj hne => r4b j hj (by omega)⟩
 
 set_option maxHeartbeats 1000000 in
 /-- the tests after a tail push with the letter of `w` -/
