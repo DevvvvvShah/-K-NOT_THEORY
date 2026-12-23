@@ -405,12 +405,12 @@ theorem gwalk3_frame (st : Srch) (r1 : Std.I32) (li nn : Std.Usize)
   · unfold CinfClean; exact hC
 
 /-- Goal 3 (`gwalk3_not_dead`): Main Surface D theorem (`SPRINT.md`).
-At any node `(s, occ)` of a `Survive` word `w` (`w.length ≤ 50`), whenever Rust's `gwalk3` returns
+At any node `(s, occ)` of a `Survive` word `w` (`w.length ≤ 52`), whenever Rust's `gwalk3` returns
 `ok (dead, st')`, it never declares the node dead (`dead = false`), restores `CinfClean`
 (`st'.cinf = st.cinf`), and changes only `gw` and `st` (`Gwalk3Frame st st'`). -/
 theorem gwalk3_not_dead {w : List Nat} {occ : _root_.Array Bool} {s : L42.St} {st st' : Srch}
     {r1 : Std.I32} {li nn : Std.Usize} {dead : Bool}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hG : L42.SP.Good w occ s)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hG : L42.SP.Good w occ s)
     (hR : Rel st occ s w.length)
     (hC : CinfClean st)
     (hW : st.c.walk_hi.val ≤ 31)

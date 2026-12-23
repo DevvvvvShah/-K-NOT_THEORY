@@ -45,14 +45,15 @@ structure Inv (s : Srch) : Prop where
   search does not restore them) -/
   nobs_rng : s.nobs.val ≤ 224
 
-/-- The cell table of the Rust search: `lexgt` and the box `|x|, |y| <= 27`, `z <= 24` (L42 has 24 in place of 27). -/
+/-- The cell table of the Rust search: `lexgt` and the box `|x|, |y| <= 27`, `z <= 26` (L42 has 25 for all three). -/
 def allowedR (p : Nat) : Bool :=
   decide (p < L42.NS) &&
   (decide (L42.cz p > 0) || (decide (L42.cz p = 0) && (decide (L42.cy p > 0) || (decide (L42.cy p = 0) && decide (L42.cx p > 0))))) &&
-  decide ((L42.cx p).natAbs ≤ 27) && decide ((L42.cy p).natAbs ≤ 27) && decide (L42.cz p ≤ 24)
+  decide ((L42.cx p).natAbs ≤ 27) && decide ((L42.cy p).natAbs ≤ 27) && decide (L42.cz p ≤ 26)
 
-/-- `allowedR` is wider than `allowedB`, and equal to it on points whose x and y are within 24. -/
-theorem allowedB_of_R (p : Nat) (h : allowedR p = true) (hx : (L42.cx p).natAbs ≤ 24) (hy : (L42.cy p).natAbs ≤ 24) :
+/-- `allowedR` is wider than `allowedB`, and equal to it on points whose x, y and z are within 25. -/
+theorem allowedB_of_R (p : Nat) (h : allowedR p = true) (hx : (L42.cx p).natAbs ≤ 25) (hy : (L42.cy p).natAbs ≤ 25)
+    (hz : L42.cz p ≤ 25) :
     L42.allowedB p = true := by
   unfold allowedR at h; unfold L42.allowedB
   simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at h ⊢

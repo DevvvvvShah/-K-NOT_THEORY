@@ -395,7 +395,7 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
     rw [(arr_update_inv ha15).2, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega), if_pos hi1v.symm]; exact o2
   have ea : a.val[0]!.val = 0 := by
     rw [(arr_update_inv ha).2, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp), if_pos (by rfl)]; rfl
-  have hG := L42.SP.good_root hS (show w.length ≤ 50 by omega)
+  have hG := L42.SP.good_root hS (show w.length ≤ 52 by omega)
   have org : L42.ORG = 14368 := by decide
   have aorg : allowedR 14368 = false := by decide
   have hRel : Rel s' ((_root_.Array.replicate L42.NS false).set! L42.ORG true)

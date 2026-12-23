@@ -164,7 +164,7 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
     ∃ sc s4 s5 occ1 st1, NodeInv w sc occ1 st1 ∧ st1.H = st.H + 1 ∧ st1.T = st.T ∧ ChildOf s sc t d ∧
       Recurse sc s4 t ∧ (∃ au nx sv fchg, u2rs.search.Search.step_pop s4 0#i32 au nx sv fchg = ok s5) ∧
       (∃ au pv, u2rs.search.Search.step_prime_out s5 0#i32 au pv = ok s_out) := by
-  have hN' : w.length ≤ 50 := by omega
+  have hN' : w.length ≤ 52 := by omega
   have hR' : st.H + st.T + 2 ≤ w.length := by omega
   have hd6 : Lean42.Spec.dir w st.H < 6 := L42.SP.dir_lt hS.1.2.1 _
   have hdr : 0 ≤ d.val ∧ d.val < 6 := by omega
@@ -251,7 +251,7 @@ theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
     ∃ sc s4 s5 occ1 st1, NodeInv w sc occ1 st1 ∧ st1.H = st.H ∧ st1.T = st.T + 1 ∧ ChildOf s sc t d ∧
       Recurse sc s4 t ∧ (∃ au nx sv fchg, u2rs.search.Search.step_pop s4 1#i32 au nx sv fchg = ok s5) ∧
       (∃ au pv, u2rs.search.Search.step_prime_out s5 1#i32 au pv = ok s_out) := by
-  have hN' : w.length ≤ 50 := by omega
+  have hN' : w.length ≤ 52 := by omega
   have hR' : st.H + st.T + 2 ≤ w.length := by omega
   have he6 : Lean42.Spec.dir w (47 - st.T) < 6 := L42.SP.dir_lt hS.1.2.1 _
   have hd6 := U2rsLeaf.rv_lt6 _ he6

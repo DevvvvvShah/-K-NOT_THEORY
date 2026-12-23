@@ -287,7 +287,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
     occ := by
       intro v hv
       obtain ⟨m, hm, rfl⟩ := mem_vset.mp hv
-      have hlt := pk_lt (vtx_inB hS (show w.length ≤ 50 by omega) (show m ≤ w.length by omega))
+      have hlt := pk_lt (vtx_inB hS (show w.length ≤ 52 by omega) (show m ≤ w.length by omega))
       refine (h.rel.occR _ (by unfold L42.NS at hlt; omega)).mpr ?_
       exact (h.good.occ _).mpr ⟨m, by omega, by omega, rfl⟩ }
   have hbt := full_ok_true hS hN hA hb
@@ -313,9 +313,9 @@ theorem close_letter {w : List Nat} (hS : Survive w) (hN : w.length = 48) {m d :
   have h6 := hS.1.2.1
   rw [← mv_Pv hS (by omega) (by omega)] at h
   unfold Pv at h
-  have hv := vtx_inB hS (show w.length ≤ 50 by omega) (m := m) (by omega)
+  have hv := vtx_inB hS (show w.length ≤ 52 by omega) (m := m) (by omega)
   rw [mv_pk hv hd, mv_pk hv (dir_lt h6 _)] at h
-  have hvb := vtx_VB hS (show w.length ≤ 50 by omega) (m := m) (by omega)
+  have hvb := vtx_VB hS (show w.length ≤ 52 by omega) (m := m) (by omega)
   exact unit_inj hd (dir_lt h6 _) (pk_inj (hvb.inB_add d) (hvb.inB_add _) h)
 
 set_option maxHeartbeats 1000000 in
@@ -327,7 +327,7 @@ theorem closing_finds {w : List Nat} (hS : Survive w) (hN : w.length = 48) : Clo
   have hT := h.rel.hT
   have hG := h.good
   obtain ⟨hH1, hT1⟩ := h.ends (by omega)
-  have hN' : w.length ≤ 50 := by omega
+  have hN' : w.length ≤ 52 := by omega
   have o1 : (1#i32 : Std.I32).val = 1 := rfl
   have o2 : (2#i32 : Std.I32).val = 2 := rfl
   have o0 : (0#i32 : Std.I32).val = 0 := rfl

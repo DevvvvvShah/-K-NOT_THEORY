@@ -35,7 +35,7 @@ theorem delta_bounds (d : Nat) (hd : d < 6) : -4096 ≤ Geometry.delta d ∧ Geo
 /-- a neighbour of an allowed cell (or of the origin) is a valid table index -/
 theorem step_in_range (p d : Nat) (hd : d < 6) (h : allowedR p = true ∨ p = 14368) :
     0 ≤ (p : Int) + Geometry.delta d ∧ (p : Int) + Geometry.delta d < 131072 := by
-  have hb : 5 ≤ p % 64 ∧ p % 64 ≤ 59 ∧ 5 ≤ (p / 64) % 64 ∧ (p / 64) % 64 ≤ 59 ∧ 3 ≤ p / 4096 ∧ p / 4096 ≤ 27 ∧ p < 131072 := by
+  have hb : 5 ≤ p % 64 ∧ p % 64 ≤ 59 ∧ 5 ≤ (p / 64) % 64 ∧ (p / 64) % 64 ≤ 59 ∧ 3 ≤ p / 4096 ∧ p / 4096 ≤ 29 ∧ p < 131072 := by
     rcases h with h | h
     · unfold allowedR L42.cx L42.cy L42.cz L42.NS at h
       simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true] at h
@@ -73,6 +73,7 @@ within `Kf` steps of the origin and within reach of the other end, lies in the L
 theorem geo_core (p nx d Kf Ko R N : Nat) (hd : d < 6) (hN : N ≤ 48) (hsum : Kf + Ko + R = N) (hR : 1 ≤ R)
     (hp : allowedR p = true ∨ p = 14368) (o : Nat)
     (hpx : |L42.cx p| ≤ Kf) (hpy : |L42.cy p| ≤ Kf) (hox : |L42.cx o| ≤ Ko) (hoy : |L42.cy o| ≤ Ko)
+    (hpz : |L42.cz p| ≤ Kf) (hoz : |L42.cz o| ≤ Ko)
     (hnx : (nx : Int) = p + Geometry.delta d) (hreach : L42.mdist nx o ≤ R - 1)
     (hA : allowedR nx = true) : L42.allowedB nx = true := by
   have hb : 5 ≤ p % 64 ∧ p % 64 ≤ 59 ∧ 5 ≤ (p / 64) % 64 ∧ (p / 64) % 64 ≤ 59 := by
@@ -87,12 +88,29 @@ theorem geo_core (p nx d Kf Ko R N : Nat) (hd : d < 6) (hN : N ≤ 48) (hsum : K
     rw [abs_le]; unfold L42.cy; unfold Geometry.delta at hnx; split_ifs at hnx <;> omega
   have hrx := abs_cx_le_mdist nx o
   have hry := abs_cy_le_mdist nx o
+  have hsz : |L42.cz nx - L42.cz p| ≤ 1 := by
+    rw [abs_le]; unfold L42.cz; unfold Geometry.delta at hnx; split_ifs at hnx <;> omega
+  have hrz : |L42.cz nx - L42.cz o| ≤ (L42.mdist nx o : Int) := by
+    have e3 := Geometry.absd_int (nx / 4096) (o / 4096)
+    have h1 : L42.cz nx - L42.cz o = ((nx / 4096 : Nat) : Int) - ((o / 4096 : Nat) : Int) := by unfold L42.cz; omega
+    unfold L42.mdist
+    rw [h1]
+    have := abs_nonneg (((nx % 64 : Nat) : Int) - ((o % 64 : Nat) : Int))
+    have := abs_nonneg ((((nx / 64) % 64 : Nat) : Int) - (((o / 64) % 64 : Nat) : Int))
+    have := Geometry.absd_int (nx % 64) (o % 64)
+    have := Geometry.absd_int ((nx / 64) % 64) ((o / 64) % 64)
+    push_cast at *
+    omega
   apply allowedB_of_R nx hA
   · have := Geometry.box_arith (L42.cx nx) (L42.cx p) (L42.cx o) Kf Ko R N hN hsum hpx hox hsx
       (by omega)
     rw [abs_le] at this
     omega
   · have := Geometry.box_arith (L42.cy nx) (L42.cy p) (L42.cy o) Kf Ko R N hN hsum hpy hoy hsy
+      (by omega)
+    rw [abs_le] at this
+    omega
+  · have := Geometry.box_arith (L42.cz nx) (L42.cz p) (L42.cz o) Kf Ko R N hN hsum hpz hoz hsz
       (by omega)
     rw [abs_le] at this
     omega
@@ -296,10 +314,10 @@ theorem step_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} 
       have hQe : (s.pb.val[60 - st.T]!).val.toNat = st.tlE := by omega
       rw [hPe] at hk' hkR
       rw [hQe] at hk2'
-      obtain ⟨hx1, hy1, -⟩ := hk'
-      obtain ⟨hx2, hy2, -⟩ := hk2'
-      rw [abs_of_nonneg (by omega : (0 : Int) ≤ s.nh.val)] at hx1 hy1
-      rw [abs_neg, abs_of_nonneg (by omega : (0 : Int) ≤ s.nt.val)] at hx2 hy2
+      obtain ⟨hx1, hy1, hz1⟩ := hk'
+      obtain ⟨hx2, hy2, hz2⟩ := hk2'
+      rw [abs_of_nonneg (by omega : (0 : Int) ≤ s.nh.val)] at hx1 hy1 hz1
+      rw [abs_neg, abs_of_nonneg (by omega : (0 : Int) ≤ s.nt.val)] at hx2 hy2 hz2
       have hkR' : allowedR st.hdE = true ∨ st.hdE = 14368 := by
         rcases hkR with h1 | h1
         · exact Or.inl h1
@@ -315,7 +333,7 @@ theorem step_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} 
         · intro hA
           have hA' := hal2.mp hA
           exact geo_core st.hdE nx.val.toNat d.val.toNat st.H st.T r.val.toNat N (by omega) hN (by omega) (by omega)
-            hkR' st.tlE (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [hotl] at *; exact hR) hA'
+            hkR' st.tlE (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [hotl] at *; exact hR) hA'
         · intro hB
           exact hal2.mpr (allowedR_of_B _ hB)
       · simp [hR]
@@ -391,10 +409,10 @@ theorem step_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} 
       have hQe : (s.pb.val[60 - st.T]!).val.toNat = st.tlE := by omega
       rw [hQe] at hk2' hkR
       rw [hPe] at hk'
-      obtain ⟨hx1, hy1, -⟩ := hk'
-      obtain ⟨hx2, hy2, -⟩ := hk2'
-      rw [abs_of_nonneg (by omega : (0 : Int) ≤ s.nh.val)] at hx1 hy1
-      rw [abs_neg, abs_of_nonneg (by omega : (0 : Int) ≤ s.nt.val)] at hx2 hy2
+      obtain ⟨hx1, hy1, hz1⟩ := hk'
+      obtain ⟨hx2, hy2, hz2⟩ := hk2'
+      rw [abs_of_nonneg (by omega : (0 : Int) ≤ s.nh.val)] at hx1 hy1 hz1
+      rw [abs_neg, abs_of_nonneg (by omega : (0 : Int) ≤ s.nt.val)] at hx2 hy2 hz2
       have hkR' : allowedR st.tlE = true ∨ st.tlE = 14368 := by
         rcases hkR with h1 | h1
         · exact Or.inl h1
@@ -410,7 +428,7 @@ theorem step_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} 
         · intro hA
           have hA' := hal2.mp hA
           exact geo_core st.tlE nx.val.toNat d.val.toNat st.T st.H r.val.toNat N (by omega) hN (by omega) (by omega)
-            hkR' st.hdE (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [hotl] at *; exact hR) hA'
+            hkR' st.hdE (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [hotl] at *; exact hR) hA'
         · intro hB
           exact hal2.mpr (allowedR_of_B _ hB)
       · simp [hR]
@@ -509,10 +527,10 @@ theorem child_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat}
       have hQe : (s.pb.val[60 - st.T]!).val.toNat = st.tlE := by omega
       rw [hPe] at hk' hkR
       rw [hQe] at hk2'
-      obtain ⟨hx1, hy1, -⟩ := hk'
-      obtain ⟨hx2, hy2, -⟩ := hk2'
-      rw [abs_of_nonneg (by omega : (0 : Int) ≤ s.nh.val)] at hx1 hy1
-      rw [abs_neg, abs_of_nonneg (by omega : (0 : Int) ≤ s.nt.val)] at hx2 hy2
+      obtain ⟨hx1, hy1, hz1⟩ := hk'
+      obtain ⟨hx2, hy2, hz2⟩ := hk2'
+      rw [abs_of_nonneg (by omega : (0 : Int) ≤ s.nh.val)] at hx1 hy1 hz1
+      rw [abs_neg, abs_of_nonneg (by omega : (0 : Int) ≤ s.nt.val)] at hx2 hy2 hz2
       have hkR' : allowedR st.hdE = true ∨ st.hdE = 14368 := by
         rcases hkR with h1 | h1
         · exact Or.inl h1
@@ -528,7 +546,7 @@ theorem child_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat}
         · intro hA
           have hA' := hal2.mp hA
           exact geo_core st.hdE nx.val.toNat d.val.toNat st.H st.T r.val.toNat N (by omega) hN (by omega) (by omega)
-            hkR' st.tlE (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [hotl] at *; exact hR) hA'
+            hkR' st.tlE (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [hotl] at *; exact hR) hA'
         · intro hB
           exact hal2.mpr (allowedR_of_B _ hB)
       · simp [hR]
@@ -606,10 +624,10 @@ theorem child_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat}
       have hQe : (s.pb.val[60 - st.T]!).val.toNat = st.tlE := by omega
       rw [hQe] at hk2' hkR
       rw [hPe] at hk'
-      obtain ⟨hx1, hy1, -⟩ := hk'
-      obtain ⟨hx2, hy2, -⟩ := hk2'
-      rw [abs_of_nonneg (by omega : (0 : Int) ≤ s.nh.val)] at hx1 hy1
-      rw [abs_neg, abs_of_nonneg (by omega : (0 : Int) ≤ s.nt.val)] at hx2 hy2
+      obtain ⟨hx1, hy1, hz1⟩ := hk'
+      obtain ⟨hx2, hy2, hz2⟩ := hk2'
+      rw [abs_of_nonneg (by omega : (0 : Int) ≤ s.nh.val)] at hx1 hy1 hz1
+      rw [abs_neg, abs_of_nonneg (by omega : (0 : Int) ≤ s.nt.val)] at hx2 hy2 hz2
       have hkR' : allowedR st.tlE = true ∨ st.tlE = 14368 := by
         rcases hkR with h1 | h1
         · exact Or.inl h1
@@ -625,7 +643,7 @@ theorem child_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat}
         · intro hA
           have hA' := hal2.mp hA
           exact geo_core st.tlE nx.val.toNat d.val.toNat st.T st.H r.val.toNat N (by omega) hN (by omega) (by omega)
-            hkR' st.hdE (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [hotl] at *; exact hR) hA'
+            hkR' st.hdE (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by rw [hotl] at *; exact hR) hA'
         · intro hB
           exact hal2.mpr (allowedR_of_B _ hB)
       · simp [hR]

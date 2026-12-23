@@ -71,7 +71,7 @@ theorem i32_of_nat (n : Nat) (h : n < 2147483648) : ∃ c : Std.I32, c.val = (n 
   rw [BitVec.toInt_eq_toNat_of_lt (by rw [e]; omega), e]
 
 theorem gap_facts {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {r1 : Std.I32} {li nn : Std.Usize}
-    (h : AtWalk w s occ st r1 li nn) : w.length ≤ 50 ∧ gapLen w st = (48 - st.H - st.T) ∧ st.H + st.T < 48 := by
+    (h : AtWalk w s occ st r1 li nn) : w.length ≤ 52 ∧ gapLen w st = (48 - st.H - st.T) ∧ st.H + st.T < 48 := by
   have := h.good.gap
   have := h.len
   unfold gapLen

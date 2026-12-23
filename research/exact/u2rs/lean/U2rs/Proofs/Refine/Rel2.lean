@@ -249,7 +249,7 @@ theorem abs_cz_le_mdist (a b : Nat) : |L42.cz a - L42.cz b| ≤ (L42.mdist a b :
   omega
 
 open L42.SP Lean42.Spec in
-theorem coord_Pv {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50) {i j : Nat} (hij : i ≤ j)
+theorem coord_Pv {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {i j : Nat} (hij : i ≤ j)
     (hj : j ≤ w.length) (h0 : i = 0 ∨ j = w.length) (k : Nat) (hk : k = i ∨ k = j)
     (hO : Pv w (i + j - k) = L42.ORG) :
     |L42.cx (Pv w k)| ≤ ((j - i : Nat) : Int) ∧ |L42.cy (Pv w k)| ≤ ((j - i : Nat) : Int) ∧
@@ -275,7 +275,7 @@ theorem inv_of_good {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L4
     (hN : w.length = 48) (hG : Good w occ st) (hR : Rel s occ st 48)
     (l1 : s.occ.val.length = 131072) (l2 : s.cinf.val.length = 131072) (l3 : s.allowed.val.length = 131072)
     (hnobs : s.nobs.val ≤ 224) : Inv s := by
-  have hN' : w.length ≤ 50 := by omega
+  have hN' : w.length ≤ 52 := by omega
   have hgap := hG.gap
   have hH := hR.hH
   have hT := hR.hT

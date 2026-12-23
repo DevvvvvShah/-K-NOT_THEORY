@@ -120,7 +120,7 @@ theorem tailStep_parts {occ : Array Bool} {N : Nat} {s s' : St} {e R : Nat}
   · simp at h
 
 /-- the first letter of a word of the class is not `u` -/
-theorem dir0_ne4 {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50) : dir w 0 ≠ 4 := by
+theorem dir0_ne4 {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) : dir w 0 ≠ 4 := by
   intro h4
   have hl := L42.SP.len4 hS hN
   have h := hS.2.2.1

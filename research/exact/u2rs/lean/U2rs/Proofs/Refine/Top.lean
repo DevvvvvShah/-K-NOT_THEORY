@@ -55,7 +55,7 @@ theorem side_congr {w : List Nat} {o1 o2 : _root_.Array Bool} {s1 s2 : L42.St} (
 theorem PathNode.good {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) {occ : _root_.Array Bool} {st : L42.St}
     (h : PathNode w occ st) : L42.SP.Good w occ st := by
   cases h with
-  | root => exact L42.SP.good_root hS (show w.length ≤ 50 by omega)
+  | root => exact L42.SP.good_root hS (show w.length ≤ 52 by omega)
   | step _ _ _ h _ _ => exact h
 
 theorem PathNode.unique {w : List Nat} {o1 : _root_.Array Bool} {s1 : L42.St} (h1 : PathNode w o1 s1) :
