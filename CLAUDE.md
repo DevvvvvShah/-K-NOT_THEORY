@@ -21,7 +21,7 @@ Iterate with leanfast, not with `lake build` or whole-file `lake env lean`.
 
     python3 research/exact/u2rs/tools/leanfast/lf.py check <File> <decl> -g   # one lemma, about 10 s, a few hundred MB
     python3 research/exact/u2rs/tools/leanfast/lf.py file <File>              # every error of one file at once
-    python3 research/exact/u2rs/tools/leanfast/lf.py sweep [File]             # every error in the tree (or below File)
+    python3 research/exact/u2rs/tools/leanfast/lf.py sweep -j 3 [File]        # every error in the tree, in parallel
     python3 research/exact/u2rs/tools/leanfast/lf.py verify --one <File>      # real build + axiom check, to finish
 
 - **Edit loop: `check` (one lemma) or `sweep`/`file`. Never loop on `verify`.** Run `verify` once, when the file is done.
@@ -29,6 +29,7 @@ Iterate with leanfast, not with `lake build` or whole-file `lake env lean`.
 - `verify` is a real `lake build`: after a merge or in a new worktree it first rebuilds every stale dependency, which
   can take many minutes. Build the dependencies once, or copy `u2rs/lean/.lake` and `lean44/ci/.lake` from an
   up-to-date worktree, before starting the edit loop.
+- After any change to `lf.py`, run `tools/leanfast/test_lf.py`: it must never pass what `lake build` rejects.
 - After a change that breaks many files, run `sweep` first; `lake build` stops at the first failing module.
 - `check` needs the imports already built. It manages its own slots; run one full `lake build` at a time, never beside Aeneas.
 - A full-file check of a big proof file takes minutes (WalkDfs/Sound: 134 s against 10 s for one lemma).
@@ -41,6 +42,8 @@ Iterate with leanfast, not with `lake build` or whole-file `lake env lean`.
 - Coordinators: when an agent is quiet for long, look at its processes; give it the lemma plan of its item when it
   starts, and again if the plan changes.
 - Run long commands in the background. Commit and push at least every 30 minutes, "(unbuilt)" if so.
+- Never wait with a fixed `sleep`. Act on the completion notice, or wait on the process itself, and work on
+  something else meanwhile (`sweep` prints failures file by file: start on the first while it runs).
 - A passing build of your worktree says nothing about the merged branch: build again after merging.
 - Push by adding commits. No force-push and no deleting remote branches.
 

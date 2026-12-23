@@ -68,6 +68,25 @@ Proved and on `claude/issues`:
 - [x] Range driver: `driver_perm_bijective`, `reported_range_done`; `lower_bound_of_campaigns` (still takes the
       kernel theorem as a hypothesis).
 
+## Definition of done
+1. The translated source is that of `a5a24329`.
+2. The final lower-bound theorem in `u2rs/bridge` takes no "the kernel finds it" hypothesis. Its only assumptions are
+   finished ranges (a stated hypothesis), `PlanePrime` and the reference polygon check.
+3. It allows every `rcFast` rule, every `gwk` in 1..10, any `split` and every even N from 36 to 52, with examples
+   showing the options are satisfiable at N = 36, 48, 50 and 52.
+4. `lake build` passes in `u2rs/lean` and `u2rs/bridge`; `#print axioms` on the final theorem shows only `propext`,
+   `Classical.choice`, `Quot.sound`; no `sorry`, `axiom` or `native_decide`.
+5. `PROOF_STATUS.md` lists what stays trusted: no overflow, Charon and Aeneas, the driver's threads and task packing,
+   the binary matching the source, the run ledger.
+
+Not required: composite knots, rule proofs for N below 36, proving overflow impossible, finishing a search campaign or
+its certificate, merging into chai314. Never weaken a theorem to make it compile; report a counterexample instead.
+
+## Keeping agents and tools in order (coordinator, from time to time)
+- Agents iterate with `tools/leanfast/lf.py` (`check`, `sweep -j 3`), never on `verify` or `lake build`; no fixed sleeps.
+- Each agent has its item's lemma plan; correct the plan and this file when the code proves them wrong.
+- After changing `lf.py` run `test_lf.py`.
+
 ## Open items
 Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 
@@ -75,7 +94,7 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 |---|---|---|---|---|---|
 | A. any even N <= 50 | - | `01_any_N.md` | `Refine`, `WalkFinish`, `bridge` | - | done |
 | B. tau phase 2 | [`B_tau_plane.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/B_tau_plane.md) | `03_tau.md` s.4 | new `Proofs/Tau/Plane.lean` | - | done |
-| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | **taken** (`claude/uproof-src`): L42 box and source switch done; proofs being repaired |
+| C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | **taken** (`claude/uproof-src`): `lake build U2rs` passes; bridge and axioms being checked |
 | D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | free |
 | F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | free |
 | E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | free |
@@ -109,10 +128,12 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item C: `lake build U2rs` passes on `claude/uproof-src` (`a5a24329` source). Bridge build and axiom check next.
 - Item C (unbuilt): `PROOF_STATUS.md`, `plan/SPEC.md`, `Refine/PROGRESS.md` name `a5a24329` as the source. Sweep still running; no proof errors listed so far.
 - Item C step 3 (unbuilt): proofs edited for `selfc` removal, `Stats.kh`, the unified box (`geo_core`, `box_arith`, `allowedB_of_R` gone) and partial `gw_dominate`; the two unused `gw_dominate` totality statements are removed. Sweep running.
 - Item C step 2: `src/` is now `a5a24329` and `Types`/`Funs` are regenerated (`check_generated.sh` passes, no `selfc`, `U2rs.Funs` builds). Words and node counts at N=28 and 30 rcFast equal the old binary. Proofs not yet repaired.
 - Item C step 1: L42 cell box is now (27, 27, 24). The L42 tree is unchanged for N <= 50; finished `check42` runs are evidence for the old box only. `ci` build of `L42.SP.Main L42.Final` passes; U2rs not yet repaired, `L42.MathPath` not yet checked.
+- leanfast: content-based freshness, `sweep -j`, `--cache`, `test_lf.py` (13 tests).
 - Tau phase 2 landed (`Tau/Plane.lean`); full build and bridge pass. Item C claimed.
 - Neon (chai314) added lemma plans for B to G in `plan/lemmas/`; names and sites spot-checked, not compiled.
 - Any even N (6 to 50) verified by a second build (u2rs, bridge, axioms) and on `claude/issues`.
