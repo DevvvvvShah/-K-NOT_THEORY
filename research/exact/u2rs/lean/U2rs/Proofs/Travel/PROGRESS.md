@@ -12,7 +12,7 @@ Checked (lake build, axioms standard):
 
 Left:
 - Tour.lean: `tour_ok_spec` (tour_ok returns true: -tour, -hk, -hkw).
-- `-ax1d` (`need3_ax1d`, `ax1d_collect`, `ax1d_best`; maths: `window` in MathPath/Travel.lean).
+- (done) `-ax1d`: Ax1d.lean `aot_ok_full_spec` (aot_ok for any -aotc, -aotp, -ax1d).
 - `owed` (justifies the hypothesis `cdef[q] <= gap letters` of the `-aotc` theorems).
 - Deriving PreOK / MultiOK / TourOK / PlaneState hypotheses from the search invariant.
 
