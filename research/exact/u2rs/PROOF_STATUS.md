@@ -18,6 +18,10 @@ walk_hi <= 31, -tour (-hk <= 8, -hkw), -pre1, -ax1d, -aotc/-aotp (only with -pri
 | N48-prime (rcFull, commit 3a41c4b4) | prime, stair, plane4, tau 1, tauz, tauax, face/aotc/aotp with prime | all of these |
 | N50-prime (rcFast, commit a5a24329) | the same, plus gwsel 2, gwk 8, walk_hi 31, N = 50 | also N = 50 (walk_hi 31 is now covered) |
 
+Branch claude/uproof-wire3: the word hypotheses for -lib, -face, -tour and tau allow length 50, and
+`Plane.closing_step` covers the plane step of `closing` under -prime.  Neither is in the top theorem yet at N = 50 or
+with -prime.
+
 Their per-function lemmas exist: Proofs/Plane, Face, Tau, Travel. What remains is threading them through
 Update2, Main and Refine (Proofs/Refine/PROGRESS.md has the concrete next steps).
 
