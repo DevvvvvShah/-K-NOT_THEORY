@@ -85,15 +85,26 @@ def cfg.GHC : Result Std.Usize := 1#usize <<< 15#i32
     Visibility: public -/
 @[global_simps, irreducible] def cfg.GWKU : Std.Usize := 6#usize
 
+/-- [u2rs::cfg::GWKMAX]
+    Source: 'src/cfg.rs', lines 14:0-14:29
+    Visibility: public -/
+@[global_simps, irreducible] def cfg.GWKMAX : Std.Usize := 10#usize
+
+/-- [u2rs::cfg::GWKN]
+    Source: 'src/cfg.rs', lines 15:0-15:36
+    Visibility: public -/
+@[global_simps, irreducible]
+def cfg.GWKN : Result Std.Usize := 1#usize <<< cfg.GWKMAX
+
 /-- [u2rs::cfg::cx]:
-    Source: 'src/cfg.rs', lines 18:0-20:1
+    Source: 'src/cfg.rs', lines 21:0-23:1
     Visibility: public -/
 def cfg.cx (p : Std.I32) : Result Std.I32 := do
   let i ← lift (p &&& 63#i32)
   i - 32#i32
 
 /-- [u2rs::cfg::cy]:
-    Source: 'src/cfg.rs', lines 22:0-24:1
+    Source: 'src/cfg.rs', lines 25:0-27:1
     Visibility: public -/
 def cfg.cy (p : Std.I32) : Result Std.I32 := do
   let i ← p >>> 6#i32
@@ -101,14 +112,14 @@ def cfg.cy (p : Std.I32) : Result Std.I32 := do
   i1 - 32#i32
 
 /-- [u2rs::cfg::cz]:
-    Source: 'src/cfg.rs', lines 26:0-28:1
+    Source: 'src/cfg.rs', lines 29:0-31:1
     Visibility: public -/
 def cfg.cz (p : Std.I32) : Result Std.I32 := do
   let i ← p >>> 12#i32
   i - 3#i32
 
 /-- [u2rs::cfg::coord]:
-    Source: 'src/cfg.rs', lines 31:0-39:1
+    Source: 'src/cfg.rs', lines 34:0-42:1
     Visibility: public -/
 def cfg.coord (a : Std.I32) (p : Std.I32) : Result Std.I32 := do
   if a = 0#i32
@@ -118,7 +129,7 @@ def cfg.coord (a : Std.I32) (p : Std.I32) : Result Std.I32 := do
        else cfg.cz p
 
 /-- [u2rs::cfg::mdist]:
-    Source: 'src/cfg.rs', lines 42:0-44:1
+    Source: 'src/cfg.rs', lines 45:0-47:1
     Visibility: public -/
 def cfg.mdist (a : Std.I32) (b : Std.I32) : Result Std.I32 := do
   let i ← cfg.cx a
@@ -137,21 +148,21 @@ def cfg.mdist (a : Std.I32) (b : Std.I32) : Result Std.I32 := do
   i8 + i12
 
 /-- [u2rs::cfg::shl1]:
-    Source: 'src/cfg.rs', lines 48:0-50:1
+    Source: 'src/cfg.rs', lines 51:0-53:1
     Visibility: public -/
 def cfg.shl1 (k : Std.I32) : Result Std.U64 := do
   let i ← lift (IScalar.hcast .U32 k)
   1#u64 <<< i
 
 /-- [u2rs::cfg::shr64]:
-    Source: 'src/cfg.rs', lines 54:0-56:1
+    Source: 'src/cfg.rs', lines 57:0-59:1
     Visibility: public -/
 def cfg.shr64 (m : Std.U64) (k : Std.I32) : Result Std.U64 := do
   let i ← lift (IScalar.hcast .U32 k)
   m >>> i
 
 /-- [u2rs::cfg::win_mask]:
-    Source: 'src/cfg.rs', lines 60:0-66:1
+    Source: 'src/cfg.rs', lines 63:0-69:1
     Visibility: public -/
 def cfg.win_mask (lb : Std.I32) (hb : Std.I32) : Result Std.U64 := do
   let i ← hb - lb
@@ -162,7 +173,7 @@ def cfg.win_mask (lb : Std.I32) (hb : Std.I32) : Result Std.U64 := do
        i2 - 1#u64
 
 /-- [u2rs::cfg::above_bits]:
-    Source: 'src/cfg.rs', lines 69:0-75:1
+    Source: 'src/cfg.rs', lines 72:0-78:1
     Visibility: public -/
 def cfg.above_bits (m : Std.U64) (hb : Std.I32) : Result Std.U64 := do
   if hb >= 63#i32
@@ -171,14 +182,14 @@ def cfg.above_bits (m : Std.U64) (hb : Std.I32) : Result Std.U64 := do
        cfg.shr64 m i
 
 /-- [u2rs::cfg::lz64]:
-    Source: 'src/cfg.rs', lines 105:0-107:1
+    Source: 'src/cfg.rs', lines 108:0-110:1
     Visibility: public -/
 def cfg.lz64 (x : Std.U64) : Result Std.I32 := do
   let i ← lift (core.num.U64.leading_zeros x)
   ok (UScalar.hcast .I32 i)
 
 /-- [u2rs::cfg::site_below]:
-    Source: 'src/cfg.rs', lines 78:0-85:1
+    Source: 'src/cfg.rs', lines 81:0-88:1
     Visibility: public -/
 def cfg.site_below
   (m : Std.U64) (lb : Std.I32) (none1 : Std.I32) : Result Std.I32 := do
@@ -192,14 +203,14 @@ def cfg.site_below
   else ok none1
 
 /-- [u2rs::cfg::tz64]:
-    Source: 'src/cfg.rs', lines 99:0-101:1
+    Source: 'src/cfg.rs', lines 102:0-104:1
     Visibility: public -/
 def cfg.tz64 (x : Std.U64) : Result Std.I32 := do
   let i ← core.num.U64.trailing_zeros x
   ok (UScalar.hcast .I32 i)
 
 /-- [u2rs::cfg::site_above]:
-    Source: 'src/cfg.rs', lines 88:0-95:1
+    Source: 'src/cfg.rs', lines 91:0-98:1
     Visibility: public -/
 def cfg.site_above
   (m : Std.U64) (hb : Std.I32) (none1 : Std.I32) : Result Std.I32 := do
@@ -213,7 +224,7 @@ def cfg.site_above
   else ok none1
 
 /-- [u2rs::cfg::imin]:
-    Source: 'src/cfg.rs', lines 110:0-116:1
+    Source: 'src/cfg.rs', lines 113:0-119:1
     Visibility: public -/
 def cfg.imin (a : Std.I32) (b : Std.I32) : Result Std.I32 := do
   if a < b
@@ -221,7 +232,7 @@ def cfg.imin (a : Std.I32) (b : Std.I32) : Result Std.I32 := do
   else ok b
 
 /-- [u2rs::cfg::imax]:
-    Source: 'src/cfg.rs', lines 118:0-124:1
+    Source: 'src/cfg.rs', lines 121:0-127:1
     Visibility: public -/
 def cfg.imax (a : Std.I32) (b : Std.I32) : Result Std.I32 := do
   if a > b
@@ -229,7 +240,7 @@ def cfg.imax (a : Std.I32) (b : Std.I32) : Result Std.I32 := do
   else ok b
 
 /-- [u2rs::cfg::psi_site]:
-    Source: 'src/cfg.rs', lines 128:0-142:1
+    Source: 'src/cfg.rs', lines 131:0-145:1
     Visibility: public -/
 def cfg.psi_site
   (prev : Std.I32) (p : Std.I32) (d : Std.I32) (next : Std.I32) :
@@ -372,7 +383,7 @@ def cfg.psi_site
         else ok (-1)#i32
 
 /-- [u2rs::cfg::trav]:
-    Source: 'src/cfg.rs', lines 146:0-154:1
+    Source: 'src/cfg.rs', lines 149:0-157:1
     Visibility: public -/
 def cfg.trav
   (c0 : Std.I32) (ct : Std.I32) (l : Std.I32) (h : Std.I32) :
@@ -392,7 +403,7 @@ def cfg.trav
   else ok a2
 
 /-- [u2rs::cfg::{impl core::clone::Clone for u2rs::cfg::Cfg}::clone]:
-    Source: 'src/cfg.rs', lines 157:9-157:14
+    Source: 'src/cfg.rs', lines 160:9-160:14
     Visibility: public -/
 def cfg.Cfg.Insts.CoreCloneClone.clone (self : cfg.Cfg) : Result cfg.Cfg := do
   let i ← lift (core.clone.impls.CloneI32.clone self.n)
@@ -427,8 +438,12 @@ def cfg.Cfg.Insts.CoreCloneClone.clone (self : cfg.Cfg) : Result cfg.Cfg := do
   let i10 ← lift (core.clone.impls.CloneI32.clone self.walk_lo)
   let i11 ← lift (core.clone.impls.CloneI32.clone self.walk_hi)
   let i12 ← lift (core.clone.impls.CloneU64.clone self.gwlim)
+  let i13 ← lift (core.clone.impls.CloneUsize.clone self.gwk)
+  let i14 ← lift (core.clone.impls.CloneI32.clone self.gwsel)
   let b19 ← lift (core.clone.impls.CloneBool.clone self.pre1)
-  let i13 ← lift (core.clone.impls.CloneI32.clone self.w3inc)
+  let i15 ← lift (core.clone.impls.CloneI32.clone self.w3inc)
+  let b20 ← lift (core.clone.impls.CloneBool.clone self.lib)
+  let b21 ← lift (core.clone.impls.CloneBool.clone self.selfc)
   ok
     {
       n := i,
@@ -463,19 +478,23 @@ def cfg.Cfg.Insts.CoreCloneClone.clone (self : cfg.Cfg) : Result cfg.Cfg := do
       walk_lo := i10,
       walk_hi := i11,
       gwlim := i12,
+      gwk := i13,
+      gwsel := i14,
       pre1 := b19,
-      w3inc := i13
+      w3inc := i15,
+      lib := b20,
+      selfc := b21
     }
 
 /-- Trait implementation: [u2rs::cfg::{impl core::clone::Clone for u2rs::cfg::Cfg}]
-    Source: 'src/cfg.rs', lines 157:9-157:14 -/
+    Source: 'src/cfg.rs', lines 160:9-160:14 -/
 @[reducible]
 def cfg.Cfg.Insts.CoreCloneClone : core.clone.Clone cfg.Cfg := {
   clone := cfg.Cfg.Insts.CoreCloneClone.clone
 }
 
 /-- [u2rs::cfg::{u2rs::cfg::Cfg}::new]:
-    Source: 'src/cfg.rs', lines 198:4-235:5
+    Source: 'src/cfg.rs', lines 211:4-252:5
     Visibility: public -/
 def cfg.Cfg.new : Result cfg.Cfg := do
   ok
@@ -512,8 +531,12 @@ def cfg.Cfg.new : Result cfg.Cfg := do
       walk_lo := 0#i32,
       walk_hi := (-1)#i32,
       gwlim := 100000#u64,
+      gwk := cfg.GWKU,
+      gwsel := 0#i32,
       pre1 := false,
-      w3inc := 0#i32
+      w3inc := 0#i32,
+      lib := false,
+      selfc := false
     }
 
 /-- [u2rs::gw3::WINF]
@@ -521,13 +544,13 @@ def cfg.Cfg.new : Result cfg.Cfg := do
 @[global_simps, irreducible] def gw3.WINF : Std.I16 := 16000#i16
 
 /-- [u2rs::search::XN]
-    Source: 'src/search.rs', lines 114:0-114:31
+    Source: 'src/search.rs', lines 115:0-115:31
     Visibility: public -/
 @[global_simps, irreducible]
 def search.XN : Result Std.Usize := cfg.MAXN + 2#usize
 
 /-- [u2rs::gw3::{u2rs::gw3::Gw}::new]:
-    Source: 'src/gw3.rs', lines 98:4-162:5
+    Source: 'src/gw3.rs', lines 103:4-170:5
     Visibility: public -/
 def gw3.Gw.new : Result gw3.Gw := do
   let a := Array.repeat 16#usize 0#i16
@@ -538,8 +561,8 @@ def gw3.Gw.new : Result gw3.Gw := do
   let a5 := Array.repeat 4#usize a4
   let a6 := Array.repeat 64#usize 0#i32
   let a7 := Array.repeat 64#usize 0#i32
-  let a8 := Array.repeat 64#usize 0#u8
-  let a9 := Array.repeat 6#usize 0#u64
+  let a8 := Array.repeat 64#usize 0#u16
+  let a9 := Array.repeat 10#usize 0#u64
   let a10 := Array.repeat 16#usize 0#i16
   let a11 := Array.repeat 4#usize a10
   let v ←
@@ -547,15 +570,16 @@ def gw3.Gw.new : Result gw3.Gw := do
       (core.clone.CloneArray 16#usize core.clone.CloneI16)) a11 64#usize
   let a12 := Array.repeat 16#usize 0#i16
   let a13 := Array.repeat 4#usize a12
+  let i ← cfg.GWKN
   let v1 ←
     alloc.vec.from_elem_global (core.clone.CloneArray 4#usize
-      (core.clone.CloneArray 16#usize core.clone.CloneI16)) a13 64#usize
+      (core.clone.CloneArray 16#usize core.clone.CloneI16)) a13 i
   let a14 := Array.repeat 16#usize 0#i16
   let a15 := Array.repeat 4#usize a14
   let v2 ←
     alloc.vec.from_elem_global (core.clone.CloneArray 4#usize
-      (core.clone.CloneArray 16#usize core.clone.CloneI16)) a15 64#usize
-  let a16 := Array.repeat 64#usize false
+      (core.clone.CloneArray 16#usize core.clone.CloneI16)) a15 i
+  let a16 := Array.repeat 1024#usize false
   let a17 := Array.repeat 16#usize 0#i16
   let a18 := Array.repeat 4#usize a17
   let a19 := Array.repeat 6#usize a18
@@ -569,19 +593,19 @@ def gw3.Gw.new : Result gw3.Gw := do
   let a27 := Array.repeat 16#usize 0#i16
   let a28 := Array.repeat 2#usize a27
   let a29 := Array.repeat 30#usize 0#i32
-  let a30 := Array.repeat 64#usize 0#i32
+  let a30 := Array.repeat 1024#usize 0#i32
   let a31 := Array.repeat 3#usize a30
-  let a32 := Array.repeat 64#usize 0#i32
+  let a32 := Array.repeat 1024#usize 0#i32
   let a33 := Array.repeat 3#usize a32
-  let a34 := Array.repeat 8#usize 0#i32
+  let a34 := Array.repeat 10#usize 0#i32
   let a35 := Array.repeat 3#usize a34
-  let a36 := Array.repeat 8#usize 0#i32
+  let a36 := Array.repeat 10#usize 0#i32
   let a37 := Array.repeat 3#usize a36
   let a38 := Array.repeat 58#usize 0#i32
-  let i ← search.XN
+  let i1 ← search.XN
   let v3 ←
     alloc.vec.from_elem_global (core.clone.CloneArray 58#usize
-      core.clone.CloneI32) a38 i
+      core.clone.CloneI32) a38 i1
   let a39 := Array.repeat 58#usize 0#i32
   let a40 := Array.repeat 58#usize 0#u32
   let a41 := Array.repeat 58#usize false
@@ -591,6 +615,9 @@ def gw3.Gw.new : Result gw3.Gw := do
   let a45 := Array.repeat 224#usize 0#u64
   let a46 := Array.repeat 224#usize 0#u64
   let a47 := Array.repeat 224#usize 0#i32
+  let a48 := Array.repeat 224#usize 0#i32
+  let a49 := Array.repeat 224#usize 0#i32
+  let a50 := Array.repeat 224#usize 0#i32
   ok
     {
       gh_ep := 0#u32,
@@ -653,11 +680,14 @@ def gw3.Gw.new : Result gw3.Gw := do
       w3_t1 := (-1)#i32,
       msk := a45,
       keep := a46,
-      ksz := a47
+      ksz := a47,
+      kc := a48,
+      kns := a49,
+      kdm := a50
     }
 
 /-- [u2rs::gw3::cle]:
-    Source: 'src/gw3.rs', lines 166:0-168:1 -/
+    Source: 'src/gw3.rs', lines 174:0-176:1 -/
 def gw3.cle (o : Std.U32) (a : Std.U32) : Result Bool := do
   let i ← lift (o &&& 31#u32)
   let i1 ← lift (a &&& 31#u32)
@@ -678,7 +708,7 @@ def gw3.cle (o : Std.U32) (a : Std.U32) : Result Bool := do
   else ok false
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_pad]: loop body 0:
-    Source: 'src/gw3.rs', lines 174:8-179:9 -/
+    Source: 'src/gw3.rs', lines 182:8-187:9 -/
 @[rust_loop_body]
 def gw3.Search.prep_pad_loop.body
   (mp : Std.Usize) (self : search.Search) (i : Std.Usize) :
@@ -706,7 +736,7 @@ def gw3.Search.prep_pad_loop.body
   else ok (done self)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_pad]: loop 0:
-    Source: 'src/gw3.rs', lines 174:8-179:9 -/
+    Source: 'src/gw3.rs', lines 182:8-187:9 -/
 @[rust_loop]
 def gw3.Search.prep_pad_loop
   (self : search.Search) (mp : Std.Usize) (i : Std.Usize) :
@@ -717,7 +747,7 @@ def gw3.Search.prep_pad_loop
     (self, i)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_pad]:
-    Source: 'src/gw3.rs', lines 172:4-180:5 -/
+    Source: 'src/gw3.rs', lines 180:4-188:5 -/
 @[reducible]
 def gw3.Search.prep_pad
   (self : search.Search) (w_m : Std.Usize) (mp : Std.Usize) :
@@ -726,7 +756,7 @@ def gw3.Search.prep_pad
   gw3.Search.prep_pad_loop self mp w_m
 
 /-- [u2rs::gw3::{u2rs::search::Search}::free_flag]:
-    Source: 'src/gw3.rs', lines 183:4-189:5 -/
+    Source: 'src/gw3.rs', lines 191:4-197:5 -/
 def gw3.Search.free_flag
   (self : search.Search) (a : Std.I32) : Result Std.I16 := do
   if a != self.tl
@@ -742,7 +772,7 @@ def gw3.Search.free_flag
   else ok 0#i16
 
 /-- [u2rs::gw3::{u2rs::search::Search}::flag_row]: loop body 0:
-    Source: 'src/gw3.rs', lines 196:8-200:9 -/
+    Source: 'src/gw3.rs', lines 204:8-208:9 -/
 @[rust_loop_body]
 def gw3.Search.flag_row_loop.body
   (self : search.Search) (u : Std.Usize) (w_m : Std.Usize)
@@ -766,7 +796,7 @@ def gw3.Search.flag_row_loop.body
   else ok (done row)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::flag_row]: loop 0:
-    Source: 'src/gw3.rs', lines 196:8-200:9 -/
+    Source: 'src/gw3.rs', lines 204:8-208:9 -/
 @[rust_loop]
 def gw3.Search.flag_row_loop
   (self : search.Search) (u : Std.Usize) (w_m : Std.Usize)
@@ -778,7 +808,7 @@ def gw3.Search.flag_row_loop
     (row, i)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::flag_row]:
-    Source: 'src/gw3.rs', lines 193:4-202:5 -/
+    Source: 'src/gw3.rs', lines 201:4-210:5 -/
 def gw3.Search.flag_row
   (self : search.Search) (u : Std.Usize) (w_m : Std.Usize) :
   Result (Array (Array Std.I16 16#usize) 4#usize)
@@ -788,7 +818,7 @@ def gw3.Search.flag_row
   gw3.Search.flag_row_loop self u w_m row 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_flags]:
-    Source: 'src/gw3.rs', lines 205:4-207:5 -/
+    Source: 'src/gw3.rs', lines 213:4-215:5 -/
 def gw3.Search.prep_flags
   (self : search.Search) (w_m : Std.Usize) : Result search.Search := do
   let a ← gw3.Search.flag_row self 0#usize w_m
@@ -807,7 +837,7 @@ def gw3.Search.prep_flags
     }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::d_chunk]: loop body 0:
-    Source: 'src/gw3.rs', lines 225:8-243:9 -/
+    Source: 'src/gw3.rs', lines 233:8-251:9 -/
 @[rust_loop_body]
 def gw3.Search.d_chunk_loop.body
   (a : Array (Array Std.I16 16#usize) 4#usize)
@@ -903,7 +933,7 @@ def gw3.Search.d_chunk_loop.body
   else ok (done out)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::d_chunk]: loop 0:
-    Source: 'src/gw3.rs', lines 225:8-243:9 -/
+    Source: 'src/gw3.rs', lines 233:8-251:9 -/
 @[rust_loop]
 def gw3.Search.d_chunk_loop
   (a : Array (Array Std.I16 16#usize) 4#usize)
@@ -920,7 +950,7 @@ def gw3.Search.d_chunk_loop
     (out, l)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::d_chunk]:
-    Source: 'src/gw3.rs', lines 211:4-245:5 -/
+    Source: 'src/gw3.rs', lines 219:4-253:5 -/
 def gw3.Search.d_chunk
   (self : search.Search) (j : Std.Usize) (c : Std.Usize) :
   Result (Array Std.I16 16#usize)
@@ -964,7 +994,7 @@ def gw3.Search.d_chunk
     yj zj (Array.make 6#usize [ i5, i7, i9, i11, i13, i15 ]) out 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::d_row]: loop body 0:
-    Source: 'src/gw3.rs', lines 251:8-254:9 -/
+    Source: 'src/gw3.rs', lines 259:8-262:9 -/
 @[rust_loop_body]
 def gw3.Search.d_row_loop.body
   (self : search.Search) (j : Std.Usize) (nv : Std.Usize)
@@ -981,7 +1011,7 @@ def gw3.Search.d_row_loop.body
   else ok (done row)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::d_row]: loop 0:
-    Source: 'src/gw3.rs', lines 251:8-254:9 -/
+    Source: 'src/gw3.rs', lines 259:8-262:9 -/
 @[rust_loop]
 def gw3.Search.d_row_loop
   (self : search.Search) (j : Std.Usize) (nv : Std.Usize)
@@ -993,7 +1023,7 @@ def gw3.Search.d_row_loop
     (row, c)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::d_row]:
-    Source: 'src/gw3.rs', lines 248:4-257:5 -/
+    Source: 'src/gw3.rs', lines 256:4-265:5 -/
 def gw3.Search.d_row
   (self : search.Search) (j : Std.Usize) (nv : Std.Usize) :
   Result (Array (Array Std.I16 16#usize) 4#usize)
@@ -1008,7 +1038,7 @@ def gw3.Search.d_row
   ok (index_mut_back a2)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_d]: loop body 0:
-    Source: 'src/gw3.rs', lines 262:8-265:9 -/
+    Source: 'src/gw3.rs', lines 270:8-273:9 -/
 @[rust_loop_body]
 def gw3.Search.prep_d_loop.body
   (w_m : Std.Usize) (nv : Std.Usize) (self : search.Search) (j : Std.Usize) :
@@ -1026,7 +1056,7 @@ def gw3.Search.prep_d_loop.body
   else ok (done self)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_d]: loop 0:
-    Source: 'src/gw3.rs', lines 262:8-265:9 -/
+    Source: 'src/gw3.rs', lines 270:8-273:9 -/
 @[rust_loop]
 def gw3.Search.prep_d_loop
   (self : search.Search) (w_m : Std.Usize) (nv : Std.Usize) (j : Std.Usize) :
@@ -1037,7 +1067,7 @@ def gw3.Search.prep_d_loop
     (self, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_d]:
-    Source: 'src/gw3.rs', lines 260:4-266:5 -/
+    Source: 'src/gw3.rs', lines 268:4-274:5 -/
 @[reducible]
 def gw3.Search.prep_d
   (self : search.Search) (w_m : Std.Usize) (nv : Std.Usize) :
@@ -1046,7 +1076,7 @@ def gw3.Search.prep_d
   gw3.Search.prep_d_loop self w_m nv 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_b0]: loop body 0:
-    Source: 'src/gw3.rs', lines 272:8-276:9 -/
+    Source: 'src/gw3.rs', lines 280:8-284:9 -/
 @[rust_loop_body]
 def gw3.Search.prep_b0_loop.body
   (self : search.Search) (w_m : Std.Usize)
@@ -1071,7 +1101,7 @@ def gw3.Search.prep_b0_loop.body
   else ok (done (self, b0))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_b0]: loop 0:
-    Source: 'src/gw3.rs', lines 272:8-276:9 -/
+    Source: 'src/gw3.rs', lines 280:8-284:9 -/
 @[rust_loop]
 def gw3.Search.prep_b0_loop
   (self : search.Search) (w_m : Std.Usize)
@@ -1083,7 +1113,7 @@ def gw3.Search.prep_b0_loop
     (b0, i)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::prep_b0]:
-    Source: 'src/gw3.rs', lines 269:4-278:5 -/
+    Source: 'src/gw3.rs', lines 277:4-286:5 -/
 def gw3.Search.prep_b0
   (self : search.Search) (w_m : Std.Usize) : Result search.Search := do
   let a := Array.repeat 16#usize gw3.WINF
@@ -1096,7 +1126,7 @@ def gw3.Search.prep_b0
   ok { self1 with gw := { self1.gw with w_bv := v } }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::min_chunk]: loop body 0:
-    Source: 'src/gw3.rs', lines 284:8-287:9 -/
+    Source: 'src/gw3.rs', lines 292:8-295:9 -/
 @[rust_loop_body]
 def gw3.Search.min_chunk_loop.body
   (d : Array Std.I16 16#usize) (v : Std.I16) (out : Array Std.I16 16#usize)
@@ -1116,7 +1146,7 @@ def gw3.Search.min_chunk_loop.body
   else ok (done out)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::min_chunk]: loop 0:
-    Source: 'src/gw3.rs', lines 284:8-287:9 -/
+    Source: 'src/gw3.rs', lines 292:8-295:9 -/
 @[rust_loop]
 def gw3.Search.min_chunk_loop
   (d : Array Std.I16 16#usize) (v : Std.I16) (out : Array Std.I16 16#usize)
@@ -1128,7 +1158,7 @@ def gw3.Search.min_chunk_loop
     (out, l)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::min_chunk]:
-    Source: 'src/gw3.rs', lines 281:4-289:5 -/
+    Source: 'src/gw3.rs', lines 289:4-297:5 -/
 @[reducible]
 def gw3.Search.min_chunk
   (acc : Array Std.I16 16#usize) (d : Array Std.I16 16#usize) (v : Std.I16) :
@@ -1137,7 +1167,7 @@ def gw3.Search.min_chunk
   gw3.Search.min_chunk_loop d v acc 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::bv_site]: loop body 0:
-    Source: 'src/gw3.rs', lines 298:12-301:13 -/
+    Source: 'src/gw3.rs', lines 306:12-309:13 -/
 @[rust_loop_body]
 def gw3.Search.bv_site_loop.body
   (v : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) (j : Std.Usize)
@@ -1160,7 +1190,7 @@ def gw3.Search.bv_site_loop.body
   else ok (done acc)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::bv_site]: loop 0:
-    Source: 'src/gw3.rs', lines 298:12-301:13 -/
+    Source: 'src/gw3.rs', lines 306:12-309:13 -/
 @[rust_loop]
 def gw3.Search.bv_site_loop
   (v : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) (j : Std.Usize)
@@ -1173,7 +1203,7 @@ def gw3.Search.bv_site_loop
     (acc, c)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::bv_site]:
-    Source: 'src/gw3.rs', lines 292:4-304:5 -/
+    Source: 'src/gw3.rs', lines 300:4-312:5 -/
 def gw3.Search.bv_site
   (self : search.Search) (acc : Array (Array Std.I16 16#usize) 4#usize)
   (s : Std.Usize) (j : Std.Usize) (nv : Std.Usize) :
@@ -1197,7 +1227,7 @@ def gw3.Search.bv_site
   else ok acc
 
 /-- [u2rs::gw3::{u2rs::search::Search}::bv_row]: loop body 0:
-    Source: 'src/gw3.rs', lines 310:8-313:9 -/
+    Source: 'src/gw3.rs', lines 318:8-321:9 -/
 @[rust_loop_body]
 def gw3.Search.bv_row_loop.body
   (self : search.Search) (s : Std.Usize) (w_m : Std.Usize) (nv : Std.Usize)
@@ -1213,7 +1243,7 @@ def gw3.Search.bv_row_loop.body
   else ok (done acc)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::bv_row]: loop 0:
-    Source: 'src/gw3.rs', lines 310:8-313:9 -/
+    Source: 'src/gw3.rs', lines 318:8-321:9 -/
 @[rust_loop]
 def gw3.Search.bv_row_loop
   (self : search.Search) (s : Std.Usize) (w_m : Std.Usize) (nv : Std.Usize)
@@ -1225,7 +1255,7 @@ def gw3.Search.bv_row_loop
     (acc, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::bv_row]:
-    Source: 'src/gw3.rs', lines 307:4-315:5 -/
+    Source: 'src/gw3.rs', lines 315:4-323:5 -/
 def gw3.Search.bv_row
   (self : search.Search) (s : Std.Usize) (w_m : Std.Usize) (nv : Std.Usize) :
   Result (Array (Array Std.I16 16#usize) 4#usize)
@@ -1235,7 +1265,7 @@ def gw3.Search.bv_row
   gw3.Search.bv_row_loop self s w_m nv acc 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_prep_bv]: loop body 0:
-    Source: 'src/gw3.rs', lines 331:8-334:9 -/
+    Source: 'src/gw3.rs', lines 339:8-342:9 -/
 @[rust_loop_body]
 def gw3.Search.w_prep_bv_loop0.body
   (w_m : Std.Usize) (full : Std.Usize) (nv : Std.Usize) (self : search.Search)
@@ -1254,7 +1284,7 @@ def gw3.Search.w_prep_bv_loop0.body
   else ok (done self)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_prep_bv]: loop 0:
-    Source: 'src/gw3.rs', lines 331:8-334:9 -/
+    Source: 'src/gw3.rs', lines 339:8-342:9 -/
 @[rust_loop]
 def gw3.Search.w_prep_bv_loop0
   (self : search.Search) (w_m : Std.Usize) (full : Std.Usize) (nv : Std.Usize)
@@ -1266,7 +1296,7 @@ def gw3.Search.w_prep_bv_loop0
     (self, s)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_prep_bv]: loop body 1:
-    Source: 'src/gw3.rs', lines 336:8-339:9 -/
+    Source: 'src/gw3.rs', lines 344:8-347:9 -/
 @[rust_loop_body]
 def gw3.Search.w_prep_bv_loop1.body
   (full : Std.Usize) (self : search.Search) (rem : Std.Usize) :
@@ -1280,7 +1310,7 @@ def gw3.Search.w_prep_bv_loop1.body
   else ok (done self)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_prep_bv]: loop 1:
-    Source: 'src/gw3.rs', lines 336:8-339:9 -/
+    Source: 'src/gw3.rs', lines 344:8-347:9 -/
 @[rust_loop]
 def gw3.Search.w_prep_bv_loop1
   (self : search.Search) (full : Std.Usize) (rem : Std.Usize) :
@@ -1291,7 +1321,7 @@ def gw3.Search.w_prep_bv_loop1
     (self, rem)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_prep_bv]:
-    Source: 'src/gw3.rs', lines 319:4-340:5 -/
+    Source: 'src/gw3.rs', lines 327:4-348:5 -/
 def gw3.Search.w_prep_bv (self : search.Search) : Result search.Search := do
   let full ← lift (UScalar.cast .Usize self.gw.w_full)
   let i ← self.gw.w_m + 15#usize
@@ -1310,51 +1340,53 @@ def gw3.Search.w_prep_bv (self : search.Search) : Result search.Search := do
   gw3.Search.w_prep_bv_loop1 self5 full 1#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_brow]: loop body 0:
-    Source: 'src/gw3.rs', lines 346:8-352:9 -/
+    Source: 'src/gw3.rs', lines 354:8-360:9 -/
 @[rust_loop_body]
 def gw3.Search.w_brow_loop.body
   (self : search.Search) (rem : Std.Usize)
   (row : Array (Array Std.I16 16#usize) 4#usize) (j : Std.Usize) :
   Result (ControlFlow ((Array (Array Std.I16 16#usize) 4#usize) × Std.Usize)
     (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
-    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
-    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
-    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
-    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
+    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
-    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
-    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
-    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
-    Std.I32)) × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec
-    search.XE) × Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 ×
-    Std.I32 × Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array
+    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
+    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
+    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
+    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
+    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
+    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
+    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
+    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × Std.U32 ×
+    (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) × Std.Usize ×
+    Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 × Std.U32 × (Array
     (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
-    4#usize) × (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array
-    Std.U8 64#usize) × (Array Std.U64 6#usize) × Std.U64 × Std.I32 ×
-    Std.I32 × Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16
-    16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
-    4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
-    (Array Bool 64#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize)
-    6#usize) × Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16
-    16#usize) × (Array Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16
-    16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) × (Array
-    (Array Std.I16 16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array
-    (Array Std.I32 64#usize) 3#usize) × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array (Array Std.I32 8#usize) 3#usize) × (Array (Array
-    Std.I32 8#usize) 3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 ×
-    (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array Std.I32 58#usize) ×
-    (Array Std.U32 58#usize) × (Array Bool 58#usize) × Std.Usize × Std.Usize
-    × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.U32 ×
-    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × Std.Usize ×
-    Std.I32 × Std.I32 × (Array Std.U64 224#usize) × (Array Std.U64
-    224#usize) × (Array Std.I32 224#usize) × search.Scr × (Array (Array
-    Std.I16 16#usize) 4#usize)))
+    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32
+    64#usize) × (Array Std.I32 64#usize) × (Array Std.U16 64#usize) × (Array
+    Std.U64 10#usize) × Std.U64 × Std.I32 × Std.I32 × Bool × Std.Usize ×
+    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec
+    (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array
+    Std.I16 16#usize) 4#usize)) × (Array Bool 1024#usize) × (Array (Array
+    (Array Std.I16 16#usize) 4#usize) 6#usize) × Std.Usize × (Array Std.I16
+    16#usize) × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) ×
+    Std.Usize × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array
+    Std.I16 16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) ×
+    (Array Std.I32 30#usize) × (Array (Array Std.I32 1024#usize) 3#usize) ×
+    (Array (Array Std.I32 1024#usize) 3#usize) × (Array (Array Std.I32
+    10#usize) 3#usize) × (Array (Array Std.I32 10#usize) 3#usize) ×
+    (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32
+    58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize) ×
+    (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
+    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
+    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
+    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × search.Scr × (Array (Array Std.I16 16#usize)
+    4#usize)))
   := do
   if j < self.gw.w_m
   then
@@ -1382,17 +1414,17 @@ def gw3.Search.w_brow_loop.body
     let j1 ← j + 1#usize
     ok (cont (row1, j1))
   else
-    ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, self.lb,
-      self.nh, self.nt, self.cnt, self.fa, self.la, self.obs, self.nobs,
-      self.pend, self.npend, self.ws, self.nwit, self.tour_giveup, self.st,
-      self.red, self.out, self.hd, self.tl, self.tst, self.zr4, self.rayidx,
-      self.tk, self.crs, self.cmn, self.cmx, self.cdef, self.nlo, self.nhi,
-      self.badl, self.runm, self.aot_l, self.occ_clean, self.dirs, self.pos,
-      self.code, self.split_depth, self.replay_len, self.replay,
-      self.collect_on, self.collected, self.gw.gh_ep, self.gw.ghh, self.gw.gct,
-      self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx, self.gw.w_ty,
-      self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y, self.gw.w_z,
-      self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
+    ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl, self.pb,
+      self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
+      self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
+      self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
+      self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef, 
+      self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
+      self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
+      self.replay, self.collect_on, self.collected, self.gw.gh_ep, self.gw.ghh,
+      self.gw.gct, self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx,
+      self.gw.w_ty, self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y,
+      self.gw.w_z, self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
       self.gw.w_states, self.gw.w_hins, self.gw.w_cins, self.gw.w_hdp,
       self.gw.w_nv, self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok,
       self.gw.w_f, self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez,
@@ -1403,83 +1435,87 @@ def gw3.Search.w_brow_loop.body
       self.gw.cand_len, self.gw.cand_t, self.gw.wpc, self.gw.w_fl,
       self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c, self.gw.w_ncl,
       self.gw.w3_t0, self.gw.w3_t1, self.gw.msk, self.gw.keep, self.gw.ksz,
-      self.scr, row))
+      self.gw.kc, self.gw.kns, self.gw.kdm, self.scr, row))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_brow]: loop 0:
-    Source: 'src/gw3.rs', lines 346:8-352:9 -/
+    Source: 'src/gw3.rs', lines 354:8-360:9 -/
 @[rust_loop]
 def gw3.Search.w_brow_loop
   (self : search.Search) (rem : Std.Usize)
   (row : Array (Array Std.I16 16#usize) 4#usize) (j : Std.Usize) :
   Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
-    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
-    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
-    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
-    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
+    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
-    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
-    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
-    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
-    Std.I32)) × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec
-    search.XE) × Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 ×
-    Std.I32 × Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array
+    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
+    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
+    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
+    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
+    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
+    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
+    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
+    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × Std.U32 ×
+    (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) × Std.Usize ×
+    Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 × Std.U32 × (Array
     (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
-    4#usize) × (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array
-    Std.U8 64#usize) × (Array Std.U64 6#usize) × Std.U64 × Std.I32 ×
-    Std.I32 × Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16
-    16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
-    4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
-    (Array Bool 64#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize)
-    6#usize) × Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16
-    16#usize) × (Array Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16
-    16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) × (Array
-    (Array Std.I16 16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array
-    (Array Std.I32 64#usize) 3#usize) × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array (Array Std.I32 8#usize) 3#usize) × (Array (Array
-    Std.I32 8#usize) 3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 ×
-    (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array Std.I32 58#usize) ×
-    (Array Std.U32 58#usize) × (Array Bool 58#usize) × Std.Usize × Std.Usize
-    × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.U32 ×
-    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × Std.Usize ×
-    Std.I32 × Std.I32 × (Array Std.U64 224#usize) × (Array Std.U64
-    224#usize) × (Array Std.I32 224#usize) × search.Scr × (Array (Array
-    Std.I16 16#usize) 4#usize))
+    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32
+    64#usize) × (Array Std.I32 64#usize) × (Array Std.U16 64#usize) × (Array
+    Std.U64 10#usize) × Std.U64 × Std.I32 × Std.I32 × Bool × Std.Usize ×
+    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec
+    (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array
+    Std.I16 16#usize) 4#usize)) × (Array Bool 1024#usize) × (Array (Array
+    (Array Std.I16 16#usize) 4#usize) 6#usize) × Std.Usize × (Array Std.I16
+    16#usize) × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) ×
+    Std.Usize × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array
+    Std.I16 16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) ×
+    (Array Std.I32 30#usize) × (Array (Array Std.I32 1024#usize) 3#usize) ×
+    (Array (Array Std.I32 1024#usize) 3#usize) × (Array (Array Std.I32
+    10#usize) 3#usize) × (Array (Array Std.I32 10#usize) 3#usize) ×
+    (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32
+    58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize) ×
+    (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
+    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
+    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
+    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × search.Scr × (Array (Array Std.I16 16#usize)
+    4#usize))
   := do
   loop
     (fun (row1, j1) => gw3.Search.w_brow_loop.body self rem row1 j1)
     (row, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_brow]:
-    Source: 'src/gw3.rs', lines 343:4-355:5 -/
+    Source: 'src/gw3.rs', lines 351:4-363:5 -/
 def gw3.Search.w_brow
   (self : search.Search) (rem : Std.Usize) : Result search.Search := do
   let a := Array.repeat 16#usize gw3.WINF
   let row := Array.repeat 4#usize a
-  let (c, v, v1, v2, a1, a2, i, i1, a3, a4, a5, v3, i2, v4, a6, v5, a7, i3, s,
-    r, v6, i4, i5, a8, i6, i7, i8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-    b, a18, a19, a20, i9, i10, v7, b1, v8, i11, v9, v10, i12, i13, i14, i15,
-    i16, i17, i18, a21, a22, a23, a24, a25, a26, a27, i19, i20, i21, b2, i22,
-    v11, v12, v13, a28, a29, i23, a30, a31, a32, i24, a33, a34, a35, a36, a37,
-    a38, a39, a40, v14, i25, v15, a41, a42, a43, i26, i27, i28, i29, a44, i30,
-    i31, a45, a46, i32, i33, i34, a47, a48, a49, s1, row1) ←
+  let (c, v, v1, v2, v3, a1, a2, i, i1, a3, a4, a5, v4, i2, v5, a6, v6, a7, i3,
+    s, r, v7, i4, i5, a8, i6, i7, i8, a9, a10, a11, a12, a13, a14, a15, a16,
+    a17, b, a18, a19, a20, i9, i10, v8, b1, v9, i11, v10, v11, i12, i13, i14,
+    i15, i16, i17, i18, a21, a22, a23, a24, a25, a26, a27, i19, i20, i21, b2,
+    i22, v12, v13, v14, a28, a29, i23, a30, a31, a32, i24, a33, a34, a35, a36,
+    a37, a38, a39, a40, v15, i25, v16, a41, a42, a43, i26, i27, i28, i29, a44,
+    i30, i31, a45, a46, i32, i33, i34, a47, a48, a49, a50, a51, a52, s1, row1)
+    ←
     gw3.Search.w_brow_loop self rem row 0#usize
   let (_, index_mut_back) ←
     alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Array
-      (Array Std.I16 16#usize) 4#usize)) v13 rem
-  let a50 ← Array.update a28 rem true
-  let v16 := index_mut_back row1
+      (Array Std.I16 16#usize) 4#usize)) v14 rem
+  let a53 ← Array.update a28 rem true
+  let v17 := index_mut_back row1
   ok
     {
       c,
       allowed := v,
       occ := v1,
       cinf := v2,
+      cobl := v3,
       pb := a1,
       lb := a2,
       nh := i,
@@ -1487,16 +1523,16 @@ def gw3.Search.w_brow
       cnt := a3,
       fa := a4,
       la := a5,
-      obs := v3,
+      obs := v4,
       nobs := i2,
-      pend := v4,
+      pend := v5,
       npend := a6,
-      ws := v5,
+      ws := v6,
       nwit := a7,
       tour_giveup := i3,
       st := s,
       red := r,
-      out := v6,
+      out := v7,
       hd := i4,
       tl := i5,
       tst := a8,
@@ -1518,14 +1554,14 @@ def gw3.Search.w_brow
       code := a20,
       split_depth := i9,
       replay_len := i10,
-      replay := v7,
+      replay := v8,
       collect_on := b1,
-      collected := v8,
+      collected := v9,
       gw :=
         {
           gh_ep := i11,
-          ghh := v9,
-          gct := v10,
+          ghh := v10,
+          gct := v11,
           w_m := i12,
           w_k := i13,
           w_r := i14,
@@ -1545,10 +1581,10 @@ def gw3.Search.w_brow
           w_cins := i21,
           w_hdp := b2,
           w_nv := i22,
-          w_d := v11,
-          w_bv := v12,
-          w_br := v16,
-          w_brok := a50,
+          w_d := v12,
+          w_bv := v13,
+          w_br := v17,
+          w_brok := a53,
           w_f := a29,
           w_ne := i23,
           w_ex := a30,
@@ -1563,9 +1599,9 @@ def gw3.Search.w_brow
           wc_h := a38,
           wc_bmn := a39,
           wc_bmx := a40,
-          wg_ep := v14,
+          wg_ep := v15,
           wg_epc := i25,
-          wi_c := v15,
+          wi_c := v16,
           wi_l := a41,
           wi_dead := a42,
           wi_ok := a43,
@@ -1583,13 +1619,16 @@ def gw3.Search.w_brow
           w3_t1 := i34,
           msk := a47,
           keep := a48,
-          ksz := a49
+          ksz := a49,
+          kc := a50,
+          kns := a51,
+          kdm := a52
         },
       scr := s1
     }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ent_dist]: loop body 0:
-    Source: 'src/gw3.rs', lines 366:8-369:9 -/
+    Source: 'src/gw3.rs', lines 374:8-377:9 -/
 @[rust_loop_body]
 def gw3.Search.ent_dist_loop0.body
   (g : gw3.Gw) (xq : Std.I16) (yq : Std.I16) (zq : Std.I16) (hit : Bool)
@@ -1606,7 +1645,7 @@ def gw3.Search.ent_dist_loop0.body
   else ok (done (g, hit))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ent_dist]: loop 0:
-    Source: 'src/gw3.rs', lines 366:8-369:9 -/
+    Source: 'src/gw3.rs', lines 374:8-377:9 -/
 @[rust_loop]
 def gw3.Search.ent_dist_loop0
   (g : gw3.Gw) (xq : Std.I16) (yq : Std.I16) (zq : Std.I16) (hit : Bool)
@@ -1618,7 +1657,7 @@ def gw3.Search.ent_dist_loop0
     (hit, l)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ent_dist]: loop body 2:
-    Source: 'src/gw3.rs', lines 381:12-384:13 -/
+    Source: 'src/gw3.rs', lines 389:12-392:13 -/
 @[rust_loop_body]
 def gw3.Search.ent_dist_loop1_loop0.body
   (a : Array (Array Std.I16 16#usize) 2#usize)
@@ -1649,7 +1688,7 @@ def gw3.Search.ent_dist_loop1_loop0.body
   else ok (done best)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ent_dist]: loop 2:
-    Source: 'src/gw3.rs', lines 381:12-384:13 -/
+    Source: 'src/gw3.rs', lines 389:12-392:13 -/
 @[rust_loop]
 def gw3.Search.ent_dist_loop1_loop0
   (a : Array (Array Std.I16 16#usize) 2#usize)
@@ -1664,7 +1703,7 @@ def gw3.Search.ent_dist_loop1_loop0
     (best, l)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ent_dist]: loop body 1:
-    Source: 'src/gw3.rs', lines 379:8-386:9 -/
+    Source: 'src/gw3.rs', lines 387:8-394:9 -/
 @[rust_loop_body]
 def gw3.Search.ent_dist_loop1.body
   (a : Array (Array Std.I16 16#usize) 2#usize)
@@ -1682,7 +1721,7 @@ def gw3.Search.ent_dist_loop1.body
   else ok (done best)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ent_dist]: loop 1:
-    Source: 'src/gw3.rs', lines 379:8-386:9 -/
+    Source: 'src/gw3.rs', lines 387:8-394:9 -/
 @[rust_loop]
 def gw3.Search.ent_dist_loop1
   (a : Array (Array Std.I16 16#usize) 2#usize)
@@ -1697,7 +1736,7 @@ def gw3.Search.ent_dist_loop1
     (best, c)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ent_dist]:
-    Source: 'src/gw3.rs', lines 359:4-388:5 -/
+    Source: 'src/gw3.rs', lines 367:4-396:5 -/
 def gw3.Search.ent_dist
   (self : search.Search) (x : Std.I32) (y : Std.I32) (z : Std.I32) :
   Result Std.I32
@@ -1722,7 +1761,7 @@ def gw3.Search.ent_dist
       i + 2#i32
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_hv]: loop body 1:
-    Source: 'src/gw3.rs', lines 414:12-426:13 -/
+    Source: 'src/gw3.rs', lines 422:12-434:13 -/
 @[rust_loop_body]
 def gw3.Search.w_hv_loop0_loop0.body
   (a : Array (Array Std.I16 16#usize) 4#usize)
@@ -1797,7 +1836,7 @@ def gw3.Search.w_hv_loop0_loop0.body
   else ok (done best)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_hv]: loop 1:
-    Source: 'src/gw3.rs', lines 414:12-426:13 -/
+    Source: 'src/gw3.rs', lines 422:12-434:13 -/
 @[rust_loop]
 def gw3.Search.w_hv_loop0_loop0
   (a : Array (Array Std.I16 16#usize) 4#usize)
@@ -1815,7 +1854,7 @@ def gw3.Search.w_hv_loop0_loop0
     (best, l)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_hv]: loop body 0:
-    Source: 'src/gw3.rs', lines 412:8-428:9 -/
+    Source: 'src/gw3.rs', lines 420:8-436:9 -/
 @[rust_loop_body]
 def gw3.Search.w_hv_loop0.body
   (a : Array (Array Std.I16 16#usize) 4#usize)
@@ -1836,7 +1875,7 @@ def gw3.Search.w_hv_loop0.body
   else ok (done best)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_hv]: loop 0:
-    Source: 'src/gw3.rs', lines 412:8-428:9 -/
+    Source: 'src/gw3.rs', lines 420:8-436:9 -/
 @[rust_loop]
 def gw3.Search.w_hv_loop0
   (a : Array (Array Std.I16 16#usize) 4#usize)
@@ -1854,7 +1893,7 @@ def gw3.Search.w_hv_loop0
     (best, c)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_hv]:
-    Source: 'src/gw3.rs', lines 391:4-435:5 -/
+    Source: 'src/gw3.rs', lines 399:4-443:5 -/
 def gw3.Search.w_hv
   (self : search.Search) (q : Std.I32) (mask : Std.U32) :
   Result (Std.I32 × search.Search)
@@ -1891,7 +1930,7 @@ def gw3.Search.w_hv
     else ok (h, self1)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_h]: loop body 0:
-    Source: 'src/gw3.rs', lines 451:8-457:9 -/
+    Source: 'src/gw3.rs', lines 459:8-465:9 -/
 @[rust_loop_body]
 def gw3.Search.w_h_loop0.body
   (i : Std.Usize) (a : Array (Array Std.I16 16#usize) 4#usize)
@@ -1933,7 +1972,7 @@ def gw3.Search.w_h_loop0.body
   else ok (done v)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_h]: loop 0:
-    Source: 'src/gw3.rs', lines 451:8-457:9 -/
+    Source: 'src/gw3.rs', lines 459:8-465:9 -/
 @[rust_loop]
 def gw3.Search.w_h_loop0
   (i : Std.Usize) (a : Array (Array Std.I16 16#usize) 4#usize)
@@ -1948,7 +1987,7 @@ def gw3.Search.w_h_loop0
     (v, i1)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_h]: loop body 2:
-    Source: 'src/gw3.rs', lines 463:16-469:17 -/
+    Source: 'src/gw3.rs', lines 471:16-477:17 -/
 @[rust_loop_body]
 def gw3.Search.w_h_loop1_loop0.body
   (v : Array Std.I32 64#usize) (b : Std.U64) (mn : Std.I32) :
@@ -1967,7 +2006,7 @@ def gw3.Search.w_h_loop1_loop0.body
   else ok (done mn)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_h]: loop 2:
-    Source: 'src/gw3.rs', lines 463:16-469:17 -/
+    Source: 'src/gw3.rs', lines 471:16-477:17 -/
 @[rust_loop]
 def gw3.Search.w_h_loop1_loop0
   (v : Array Std.I32 64#usize) (b : Std.U64) (mn : Std.I32) :
@@ -1978,10 +2017,10 @@ def gw3.Search.w_h_loop1_loop0
     (b, mn)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_h]: loop body 1:
-    Source: 'src/gw3.rs', lines 459:8-475:9 -/
+    Source: 'src/gw3.rs', lines 467:8-483:9 -/
 @[rust_loop_body]
 def gw3.Search.w_h_loop1.body
-  (i : Std.Usize) (a : Array Std.U64 6#usize) (mask : Std.U32)
+  (i : Std.Usize) (a : Array Std.U64 10#usize) (mask : Std.U32)
   (v : Array Std.I32 64#usize) (h : Std.I32) (o : Std.Usize) :
   Result (ControlFlow (Std.I32 × Std.Usize) Std.I32)
   := do
@@ -2004,10 +2043,10 @@ def gw3.Search.w_h_loop1.body
   else ok (done h)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_h]: loop 1:
-    Source: 'src/gw3.rs', lines 459:8-475:9 -/
+    Source: 'src/gw3.rs', lines 467:8-483:9 -/
 @[rust_loop]
 def gw3.Search.w_h_loop1
-  (i : Std.Usize) (a : Array Std.U64 6#usize) (mask : Std.U32) (h : Std.I32)
+  (i : Std.Usize) (a : Array Std.U64 10#usize) (mask : Std.U32) (h : Std.I32)
   (v : Array Std.I32 64#usize) (o : Std.Usize) :
   Result Std.I32
   := do
@@ -2016,7 +2055,7 @@ def gw3.Search.w_h_loop1
     (h, o)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_h]:
-    Source: 'src/gw3.rs', lines 438:4-477:5 -/
+    Source: 'src/gw3.rs', lines 446:4-485:5 -/
 def gw3.Search.w_h
   (self : search.Search) (q : Std.I32) (mask : Std.U32) :
   Result (Std.I32 × search.Search)
@@ -2047,19 +2086,19 @@ def gw3.Search.w_h
       ok (h1, self)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_hc]: loop body 0:
-    Source: 'src/gw3.rs', lines 484:8-501:5 -/
+    Source: 'src/gw3.rs', lines 492:8-509:5 -/
 @[rust_loop_body]
 def gw3.Search.w_hc_loop.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -2068,32 +2107,32 @@ def gw3.Search.w_hc_loop.body
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
-  (v9 : alloc.vec.Vec Std.U64) (v10 : alloc.vec.Vec search.XE)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
+  (v10 : alloc.vec.Vec Std.U64) (v11 : alloc.vec.Vec search.XE)
   (i12 : Std.Usize) (i13 : Std.Usize) (i14 : Std.I32) (i15 : Std.I32)
   (i16 : Std.I32) (i17 : Std.I32) (i18 : Std.U32)
   (a20 : Array (Array Std.I16 16#usize) 4#usize)
   (a21 : Array (Array Std.I16 16#usize) 4#usize)
   (a22 : Array (Array Std.I16 16#usize) 4#usize) (a23 : Array Std.I32 64#usize)
-  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U8 64#usize)
-  (a26 : Array Std.U64 6#usize) (i19 : Std.U64) (i20 : Std.I32) (i21 : Std.I32)
-  (b2 : Bool) (i22 : Std.Usize)
-  (v11 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U16 64#usize)
+  (a26 : Array Std.U64 10#usize) (i19 : Std.U64) (i20 : Std.I32)
+  (i21 : Std.I32) (b2 : Bool) (i22 : Std.Usize)
   (v12 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
   (v13 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
-  (a27 : Array Bool 64#usize)
+  (v14 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a27 : Array Bool 1024#usize)
   (a28 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
   (i23 : Std.Usize) (a29 : Array Std.I16 16#usize)
   (a30 : Array Std.I16 16#usize) (a31 : Array Std.I16 16#usize)
   (i24 : Std.Usize) (a32 : Array (Array Std.I16 16#usize) 2#usize)
   (a33 : Array (Array Std.I16 16#usize) 2#usize)
   (a34 : Array (Array Std.I16 16#usize) 2#usize) (a35 : Array Std.I32 30#usize)
-  (a36 : Array (Array Std.I32 64#usize) 3#usize)
-  (a37 : Array (Array Std.I32 64#usize) 3#usize)
-  (a38 : Array (Array Std.I32 8#usize) 3#usize)
-  (a39 : Array (Array Std.I32 8#usize) 3#usize) (v14 : alloc.vec.Vec Std.U32)
-  (i25 : Std.U32) (v15 : alloc.vec.Vec (Array Std.I32 58#usize))
+  (a36 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a37 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a38 : Array (Array Std.I32 10#usize) 3#usize)
+  (a39 : Array (Array Std.I32 10#usize) 3#usize) (v15 : alloc.vec.Vec Std.U32)
+  (i25 : Std.U32) (v16 : alloc.vec.Vec (Array Std.I32 58#usize))
   (a40 : Array Std.I32 58#usize) (a41 : Array Std.U32 58#usize)
   (a42 : Array Bool 58#usize) (i26 : Std.Usize) (i27 : Std.Usize)
   (i28 : Std.I32) (i29 : Std.I32) (a43 : Array Std.I32 58#usize)
@@ -2101,49 +2140,52 @@ def gw3.Search.w_hc_loop.body
   (a45 : Array Std.I32 64#usize) (i32 : Std.Usize) (i33 : Std.I32)
   (i34 : Std.I32) (a46 : Array Std.U64 224#usize)
   (a47 : Array Std.U64 224#usize) (a48 : Array Std.I32 224#usize)
-  (s1 : search.Scr) (r1 : Std.I32) (m2 : Std.U32) (key : Std.U32)
-  (ep : Std.U64) (hsh : Std.Usize) :
+  (a49 : Array Std.I32 224#usize) (a50 : Array Std.I32 224#usize)
+  (a51 : Array Std.I32 224#usize) (s1 : search.Scr) (r1 : Std.I32)
+  (m2 : Std.U32) (key : Std.U32) (ep : Std.U64) (hsh : Std.Usize) :
   Result (ControlFlow Std.Usize (Std.I32 × cfg.Cfg × (alloc.vec.Vec Std.U8)
-    × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (Array Std.I32
-    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
+    × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec
+    Std.U16) × (Array Std.I32 122#usize) × (Array Std.I32 122#usize) ×
+    Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) × Std.Usize ×
+    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
+    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
+    Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec
+    Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 ×
+    Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize) 3#usize) × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
-    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
-    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
-    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
-    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
-    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
-    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
-    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
-    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
-    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
-    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
-    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × Std.U32 ×
-    (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) × Std.Usize ×
-    Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 × Std.U32 × (Array
-    (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
-    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32
-    64#usize) × (Array Std.I32 64#usize) × (Array Std.U8 64#usize) × (Array
-    Std.U64 6#usize) × Std.U64 × Std.I32 × Std.I32 × Bool × Std.Usize ×
-    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec
-    (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array
-    Std.I16 16#usize) 4#usize)) × (Array Bool 64#usize) × (Array (Array
-    (Array Std.I16 16#usize) 4#usize) 6#usize) × Std.Usize × (Array Std.I16
-    16#usize) × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) ×
-    Std.Usize × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array
-    Std.I16 16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) ×
-    (Array Std.I32 30#usize) × (Array (Array Std.I32 64#usize) 3#usize) ×
-    (Array (Array Std.I32 64#usize) 3#usize) × (Array (Array Std.I32 8#usize)
-    3#usize) × (Array (Array Std.I32 8#usize) 3#usize) × (alloc.vec.Vec
-    Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array
-    Std.I32 58#usize) × (Array Std.U32 58#usize) × (Array Bool 58#usize) ×
-    Std.Usize × Std.Usize × Std.I32 × Std.I32 × (Array Std.I32 58#usize) ×
-    Std.I32 × Std.U32 × (Array Std.I32 64#usize) × (Array Std.I32 64#usize)
-    × Std.Usize × Std.I32 × Std.I32 × (Array Std.U64 224#usize) × (Array
-    Std.U64 224#usize) × (Array Std.I32 224#usize) × search.Scr))
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8
+    64#usize) 3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array
+    Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32
+    58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32 ×
+    (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32))
+    × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) ×
+    Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 ×
+    Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array (Array
+    Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize) 4#usize) ×
+    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array Std.U16
+    64#usize) × (Array Std.U64 10#usize) × Std.U64 × Std.I32 × Std.I32 ×
+    Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
+    4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
+    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (Array Bool
+    1024#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) ×
+    Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) × (Array
+    Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16 16#usize) 2#usize)
+    × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array Std.I16
+    16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array (Array Std.I32
+    1024#usize) 3#usize) × (Array (Array Std.I32 1024#usize) 3#usize) ×
+    (Array (Array Std.I32 10#usize) 3#usize) × (Array (Array Std.I32 10#usize)
+    3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array
+    Std.I32 58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize)
+    × (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
+    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
+    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
+    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × search.Scr))
   := do
   let e ←
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64) v9 hsh
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64) v10 hsh
   let i35 ← e >>> 40#i32
   if i35 != ep
   then
@@ -2154,6 +2196,7 @@ def gw3.Search.w_hc_loop.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -2161,16 +2204,16 @@ def gw3.Search.w_hc_loop.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i2,
-          pend := v4,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
           tour_giveup := i3,
           st := s,
           red := r,
-          out := v6,
+          out := v7,
           hd := i4,
           tl := i5,
           tst := a7,
@@ -2192,14 +2235,14 @@ def gw3.Search.w_hc_loop.body
           code := a19,
           split_depth := i9,
           replay_len := i10,
-          replay := v7,
+          replay := v8,
           collect_on := b1,
-          collected := v8,
+          collected := v9,
           gw :=
             {
               gh_ep := i11,
-              ghh := v9,
-              gct := v10,
+              ghh := v10,
+              gct := v11,
               w_m := i12,
               w_k := i13,
               w_r := i14,
@@ -2219,9 +2262,9 @@ def gw3.Search.w_hc_loop.body
               w_cins := i21,
               w_hdp := b2,
               w_nv := i22,
-              w_d := v11,
-              w_bv := v12,
-              w_br := v13,
+              w_d := v12,
+              w_bv := v13,
+              w_br := v14,
               w_brok := a27,
               w_f := a28,
               w_ne := i23,
@@ -2237,9 +2280,9 @@ def gw3.Search.w_hc_loop.body
               wc_h := a37,
               wc_bmn := a38,
               wc_bmx := a39,
-              wg_ep := v14,
+              wg_ep := v15,
               wg_epc := i25,
-              wi_c := v15,
+              wi_c := v16,
               wi_l := a40,
               wi_dead := a41,
               wi_ok := a42,
@@ -2257,7 +2300,10 @@ def gw3.Search.w_hc_loop.body
               w3_t1 := i34,
               msk := a46,
               keep := a47,
-              ksz := a48
+              ksz := a48,
+              kc := a49,
+              kns := a50,
+              kdm := a51
             },
           scr := s1
         } r1 m2
@@ -2267,28 +2313,28 @@ def gw3.Search.w_hc_loop.body
     let i39 ← lift (UScalar.hcast .I32 i38)
     if i36 > i39
     then
-      ok (done (h, self.c, self.allowed, self.occ, self.cinf, self.pb, 
-        self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
-        self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
-        self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
-        self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef,
-        self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
-        self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
-        self.replay, self.collect_on, self.collected, self.gw.gh_ep,
-        self.gw.ghh, self.gw.gct, self.gw.w_m, self.gw.w_k, self.gw.w_r,
-        self.gw.w_tx, self.gw.w_ty, self.gw.w_tz, self.gw.w_full, self.gw.w_x,
-        self.gw.w_y, self.gw.w_z, self.gw.w_cell, self.gw.w_st, self.gw.w_cov,
-        self.gw.w_ob, self.gw.w_states, i36, self.gw.w_cins, self.gw.w_hdp,
-        self.gw.w_nv, self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok,
-        self.gw.w_f, self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez,
-        self.gw.w_ne2, self.gw.w_fx, self.gw.w_fy, self.gw.w_fz, self.gw.w_f2,
-        self.gw.wc_l, self.gw.wc_h, self.gw.wc_bmn, self.gw.wc_bmx,
-        self.gw.wg_ep, self.gw.wg_epc, self.gw.wi_c, self.gw.wi_l,
-        self.gw.wi_dead, self.gw.wi_ok, self.gw.cand_row, self.gw.cand_off,
-        self.gw.cand_len, self.gw.cand_t, self.gw.wpc, self.gw.w_fl,
-        self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c, self.gw.w_ncl,
-        self.gw.w3_t0, self.gw.w3_t1, self.gw.msk, self.gw.keep, self.gw.ksz,
-        self.scr))
+      ok (done (h, self.c, self.allowed, self.occ, self.cinf, self.cobl,
+        self.pb, self.lb, self.nh, self.nt, self.cnt, self.fa, self.la,
+        self.obs, self.nobs, self.pend, self.npend, self.ws, self.nwit,
+        self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
+        self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn, 
+        self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
+        self.aot_l, self.occ_clean, self.dirs, self.pos, self.code,
+        self.split_depth, self.replay_len, self.replay, self.collect_on,
+        self.collected, self.gw.gh_ep, self.gw.ghh, self.gw.gct, self.gw.w_m,
+        self.gw.w_k, self.gw.w_r, self.gw.w_tx, self.gw.w_ty, self.gw.w_tz,
+        self.gw.w_full, self.gw.w_x, self.gw.w_y, self.gw.w_z, self.gw.w_cell,
+        self.gw.w_st, self.gw.w_cov, self.gw.w_ob, self.gw.w_states, i36,
+        self.gw.w_cins, self.gw.w_hdp, self.gw.w_nv, self.gw.w_d, self.gw.w_bv,
+        self.gw.w_br, self.gw.w_brok, self.gw.w_f, self.gw.w_ne, self.gw.w_ex,
+        self.gw.w_ey, self.gw.w_ez, self.gw.w_ne2, self.gw.w_fx, self.gw.w_fy,
+        self.gw.w_fz, self.gw.w_f2, self.gw.wc_l, self.gw.wc_h, self.gw.wc_bmn,
+        self.gw.wc_bmx, self.gw.wg_ep, self.gw.wg_epc, self.gw.wi_c,
+        self.gw.wi_l, self.gw.wi_dead, self.gw.wi_ok, self.gw.cand_row,
+        self.gw.cand_off, self.gw.cand_len, self.gw.cand_t, self.gw.wpc,
+        self.gw.w_fl, self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c,
+        self.gw.w_ncl, self.gw.w3_t0, self.gw.w3_t1, self.gw.msk, self.gw.keep,
+        self.gw.ksz, self.gw.kc, self.gw.kns, self.gw.kdm, self.scr))
     else
       let h1 ← if h > 255#i32
                  then ok 255#i32
@@ -2302,28 +2348,29 @@ def gw3.Search.w_hc_loop.body
         alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U64)
           self.gw.ghh hsh
       let i44 ← lift (i43 ||| hv)
-      let v16 := index_mut_back i44
-      ok (done (h, self.c, self.allowed, self.occ, self.cinf, self.pb, 
-        self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
-        self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
-        self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
-        self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef,
-        self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
-        self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
-        self.replay, self.collect_on, self.collected, self.gw.gh_ep, v16,
-        self.gw.gct, self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx,
-        self.gw.w_ty, self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y,
-        self.gw.w_z, self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
-        self.gw.w_states, i36, self.gw.w_cins, self.gw.w_hdp, self.gw.w_nv,
-        self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok, self.gw.w_f,
-        self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez, self.gw.w_ne2,
-        self.gw.w_fx, self.gw.w_fy, self.gw.w_fz, self.gw.w_f2, self.gw.wc_l,
-        self.gw.wc_h, self.gw.wc_bmn, self.gw.wc_bmx, self.gw.wg_ep,
-        self.gw.wg_epc, self.gw.wi_c, self.gw.wi_l, self.gw.wi_dead,
-        self.gw.wi_ok, self.gw.cand_row, self.gw.cand_off, self.gw.cand_len,
-        self.gw.cand_t, self.gw.wpc, self.gw.w_fl, self.gw.w_dead1,
-        self.gw.w_cl, self.gw.cell_c, self.gw.w_ncl, self.gw.w3_t0,
-        self.gw.w3_t1, self.gw.msk, self.gw.keep, self.gw.ksz, self.scr))
+      let v17 := index_mut_back i44
+      ok (done (h, self.c, self.allowed, self.occ, self.cinf, self.cobl,
+        self.pb, self.lb, self.nh, self.nt, self.cnt, self.fa, self.la,
+        self.obs, self.nobs, self.pend, self.npend, self.ws, self.nwit,
+        self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
+        self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn, 
+        self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
+        self.aot_l, self.occ_clean, self.dirs, self.pos, self.code,
+        self.split_depth, self.replay_len, self.replay, self.collect_on,
+        self.collected, self.gw.gh_ep, v17, self.gw.gct, self.gw.w_m,
+        self.gw.w_k, self.gw.w_r, self.gw.w_tx, self.gw.w_ty, self.gw.w_tz,
+        self.gw.w_full, self.gw.w_x, self.gw.w_y, self.gw.w_z, self.gw.w_cell,
+        self.gw.w_st, self.gw.w_cov, self.gw.w_ob, self.gw.w_states, i36,
+        self.gw.w_cins, self.gw.w_hdp, self.gw.w_nv, self.gw.w_d, self.gw.w_bv,
+        self.gw.w_br, self.gw.w_brok, self.gw.w_f, self.gw.w_ne, self.gw.w_ex,
+        self.gw.w_ey, self.gw.w_ez, self.gw.w_ne2, self.gw.w_fx, self.gw.w_fy,
+        self.gw.w_fz, self.gw.w_f2, self.gw.wc_l, self.gw.wc_h, self.gw.wc_bmn,
+        self.gw.wc_bmx, self.gw.wg_ep, self.gw.wg_epc, self.gw.wi_c,
+        self.gw.wi_l, self.gw.wi_dead, self.gw.wi_ok, self.gw.cand_row,
+        self.gw.cand_off, self.gw.cand_len, self.gw.cand_t, self.gw.wpc,
+        self.gw.w_fl, self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c,
+        self.gw.w_ncl, self.gw.w3_t0, self.gw.w3_t1, self.gw.msk, self.gw.keep,
+        self.gw.ksz, self.gw.kc, self.gw.kns, self.gw.kdm, self.scr))
   else
     let i36 ← e >>> 8#i32
     let i37 ← lift (i36 &&& 4294967295#u64)
@@ -2332,14 +2379,14 @@ def gw3.Search.w_hc_loop.body
     then
       let i39 ← lift (e &&& 255#u64)
       let h ← lift (UScalar.hcast .I32 i39)
-      ok (done (h, c, v, v1, v2, a, a1, i, i1, a2, a3, a4, v3, i2, v4, a5, v5,
-        a6, i3, s, r, v6, i4, i5, a7, i6, i7, i8, a8, a9, a10, a11, a12, a13,
-        a14, a15, a16, b, a17, a18, a19, i9, i10, v7, b1, v8, i11, v9, v10,
-        i12, i13, i14, i15, i16, i17, i18, a20, a21, a22, a23, a24, a25, a26,
-        i19, i20, i21, b2, i22, v11, v12, v13, a27, a28, i23, a29, a30, a31,
-        i24, a32, a33, a34, a35, a36, a37, a38, a39, v14, i25, v15, a40, a41,
-        a42, i26, i27, i28, i29, a43, i30, i31, a44, a45, i32, i33, i34, a46,
-        a47, a48, s1))
+      ok (done (h, c, v, v1, v2, v3, a, a1, i, i1, a2, a3, a4, v4, i2, v5, a5,
+        v6, a6, i3, s, r, v7, i4, i5, a7, i6, i7, i8, a8, a9, a10, a11, a12,
+        a13, a14, a15, a16, b, a17, a18, a19, i9, i10, v8, b1, v9, i11, v10,
+        v11, i12, i13, i14, i15, i16, i17, i18, a20, a21, a22, a23, a24, a25,
+        a26, i19, i20, i21, b2, i22, v12, v13, v14, a27, a28, i23, a29, a30,
+        a31, i24, a32, a33, a34, a35, a36, a37, a38, a39, v15, i25, v16, a40,
+        a41, a42, i26, i27, i28, i29, a43, i30, i31, a44, a45, i32, i33, i34,
+        a46, a47, a48, a49, a50, a51, s1))
     else
       let i39 ← hsh + 1#usize
       let i40 ← cfg.GHC
@@ -2349,19 +2396,19 @@ def gw3.Search.w_hc_loop.body
       ok (cont hsh1)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_hc]: loop 0:
-    Source: 'src/gw3.rs', lines 484:8-501:5 -/
+    Source: 'src/gw3.rs', lines 492:8-509:5 -/
 @[rust_loop]
 def gw3.Search.w_hc_loop
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -2370,32 +2417,32 @@ def gw3.Search.w_hc_loop
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
-  (v9 : alloc.vec.Vec Std.U64) (v10 : alloc.vec.Vec search.XE)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
+  (v10 : alloc.vec.Vec Std.U64) (v11 : alloc.vec.Vec search.XE)
   (i12 : Std.Usize) (i13 : Std.Usize) (i14 : Std.I32) (i15 : Std.I32)
   (i16 : Std.I32) (i17 : Std.I32) (i18 : Std.U32)
   (a20 : Array (Array Std.I16 16#usize) 4#usize)
   (a21 : Array (Array Std.I16 16#usize) 4#usize)
   (a22 : Array (Array Std.I16 16#usize) 4#usize) (a23 : Array Std.I32 64#usize)
-  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U8 64#usize)
-  (a26 : Array Std.U64 6#usize) (i19 : Std.U64) (i20 : Std.I32) (i21 : Std.I32)
-  (b2 : Bool) (i22 : Std.Usize)
-  (v11 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U16 64#usize)
+  (a26 : Array Std.U64 10#usize) (i19 : Std.U64) (i20 : Std.I32)
+  (i21 : Std.I32) (b2 : Bool) (i22 : Std.Usize)
   (v12 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
   (v13 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
-  (a27 : Array Bool 64#usize)
+  (v14 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a27 : Array Bool 1024#usize)
   (a28 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
   (i23 : Std.Usize) (a29 : Array Std.I16 16#usize)
   (a30 : Array Std.I16 16#usize) (a31 : Array Std.I16 16#usize)
   (i24 : Std.Usize) (a32 : Array (Array Std.I16 16#usize) 2#usize)
   (a33 : Array (Array Std.I16 16#usize) 2#usize)
   (a34 : Array (Array Std.I16 16#usize) 2#usize) (a35 : Array Std.I32 30#usize)
-  (a36 : Array (Array Std.I32 64#usize) 3#usize)
-  (a37 : Array (Array Std.I32 64#usize) 3#usize)
-  (a38 : Array (Array Std.I32 8#usize) 3#usize)
-  (a39 : Array (Array Std.I32 8#usize) 3#usize) (v14 : alloc.vec.Vec Std.U32)
-  (i25 : Std.U32) (v15 : alloc.vec.Vec (Array Std.I32 58#usize))
+  (a36 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a37 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a38 : Array (Array Std.I32 10#usize) 3#usize)
+  (a39 : Array (Array Std.I32 10#usize) 3#usize) (v15 : alloc.vec.Vec Std.U32)
+  (i25 : Std.U32) (v16 : alloc.vec.Vec (Array Std.I32 58#usize))
   (a40 : Array Std.I32 58#usize) (a41 : Array Std.U32 58#usize)
   (a42 : Array Bool 58#usize) (i26 : Std.Usize) (i27 : Std.Usize)
   (i28 : Std.I32) (i29 : Std.I32) (a43 : Array Std.I32 58#usize)
@@ -2403,82 +2450,86 @@ def gw3.Search.w_hc_loop
   (a45 : Array Std.I32 64#usize) (i32 : Std.Usize) (i33 : Std.I32)
   (i34 : Std.I32) (a46 : Array Std.U64 224#usize)
   (a47 : Array Std.U64 224#usize) (a48 : Array Std.I32 224#usize)
-  (s1 : search.Scr) (r1 : Std.I32) (m2 : Std.U32) (key : Std.U32)
-  (hsh : Std.Usize) (ep : Std.U64) :
+  (a49 : Array Std.I32 224#usize) (a50 : Array Std.I32 224#usize)
+  (a51 : Array Std.I32 224#usize) (s1 : search.Scr) (r1 : Std.I32)
+  (m2 : Std.U32) (key : Std.U32) (hsh : Std.Usize) (ep : Std.U64) :
   Result (Std.I32 × cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec
-    Std.U8) × (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array
-    Std.I32 122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) ×
-    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec
-    search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) ×
-    (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) ×
-    (Array Std.Usize 58#usize) × Std.U64 × search.Stats × reducer.Reducer ×
-    (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array
-    Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32
-    64#usize) 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
+    Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array
+    Std.I32 122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 ×
     (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
-    3#usize) × (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array
-    Std.I32 3#usize) 2#usize) × (Array Std.I32 3#usize) × Bool × (Array
-    Std.I32 57#usize) × (Array Std.I32 58#usize) × (Array Std.I32 57#usize)
-    × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec
-    (alloc.vec.Vec Std.I32)) × Std.U32 × (alloc.vec.Vec Std.U64) ×
-    (alloc.vec.Vec search.XE) × Std.Usize × Std.Usize × Std.I32 × Std.I32
-    × Std.I32 × Std.I32 × Std.U32 × (Array (Array Std.I16 16#usize)
-    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array (Array
-    Std.I16 16#usize) 4#usize) × (Array Std.I32 64#usize) × (Array Std.I32
-    64#usize) × (Array Std.U8 64#usize) × (Array Std.U64 6#usize) × Std.U64
-    × Std.I32 × Std.I32 × Bool × Std.Usize × (alloc.vec.Vec (Array (Array
-    Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array Std.I16
-    16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
-    4#usize)) × (Array Bool 64#usize) × (Array (Array (Array Std.I16
-    16#usize) 4#usize) 6#usize) × Std.Usize × (Array Std.I16 16#usize) ×
-    (Array Std.I16 16#usize) × (Array Std.I16 16#usize) × Std.Usize × (Array
-    (Array Std.I16 16#usize) 2#usize) × (Array (Array Std.I16 16#usize)
-    2#usize) × (Array (Array Std.I16 16#usize) 2#usize) × (Array Std.I32
-    30#usize) × (Array (Array Std.I32 64#usize) 3#usize) × (Array (Array
-    Std.I32 64#usize) 3#usize) × (Array (Array Std.I32 8#usize) 3#usize) ×
-    (Array (Array Std.I32 8#usize) 3#usize) × (alloc.vec.Vec Std.U32) ×
-    Std.U32 × (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array Std.I32
-    58#usize) × (Array Std.U32 58#usize) × (Array Bool 58#usize) × Std.Usize
-    × Std.Usize × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32
-    × Std.U32 × (Array Std.I32 64#usize) × (Array Std.I32 64#usize) ×
-    Std.Usize × Std.I32 × Std.I32 × (Array Std.U64 224#usize) × (Array
-    Std.U64 224#usize) × (Array Std.I32 224#usize) × search.Scr)
+    3#usize) × (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array
+    Std.I32 224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array
+    Std.I32 224#usize)) × (Array Std.Usize 58#usize) × Std.U64 ×
+    search.Stats × reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8))
+    × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 ×
+    Std.I32 × (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8
+    64#usize) 3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array
+    Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32
+    58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32 ×
+    (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32))
+    × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) ×
+    Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 ×
+    Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array (Array
+    Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize) 4#usize) ×
+    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array Std.U16
+    64#usize) × (Array Std.U64 10#usize) × Std.U64 × Std.I32 × Std.I32 ×
+    Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
+    4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
+    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (Array Bool
+    1024#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) ×
+    Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) × (Array
+    Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16 16#usize) 2#usize)
+    × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array Std.I16
+    16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array (Array Std.I32
+    1024#usize) 3#usize) × (Array (Array Std.I32 1024#usize) 3#usize) ×
+    (Array (Array Std.I32 10#usize) 3#usize) × (Array (Array Std.I32 10#usize)
+    3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array
+    Std.I32 58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize)
+    × (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
+    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
+    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
+    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × search.Scr)
   := do
   loop
-    (fun hsh1 => gw3.Search.w_hc_loop.body c v v1 v2 a a1 i i1 a2 a3 a4 v3 i2
-      v4 a5 v5 a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13 a14 a15 a16
-      b a17 a18 a19 i9 i10 v7 b1 v8 i11 v9 v10 i12 i13 i14 i15 i16 i17 i18 a20
-      a21 a22 a23 a24 a25 a26 i19 i20 i21 b2 i22 v11 v12 v13 a27 a28 i23 a29
-      a30 a31 i24 a32 a33 a34 a35 a36 a37 a38 a39 v14 i25 v15 a40 a41 a42 i26
-      i27 i28 i29 a43 i30 i31 a44 a45 i32 i33 i34 a46 a47 a48 s1 r1 m2 key ep
-      hsh1)
+    (fun hsh1 => gw3.Search.w_hc_loop.body c v v1 v2 v3 a a1 i i1 a2 a3 a4 v4
+      i2 v5 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13 a14 a15
+      a16 b a17 a18 a19 i9 i10 v8 b1 v9 i11 v10 v11 i12 i13 i14 i15 i16 i17 i18
+      a20 a21 a22 a23 a24 a25 a26 i19 i20 i21 b2 i22 v12 v13 v14 a27 a28 i23
+      a29 a30 a31 i24 a32 a33 a34 a35 a36 a37 a38 a39 v15 i25 v16 a40 a41 a42
+      i26 i27 i28 i29 a43 i30 i31 a44 a45 i32 i33 i34 a46 a47 a48 a49 a50 a51
+      s1 r1 m2 key ep hsh1)
     hsh
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w_hc]:
-    Source: 'src/gw3.rs', lines 480:4-501:5 -/
+    Source: 'src/gw3.rs', lines 488:4-509:5 -/
 def gw3.Search.w_hc
   (self : search.Search) (r : Std.I32) (m2 : Std.U32) :
   Result (Std.I32 × search.Search)
   := do
   let i ← lift (IScalar.hcast .U32 r)
-  let i1 ← i * 64#u32
+  let i1 ← i <<< cfg.GWKMAX
   let key ← i1 + m2
   let i2 ← lift (core.num.U32.wrapping_mul key 2654435761#u32)
   let i3 ← i2 >>> 18#i32
   let hsh ← lift (UScalar.cast .Usize i3)
   let i4 ← lift (self.gw.gh_ep &&& 16777215#u32)
   let ep ← lift (UScalar.cast .U64 i4)
-  let (i5, c, v, v1, v2, a, a1, i6, i7, a2, a3, a4, v3, i8, v4, a5, v5, a6, i9,
-    s, r1, v6, i10, i11, a7, i12, i13, i14, a8, a9, a10, a11, a12, a13, a14,
-    a15, a16, b, a17, a18, a19, i15, i16, v7, b1, v8, i17, v9, v10, i18, i19,
-    i20, i21, i22, i23, i24, a20, a21, a22, a23, a24, a25, a26, i25, i26, i27,
-    b2, i28, v11, v12, v13, a27, a28, i29, a29, a30, a31, i30, a32, a33, a34,
-    a35, a36, a37, a38, a39, v14, i31, v15, a40, a41, a42, i32, i33, i34, i35,
-    a43, i36, i37, a44, a45, i38, i39, i40, a46, a47, a48, s1) ←
-    gw3.Search.w_hc_loop self.c self.allowed self.occ self.cinf self.pb 
-      self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
-      self.pend self.npend self.ws self.nwit self.tour_giveup self.st 
-      self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx 
+  let (i5, c, v, v1, v2, v3, a, a1, i6, i7, a2, a3, a4, v4, i8, v5, a5, v6, a6,
+    i9, s, r1, v7, i10, i11, a7, i12, i13, i14, a8, a9, a10, a11, a12, a13,
+    a14, a15, a16, b, a17, a18, a19, i15, i16, v8, b1, v9, i17, v10, v11, i18,
+    i19, i20, i21, i22, i23, i24, a20, a21, a22, a23, a24, a25, a26, i25, i26,
+    i27, b2, i28, v12, v13, v14, a27, a28, i29, a29, a30, a31, i30, a32, a33,
+    a34, a35, a36, a37, a38, a39, v15, i31, v16, a40, a41, a42, i32, i33, i34,
+    i35, a43, i36, i37, a44, a45, i38, i39, i40, a46, a47, a48, a49, a50, a51,
+    s1) ←
+    gw3.Search.w_hc_loop self.c self.allowed self.occ self.cinf self.cobl
+      self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs
+      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
+      self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
       self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi 
       self.badl self.runm self.aot_l self.occ_clean self.dirs self.pos
       self.code self.split_depth self.replay_len self.replay self.collect_on
@@ -2494,13 +2545,15 @@ def gw3.Search.w_hc
       self.gw.wi_dead self.gw.wi_ok self.gw.cand_row self.gw.cand_off
       self.gw.cand_len self.gw.cand_t self.gw.wpc self.gw.w_fl self.gw.w_dead1
       self.gw.w_cl self.gw.cell_c self.gw.w_ncl self.gw.w3_t0 self.gw.w3_t1
-      self.gw.msk self.gw.keep self.gw.ksz self.scr r m2 key hsh ep
+      self.gw.msk self.gw.keep self.gw.ksz self.gw.kc self.gw.kns self.gw.kdm
+      self.scr r m2 key hsh ep
   ok (i5,
     {
       c,
       allowed := v,
       occ := v1,
       cinf := v2,
+      cobl := v3,
       pb := a,
       lb := a1,
       nh := i6,
@@ -2508,16 +2561,16 @@ def gw3.Search.w_hc
       cnt := a2,
       fa := a3,
       la := a4,
-      obs := v3,
+      obs := v4,
       nobs := i8,
-      pend := v4,
+      pend := v5,
       npend := a5,
-      ws := v5,
+      ws := v6,
       nwit := a6,
       tour_giveup := i9,
       st := s,
       red := r1,
-      out := v6,
+      out := v7,
       hd := i10,
       tl := i11,
       tst := a7,
@@ -2539,14 +2592,14 @@ def gw3.Search.w_hc
       code := a19,
       split_depth := i15,
       replay_len := i16,
-      replay := v7,
+      replay := v8,
       collect_on := b1,
-      collected := v8,
+      collected := v9,
       gw :=
         {
           gh_ep := i17,
-          ghh := v9,
-          gct := v10,
+          ghh := v10,
+          gct := v11,
           w_m := i18,
           w_k := i19,
           w_r := i20,
@@ -2566,9 +2619,9 @@ def gw3.Search.w_hc
           w_cins := i27,
           w_hdp := b2,
           w_nv := i28,
-          w_d := v11,
-          w_bv := v12,
-          w_br := v13,
+          w_d := v12,
+          w_bv := v13,
+          w_br := v14,
           w_brok := a27,
           w_f := a28,
           w_ne := i29,
@@ -2584,9 +2637,9 @@ def gw3.Search.w_hc
           wc_h := a37,
           wc_bmn := a38,
           wc_bmx := a39,
-          wg_ep := v14,
+          wg_ep := v15,
           wg_epc := i31,
-          wi_c := v15,
+          wi_c := v16,
           wi_l := a40,
           wi_dead := a41,
           wi_ok := a42,
@@ -2604,54 +2657,59 @@ def gw3.Search.w_hc
           w3_t1 := i40,
           msk := a46,
           keep := a47,
-          ksz := a48
+          ksz := a48,
+          kc := a49,
+          kns := a50,
+          kdm := a51
         },
       scr := s1
     })
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w3c_memo]: loop body 0:
-    Source: 'src/gw3.rs', lines 506:8-522:5 -/
+    Source: 'src/gw3.rs', lines 514:8-530:5 -/
 @[rust_loop_body]
 def gw3.Search.w3c_memo_loop.body
-  (self : search.Search) (key : Std.U32) (a : Std.U32) (hsh : Std.Usize) :
+  (self : search.Search) (key : Std.U64) (a : Std.U32) (hsh : Std.Usize) :
   Result (ControlFlow Std.Usize (Bool × cfg.Cfg × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (Array Std.I32
-    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16)
+    × (Array Std.I32 122#usize) × (Array Std.I32 122#usize) × Std.I32 ×
+    Std.I32 × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    Std.I32 3#usize) × (alloc.vec.Vec search.Ob) × Std.Usize ×
+    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
+    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
+    Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec
+    Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 ×
+    Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize) 3#usize) × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
-    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
-    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
-    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
-    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
-    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
-    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
-    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
-    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
-    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
-    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
-    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × Std.U32 ×
-    (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) × Std.Usize ×
-    Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 × Std.U32 × (Array
-    (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
-    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32
-    64#usize) × (Array Std.I32 64#usize) × (Array Std.U8 64#usize) × (Array
-    Std.U64 6#usize) × Std.U64 × Std.I32 × Std.I32 × Bool × Std.Usize ×
-    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec
-    (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array
-    Std.I16 16#usize) 4#usize)) × (Array Bool 64#usize) × (Array (Array
-    (Array Std.I16 16#usize) 4#usize) 6#usize) × Std.Usize × (Array Std.I16
-    16#usize) × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) ×
-    Std.Usize × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array
-    Std.I16 16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) ×
-    (Array Std.I32 30#usize) × (Array (Array Std.I32 64#usize) 3#usize) ×
-    (Array (Array Std.I32 64#usize) 3#usize) × (Array (Array Std.I32 8#usize)
-    3#usize) × (Array (Array Std.I32 8#usize) 3#usize) × (alloc.vec.Vec
-    Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array
-    Std.I32 58#usize) × (Array Std.U32 58#usize) × (Array Bool 58#usize) ×
-    Std.Usize × Std.Usize × Std.I32 × Std.I32 × (Array Std.I32 58#usize) ×
-    Std.I32 × Std.U32 × (Array Std.I32 64#usize) × (Array Std.I32 64#usize)
-    × Std.Usize × Std.I32 × Std.I32 × (Array Std.U64 224#usize) × (Array
-    Std.U64 224#usize) × (Array Std.I32 224#usize) × search.Scr))
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8
+    64#usize) 3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array
+    Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32
+    58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32 ×
+    (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32))
+    × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) ×
+    Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 ×
+    Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array (Array
+    Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize) 4#usize) ×
+    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array Std.U16
+    64#usize) × (Array Std.U64 10#usize) × Std.U64 × Std.I32 × Std.I32 ×
+    Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
+    4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
+    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (Array Bool
+    1024#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) ×
+    Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) × (Array
+    Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16 16#usize) 2#usize)
+    × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array Std.I16
+    16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array (Array Std.I32
+    1024#usize) 3#usize) × (Array (Array Std.I32 1024#usize) 3#usize) ×
+    (Array (Array Std.I32 10#usize) 3#usize) × (Array (Array Std.I32 10#usize)
+    3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array
+    Std.I32 58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize)
+    × (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
+    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
+    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
+    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × search.Scr))
   := do
   let e ←
     alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.XE)
@@ -2663,36 +2721,37 @@ def gw3.Search.w3c_memo_loop.body
         self.gw.gct hsh
     let i ← self.gw.w_cins + 1#i32
     let v := index_mut_back { ep := self.gw.gh_ep, key, dm := a }
-    ok (done (true, self.c, self.allowed, self.occ, self.cinf, self.pb,
-      self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
-      self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
-      self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
-      self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef, 
-      self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
-      self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
-      self.replay, self.collect_on, self.collected, self.gw.gh_ep, self.gw.ghh,
-      v, self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx, self.gw.w_ty,
-      self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y, self.gw.w_z,
-      self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
-      self.gw.w_states, self.gw.w_hins, i, self.gw.w_hdp, self.gw.w_nv,
-      self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok, self.gw.w_f,
-      self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez, self.gw.w_ne2,
-      self.gw.w_fx, self.gw.w_fy, self.gw.w_fz, self.gw.w_f2, self.gw.wc_l,
-      self.gw.wc_h, self.gw.wc_bmn, self.gw.wc_bmx, self.gw.wg_ep,
-      self.gw.wg_epc, self.gw.wi_c, self.gw.wi_l, self.gw.wi_dead,
-      self.gw.wi_ok, self.gw.cand_row, self.gw.cand_off, self.gw.cand_len,
-      self.gw.cand_t, self.gw.wpc, self.gw.w_fl, self.gw.w_dead1, self.gw.w_cl,
-      self.gw.cell_c, self.gw.w_ncl, self.gw.w3_t0, self.gw.w3_t1, self.gw.msk,
-      self.gw.keep, self.gw.ksz, self.scr))
+    ok (done (true, self.c, self.allowed, self.occ, self.cinf, self.cobl,
+      self.pb, self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, 
+      self.obs, self.nobs, self.pend, self.npend, self.ws, self.nwit,
+      self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
+      self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn, self.cmx,
+      self.cdef, self.nlo, self.nhi, self.badl, self.runm, self.aot_l,
+      self.occ_clean, self.dirs, self.pos, self.code, self.split_depth,
+      self.replay_len, self.replay, self.collect_on, self.collected,
+      self.gw.gh_ep, self.gw.ghh, v, self.gw.w_m, self.gw.w_k, self.gw.w_r,
+      self.gw.w_tx, self.gw.w_ty, self.gw.w_tz, self.gw.w_full, self.gw.w_x,
+      self.gw.w_y, self.gw.w_z, self.gw.w_cell, self.gw.w_st, self.gw.w_cov,
+      self.gw.w_ob, self.gw.w_states, self.gw.w_hins, i, self.gw.w_hdp,
+      self.gw.w_nv, self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok,
+      self.gw.w_f, self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez,
+      self.gw.w_ne2, self.gw.w_fx, self.gw.w_fy, self.gw.w_fz, self.gw.w_f2,
+      self.gw.wc_l, self.gw.wc_h, self.gw.wc_bmn, self.gw.wc_bmx,
+      self.gw.wg_ep, self.gw.wg_epc, self.gw.wi_c, self.gw.wi_l,
+      self.gw.wi_dead, self.gw.wi_ok, self.gw.cand_row, self.gw.cand_off,
+      self.gw.cand_len, self.gw.cand_t, self.gw.wpc, self.gw.w_fl,
+      self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c, self.gw.w_ncl,
+      self.gw.w3_t0, self.gw.w3_t1, self.gw.msk, self.gw.keep, self.gw.ksz,
+      self.gw.kc, self.gw.kns, self.gw.kdm, self.scr))
   else
     if e.key = key
     then
       let b ← gw3.cle e.dm a
       if b
       then
-        ok (done (false, self.c, self.allowed, self.occ, self.cinf, self.pb,
-          self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
-          self.nobs, self.pend, self.npend, self.ws, self.nwit,
+        ok (done (false, self.c, self.allowed, self.occ, self.cinf, self.cobl,
+          self.pb, self.lb, self.nh, self.nt, self.cnt, self.fa, self.la,
+          self.obs, self.nobs, self.pend, self.npend, self.ws, self.nwit,
           self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
           self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn,
           self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
@@ -2712,15 +2771,16 @@ def gw3.Search.w3c_memo_loop.body
           self.gw.cand_row, self.gw.cand_off, self.gw.cand_len, self.gw.cand_t,
           self.gw.wpc, self.gw.w_fl, self.gw.w_dead1, self.gw.w_cl,
           self.gw.cell_c, self.gw.w_ncl, self.gw.w3_t0, self.gw.w3_t1,
-          self.gw.msk, self.gw.keep, self.gw.ksz, self.scr))
+          self.gw.msk, self.gw.keep, self.gw.ksz, self.gw.kc, self.gw.kns,
+          self.gw.kdm, self.scr))
       else
         let (x, index_mut_back) ←
           alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
             search.XE) self.gw.gct hsh
         let v := index_mut_back { x with dm := a }
-        ok (done (true, self.c, self.allowed, self.occ, self.cinf, self.pb,
-          self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
-          self.nobs, self.pend, self.npend, self.ws, self.nwit,
+        ok (done (true, self.c, self.allowed, self.occ, self.cinf, self.cobl,
+          self.pb, self.lb, self.nh, self.nt, self.cnt, self.fa, self.la,
+          self.obs, self.nobs, self.pend, self.npend, self.ws, self.nwit,
           self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
           self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn,
           self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
@@ -2740,7 +2800,8 @@ def gw3.Search.w3c_memo_loop.body
           self.gw.cand_row, self.gw.cand_off, self.gw.cand_len, self.gw.cand_t,
           self.gw.wpc, self.gw.w_fl, self.gw.w_dead1, self.gw.w_cl,
           self.gw.cell_c, self.gw.w_ncl, self.gw.w3_t0, self.gw.w3_t1,
-          self.gw.msk, self.gw.keep, self.gw.ksz, self.scr))
+          self.gw.msk, self.gw.keep, self.gw.ksz, self.gw.kc, self.gw.kns,
+          self.gw.kdm, self.scr))
     else
       let i ← hsh + 1#usize
       let i1 ← cfg.GHC
@@ -2749,69 +2810,72 @@ def gw3.Search.w3c_memo_loop.body
       ok (cont hsh1)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w3c_memo]: loop 0:
-    Source: 'src/gw3.rs', lines 506:8-522:5 -/
+    Source: 'src/gw3.rs', lines 514:8-530:5 -/
 @[rust_loop]
 def gw3.Search.w3c_memo_loop
-  (self : search.Search) (key : Std.U32) (a : Std.U32) (hsh : Std.Usize) :
+  (self : search.Search) (key : Std.U64) (a : Std.U32) (hsh : Std.Usize) :
   Result (Bool × cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8)
-    × (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
-    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
-    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
-    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
-    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
+    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
-    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
-    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
-    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
-    Std.I32)) × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec
-    search.XE) × Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 ×
-    Std.I32 × Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array
+    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
+    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
+    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
+    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
+    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
+    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
+    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
+    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × Std.U32 ×
+    (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) × Std.Usize ×
+    Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 × Std.U32 × (Array
     (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
-    4#usize) × (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array
-    Std.U8 64#usize) × (Array Std.U64 6#usize) × Std.U64 × Std.I32 ×
-    Std.I32 × Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16
-    16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
-    4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
-    (Array Bool 64#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize)
-    6#usize) × Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16
-    16#usize) × (Array Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16
-    16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) × (Array
-    (Array Std.I16 16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array
-    (Array Std.I32 64#usize) 3#usize) × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array (Array Std.I32 8#usize) 3#usize) × (Array (Array
-    Std.I32 8#usize) 3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 ×
-    (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array Std.I32 58#usize) ×
-    (Array Std.U32 58#usize) × (Array Bool 58#usize) × Std.Usize × Std.Usize
-    × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.U32 ×
-    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × Std.Usize ×
-    Std.I32 × Std.I32 × (Array Std.U64 224#usize) × (Array Std.U64
-    224#usize) × (Array Std.I32 224#usize) × search.Scr)
+    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32
+    64#usize) × (Array Std.I32 64#usize) × (Array Std.U16 64#usize) × (Array
+    Std.U64 10#usize) × Std.U64 × Std.I32 × Std.I32 × Bool × Std.Usize ×
+    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec
+    (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array
+    Std.I16 16#usize) 4#usize)) × (Array Bool 1024#usize) × (Array (Array
+    (Array Std.I16 16#usize) 4#usize) 6#usize) × Std.Usize × (Array Std.I16
+    16#usize) × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) ×
+    Std.Usize × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array
+    Std.I16 16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) ×
+    (Array Std.I32 30#usize) × (Array (Array Std.I32 1024#usize) 3#usize) ×
+    (Array (Array Std.I32 1024#usize) 3#usize) × (Array (Array Std.I32
+    10#usize) 3#usize) × (Array (Array Std.I32 10#usize) 3#usize) ×
+    (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32
+    58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize) ×
+    (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
+    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
+    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
+    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × search.Scr)
   := do
   loop
     (fun hsh1 => gw3.Search.w3c_memo_loop.body self key a hsh1)
     hsh
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w3c_memo]:
-    Source: 'src/gw3.rs', lines 504:4-522:5 -/
+    Source: 'src/gw3.rs', lines 512:4-530:5 -/
 def gw3.Search.w3c_memo
-  (self : search.Search) (key : Std.U32) (a : Std.U32) :
+  (self : search.Search) (key : Std.U64) (a : Std.U32) :
   Result (Bool × search.Search)
   := do
-  let i ← lift (core.num.U32.wrapping_mul key 2654435761#u32)
-  let i1 ← i >>> 17#i32
+  let i ← lift (core.num.U64.wrapping_mul key 11400714819323198485#u64)
+  let i1 ← i >>> 49#i32
   let hsh ← lift (UScalar.cast .Usize i1)
-  let (b, c, v, v1, v2, a1, a2, i2, i3, a3, a4, a5, v3, i4, v4, a6, v5, a7, i5,
-    s, r, v6, i6, i7, a8, i8, i9, i10, a9, a10, a11, a12, a13, a14, a15, a16,
-    a17, b1, a18, a19, a20, i11, i12, v7, b2, v8, i13, v9, v10, i14, i15, i16,
-    i17, i18, i19, i20, a21, a22, a23, a24, a25, a26, a27, i21, i22, i23, b3,
-    i24, v11, v12, v13, a28, a29, i25, a30, a31, a32, i26, a33, a34, a35, a36,
-    a37, a38, a39, a40, v14, i27, v15, a41, a42, a43, i28, i29, i30, i31, a44,
-    i32, i33, a45, a46, i34, i35, i36, a47, a48, a49, s1) ←
+  let (b, c, v, v1, v2, v3, a1, a2, i2, i3, a3, a4, a5, v4, i4, v5, a6, v6, a7,
+    i5, s, r, v7, i6, i7, a8, i8, i9, i10, a9, a10, a11, a12, a13, a14, a15,
+    a16, a17, b1, a18, a19, a20, i11, i12, v8, b2, v9, i13, v10, v11, i14, i15,
+    i16, i17, i18, i19, i20, a21, a22, a23, a24, a25, a26, a27, i21, i22, i23,
+    b3, i24, v12, v13, v14, a28, a29, i25, a30, a31, a32, i26, a33, a34, a35,
+    a36, a37, a38, a39, a40, v15, i27, v16, a41, a42, a43, i28, i29, i30, i31,
+    a44, i32, i33, a45, a46, i34, i35, i36, a47, a48, a49, a50, a51, a52, s1)
+    ←
     gw3.Search.w3c_memo_loop self key a hsh
   ok (b,
     {
@@ -2819,6 +2883,7 @@ def gw3.Search.w3c_memo
       allowed := v,
       occ := v1,
       cinf := v2,
+      cobl := v3,
       pb := a1,
       lb := a2,
       nh := i2,
@@ -2826,16 +2891,16 @@ def gw3.Search.w3c_memo
       cnt := a3,
       fa := a4,
       la := a5,
-      obs := v3,
+      obs := v4,
       nobs := i4,
-      pend := v4,
+      pend := v5,
       npend := a6,
-      ws := v5,
+      ws := v6,
       nwit := a7,
       tour_giveup := i5,
       st := s,
       red := r,
-      out := v6,
+      out := v7,
       hd := i6,
       tl := i7,
       tst := a8,
@@ -2857,14 +2922,14 @@ def gw3.Search.w3c_memo
       code := a20,
       split_depth := i11,
       replay_len := i12,
-      replay := v7,
+      replay := v8,
       collect_on := b2,
-      collected := v8,
+      collected := v9,
       gw :=
         {
           gh_ep := i13,
-          ghh := v9,
-          gct := v10,
+          ghh := v10,
+          gct := v11,
           w_m := i14,
           w_k := i15,
           w_r := i16,
@@ -2884,9 +2949,9 @@ def gw3.Search.w3c_memo
           w_cins := i23,
           w_hdp := b3,
           w_nv := i24,
-          w_d := v11,
-          w_bv := v12,
-          w_br := v13,
+          w_d := v12,
+          w_bv := v13,
+          w_br := v14,
           w_brok := a28,
           w_f := a29,
           w_ne := i25,
@@ -2902,9 +2967,9 @@ def gw3.Search.w3c_memo
           wc_h := a38,
           wc_bmn := a39,
           wc_bmx := a40,
-          wg_ep := v14,
+          wg_ep := v15,
           wg_epc := i27,
-          wi_c := v15,
+          wi_c := v16,
           wi_l := a41,
           wi_dead := a42,
           wi_ok := a43,
@@ -2922,13 +2987,16 @@ def gw3.Search.w3c_memo
           w3_t1 := i36,
           msk := a47,
           keep := a48,
-          ksz := a49
+          ksz := a49,
+          kc := a50,
+          kns := a51,
+          kdm := a52
         },
       scr := s1
     })
 
 /-- [u2rs::gw3::{u2rs::search::Search}::site_coords]:
-    Source: 'src/gw3.rs', lines 525:4-527:5 -/
+    Source: 'src/gw3.rs', lines 533:4-535:5 -/
 def gw3.Search.site_coords
   (self : search.Search) (i : Std.Usize) : Result (Array Std.I32 3#usize) := do
   let i1 ← i >>> 4#i32
@@ -2947,7 +3015,7 @@ def gw3.Search.site_coords
   ok (Array.make 3#usize [ i4, i7, i10 ])
 
 /-- [u2rs::gw3::{u2rs::search::Search}::sites_box]: loop body 0:
-    Source: 'src/gw3.rs', lines 534:8-544:9 -/
+    Source: 'src/gw3.rs', lines 542:8-552:9 -/
 @[rust_loop_body]
 def gw3.Search.sites_box_loop.body
   (self : search.Search) (q : Std.Usize) (b : Std.U64) (mn : Std.I32)
@@ -2971,7 +3039,7 @@ def gw3.Search.sites_box_loop.body
   else ok (done (mn, mx))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::sites_box]: loop 0:
-    Source: 'src/gw3.rs', lines 534:8-544:9 -/
+    Source: 'src/gw3.rs', lines 542:8-552:9 -/
 @[rust_loop]
 def gw3.Search.sites_box_loop
   (self : search.Search) (q : Std.Usize) (b : Std.U64) (mn : Std.I32)
@@ -2983,7 +3051,7 @@ def gw3.Search.sites_box_loop
     (b, mn, mx)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::sites_box]:
-    Source: 'src/gw3.rs', lines 530:4-546:5 -/
+    Source: 'src/gw3.rs', lines 538:4-554:5 -/
 @[reducible]
 def gw3.Search.sites_box
   (self : search.Search) (q : Std.Usize) (b0 : Std.U64) :
@@ -2992,7 +3060,7 @@ def gw3.Search.sites_box
   gw3.Search.sites_box_loop self q b0 1000#i32 (-1000)#i32
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wc_box]:
-    Source: 'src/gw3.rs', lines 549:4-559:5 -/
+    Source: 'src/gw3.rs', lines 557:4-567:5 -/
 def gw3.Search.wc_box
   (self : search.Search) (o : Std.Usize) : Result search.Search := do
   let i ← Array.index_usize self.gw.w_ob o
@@ -3020,7 +3088,7 @@ def gw3.Search.wc_box
   ok { self with gw := { self.gw with wc_bmn := a16, wc_bmx := a17 } }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wc_entry]:
-    Source: 'src/gw3.rs', lines 563:4-572:5 -/
+    Source: 'src/gw3.rs', lines 571:4-580:5 -/
 def gw3.Search.wc_entry
   (self : search.Search) (rem : Std.Usize) : Result search.Search := do
   let i ← core.num.Usize.trailing_zeros rem
@@ -3078,86 +3146,13 @@ def gw3.Search.wc_entry
   ok { self with gw := { self.gw with wc_l := a28, wc_h := a29 } }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wc_prep]: loop body 0:
-    Source: 'src/gw3.rs', lines 577:8-580:9 -/
+    Source: 'src/gw3.rs', lines 585:8-588:9 -/
 @[rust_loop_body]
 def gw3.Search.wc_prep_loop0.body
   (self : search.Search) (o : Std.Usize) :
   Result (ControlFlow (search.Search × Std.Usize) (cfg.Cfg × (alloc.vec.Vec
-    Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (Array
-    Std.I32 122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 ×
-    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
-    3#usize) × (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array
-    Std.I32 224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array
-    Std.I32 224#usize)) × (Array Std.Usize 58#usize) × Std.U64 ×
-    search.Stats × reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8))
-    × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 ×
-    Std.I32 × (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8
-    64#usize) 3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array
-    Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32
-    58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32 ×
-    (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32))
-    × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) ×
-    Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 ×
-    Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array (Array
-    Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize) 4#usize) ×
-    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array Std.U8
-    64#usize) × (Array Std.U64 6#usize) × Std.U64 × Std.I32 × Std.I32 ×
-    Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
-    4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
-    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (Array Bool
-    64#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) ×
-    Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) × (Array
-    Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16 16#usize) 2#usize)
-    × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array Std.I16
-    16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array (Array Std.I32
-    64#usize) 3#usize) × (Array (Array Std.I32 64#usize) 3#usize) × (Array
-    (Array Std.I32 8#usize) 3#usize) × (Array (Array Std.I32 8#usize) 3#usize)
-    × (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32
-    58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize) ×
-    (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
-    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
-    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
-    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
-    224#usize) × search.Scr))
-  := do
-  if o < self.gw.w_k
-  then
-    let self1 ← gw3.Search.wc_box self o
-    let o1 ← o + 1#usize
-    ok (cont (self1, o1))
-  else
-    ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, self.lb,
-      self.nh, self.nt, self.cnt, self.fa, self.la, self.obs, self.nobs,
-      self.pend, self.npend, self.ws, self.nwit, self.tour_giveup, self.st,
-      self.red, self.out, self.hd, self.tl, self.tst, self.zr4, self.rayidx,
-      self.tk, self.crs, self.cmn, self.cmx, self.cdef, self.nlo, self.nhi,
-      self.badl, self.runm, self.aot_l, self.occ_clean, self.dirs, self.pos,
-      self.code, self.split_depth, self.replay_len, self.replay,
-      self.collect_on, self.collected, self.gw.gh_ep, self.gw.ghh, self.gw.gct,
-      self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx, self.gw.w_ty,
-      self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y, self.gw.w_z,
-      self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
-      self.gw.w_states, self.gw.w_hins, self.gw.w_cins, self.gw.w_hdp,
-      self.gw.w_nv, self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok,
-      self.gw.w_f, self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez,
-      self.gw.w_ne2, self.gw.w_fx, self.gw.w_fy, self.gw.w_fz, self.gw.w_f2,
-      self.gw.wc_l, self.gw.wc_h, self.gw.wc_bmn, self.gw.wc_bmx,
-      self.gw.wg_ep, self.gw.wg_epc, self.gw.wi_c, self.gw.wi_l,
-      self.gw.wi_dead, self.gw.wi_ok, self.gw.cand_row, self.gw.cand_off,
-      self.gw.cand_len, self.gw.cand_t, self.gw.wpc, self.gw.w_fl,
-      self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c, self.gw.w_ncl,
-      self.gw.w3_t0, self.gw.w3_t1, self.gw.msk, self.gw.keep, self.gw.ksz,
-      self.scr))
-
-/-- [u2rs::gw3::{u2rs::search::Search}::wc_prep]: loop 0:
-    Source: 'src/gw3.rs', lines 577:8-580:9 -/
-@[rust_loop]
-def gw3.Search.wc_prep_loop0
-  (self : search.Search) (o : Std.Usize) :
-  Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
+    Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec Std.U16) × (Array Std.I32 122#usize) × (Array Std.I32
     122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
     Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
@@ -3176,73 +3171,150 @@ def gw3.Search.wc_prep_loop0
     Std.I32 × Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array
     (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
     4#usize) × (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array
-    Std.U8 64#usize) × (Array Std.U64 6#usize) × Std.U64 × Std.I32 ×
+    Std.U16 64#usize) × (Array Std.U64 10#usize) × Std.U64 × Std.I32 ×
     Std.I32 × Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16
     16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
     4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
-    (Array Bool 64#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize)
+    (Array Bool 1024#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize)
     6#usize) × Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16
     16#usize) × (Array Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16
     16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) × (Array
     (Array Std.I16 16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array
-    (Array Std.I32 64#usize) 3#usize) × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array (Array Std.I32 8#usize) 3#usize) × (Array (Array
-    Std.I32 8#usize) 3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 ×
+    (Array Std.I32 1024#usize) 3#usize) × (Array (Array Std.I32 1024#usize)
+    3#usize) × (Array (Array Std.I32 10#usize) 3#usize) × (Array (Array
+    Std.I32 10#usize) 3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 ×
     (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array Std.I32 58#usize) ×
     (Array Std.U32 58#usize) × (Array Bool 58#usize) × Std.Usize × Std.Usize
     × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.U32 ×
     (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × Std.Usize ×
     Std.I32 × Std.I32 × (Array Std.U64 224#usize) × (Array Std.U64
-    224#usize) × (Array Std.I32 224#usize) × search.Scr)
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × (Array Std.I32 224#usize) × search.Scr))
+  := do
+  if o < self.gw.w_k
+  then
+    let self1 ← gw3.Search.wc_box self o
+    let o1 ← o + 1#usize
+    ok (cont (self1, o1))
+  else
+    ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl, self.pb,
+      self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
+      self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
+      self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
+      self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef, 
+      self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
+      self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
+      self.replay, self.collect_on, self.collected, self.gw.gh_ep, self.gw.ghh,
+      self.gw.gct, self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx,
+      self.gw.w_ty, self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y,
+      self.gw.w_z, self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
+      self.gw.w_states, self.gw.w_hins, self.gw.w_cins, self.gw.w_hdp,
+      self.gw.w_nv, self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok,
+      self.gw.w_f, self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez,
+      self.gw.w_ne2, self.gw.w_fx, self.gw.w_fy, self.gw.w_fz, self.gw.w_f2,
+      self.gw.wc_l, self.gw.wc_h, self.gw.wc_bmn, self.gw.wc_bmx,
+      self.gw.wg_ep, self.gw.wg_epc, self.gw.wi_c, self.gw.wi_l,
+      self.gw.wi_dead, self.gw.wi_ok, self.gw.cand_row, self.gw.cand_off,
+      self.gw.cand_len, self.gw.cand_t, self.gw.wpc, self.gw.w_fl,
+      self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c, self.gw.w_ncl,
+      self.gw.w3_t0, self.gw.w3_t1, self.gw.msk, self.gw.keep, self.gw.ksz,
+      self.gw.kc, self.gw.kns, self.gw.kdm, self.scr))
+
+/-- [u2rs::gw3::{u2rs::search::Search}::wc_prep]: loop 0:
+    Source: 'src/gw3.rs', lines 585:8-588:9 -/
+@[rust_loop]
+def gw3.Search.wc_prep_loop0
+  (self : search.Search) (o : Std.Usize) :
+  Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
+    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
+    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
+    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
+    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
+    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
+    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
+    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
+    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
+    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × Std.U32 ×
+    (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) × Std.Usize ×
+    Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 × Std.U32 × (Array
+    (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
+    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32
+    64#usize) × (Array Std.I32 64#usize) × (Array Std.U16 64#usize) × (Array
+    Std.U64 10#usize) × Std.U64 × Std.I32 × Std.I32 × Bool × Std.Usize ×
+    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec
+    (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array
+    Std.I16 16#usize) 4#usize)) × (Array Bool 1024#usize) × (Array (Array
+    (Array Std.I16 16#usize) 4#usize) 6#usize) × Std.Usize × (Array Std.I16
+    16#usize) × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) ×
+    Std.Usize × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array
+    Std.I16 16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) ×
+    (Array Std.I32 30#usize) × (Array (Array Std.I32 1024#usize) 3#usize) ×
+    (Array (Array Std.I32 1024#usize) 3#usize) × (Array (Array Std.I32
+    10#usize) 3#usize) × (Array (Array Std.I32 10#usize) 3#usize) ×
+    (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32
+    58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize) ×
+    (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
+    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
+    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
+    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × search.Scr)
   := do
   loop
     (fun (self1, o1) => gw3.Search.wc_prep_loop0.body self1 o1)
     (self, o)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wc_prep]: loop body 1:
-    Source: 'src/gw3.rs', lines 588:8-591:9 -/
+    Source: 'src/gw3.rs', lines 596:8-599:9 -/
 @[rust_loop_body]
 def gw3.Search.wc_prep_loop1.body
   (self : search.Search) (rem : Std.Usize) :
   Result (ControlFlow (search.Search × Std.Usize) (cfg.Cfg × (alloc.vec.Vec
-    Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (Array
-    Std.I32 122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 ×
-    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
-    3#usize) × (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array
-    Std.I32 224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array
-    Std.I32 224#usize)) × (Array Std.Usize 58#usize) × Std.U64 ×
-    search.Stats × reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8))
-    × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 ×
-    Std.I32 × (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32
+    Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec Std.U16) × (Array Std.I32 122#usize) × (Array Std.I32
+    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
+    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
+    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
+    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
+    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
+    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
     3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8
-    64#usize) 3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array
-    Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32
-    58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32 ×
-    (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32))
-    × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) ×
-    Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 ×
-    Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array (Array
-    Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize) 4#usize) ×
-    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array Std.U8
-    64#usize) × (Array Std.U64 6#usize) × Std.U64 × Std.I32 × Std.I32 ×
-    Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
+    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
+    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
+    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
+    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
+    Std.I32)) × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec
+    search.XE) × Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 ×
+    Std.I32 × Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array
+    (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
+    4#usize) × (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array
+    Std.U16 64#usize) × (Array Std.U64 10#usize) × Std.U64 × Std.I32 ×
+    Std.I32 × Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16
+    16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
     4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
-    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (Array Bool
-    64#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) ×
-    Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) × (Array
-    Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16 16#usize) 2#usize)
-    × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array Std.I16
-    16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array (Array Std.I32
-    64#usize) 3#usize) × (Array (Array Std.I32 64#usize) 3#usize) × (Array
-    (Array Std.I32 8#usize) 3#usize) × (Array (Array Std.I32 8#usize) 3#usize)
-    × (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32
-    58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize) ×
-    (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
-    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
-    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
-    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
-    224#usize) × search.Scr))
+    (Array Bool 1024#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize)
+    6#usize) × Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16
+    16#usize) × (Array Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16
+    16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) × (Array
+    (Array Std.I16 16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array
+    (Array Std.I32 1024#usize) 3#usize) × (Array (Array Std.I32 1024#usize)
+    3#usize) × (Array (Array Std.I32 10#usize) 3#usize) × (Array (Array
+    Std.I32 10#usize) 3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 ×
+    (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array Std.I32 58#usize) ×
+    (Array Std.U32 58#usize) × (Array Bool 58#usize) × Std.Usize × Std.Usize
+    × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.U32 ×
+    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × Std.Usize ×
+    Std.I32 × Std.I32 × (Array Std.U64 224#usize) × (Array Std.U64
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × (Array Std.I32 224#usize) × search.Scr))
   := do
   let i ← lift (UScalar.cast .Usize self.gw.w_full)
   if rem <= i
@@ -3251,17 +3323,17 @@ def gw3.Search.wc_prep_loop1.body
     let rem1 ← rem + 1#usize
     ok (cont (self1, rem1))
   else
-    ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, self.lb,
-      self.nh, self.nt, self.cnt, self.fa, self.la, self.obs, self.nobs,
-      self.pend, self.npend, self.ws, self.nwit, self.tour_giveup, self.st,
-      self.red, self.out, self.hd, self.tl, self.tst, self.zr4, self.rayidx,
-      self.tk, self.crs, self.cmn, self.cmx, self.cdef, self.nlo, self.nhi,
-      self.badl, self.runm, self.aot_l, self.occ_clean, self.dirs, self.pos,
-      self.code, self.split_depth, self.replay_len, self.replay,
-      self.collect_on, self.collected, self.gw.gh_ep, self.gw.ghh, self.gw.gct,
-      self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx, self.gw.w_ty,
-      self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y, self.gw.w_z,
-      self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
+    ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl, self.pb,
+      self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
+      self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
+      self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
+      self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef, 
+      self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
+      self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
+      self.replay, self.collect_on, self.collected, self.gw.gh_ep, self.gw.ghh,
+      self.gw.gct, self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx,
+      self.gw.w_ty, self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y,
+      self.gw.w_z, self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
       self.gw.w_states, self.gw.w_hins, self.gw.w_cins, self.gw.w_hdp,
       self.gw.w_nv, self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok,
       self.gw.w_f, self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez,
@@ -3272,99 +3344,102 @@ def gw3.Search.wc_prep_loop1.body
       self.gw.cand_len, self.gw.cand_t, self.gw.wpc, self.gw.w_fl,
       self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c, self.gw.w_ncl,
       self.gw.w3_t0, self.gw.w3_t1, self.gw.msk, self.gw.keep, self.gw.ksz,
-      self.scr))
+      self.gw.kc, self.gw.kns, self.gw.kdm, self.scr))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wc_prep]: loop 1:
-    Source: 'src/gw3.rs', lines 588:8-591:9 -/
+    Source: 'src/gw3.rs', lines 596:8-599:9 -/
 @[rust_loop]
 def gw3.Search.wc_prep_loop1
   (self : search.Search) (rem : Std.Usize) :
   Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
-    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
-    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
-    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
-    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
+    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
-    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
-    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
-    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
-    Std.I32)) × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec
-    search.XE) × Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 ×
-    Std.I32 × Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array
+    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
+    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
+    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
+    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
+    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
+    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
+    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
+    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × Std.U32 ×
+    (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) × Std.Usize ×
+    Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 × Std.U32 × (Array
     (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
-    4#usize) × (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array
-    Std.U8 64#usize) × (Array Std.U64 6#usize) × Std.U64 × Std.I32 ×
-    Std.I32 × Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16
-    16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
-    4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
-    (Array Bool 64#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize)
-    6#usize) × Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16
-    16#usize) × (Array Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16
-    16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) × (Array
-    (Array Std.I16 16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array
-    (Array Std.I32 64#usize) 3#usize) × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array (Array Std.I32 8#usize) 3#usize) × (Array (Array
-    Std.I32 8#usize) 3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 ×
-    (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array Std.I32 58#usize) ×
-    (Array Std.U32 58#usize) × (Array Bool 58#usize) × Std.Usize × Std.Usize
-    × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.U32 ×
-    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × Std.Usize ×
-    Std.I32 × Std.I32 × (Array Std.U64 224#usize) × (Array Std.U64
-    224#usize) × (Array Std.I32 224#usize) × search.Scr)
+    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32
+    64#usize) × (Array Std.I32 64#usize) × (Array Std.U16 64#usize) × (Array
+    Std.U64 10#usize) × Std.U64 × Std.I32 × Std.I32 × Bool × Std.Usize ×
+    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec
+    (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array
+    Std.I16 16#usize) 4#usize)) × (Array Bool 1024#usize) × (Array (Array
+    (Array Std.I16 16#usize) 4#usize) 6#usize) × Std.Usize × (Array Std.I16
+    16#usize) × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) ×
+    Std.Usize × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array
+    Std.I16 16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) ×
+    (Array Std.I32 30#usize) × (Array (Array Std.I32 1024#usize) 3#usize) ×
+    (Array (Array Std.I32 1024#usize) 3#usize) × (Array (Array Std.I32
+    10#usize) 3#usize) × (Array (Array Std.I32 10#usize) 3#usize) ×
+    (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32
+    58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize) ×
+    (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
+    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
+    × (Array Std.I32 64#usize) × Std.Usize × Std.I32 × Std.I32 × (Array
+    Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × search.Scr)
   := do
   loop
     (fun (self1, rem1) => gw3.Search.wc_prep_loop1.body self1 rem1)
     (self, rem)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wc_prep]:
-    Source: 'src/gw3.rs', lines 575:4-592:5 -/
+    Source: 'src/gw3.rs', lines 583:4-600:5 -/
 def gw3.Search.wc_prep (self : search.Search) : Result search.Search := do
-  let (c, v, v1, v2, a, a1, i, i1, a2, a3, a4, v3, i2, v4, a5, v5, a6, i3, s,
-    r, v6, i4, i5, a7, i6, i7, i8, a8, a9, a10, a11, a12, a13, a14, a15, a16,
-    b, a17, a18, a19, i9, i10, v7, b1, v8, i11, v9, v10, i12, i13, i14, i15,
-    i16, i17, i18, a20, a21, a22, a23, a24, a25, a26, i19, i20, i21, b2, i22,
-    v11, v12, v13, a27, a28, i23, a29, a30, a31, i24, a32, a33, a34, a35, a36,
-    a37, a38, a39, v14, i25, v15, a40, a41, a42, i26, i27, i28, i29, a43, i30,
-    i31, a44, a45, i32, i33, i34, a46, a47, a48, s1) ←
+  let (c, v, v1, v2, v3, a, a1, i, i1, a2, a3, a4, v4, i2, v5, a5, v6, a6, i3,
+    s, r, v7, i4, i5, a7, i6, i7, i8, a8, a9, a10, a11, a12, a13, a14, a15,
+    a16, b, a17, a18, a19, i9, i10, v8, b1, v9, i11, v10, v11, i12, i13, i14,
+    i15, i16, i17, i18, a20, a21, a22, a23, a24, a25, a26, i19, i20, i21, b2,
+    i22, v12, v13, v14, a27, a28, i23, a29, a30, a31, i24, a32, a33, a34, a35,
+    a36, a37, a38, a39, v15, i25, v16, a40, a41, a42, i26, i27, i28, i29, a43,
+    i30, i31, a44, a45, i32, i33, i34, a46, a47, a48, a49, a50, a51, s1) ←
     gw3.Search.wc_prep_loop0 self 0#usize
-  let (a49, index_mut_back) ← Array.index_mut_usize a36 0#usize
-  let a50 ← Array.update a49 0#usize 100#i32
-  let (a51, index_mut_back1) ← Array.index_mut_usize a37 0#usize
-  let a52 ← Array.update a51 0#usize (-100)#i32
-  let a53 := index_mut_back a50
-  let (a54, index_mut_back2) ← Array.index_mut_usize a53 1#usize
-  let a55 ← Array.update a54 0#usize 100#i32
-  let a56 := index_mut_back1 a52
-  let (a57, index_mut_back3) ← Array.index_mut_usize a56 1#usize
-  let a58 ← Array.update a57 0#usize (-100)#i32
-  let a59 := index_mut_back2 a55
-  let (a60, index_mut_back4) ← Array.index_mut_usize a59 2#usize
-  let a61 ← Array.update a60 0#usize 100#i32
-  let a62 := index_mut_back3 a58
-  let (a63, index_mut_back5) ← Array.index_mut_usize a62 2#usize
-  let a64 ← Array.update a63 0#usize (-100)#i32
-  let a65 := index_mut_back5 a64
-  let a66 := index_mut_back4 a61
-  let (c1, v16, v17, v18, a67, a68, i35, i36, a69, a70, a71, v19, i37, v20,
-    a72, v21, a73, i38, s2, r1, v22, i39, i40, a74, i41, i42, i43, a75, a76,
-    a77, a78, a79, a80, a81, a82, a83, b3, a84, a85, a86, i44, i45, v23, b4,
-    v24, i46, v25, v26, i47, i48, i49, i50, i51, i52, i53, a87, a88, a89, a90,
-    a91, a92, a93, i54, i55, i56, b5, i57, v27, v28, v29, a94, a95, i58, a96,
-    a97, a98, i59, a99, a100, a101, a102, a103, a104, a105, a106, v30, i60,
-    v31, a107, a108, a109, i61, i62, i63, i64, a110, i65, i66, a111, a112, i67,
-    i68, i69, a113, a114, a115, s3) ←
+  let (a52, index_mut_back) ← Array.index_mut_usize a36 0#usize
+  let a53 ← Array.update a52 0#usize 100#i32
+  let (a54, index_mut_back1) ← Array.index_mut_usize a37 0#usize
+  let a55 ← Array.update a54 0#usize (-100)#i32
+  let a56 := index_mut_back a53
+  let (a57, index_mut_back2) ← Array.index_mut_usize a56 1#usize
+  let a58 ← Array.update a57 0#usize 100#i32
+  let a59 := index_mut_back1 a55
+  let (a60, index_mut_back3) ← Array.index_mut_usize a59 1#usize
+  let a61 ← Array.update a60 0#usize (-100)#i32
+  let a62 := index_mut_back2 a58
+  let (a63, index_mut_back4) ← Array.index_mut_usize a62 2#usize
+  let a64 ← Array.update a63 0#usize 100#i32
+  let a65 := index_mut_back3 a61
+  let (a66, index_mut_back5) ← Array.index_mut_usize a65 2#usize
+  let a67 ← Array.update a66 0#usize (-100)#i32
+  let a68 := index_mut_back5 a67
+  let a69 := index_mut_back4 a64
+  let (c1, v17, v18, v19, v20, a70, a71, i35, i36, a72, a73, a74, v21, i37,
+    v22, a75, v23, a76, i38, s2, r1, v24, i39, i40, a77, i41, i42, i43, a78,
+    a79, a80, a81, a82, a83, a84, a85, a86, b3, a87, a88, a89, i44, i45, v25,
+    b4, v26, i46, v27, v28, i47, i48, i49, i50, i51, i52, i53, a90, a91, a92,
+    a93, a94, a95, a96, i54, i55, i56, b5, i57, v29, v30, v31, a97, a98, i58,
+    a99, a100, a101, i59, a102, a103, a104, a105, a106, a107, a108, a109, v32,
+    i60, v33, a110, a111, a112, i61, i62, i63, i64, a113, i65, i66, a114, a115,
+    i67, i68, i69, a116, a117, a118, a119, a120, a121, s3) ←
     gw3.Search.wc_prep_loop1
       {
         c,
         allowed := v,
         occ := v1,
         cinf := v2,
+        cobl := v3,
         pb := a,
         lb := a1,
         nh := i,
@@ -3372,16 +3447,16 @@ def gw3.Search.wc_prep (self : search.Search) : Result search.Search := do
         cnt := a2,
         fa := a3,
         la := a4,
-        obs := v3,
+        obs := v4,
         nobs := i2,
-        pend := v4,
+        pend := v5,
         npend := a5,
-        ws := v5,
+        ws := v6,
         nwit := a6,
         tour_giveup := i3,
         st := s,
         red := r,
-        out := v6,
+        out := v7,
         hd := i4,
         tl := i5,
         tst := a7,
@@ -3403,14 +3478,14 @@ def gw3.Search.wc_prep (self : search.Search) : Result search.Search := do
         code := a19,
         split_depth := i9,
         replay_len := i10,
-        replay := v7,
+        replay := v8,
         collect_on := b1,
-        collected := v8,
+        collected := v9,
         gw :=
           {
             gh_ep := i11,
-            ghh := v9,
-            gct := v10,
+            ghh := v10,
+            gct := v11,
             w_m := i12,
             w_k := i13,
             w_r := i14,
@@ -3430,9 +3505,9 @@ def gw3.Search.wc_prep (self : search.Search) : Result search.Search := do
             w_cins := i21,
             w_hdp := b2,
             w_nv := i22,
-            w_d := v11,
-            w_bv := v12,
-            w_br := v13,
+            w_d := v12,
+            w_bv := v13,
+            w_br := v14,
             w_brok := a27,
             w_f := a28,
             w_ne := i23,
@@ -3444,13 +3519,13 @@ def gw3.Search.wc_prep (self : search.Search) : Result search.Search := do
             w_fy := a33,
             w_fz := a34,
             w_f2 := a35,
-            wc_l := a66,
-            wc_h := a65,
+            wc_l := a69,
+            wc_h := a68,
             wc_bmn := a38,
             wc_bmx := a39,
-            wg_ep := v14,
+            wg_ep := v15,
             wg_epc := i25,
-            wi_c := v15,
+            wi_c := v16,
             wi_l := a40,
             wi_dead := a41,
             wi_ok := a42,
@@ -3468,62 +3543,66 @@ def gw3.Search.wc_prep (self : search.Search) : Result search.Search := do
             w3_t1 := i34,
             msk := a46,
             keep := a47,
-            ksz := a48
+            ksz := a48,
+            kc := a49,
+            kns := a50,
+            kdm := a51
           },
         scr := s1
       } 1#usize
   ok
     {
       c := c1,
-      allowed := v16,
-      occ := v17,
-      cinf := v18,
-      pb := a67,
-      lb := a68,
+      allowed := v17,
+      occ := v18,
+      cinf := v19,
+      cobl := v20,
+      pb := a70,
+      lb := a71,
       nh := i35,
       nt := i36,
-      cnt := a69,
-      fa := a70,
-      la := a71,
-      obs := v19,
+      cnt := a72,
+      fa := a73,
+      la := a74,
+      obs := v21,
       nobs := i37,
-      pend := v20,
-      npend := a72,
-      ws := v21,
-      nwit := a73,
+      pend := v22,
+      npend := a75,
+      ws := v23,
+      nwit := a76,
       tour_giveup := i38,
       st := s2,
       red := r1,
-      out := v22,
+      out := v24,
       hd := i39,
       tl := i40,
-      tst := a74,
+      tst := a77,
       zr4 := i41,
       rayidx := i42,
       tk := i43,
-      crs := a75,
-      cmn := a76,
-      cmx := a77,
-      cdef := a78,
-      nlo := a79,
-      nhi := a80,
-      badl := a81,
-      runm := a82,
-      aot_l := a83,
+      crs := a78,
+      cmn := a79,
+      cmx := a80,
+      cdef := a81,
+      nlo := a82,
+      nhi := a83,
+      badl := a84,
+      runm := a85,
+      aot_l := a86,
       occ_clean := b3,
-      dirs := a84,
-      pos := a85,
-      code := a86,
+      dirs := a87,
+      pos := a88,
+      code := a89,
       split_depth := i44,
       replay_len := i45,
-      replay := v23,
+      replay := v25,
       collect_on := b4,
-      collected := v24,
+      collected := v26,
       gw :=
         {
           gh_ep := i46,
-          ghh := v25,
-          gct := v26,
+          ghh := v27,
+          gct := v28,
           w_m := i47,
           w_k := i48,
           w_r := i49,
@@ -3531,63 +3610,66 @@ def gw3.Search.wc_prep (self : search.Search) : Result search.Search := do
           w_ty := i51,
           w_tz := i52,
           w_full := i53,
-          w_x := a87,
-          w_y := a88,
-          w_z := a89,
-          w_cell := a90,
-          w_st := a91,
-          w_cov := a92,
-          w_ob := a93,
+          w_x := a90,
+          w_y := a91,
+          w_z := a92,
+          w_cell := a93,
+          w_st := a94,
+          w_cov := a95,
+          w_ob := a96,
           w_states := i54,
           w_hins := i55,
           w_cins := i56,
           w_hdp := b5,
           w_nv := i57,
-          w_d := v27,
-          w_bv := v28,
-          w_br := v29,
-          w_brok := a94,
-          w_f := a95,
+          w_d := v29,
+          w_bv := v30,
+          w_br := v31,
+          w_brok := a97,
+          w_f := a98,
           w_ne := i58,
-          w_ex := a96,
-          w_ey := a97,
-          w_ez := a98,
+          w_ex := a99,
+          w_ey := a100,
+          w_ez := a101,
           w_ne2 := i59,
-          w_fx := a99,
-          w_fy := a100,
-          w_fz := a101,
-          w_f2 := a102,
-          wc_l := a103,
-          wc_h := a104,
-          wc_bmn := a105,
-          wc_bmx := a106,
-          wg_ep := v30,
+          w_fx := a102,
+          w_fy := a103,
+          w_fz := a104,
+          w_f2 := a105,
+          wc_l := a106,
+          wc_h := a107,
+          wc_bmn := a108,
+          wc_bmx := a109,
+          wg_ep := v32,
           wg_epc := i60,
-          wi_c := v31,
-          wi_l := a107,
-          wi_dead := a108,
-          wi_ok := a109,
+          wi_c := v33,
+          wi_l := a110,
+          wi_dead := a111,
+          wi_ok := a112,
           cand_row := i61,
           cand_off := i62,
           cand_len := i63,
           cand_t := i64,
-          wpc := a110,
+          wpc := a113,
           w_fl := i65,
           w_dead1 := i66,
-          w_cl := a111,
-          cell_c := a112,
+          w_cl := a114,
+          cell_c := a115,
           w_ncl := i67,
           w3_t0 := i68,
           w3_t1 := i69,
-          msk := a113,
-          keep := a114,
-          ksz := a115
+          msk := a116,
+          keep := a117,
+          ksz := a118,
+          kc := a119,
+          kns := a120,
+          kdm := a121
         },
       scr := s3
     }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wc_pass]:
-    Source: 'src/gw3.rs', lines 595:4-620:5 -/
+    Source: 'src/gw3.rs', lines 603:4-628:5 -/
 def gw3.Search.wc_pass
   (self : search.Search) (r : Std.I32) (m2 : Std.U32) (a2 : Std.U32)
   (d1 : Std.I32) :
@@ -3604,76 +3686,199 @@ def gw3.Search.wc_pass
   let i5 ← lift (~~~ m2)
   let i6 ← lift (self.gw.w_full &&& i5)
   let i7 ← lift (UScalar.cast .Usize i6)
-  let rem ← lift (i7 &&& 63#usize)
-  let i8 ← Array.index_usize self.cnt 0#usize
-  let i9 ← i8 + ax
-  let i10 ← cfg.cx r
-  let i11 ← cfg.imin i10 self.gw.w_tx
+  let i8 ← cfg.GWKN
+  let i9 ← i8 - 1#usize
+  let rem ← lift (i7 &&& i9)
+  let i10 ← Array.index_usize self.cnt 0#usize
+  let i11 ← i10 + ax
+  let i12 ← cfg.cx r
+  let i13 ← cfg.imin i12 self.gw.w_tx
   let a ← Array.index_usize self.gw.wc_l 0#usize
-  let i12 ← Array.index_usize a rem
-  let i13 ← cfg.imin i11 i12
-  let i14 ← cfg.imax i10 self.gw.w_tx
+  let i14 ← Array.index_usize a rem
+  let i15 ← cfg.imin i13 i14
+  let i16 ← cfg.imax i12 self.gw.w_tx
   let a1 ← Array.index_usize self.gw.wc_h 0#usize
-  let i15 ← Array.index_usize a1 rem
-  let i16 ← cfg.imax i14 i15
-  let i17 ← cfg.trav i10 self.gw.w_tx i13 i16
-  let fx ← i9 + i17
-  let i18 ← Array.index_usize self.cnt 1#usize
-  let i19 ← i18 + ay
-  let i20 ← cfg.cy r
-  let i21 ← cfg.imin i20 self.gw.w_ty
+  let i17 ← Array.index_usize a1 rem
+  let i18 ← cfg.imax i16 i17
+  let i19 ← cfg.trav i12 self.gw.w_tx i15 i18
+  let fx ← i11 + i19
+  let i20 ← Array.index_usize self.cnt 1#usize
+  let i21 ← i20 + ay
+  let i22 ← cfg.cy r
+  let i23 ← cfg.imin i22 self.gw.w_ty
   let a3 ← Array.index_usize self.gw.wc_l 1#usize
-  let i22 ← Array.index_usize a3 rem
-  let i23 ← cfg.imin i21 i22
-  let i24 ← cfg.imax i20 self.gw.w_ty
+  let i24 ← Array.index_usize a3 rem
+  let i25 ← cfg.imin i23 i24
+  let i26 ← cfg.imax i22 self.gw.w_ty
   let a4 ← Array.index_usize self.gw.wc_h 1#usize
-  let i25 ← Array.index_usize a4 rem
-  let i26 ← cfg.imax i24 i25
-  let i27 ← cfg.trav i20 self.gw.w_ty i23 i26
-  let fy ← i19 + i27
-  let i28 ← Array.index_usize self.cnt 2#usize
-  let i29 ← i28 + az
-  let i30 ← cfg.cz r
-  let i31 ← cfg.imin i30 self.gw.w_tz
+  let i27 ← Array.index_usize a4 rem
+  let i28 ← cfg.imax i26 i27
+  let i29 ← cfg.trav i22 self.gw.w_ty i25 i28
+  let fy ← i21 + i29
+  let i30 ← Array.index_usize self.cnt 2#usize
+  let i31 ← i30 + az
+  let i32 ← cfg.cz r
+  let i33 ← cfg.imin i32 self.gw.w_tz
   let a5 ← Array.index_usize self.gw.wc_l 2#usize
-  let i32 ← Array.index_usize a5 rem
-  let i33 ← cfg.imin i31 i32
-  let i34 ← cfg.imax i30 self.gw.w_tz
+  let i34 ← Array.index_usize a5 rem
+  let i35 ← cfg.imin i33 i34
+  let i36 ← cfg.imax i32 self.gw.w_tz
   let a6 ← Array.index_usize self.gw.wc_h 2#usize
-  let i35 ← Array.index_usize a6 rem
-  let i36 ← cfg.imax i34 i35
-  let i37 ← cfg.trav i30 self.gw.w_tz i33 i36
-  let fz ← i29 + i37
-  let i38 ← Array.index_usize self.aot_l 0#usize
-  let fx1 ← if fx < i38
-              then ok i38
-              else ok fx
-  let i39 ← Array.index_usize self.aot_l 1#usize
-  let fy1 ← if fy < i39
-              then ok i39
-              else ok fy
-  let i40 ← Array.index_usize self.aot_l 2#usize
-  let fz1 ← if fz < i40
+  let i37 ← Array.index_usize a6 rem
+  let i38 ← cfg.imax i36 i37
+  let i39 ← cfg.trav i32 self.gw.w_tz i35 i38
+  let fz ← i31 + i39
+  let i40 ← Array.index_usize self.aot_l 0#usize
+  let fx1 ← if fx < i40
               then ok i40
+              else ok fx
+  let i41 ← Array.index_usize self.aot_l 1#usize
+  let fy1 ← if fy < i41
+              then ok i41
+              else ok fy
+  let i42 ← Array.index_usize self.aot_l 2#usize
+  let fz1 ← if fz < i42
+              then ok i42
               else ok fz
-  let i41 ← fx1 + fy1
-  let i42 ← i41 + fz1
-  let i43 ← i42 - i8
-  let i44 ← i43 - i18
-  let i45 ← i44 - i28
-  let fut ← i45 - d1
-  let i46 ← d1 + fut
-  if i46 > self.gw.w_r
+  let i43 ← fx1 + fy1
+  let i44 ← i43 + fz1
+  let i45 ← i44 - i10
+  let i46 ← i45 - i20
+  let i47 ← i46 - i30
+  let fut ← i47 - d1
+  let i48 ← d1 + fut
+  if i48 > self.gw.w_r
   then ok false
   else
     let y ← cfg.imax fy1 fz1
     let x ← cfg.imax fx1 y
-    let i47 ← x + y
-    let i48 ← i47 + fz1
-    ok (i48 <= self.c.n)
+    let i49 ← x + y
+    let i50 ← i49 + fz1
+    ok (i50 <= self.c.n)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::self_end_ok]:
+    Source: 'src/gw3.rs', lines 632:4-647:5 -/
+def gw3.Search.self_end_ok
+  (self : search.Search) (q : Std.I32) (l1 : Std.I32) (k : Std.I32)
+  (t0 : Std.I32) (d1 : Std.I32) :
+  Result Bool
+  := do
+  let (self1, ok1) ←
+    if l1 >= 0#i32
+    then
+      if l1 < 6#i32
+      then
+        do
+        let i ← lift (IScalar.hcast .Usize l1)
+        let i1 ← Array.index_usize cfg.DELTA i
+        let i2 ← q - i1
+        let s ← cfg.psi_site i2 l1 k self.tl
+        let b ←
+          if s >= 0#i32
+          then
+            do
+            let i3 ← lift (IScalar.hcast .Usize s)
+            let i4 ←
+              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                Std.U8) self.occ i3
+            if i4 = 0#u8
+            then
+              let i5 ← lift (IScalar.hcast .Usize s)
+              let i6 ←
+                alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                  Std.U8) self.allowed i5
+              if i6 != 0#u8
+              then
+                let i7 ← cfg.mdist self.hd s
+                let i8 ← i7 + 7#i32
+                ok (i8 <= d1)
+              else ok false
+            else ok true
+          else ok true
+        ok (self, b)
+      else ok (self, true)
+    else ok (self, true)
+  if ok1
+  then
+    if t0 >= 0#i32
+    then
+      if t0 < 6#i32
+      then
+        let i ← lift (IScalar.hcast .Usize t0)
+        let i1 ← Array.index_usize cfg.DELTA i
+        let i2 ← self1.tl + i1
+        let s ← cfg.psi_site q k t0 i2
+        if s >= 0#i32
+        then
+          let i3 ← lift (IScalar.hcast .Usize s)
+          let i4 ←
+            alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U8)
+              self1.occ i3
+          if i4 = 0#u8
+          then
+            let i5 ← lift (IScalar.hcast .Usize s)
+            let i6 ←
+              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                Std.U8) self1.allowed i5
+            if i6 != 0#u8
+            then
+              let i7 ← cfg.mdist self1.hd s
+              let i8 ← i7 + 6#i32
+              ok (i8 <= d1)
+            else ok false
+          else ok ok1
+        else ok ok1
+      else ok ok1
+    else ok ok1
+  else ok ok1
+
+/-- [u2rs::gw3::{u2rs::search::Search}::self_ok]:
+    Source: 'src/gw3.rs', lines 652:4-667:5 -/
+def gw3.Search.self_ok
+  (self : search.Search) (q : Std.I32) (l1 : Std.I32) (k : Std.I32)
+  (r : Std.I32) (h : Std.I32) (d1 : Std.I32) :
+  Result Bool
+  := do
+  if l1 >= 6#i32
+  then ok true
+  else
+    if l1 < 0#i32
+    then ok true
+    else
+      let i ← lift (IScalar.hcast .Usize l1)
+      let i1 ← Array.index_usize cfg.DELTA i
+      let i2 ← q - i1
+      let s ← cfg.psi_site i2 l1 k r
+      if s < 0#i32
+      then ok true
+      else
+        let i3 ← lift (IScalar.hcast .Usize s)
+        let i4 ←
+          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            self.occ i3
+        if i4 != 0#u8
+        then ok true
+        else
+          let i5 ← lift (IScalar.hcast .Usize s)
+          let i6 ←
+            alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U8)
+              self.allowed i5
+          if i6 = 0#u8
+          then ok false
+          else
+            let i7 ← cfg.mdist self.hd s
+            let i8 ← i7 + 7#i32
+            let i9 ← i8 + h
+            if i9 <= self.gw.w_r
+            then ok true
+            else
+              let i10 ← d1 + 5#i32
+              let i11 ← cfg.mdist s self.tl
+              let i12 ← i10 + i11
+              ok (i12 <= self.gw.w_r)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop body 1:
-    Source: 'src/gw3.rs', lines 669:36-677:37 -/
+    Source: 'src/gw3.rs', lines 716:36-724:37 -/
 @[rust_loop_body]
 def gw3.Search.w3_dfsc_loop0_loop0.body
   (h : Std.I32) (nb : Array Std.I32 6#usize) (hv : Array Std.I32 6#usize)
@@ -3709,7 +3914,7 @@ def gw3.Search.w3_dfsc_loop0_loop0.body
   else ok (done (nb, hv, kd, nm, na, b))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop 1:
-    Source: 'src/gw3.rs', lines 669:36-677:37 -/
+    Source: 'src/gw3.rs', lines 716:36-724:37 -/
 @[rust_loop]
 def gw3.Search.w3_dfsc_loop0_loop0
   (nb : Array Std.I32 6#usize) (hv : Array Std.I32 6#usize)
@@ -3723,8 +3928,59 @@ def gw3.Search.w3_dfsc_loop0_loop0
       nb1 hv1 kd1 nm1 na1 b1)
     (nb, hv, kd, nm, na, b)
 
+/-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop body 2:
+    Source: 'src/gw3.rs', lines 716:36-724:37 -/
+@[rust_loop_body]
+def gw3.Search.w3_dfsc_loop0_loop1.body
+  (h : Std.I32) (nb : Array Std.I32 6#usize) (hv : Array Std.I32 6#usize)
+  (kd : Array Std.I32 6#usize) (nm : Array Std.U32 6#usize)
+  (na : Array Std.U32 6#usize) (b : Std.I32) :
+  Result (ControlFlow ((Array Std.I32 6#usize) × (Array Std.I32 6#usize) ×
+    (Array Std.I32 6#usize) × (Array Std.U32 6#usize) × (Array Std.U32
+    6#usize) × Std.I32) ((Array Std.I32 6#usize) × (Array Std.I32 6#usize) ×
+    (Array Std.I32 6#usize) × (Array Std.U32 6#usize) × (Array Std.U32
+    6#usize) × Std.I32))
+  := do
+  if b >= 0#i32
+  then
+    let i ← lift (IScalar.hcast .Usize b)
+    let i1 ← Array.index_usize hv i
+    if i1 > h
+    then
+      let bu ← lift (IScalar.hcast .Usize b)
+      let i2 ← Array.index_usize nb bu
+      let i3 ← bu + 1#usize
+      let a ← Array.update nb i3 i2
+      let i4 ← Array.index_usize hv bu
+      let a1 ← Array.update hv i3 i4
+      let i5 ← Array.index_usize nm bu
+      let a2 ← Array.update nm i3 i5
+      let i6 ← Array.index_usize kd bu
+      let a3 ← Array.update kd i3 i6
+      let i7 ← Array.index_usize na bu
+      let a4 ← Array.update na i3 i7
+      let b1 ← b - 1#i32
+      ok (cont (a, a1, a3, a2, a4, b1))
+    else ok (done (nb, hv, kd, nm, na, b))
+  else ok (done (nb, hv, kd, nm, na, b))
+
+/-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop 2:
+    Source: 'src/gw3.rs', lines 716:36-724:37 -/
+@[rust_loop]
+def gw3.Search.w3_dfsc_loop0_loop1
+  (nb : Array Std.I32 6#usize) (hv : Array Std.I32 6#usize)
+  (kd : Array Std.I32 6#usize) (nm : Array Std.U32 6#usize)
+  (na : Array Std.U32 6#usize) (h : Std.I32) (b : Std.I32) :
+  Result ((Array Std.I32 6#usize) × (Array Std.I32 6#usize) × (Array Std.I32
+    6#usize) × (Array Std.U32 6#usize) × (Array Std.U32 6#usize) × Std.I32)
+  := do
+  loop
+    (fun (nb1, hv1, kd1, nm1, na1, b1) => gw3.Search.w3_dfsc_loop0_loop1.body h
+      nb1 hv1 kd1 nm1 na1 b1)
+    (nb, hv, kd, nm, na, b)
+
 /-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop body 0:
-    Source: 'src/gw3.rs', lines 642:8-692:9 -/
+    Source: 'src/gw3.rs', lines 689:8-739:9 -/
 @[rust_loop_body]
 def gw3.Search.w3_dfsc_loop0.body
   (q : Std.I32) (mask : Std.U32) (d : Std.Usize) (l1 : Std.I32) (l2 : Std.I32)
@@ -3754,7 +4010,7 @@ def gw3.Search.w3_dfsc_loop0.body
           let r ← q + i3
           if r = self.tl
           then
-            let (a1, i4, found1) ←
+            let (c1, a1, i4, found1) ←
               if mask = self.gw.w_full
               then
                 do
@@ -3783,18 +4039,40 @@ def gw3.Search.w3_dfsc_loop0.body
                       ok (k = i5)
                     else ok false
                 if blocked
-                then ok (self.gw.wpc, self.gw.w_fl, found)
+                then ok (self.c, self.gw.wpc, self.gw.w_fl, found)
                 else
-                  let i5 ← lift (UScalar.hcast .I32 d)
-                  let i6 ← i5 + 1#i32
-                  let i7 ← d + 1#usize
-                  let a2 ← Array.update self.gw.wpc i7 self.tl
-                  ok (a2, i6, true)
-              else ok (self.gw.wpc, self.gw.w_fl, found)
+                  let (a2, i5, b) ←
+                    if self.c.selfc
+                    then
+                      do
+                      let i6 ← lift (UScalar.hcast .I32 d)
+                      let i7 ← i6 + 1#i32
+                      let b1 ←
+                        gw3.Search.self_end_ok self q l1 k self.gw.w3_t0 i7
+                      if b1
+                      then
+                        let i8 ← lift (UScalar.hcast .I32 d)
+                        let i9 ← i8 + 1#i32
+                        let i10 ← d + 1#usize
+                        let a3 ← Array.update self.gw.wpc i10 self.tl
+                        ok (a3, i9, true)
+                      else ok (self.gw.wpc, self.gw.w_fl, found)
+                    else
+                      do
+                      let i6 ← lift (UScalar.hcast .I32 d)
+                      let i7 ← i6 + 1#i32
+                      let i8 ← d + 1#usize
+                      let a3 ← Array.update self.gw.wpc i8 self.tl
+                      ok (a3, i7, true)
+                  ok (self.c, a2, i5, b)
+              else ok (self.c, self.gw.wpc, self.gw.w_fl, found)
             let k1 ← k + 1#i32
             ok (cont
-              ({ self with gw := { self.gw with wpc := a1, w_fl := i4 } }, nb,
-              hv, kd, nm, na, c, k1, found1))
+              ({
+                 self
+                   with
+                   c := c1, gw := { self.gw with wpc := a1, w_fl := i4 }
+               }, nb, hv, kd, nm, na, c, k1, found1))
           else
             let i4 ← lift (IScalar.hcast .Usize r)
             let ci ←
@@ -3803,58 +4081,119 @@ def gw3.Search.w3_dfsc_loop0.body
             let i5 ← lift (ci &&& 128#u8)
             if i5 = 0#u8
             then
-              let i6 ← lift (UScalar.cast .U32 ci)
-              let m2 ← lift (mask ||| i6)
+              let i6 ← lift (IScalar.hcast .Usize r)
+              let i7 ←
+                alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                  Std.U16) self.cobl i6
+              let i8 ← lift (UScalar.cast .U32 i7)
+              let m2 ← lift (mask ||| i8)
               let (h, self1) ← gw3.Search.w_hc self r m2
-              let i7 ← lift (UScalar.hcast .I32 d)
-              let i8 ← i7 + 1#i32
-              let i9 ← i8 + h
-              if i9 <= self1.gw.w_r
+              let i9 ← lift (UScalar.hcast .I32 d)
+              let i10 ← i9 + 1#i32
+              let i11 ← i10 + h
+              if i11 <= self1.gw.w_r
               then
-                let i10 ← k >>> 1#i32
-                let i11 ← 5#i32 * i10
-                let i12 ← 1#u32 <<< i11
-                let a2 ← a + i12
-                let i13 ← lift (UScalar.hcast .I32 d)
-                let i14 ← i13 + 1#i32
-                let b ← gw3.Search.wc_pass self1 r m2 a2 i14
-                if b
+                if self1.c.selfc
                 then
-                  let l11 ← if l1 < 6#i32
-                              then ok l1
-                              else ok 0#i32
-                  let i15 ← l11 * 6#i32
-                  let lk ← i15 + k
-                  let i16 ← lift (IScalar.hcast .U32 r)
-                  let i17 ← i16 * 37#u32
-                  let i18 ← lift (IScalar.hcast .U32 lk)
-                  let i19 ← i17 + i18
-                  let i20 ← i19 + 1#u32
-                  let i21 ← i20 <<< 6#i32
-                  let key ← lift (i21 ||| m2)
-                  let (b1, self2) ← gw3.Search.w3c_memo self1 key a2
-                  if b1
+                  let i12 ← lift (UScalar.hcast .I32 d)
+                  let i13 ← i12 + 1#i32
+                  let b ← gw3.Search.self_ok self1 q l1 k r h i13
+                  if b
                   then
-                    let i22 ← lift (UScalar.hcast .I32 c)
-                    let b2 ← i22 - 1#i32
-                    let (nb1, hv1, kd1, nm1, na1, b3) ←
-                      gw3.Search.w3_dfsc_loop0_loop0 nb hv kd nm na h b2
-                    let i23 ← b3 + 1#i32
-                    let bu ← lift (IScalar.hcast .Usize i23)
-                    let a1 ← Array.update nb1 bu r
-                    let a3 ← Array.update hv1 bu h
-                    let a4 ← Array.update nm1 bu m2
-                    let a5 ← Array.update kd1 bu k
-                    let a6 ← Array.update na1 bu a2
-                    let c1 ← c + 1#usize
-                    let k1 ← k + 1#i32
-                    ok (cont (self2, a1, a3, a5, a4, a6, c1, k1, found))
+                    let i14 ← k >>> 1#i32
+                    let i15 ← 5#i32 * i14
+                    let i16 ← 1#u32 <<< i15
+                    let a2 ← a + i16
+                    let i17 ← lift (UScalar.hcast .I32 d)
+                    let i18 ← i17 + 1#i32
+                    let b1 ← gw3.Search.wc_pass self1 r m2 a2 i18
+                    if b1
+                    then
+                      let l11 ← if l1 < 6#i32
+                                  then ok l1
+                                  else ok 0#i32
+                      let i19 ← l11 * 6#i32
+                      let lk ← i19 + k
+                      let i20 ← lift (IScalar.hcast .U64 r)
+                      let i21 ← i20 * 37#u64
+                      let i22 ← lift (IScalar.hcast .U64 lk)
+                      let i23 ← i21 + i22
+                      let i24 ← i23 + 1#u64
+                      let i25 ← i24 <<< cfg.GWKMAX
+                      let i26 ← lift (UScalar.cast .U64 m2)
+                      let key ← lift (i25 ||| i26)
+                      let (b2, self2) ← gw3.Search.w3c_memo self1 key a2
+                      if b2
+                      then
+                        let i27 ← lift (UScalar.hcast .I32 c)
+                        let b3 ← i27 - 1#i32
+                        let (nb1, hv1, kd1, nm1, na1, b4) ←
+                          gw3.Search.w3_dfsc_loop0_loop0 nb hv kd nm na h b3
+                        let i28 ← b4 + 1#i32
+                        let bu ← lift (IScalar.hcast .Usize i28)
+                        let a1 ← Array.update nb1 bu r
+                        let a3 ← Array.update hv1 bu h
+                        let a4 ← Array.update nm1 bu m2
+                        let a5 ← Array.update kd1 bu k
+                        let a6 ← Array.update na1 bu a2
+                        let c1 ← c + 1#usize
+                        let k1 ← k + 1#i32
+                        ok (cont (self2, a1, a3, a5, a4, a6, c1, k1, found))
+                      else
+                        let k1 ← k + 1#i32
+                        ok (cont (self2, nb, hv, kd, nm, na, c, k1, found))
+                    else
+                      let k1 ← k + 1#i32
+                      ok (cont (self1, nb, hv, kd, nm, na, c, k1, found))
                   else
                     let k1 ← k + 1#i32
-                    ok (cont (self2, nb, hv, kd, nm, na, c, k1, found))
+                    ok (cont (self1, nb, hv, kd, nm, na, c, k1, found))
                 else
-                  let k1 ← k + 1#i32
-                  ok (cont (self1, nb, hv, kd, nm, na, c, k1, found))
+                  let i12 ← k >>> 1#i32
+                  let i13 ← 5#i32 * i12
+                  let i14 ← 1#u32 <<< i13
+                  let a2 ← a + i14
+                  let i15 ← lift (UScalar.hcast .I32 d)
+                  let i16 ← i15 + 1#i32
+                  let b ← gw3.Search.wc_pass self1 r m2 a2 i16
+                  if b
+                  then
+                    let l11 ← if l1 < 6#i32
+                                then ok l1
+                                else ok 0#i32
+                    let i17 ← l11 * 6#i32
+                    let lk ← i17 + k
+                    let i18 ← lift (IScalar.hcast .U64 r)
+                    let i19 ← i18 * 37#u64
+                    let i20 ← lift (IScalar.hcast .U64 lk)
+                    let i21 ← i19 + i20
+                    let i22 ← i21 + 1#u64
+                    let i23 ← i22 <<< cfg.GWKMAX
+                    let i24 ← lift (UScalar.cast .U64 m2)
+                    let key ← lift (i23 ||| i24)
+                    let (b1, self2) ← gw3.Search.w3c_memo self1 key a2
+                    if b1
+                    then
+                      let i25 ← lift (UScalar.hcast .I32 c)
+                      let b2 ← i25 - 1#i32
+                      let (nb1, hv1, kd1, nm1, na1, b3) ←
+                        gw3.Search.w3_dfsc_loop0_loop1 nb hv kd nm na h b2
+                      let i26 ← b3 + 1#i32
+                      let bu ← lift (IScalar.hcast .Usize i26)
+                      let a1 ← Array.update nb1 bu r
+                      let a3 ← Array.update hv1 bu h
+                      let a4 ← Array.update nm1 bu m2
+                      let a5 ← Array.update kd1 bu k
+                      let a6 ← Array.update na1 bu a2
+                      let c1 ← c + 1#usize
+                      let k1 ← k + 1#i32
+                      ok (cont (self2, a1, a3, a5, a4, a6, c1, k1, found))
+                    else
+                      let k1 ← k + 1#i32
+                      ok (cont (self2, nb, hv, kd, nm, na, c, k1, found))
+                  else
+                    let k1 ← k + 1#i32
+                    ok (cont (self1, nb, hv, kd, nm, na, c, k1, found))
               else
                 let k1 ← k + 1#i32
                 ok (cont (self1, nb, hv, kd, nm, na, c, k1, found))
@@ -3870,7 +4209,7 @@ def gw3.Search.w3_dfsc_loop0.body
   else ok (done (self, nb, kd, nm, na, c, found))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop 0:
-    Source: 'src/gw3.rs', lines 642:8-692:9 -/
+    Source: 'src/gw3.rs', lines 689:8-739:9 -/
 @[rust_loop]
 def gw3.Search.w3_dfsc_loop0
   (self : search.Search) (q : Std.I32) (mask : Std.U32) (d : Std.Usize)
@@ -3887,8 +4226,8 @@ def gw3.Search.w3_dfsc_loop0
       c1 k1 found1)
     (self, nb, hv, kd, nm, na, c, k, found)
 
-/-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop body 2:
-    Source: 'src/gw3.rs', lines 699:12-702:13 -/
+/-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop body 3:
+    Source: 'src/gw3.rs', lines 746:12-749:13 -/
 @[rust_loop_body]
 def gw3.Search.w3_dfsc_loop1.body
   (kd : Array Std.I32 6#usize) (c : Std.Usize) (live : Std.U32) (i : Std.Usize)
@@ -3904,8 +4243,8 @@ def gw3.Search.w3_dfsc_loop1.body
     ok (cont (live1, i3))
   else ok (done live)
 
-/-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop 2:
-    Source: 'src/gw3.rs', lines 699:12-702:13 -/
+/-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]: loop 3:
+    Source: 'src/gw3.rs', lines 746:12-749:13 -/
 @[rust_loop]
 def gw3.Search.w3_dfsc_loop1
   (kd : Array Std.I32 6#usize) (c : Std.Usize) (live : Std.U32) (i : Std.Usize)
@@ -3919,7 +4258,7 @@ def gw3.Search.w3_dfsc_loop1
 mutual
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w3_dfsc]:
-    Source: 'src/gw3.rs', lines 625:4-708:5 -/
+    Source: 'src/gw3.rs', lines 672:4-755:5 -/
 def gw3.Search.w3_dfsc
   (self : search.Search) (q : Std.I32) (mask : Std.U32) (d : Std.Usize)
   (l1 : Std.I32) (l2 : Std.I32) (a : Std.U32) :
@@ -3968,7 +4307,7 @@ def gw3.Search.w3_dfsc
 partial_fixpoint
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w3_root_children]:
-    Source: 'src/gw3.rs', lines 713:4-725:5 -/
+    Source: 'src/gw3.rs', lines 760:4-772:5 -/
 def gw3.Search.w3_root_children
   (self : search.Search) (nb : Array Std.I32 6#usize)
   (nm : Array Std.U32 6#usize) (kd : Array Std.I32 6#usize)
@@ -3995,7 +4334,7 @@ def gw3.Search.w3_root_children
 partial_fixpoint
 
 /-- [u2rs::gw3::{u2rs::search::Search}::w3_children]:
-    Source: 'src/gw3.rs', lines 728:4-739:5 -/
+    Source: 'src/gw3.rs', lines 775:4-786:5 -/
 def gw3.Search.w3_children
   (self : search.Search) (nb : Array Std.I32 6#usize)
   (nm : Array Std.U32 6#usize) (kd : Array Std.I32 6#usize)
@@ -4022,7 +4361,7 @@ partial_fixpoint
 end
 
 /-- [u2rs::gw3::{u2rs::search::Search}::dir_of]: loop body 0:
-    Source: 'src/gw3.rs', lines 745:8-750:9 -/
+    Source: 'src/gw3.rs', lines 792:8-797:9 -/
 @[rust_loop_body]
 def gw3.Search.dir_of_loop.body
   (df : Std.I32) (k : Std.I32) (u : Std.Usize) :
@@ -4042,7 +4381,7 @@ def gw3.Search.dir_of_loop.body
   else ok (done k)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::dir_of]: loop 0:
-    Source: 'src/gw3.rs', lines 745:8-750:9 -/
+    Source: 'src/gw3.rs', lines 792:8-797:9 -/
 @[rust_loop]
 def gw3.Search.dir_of_loop
   (df : Std.I32) (k : Std.I32) (u : Std.Usize) : Result Std.I32 := do
@@ -4051,13 +4390,13 @@ def gw3.Search.dir_of_loop
     (k, u)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::dir_of]:
-    Source: 'src/gw3.rs', lines 742:4-752:5 -/
+    Source: 'src/gw3.rs', lines 789:4-799:5 -/
 @[reducible]
 def gw3.Search.dir_of (df : Std.I32) : Result Std.I32 := do
   gw3.Search.dir_of_loop df (-1)#i32 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wg_step]:
-    Source: 'src/gw3.rs', lines 757:4-786:5 -/
+    Source: 'src/gw3.rs', lines 804:4-833:5 -/
 def gw3.Search.wg_step
   (self : search.Search) (st : gw3.WgState) (row : Std.Usize) (off : Std.Usize)
   (len : Std.I32) (t0 : Std.I32) (t1 : Std.I32) :
@@ -4149,7 +4488,7 @@ def gw3.Search.wg_step
                 { self with gw := { self.gw with wg_ep := v } })
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wg_new_epoch]:
-    Source: 'src/gw3.rs', lines 789:4-798:5 -/
+    Source: 'src/gw3.rs', lines 836:4-845:5 -/
 def gw3.Search.wg_new_epoch (self : search.Search) : Result search.Search := do
   let b ← alloc.vec.Vec.is_empty self.gw.wg_ep
   let v ←
@@ -4169,7 +4508,7 @@ def gw3.Search.wg_new_epoch (self : search.Search) : Result search.Search := do
   else ok { self with gw := { self.gw with wg_ep := v, wg_epc := i } }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wg_met]: loop body 0:
-    Source: 'src/gw3.rs', lines 804:8-807:9 -/
+    Source: 'src/gw3.rs', lines 851:8-854:9 -/
 @[rust_loop_body]
 def gw3.Search.wg_met_loop.body
   (self : search.Search) (oi : Std.Usize) (hit : Bool) (u : Std.Usize) :
@@ -4193,7 +4532,7 @@ def gw3.Search.wg_met_loop.body
   else ok (done hit)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wg_met]: loop 0:
-    Source: 'src/gw3.rs', lines 804:8-807:9 -/
+    Source: 'src/gw3.rs', lines 851:8-854:9 -/
 @[rust_loop]
 def gw3.Search.wg_met_loop
   (self : search.Search) (oi : Std.Usize) (hit : Bool) (u : Std.Usize) :
@@ -4204,14 +4543,14 @@ def gw3.Search.wg_met_loop
     (hit, u)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wg_met]:
-    Source: 'src/gw3.rs', lines 801:4-809:5 -/
+    Source: 'src/gw3.rs', lines 848:4-856:5 -/
 @[reducible]
 def gw3.Search.wg_met
   (self : search.Search) (oi : Std.Usize) : Result Bool := do
   gw3.Search.wg_met_loop self oi false 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wg_all_met]: loop body 0:
-    Source: 'src/gw3.rs', lines 815:8-818:9 -/
+    Source: 'src/gw3.rs', lines 862:8-865:9 -/
 @[rust_loop_body]
 def gw3.Search.wg_all_met_loop.body
   (self : search.Search) (li : Std.Usize) (nn : Std.Usize) (ok1 : Bool)
@@ -4234,7 +4573,7 @@ def gw3.Search.wg_all_met_loop.body
   else ok (done ok1)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wg_all_met]: loop 0:
-    Source: 'src/gw3.rs', lines 815:8-818:9 -/
+    Source: 'src/gw3.rs', lines 862:8-865:9 -/
 @[rust_loop]
 def gw3.Search.wg_all_met_loop
   (self : search.Search) (li : Std.Usize) (nn : Std.Usize) (ok1 : Bool)
@@ -4246,14 +4585,14 @@ def gw3.Search.wg_all_met_loop
     (ok1, a)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wg_all_met]:
-    Source: 'src/gw3.rs', lines 812:4-820:5 -/
+    Source: 'src/gw3.rs', lines 859:4-867:5 -/
 @[reducible]
 def gw3.Search.wg_all_met
   (self : search.Search) (li : Std.Usize) (nn : Std.Usize) : Result Bool := do
   gw3.Search.wg_all_met_loop self li nn true 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wg_final]:
-    Source: 'src/gw3.rs', lines 823:4-833:5 -/
+    Source: 'src/gw3.rs', lines 870:4-880:5 -/
 def gw3.Search.wg_final
   (self : search.Search) (sc : Array Std.I32 3#usize) (r1 : Std.I32) :
   Result Bool
@@ -4288,7 +4627,7 @@ def gw3.Search.wg_final
     ok (i18 <= self.c.n)
 
 /-- [u2rs::search::OFS]
-    Source: 'src/search.rs', lines 113:0-113:37
+    Source: 'src/search.rs', lines 114:0-114:37
     Visibility: public -/
 @[global_simps, irreducible]
 def search.OFS : Result Std.I32 := do
@@ -4296,7 +4635,7 @@ def search.OFS : Result Std.I32 := do
   i + 4#i32
 
 /-- [u2rs::search::{u2rs::search::Search}::lt]:
-    Source: 'src/search.rs', lines 303:4-305:5
+    Source: 'src/search.rs', lines 307:4-309:5
     Visibility: public -/
 def search.Search.lt
   (self : search.Search) (k : Std.I32) : Result Std.I32 := do
@@ -4306,7 +4645,7 @@ def search.Search.lt
   Array.index_usize self.lb i2
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wit_genuine]: loop body 0:
-    Source: 'src/gw3.rs', lines 848:8-850:9 -/
+    Source: 'src/gw3.rs', lines 895:8-897:9 -/
 @[rust_loop_body]
 def gw3.Search.wit_genuine_loop.body
   (row : Std.Usize) (off : Std.Usize) (len : Std.I32) (t0 : Std.I32)
@@ -4327,7 +4666,7 @@ def gw3.Search.wit_genuine_loop.body
   else ok (done (self, st.sc, st.ok))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wit_genuine]: loop 0:
-    Source: 'src/gw3.rs', lines 848:8-850:9 -/
+    Source: 'src/gw3.rs', lines 895:8-897:9 -/
 @[rust_loop]
 def gw3.Search.wit_genuine_loop
   (self : search.Search) (row : Std.Usize) (off : Std.Usize) (len : Std.I32)
@@ -4340,7 +4679,7 @@ def gw3.Search.wit_genuine_loop
     (self, st)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wit_genuine]:
-    Source: 'src/gw3.rs', lines 836:4-858:5 -/
+    Source: 'src/gw3.rs', lines 883:4-905:5 -/
 def gw3.Search.wit_genuine
   (self : search.Search) (row : Std.Usize) (off : Std.Usize) (len : Std.I32)
   (r1 : Std.I32) (li : Std.Usize) (nn : Std.Usize) :
@@ -4406,7 +4745,7 @@ def gw3.Search.wit_genuine
           else ok (false, self2)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wp_step]:
-    Source: 'src/gw3.rs', lines 861:4-895:5 -/
+    Source: 'src/gw3.rs', lines 908:4-942:5 -/
 def gw3.Search.wp_step
   (self : search.Search) (st : gw3.WpState) (row : Std.Usize) (off : Std.Usize)
   (len : Std.I32) :
@@ -4483,7 +4822,7 @@ def gw3.Search.wp_step
               let i14 ← lift (IScalar.hcast .Usize r)
               let i15 ←
                 alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-                  Std.U8) self.cinf i14
+                  Std.U16) self.cobl i14
               let i16 ← lift (UScalar.cast .U32 i15)
               let m2 ← lift (st.mask ||| i16)
               let (i17, self1) ← gw3.Search.w_hc self r m2
@@ -4508,7 +4847,7 @@ def gw3.Search.wp_step
                 else ok ({ st with res := 0#i32 }, self1)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wit_pass]: loop body 0:
-    Source: 'src/gw3.rs', lines 905:8-907:9 -/
+    Source: 'src/gw3.rs', lines 952:8-954:9 -/
 @[rust_loop_body]
 def gw3.Search.wit_pass_loop.body
   (len : Std.I32) (row : Std.Usize) (off : Std.Usize) (self : search.Search)
@@ -4526,7 +4865,7 @@ def gw3.Search.wit_pass_loop.body
   else ok (done (self, st.res))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wit_pass]: loop 0:
-    Source: 'src/gw3.rs', lines 905:8-907:9 -/
+    Source: 'src/gw3.rs', lines 952:8-954:9 -/
 @[rust_loop]
 def gw3.Search.wit_pass_loop
   (self : search.Search) (len : Std.I32) (row : Std.Usize) (off : Std.Usize)
@@ -4538,7 +4877,7 @@ def gw3.Search.wit_pass_loop
     (self, st)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::wit_pass]:
-    Source: 'src/gw3.rs', lines 898:4-909:5 -/
+    Source: 'src/gw3.rs', lines 945:4-956:5 -/
 def gw3.Search.wit_pass
   (self : search.Search) (len : Std.I32) (l1i : Std.I32) (l2i : Std.I32) :
   Result (Bool × search.Search)
@@ -4572,21 +4911,21 @@ def gw3.Search.wit_pass
         ok (i4 = 1#i32, self1)
 
 /-- [u2rs::search::{impl core::clone::Clone for u2rs::search::XE}::clone]:
-    Source: 'src/search.rs', lines 117:9-117:14
+    Source: 'src/search.rs', lines 118:9-118:14
     Visibility: public -/
 def search.XE.Insts.CoreCloneClone.clone
   (self : search.XE) : Result search.XE := do
   ok self
 
 /-- Trait implementation: [u2rs::search::{impl core::clone::Clone for u2rs::search::XE}]
-    Source: 'src/search.rs', lines 117:9-117:14 -/
+    Source: 'src/search.rs', lines 118:9-118:14 -/
 @[reducible]
 def search.XE.Insts.CoreCloneClone : core.clone.Clone search.XE := {
   clone := search.XE.Insts.CoreCloneClone.clone
 }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::copy_walk_from_cand]: loop body 0:
-    Source: 'src/gw3.rs', lines 930:8-933:9 -/
+    Source: 'src/gw3.rs', lines 978:8-981:9 -/
 @[rust_loop_body]
 def gw3.Search.copy_walk_from_cand_loop.body
   (tt : Std.Usize) (len : Std.Usize) (row : Std.Usize) (off : Std.Usize)
@@ -4611,7 +4950,7 @@ def gw3.Search.copy_walk_from_cand_loop.body
   else ok (done v)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::copy_walk_from_cand]: loop 0:
-    Source: 'src/gw3.rs', lines 930:8-933:9 -/
+    Source: 'src/gw3.rs', lines 978:8-981:9 -/
 @[rust_loop]
 def gw3.Search.copy_walk_from_cand_loop
   (v : alloc.vec.Vec (Array Std.I32 58#usize)) (tt : Std.Usize)
@@ -4624,7 +4963,7 @@ def gw3.Search.copy_walk_from_cand_loop
     (v, i)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::copy_walk_from_cand]:
-    Source: 'src/gw3.rs', lines 924:4-936:5 -/
+    Source: 'src/gw3.rs', lines 972:4-984:5 -/
 def gw3.Search.copy_walk_from_cand
   (self : search.Search) (tt : Std.Usize) : Result search.Search := do
   let len ← lift (IScalar.hcast .Usize self.gw.cand_len)
@@ -4643,7 +4982,7 @@ def gw3.Search.copy_walk_from_cand
     }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_finish]: loop body 0:
-    Source: 'src/gw3.rs', lines 1290:16-1293:17 -/
+    Source: 'src/gw3.rs', lines 1443:16-1446:17 -/
 @[rust_loop_body]
 def gw3.Search.gw_finish_loop0.body
   (a : Array Std.I32 58#usize) (tt : Std.Usize) (len : Std.Usize)
@@ -4664,7 +5003,7 @@ def gw3.Search.gw_finish_loop0.body
   else ok (done v)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_finish]: loop 0:
-    Source: 'src/gw3.rs', lines 1290:16-1293:17 -/
+    Source: 'src/gw3.rs', lines 1443:16-1446:17 -/
 @[rust_loop]
 def gw3.Search.gw_finish_loop0
   (v : alloc.vec.Vec (Array Std.I32 58#usize)) (a : Array Std.I32 58#usize)
@@ -4676,7 +5015,7 @@ def gw3.Search.gw_finish_loop0
     (v, i)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_finish]: loop body 1:
-    Source: 'src/gw3.rs', lines 1290:16-1293:17 -/
+    Source: 'src/gw3.rs', lines 1443:16-1446:17 -/
 @[rust_loop_body]
 def gw3.Search.gw_finish_loop1.body
   (a : Array Std.I32 58#usize) (tt : Std.Usize) (len : Std.Usize)
@@ -4697,7 +5036,7 @@ def gw3.Search.gw_finish_loop1.body
   else ok (done v)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_finish]: loop 1:
-    Source: 'src/gw3.rs', lines 1290:16-1293:17 -/
+    Source: 'src/gw3.rs', lines 1443:16-1446:17 -/
 @[rust_loop]
 def gw3.Search.gw_finish_loop1
   (v : alloc.vec.Vec (Array Std.I32 58#usize)) (a : Array Std.I32 58#usize)
@@ -4709,7 +5048,7 @@ def gw3.Search.gw_finish_loop1
     (v, i)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_finish]:
-    Source: 'src/gw3.rs', lines 1261:4-1323:5 -/
+    Source: 'src/gw3.rs', lines 1414:4-1476:5 -/
 def gw3.Search.gw_finish
   (self : search.Search) (r1 : Std.I32) (tt : Std.Usize) (kk : Std.Usize)
   (raypend : Bool) :
@@ -5251,12 +5590,12 @@ def gw3.Search.gw_finish
           })
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]: loop body 1:
-    Source: 'src/gw3.rs', lines 1222:16-1227:17 -/
+    Source: 'src/gw3.rs', lines 1375:16-1380:17 -/
 @[rust_loop_body]
 def gw3.Search.gw_sites_loop0_loop0.body
-  (a : Array Std.U64 224#usize) (kk : Std.Usize) (i : Std.Usize) (c : Std.U32)
+  (a : Array Std.U64 224#usize) (kk : Std.Usize) (i : Std.Usize) (c : Std.U16)
   (j : Std.Usize) :
-  Result (ControlFlow (Std.U32 × Std.Usize) Std.U32)
+  Result (ControlFlow (Std.U16 × Std.Usize) Std.U16)
   := do
   if j < kk
   then
@@ -5266,7 +5605,7 @@ def gw3.Search.gw_sites_loop0_loop0.body
     let c1 ←
       if i3 != 0#u64
       then do
-           let i4 ← 1#u32 <<< j
+           let i4 ← 1#u16 <<< j
            ok (c ||| i4)
       else ok c
     let j1 ← j + 1#usize
@@ -5274,251 +5613,21 @@ def gw3.Search.gw_sites_loop0_loop0.body
   else ok (done c)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]: loop 1:
-    Source: 'src/gw3.rs', lines 1222:16-1227:17 -/
+    Source: 'src/gw3.rs', lines 1375:16-1380:17 -/
 @[rust_loop]
 def gw3.Search.gw_sites_loop0_loop0
-  (a : Array Std.U64 224#usize) (kk : Std.Usize) (i : Std.Usize) (c : Std.U32)
+  (a : Array Std.U64 224#usize) (kk : Std.Usize) (i : Std.Usize) (c : Std.U16)
   (j : Std.Usize) :
-  Result Std.U32
+  Result Std.U16
   := do
   loop
     (fun (c1, j1) => gw3.Search.gw_sites_loop0_loop0.body a kk i c1 j1)
     (c, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]: loop body 0:
-    Source: 'src/gw3.rs', lines 1218:8-1244:9 -/
+    Source: 'src/gw3.rs', lines 1371:8-1397:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_sites_loop0.body
-  (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
-  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v2 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v3 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v5 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
-  (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
-  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
-  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
-  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
-  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v6 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v7 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
-  (v8 : alloc.vec.Vec Std.U64) (v9 : alloc.vec.Vec search.XE) (i12 : Std.Usize)
-  (i13 : Std.I32) (i14 : Std.I32) (i15 : Std.I32) (i16 : Std.I32)
-  (i17 : Std.U32) (a20 : Array Std.U64 6#usize) (i18 : Std.U64) (i19 : Std.I32)
-  (i20 : Std.I32) (b2 : Bool) (i21 : Std.Usize)
-  (v10 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
-  (v11 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
-  (v12 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
-  (a21 : Array Bool 64#usize)
-  (a22 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
-  (i22 : Std.Usize) (a23 : Array Std.I16 16#usize)
-  (a24 : Array Std.I16 16#usize) (a25 : Array Std.I16 16#usize)
-  (i23 : Std.Usize) (a26 : Array (Array Std.I16 16#usize) 2#usize)
-  (a27 : Array (Array Std.I16 16#usize) 2#usize)
-  (a28 : Array (Array Std.I16 16#usize) 2#usize) (a29 : Array Std.I32 30#usize)
-  (a30 : Array (Array Std.I32 64#usize) 3#usize)
-  (a31 : Array (Array Std.I32 64#usize) 3#usize)
-  (a32 : Array (Array Std.I32 8#usize) 3#usize)
-  (a33 : Array (Array Std.I32 8#usize) 3#usize) (v13 : alloc.vec.Vec Std.U32)
-  (i24 : Std.U32) (v14 : alloc.vec.Vec (Array Std.I32 58#usize))
-  (a34 : Array Std.I32 58#usize) (a35 : Array Std.U32 58#usize)
-  (a36 : Array Bool 58#usize) (i25 : Std.Usize) (i26 : Std.Usize)
-  (i27 : Std.I32) (i28 : Std.I32) (a37 : Array Std.I32 58#usize)
-  (i29 : Std.I32) (i30 : Std.U32) (a38 : Array Std.I32 64#usize)
-  (i31 : Std.I32) (i32 : Std.I32) (a39 : Array Std.U64 224#usize)
-  (a40 : Array Std.U64 224#usize) (a41 : Array Std.I32 224#usize)
-  (s1 : search.Scr) (m : Std.Usize) (kk : Std.Usize) (used : Std.U64)
-  (v15 : alloc.vec.Vec Std.U8) (i33 : Std.Usize)
-  (a42 : Array (Array Std.I16 16#usize) 4#usize)
-  (a43 : Array (Array Std.I16 16#usize) 4#usize)
-  (a44 : Array (Array Std.I16 16#usize) 4#usize) (a45 : Array Std.I32 64#usize)
-  (a46 : Array Std.I32 64#usize) (a47 : Array Std.U8 64#usize)
-  (a48 : Array Std.I32 64#usize) (i34 : Std.Usize)
-  (map : Array Std.Usize 64#usize) (i35 : Std.Usize) :
-  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize × (Array (Array
-    Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize) 4#usize) ×
-    (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32 64#usize) ×
-    (Array Std.I32 64#usize) × (Array Std.U8 64#usize) × (Array Std.I32
-    64#usize) × Std.Usize × (Array Std.Usize 64#usize) × Std.Usize)
-    ((alloc.vec.Vec Std.U8) × Std.Usize × (Array (Array Std.I16 16#usize)
-    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array (Array
-    Std.I16 16#usize) 4#usize) × (Array Std.I32 64#usize) × (Array Std.I32
-    64#usize) × (Array Std.U8 64#usize) × (Array Std.I32 64#usize) ×
-    Std.Usize × (Array Std.Usize 64#usize)))
-  := do
-  if i35 < m
-  then
-    let i36 ← used >>> i35
-    let i37 ← lift (i36 &&& 1#u64)
-    if i37 != 0#u64
-    then
-      let c1 ← gw3.Search.gw_sites_loop0_loop0 a40 kk i35 0#u32 0#usize
-      let s2 ← Array.index_usize a38 i35
-      let a49 ← Array.update map i35 i33
-      let i38 ← cfg.cx s2
-      let i39 ← i33 >>> 4#i32
-      let i40 ← lift (i33 &&& 15#usize)
-      let (a50, index_mut_back) ← Array.index_mut_usize a42 i39
-      let i41 ← lift (IScalar.cast .I16 i38)
-      let a51 ← Array.update a50 i40 i41
-      let i42 ← cfg.cy s2
-      let i43 ← lift (i33 &&& 15#usize)
-      let (a52, index_mut_back1) ← Array.index_mut_usize a43 i39
-      let i44 ← lift (IScalar.cast .I16 i42)
-      let a53 ← Array.update a52 i43 i44
-      let i45 ← cfg.cz s2
-      let i46 ← lift (i33 &&& 15#usize)
-      let (a54, index_mut_back2) ← Array.index_mut_usize a44 i39
-      let i47 ← lift (IScalar.cast .I16 i45)
-      let a55 ← Array.update a54 i46 i47
-      let a56 ← Array.update a45 i33 s2
-      let a57 := index_mut_back a51
-      let a58 := index_mut_back1 a53
-      let a59 := index_mut_back2 a55
-      let i48 ←
-        gw3.Search.ent_dist
-          {
-            c,
-            allowed := v,
-            occ := v1,
-            cinf := v15,
-            pb := a,
-            lb := a1,
-            nh := i,
-            nt := i1,
-            cnt := a2,
-            fa := a3,
-            la := a4,
-            obs := v2,
-            nobs := i2,
-            pend := v3,
-            npend := a5,
-            ws := v4,
-            nwit := a6,
-            tour_giveup := i3,
-            st := s,
-            red := r,
-            out := v5,
-            hd := i4,
-            tl := i5,
-            tst := a7,
-            zr4 := i6,
-            rayidx := i7,
-            tk := i8,
-            crs := a8,
-            cmn := a9,
-            cmx := a10,
-            cdef := a11,
-            nlo := a12,
-            nhi := a13,
-            badl := a14,
-            runm := a15,
-            aot_l := a16,
-            occ_clean := b,
-            dirs := a17,
-            pos := a18,
-            code := a19,
-            split_depth := i9,
-            replay_len := i10,
-            replay := v6,
-            collect_on := b1,
-            collected := v7,
-            gw :=
-              {
-                gh_ep := i11,
-                ghh := v8,
-                gct := v9,
-                w_m := i33,
-                w_k := i12,
-                w_r := i13,
-                w_tx := i14,
-                w_ty := i15,
-                w_tz := i16,
-                w_full := i17,
-                w_x := a57,
-                w_y := a58,
-                w_z := a59,
-                w_cell := a56,
-                w_st := a46,
-                w_cov := a47,
-                w_ob := a20,
-                w_states := i18,
-                w_hins := i19,
-                w_cins := i20,
-                w_hdp := b2,
-                w_nv := i21,
-                w_d := v10,
-                w_bv := v11,
-                w_br := v12,
-                w_brok := a21,
-                w_f := a22,
-                w_ne := i22,
-                w_ex := a23,
-                w_ey := a24,
-                w_ez := a25,
-                w_ne2 := i23,
-                w_fx := a26,
-                w_fy := a27,
-                w_fz := a28,
-                w_f2 := a29,
-                wc_l := a30,
-                wc_h := a31,
-                wc_bmn := a32,
-                wc_bmx := a33,
-                wg_ep := v13,
-                wg_epc := i24,
-                wi_c := v14,
-                wi_l := a34,
-                wi_dead := a35,
-                wi_ok := a36,
-                cand_row := i25,
-                cand_off := i26,
-                cand_len := i27,
-                cand_t := i28,
-                wpc := a37,
-                w_fl := i29,
-                w_dead1 := i30,
-                w_cl := a48,
-                cell_c := a38,
-                w_ncl := i34,
-                w3_t0 := i31,
-                w3_t1 := i32,
-                msk := a39,
-                keep := a40,
-                ksz := a41
-              },
-            scr := s1
-          } i38 i42 i45
-      let a60 ← Array.update a46 i33 i48
-      let i49 ← lift (UScalar.cast .U8 c1)
-      let a61 ← Array.update a47 i33 i49
-      let i50 ← i33 + 1#usize
-      let i51 ← lift (UScalar.cast .U8 c1)
-      let i52 ← lift (IScalar.hcast .Usize s2)
-      let (i53, index_mut_back3) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
-          v15 i52
-      let i54 ← lift (i53 ||| i51)
-      let a62 ← Array.update a48 i34 s2
-      let i55 ← i34 + 1#usize
-      let i56 ← i35 + 1#usize
-      let v16 := index_mut_back3 i54
-      ok (cont (v16, i50, a57, a58, a59, a56, a60, a61, a62, i55, a49, i56))
-    else
-      let i38 ← i35 + 1#usize
-      ok (cont (v15, i33, a42, a43, a44, a45, a46, a47, a48, i34, map, i38))
-  else ok (done (v15, i33, a42, a43, a44, a45, a46, a47, a48, i34, map))
-
-/-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]: loop 0:
-    Source: 'src/gw3.rs', lines 1218:8-1244:9 -/
-@[rust_loop]
-def gw3.Search.gw_sites_loop0
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
   (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
   (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
@@ -5540,29 +5649,263 @@ def gw3.Search.gw_sites_loop0
   (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
   (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
   (v9 : alloc.vec.Vec Std.U64) (v10 : alloc.vec.Vec search.XE)
+  (i12 : Std.Usize) (i13 : Std.I32) (i14 : Std.I32) (i15 : Std.I32)
+  (i16 : Std.I32) (i17 : Std.U32) (a20 : Array Std.U64 10#usize)
+  (i18 : Std.U64) (i19 : Std.I32) (i20 : Std.I32) (b2 : Bool) (i21 : Std.Usize)
+  (v11 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (v12 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (v13 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a21 : Array Bool 1024#usize)
+  (a22 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
+  (i22 : Std.Usize) (a23 : Array Std.I16 16#usize)
+  (a24 : Array Std.I16 16#usize) (a25 : Array Std.I16 16#usize)
+  (i23 : Std.Usize) (a26 : Array (Array Std.I16 16#usize) 2#usize)
+  (a27 : Array (Array Std.I16 16#usize) 2#usize)
+  (a28 : Array (Array Std.I16 16#usize) 2#usize) (a29 : Array Std.I32 30#usize)
+  (a30 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a31 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a32 : Array (Array Std.I32 10#usize) 3#usize)
+  (a33 : Array (Array Std.I32 10#usize) 3#usize) (v14 : alloc.vec.Vec Std.U32)
+  (i24 : Std.U32) (v15 : alloc.vec.Vec (Array Std.I32 58#usize))
+  (a34 : Array Std.I32 58#usize) (a35 : Array Std.U32 58#usize)
+  (a36 : Array Bool 58#usize) (i25 : Std.Usize) (i26 : Std.Usize)
+  (i27 : Std.I32) (i28 : Std.I32) (a37 : Array Std.I32 58#usize)
+  (i29 : Std.I32) (i30 : Std.U32) (a38 : Array Std.I32 64#usize)
+  (i31 : Std.I32) (i32 : Std.I32) (a39 : Array Std.U64 224#usize)
+  (a40 : Array Std.U64 224#usize) (a41 : Array Std.I32 224#usize)
+  (a42 : Array Std.I32 224#usize) (a43 : Array Std.I32 224#usize)
+  (a44 : Array Std.I32 224#usize) (s1 : search.Scr) (m : Std.Usize)
+  (kk : Std.Usize) (used : Std.U64) (v16 : alloc.vec.Vec Std.U16)
+  (i33 : Std.Usize) (a45 : Array (Array Std.I16 16#usize) 4#usize)
+  (a46 : Array (Array Std.I16 16#usize) 4#usize)
+  (a47 : Array (Array Std.I16 16#usize) 4#usize) (a48 : Array Std.I32 64#usize)
+  (a49 : Array Std.I32 64#usize) (a50 : Array Std.U16 64#usize)
+  (a51 : Array Std.I32 64#usize) (i34 : Std.Usize)
+  (map : Array Std.Usize 64#usize) (i35 : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U16) × Std.Usize × (Array (Array
+    Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize) 4#usize) ×
+    (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32 64#usize) ×
+    (Array Std.I32 64#usize) × (Array Std.U16 64#usize) × (Array Std.I32
+    64#usize) × Std.Usize × (Array Std.Usize 64#usize) × Std.Usize)
+    ((alloc.vec.Vec Std.U16) × Std.Usize × (Array (Array Std.I16 16#usize)
+    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array (Array
+    Std.I16 16#usize) 4#usize) × (Array Std.I32 64#usize) × (Array Std.I32
+    64#usize) × (Array Std.U16 64#usize) × (Array Std.I32 64#usize) ×
+    Std.Usize × (Array Std.Usize 64#usize)))
+  := do
+  if i35 < m
+  then
+    let i36 ← used >>> i35
+    let i37 ← lift (i36 &&& 1#u64)
+    if i37 != 0#u64
+    then
+      let c1 ← gw3.Search.gw_sites_loop0_loop0 a40 kk i35 0#u16 0#usize
+      let s2 ← Array.index_usize a38 i35
+      let a52 ← Array.update map i35 i33
+      let i38 ← cfg.cx s2
+      let i39 ← i33 >>> 4#i32
+      let i40 ← lift (i33 &&& 15#usize)
+      let (a53, index_mut_back) ← Array.index_mut_usize a45 i39
+      let i41 ← lift (IScalar.cast .I16 i38)
+      let a54 ← Array.update a53 i40 i41
+      let i42 ← cfg.cy s2
+      let i43 ← lift (i33 &&& 15#usize)
+      let (a55, index_mut_back1) ← Array.index_mut_usize a46 i39
+      let i44 ← lift (IScalar.cast .I16 i42)
+      let a56 ← Array.update a55 i43 i44
+      let i45 ← cfg.cz s2
+      let i46 ← lift (i33 &&& 15#usize)
+      let (a57, index_mut_back2) ← Array.index_mut_usize a47 i39
+      let i47 ← lift (IScalar.cast .I16 i45)
+      let a58 ← Array.update a57 i46 i47
+      let a59 ← Array.update a48 i33 s2
+      let a60 := index_mut_back a54
+      let a61 := index_mut_back1 a56
+      let a62 := index_mut_back2 a58
+      let i48 ←
+        gw3.Search.ent_dist
+          {
+            c,
+            allowed := v,
+            occ := v1,
+            cinf := v2,
+            cobl := v16,
+            pb := a,
+            lb := a1,
+            nh := i,
+            nt := i1,
+            cnt := a2,
+            fa := a3,
+            la := a4,
+            obs := v3,
+            nobs := i2,
+            pend := v4,
+            npend := a5,
+            ws := v5,
+            nwit := a6,
+            tour_giveup := i3,
+            st := s,
+            red := r,
+            out := v6,
+            hd := i4,
+            tl := i5,
+            tst := a7,
+            zr4 := i6,
+            rayidx := i7,
+            tk := i8,
+            crs := a8,
+            cmn := a9,
+            cmx := a10,
+            cdef := a11,
+            nlo := a12,
+            nhi := a13,
+            badl := a14,
+            runm := a15,
+            aot_l := a16,
+            occ_clean := b,
+            dirs := a17,
+            pos := a18,
+            code := a19,
+            split_depth := i9,
+            replay_len := i10,
+            replay := v7,
+            collect_on := b1,
+            collected := v8,
+            gw :=
+              {
+                gh_ep := i11,
+                ghh := v9,
+                gct := v10,
+                w_m := i33,
+                w_k := i12,
+                w_r := i13,
+                w_tx := i14,
+                w_ty := i15,
+                w_tz := i16,
+                w_full := i17,
+                w_x := a60,
+                w_y := a61,
+                w_z := a62,
+                w_cell := a59,
+                w_st := a49,
+                w_cov := a50,
+                w_ob := a20,
+                w_states := i18,
+                w_hins := i19,
+                w_cins := i20,
+                w_hdp := b2,
+                w_nv := i21,
+                w_d := v11,
+                w_bv := v12,
+                w_br := v13,
+                w_brok := a21,
+                w_f := a22,
+                w_ne := i22,
+                w_ex := a23,
+                w_ey := a24,
+                w_ez := a25,
+                w_ne2 := i23,
+                w_fx := a26,
+                w_fy := a27,
+                w_fz := a28,
+                w_f2 := a29,
+                wc_l := a30,
+                wc_h := a31,
+                wc_bmn := a32,
+                wc_bmx := a33,
+                wg_ep := v14,
+                wg_epc := i24,
+                wi_c := v15,
+                wi_l := a34,
+                wi_dead := a35,
+                wi_ok := a36,
+                cand_row := i25,
+                cand_off := i26,
+                cand_len := i27,
+                cand_t := i28,
+                wpc := a37,
+                w_fl := i29,
+                w_dead1 := i30,
+                w_cl := a51,
+                cell_c := a38,
+                w_ncl := i34,
+                w3_t0 := i31,
+                w3_t1 := i32,
+                msk := a39,
+                keep := a40,
+                ksz := a41,
+                kc := a42,
+                kns := a43,
+                kdm := a44
+              },
+            scr := s1
+          } i38 i42 i45
+      let a63 ← Array.update a49 i33 i48
+      let a64 ← Array.update a50 i33 c1
+      let i49 ← i33 + 1#usize
+      let i50 ← lift (IScalar.hcast .Usize s2)
+      let (i51, index_mut_back3) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U16)
+          v16 i50
+      let i52 ← lift (i51 ||| c1)
+      let a65 ← Array.update a51 i34 s2
+      let i53 ← i34 + 1#usize
+      let i54 ← i35 + 1#usize
+      let v17 := index_mut_back3 i52
+      ok (cont (v17, i49, a60, a61, a62, a59, a63, a64, a65, i53, a52, i54))
+    else
+      let i38 ← i35 + 1#usize
+      ok (cont (v16, i33, a45, a46, a47, a48, a49, a50, a51, i34, map, i38))
+  else ok (done (v16, i33, a45, a46, a47, a48, a49, a50, a51, i34, map))
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]: loop 0:
+    Source: 'src/gw3.rs', lines 1371:8-1397:9 -/
+@[rust_loop]
+def gw3.Search.gw_sites_loop0
+  (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
+  (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
+  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
+  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
+  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
+  (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
+  (v10 : alloc.vec.Vec Std.U64) (v11 : alloc.vec.Vec search.XE)
   (i12 : Std.Usize) (i13 : Std.Usize) (i14 : Std.I32) (i15 : Std.I32)
   (i16 : Std.I32) (i17 : Std.I32) (i18 : Std.U32)
   (a20 : Array (Array Std.I16 16#usize) 4#usize)
   (a21 : Array (Array Std.I16 16#usize) 4#usize)
   (a22 : Array (Array Std.I16 16#usize) 4#usize) (a23 : Array Std.I32 64#usize)
-  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U8 64#usize)
-  (a26 : Array Std.U64 6#usize) (i19 : Std.U64) (i20 : Std.I32) (i21 : Std.I32)
-  (b2 : Bool) (i22 : Std.Usize)
-  (v11 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U16 64#usize)
+  (a26 : Array Std.U64 10#usize) (i19 : Std.U64) (i20 : Std.I32)
+  (i21 : Std.I32) (b2 : Bool) (i22 : Std.Usize)
   (v12 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
   (v13 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
-  (a27 : Array Bool 64#usize)
+  (v14 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a27 : Array Bool 1024#usize)
   (a28 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
   (i23 : Std.Usize) (a29 : Array Std.I16 16#usize)
   (a30 : Array Std.I16 16#usize) (a31 : Array Std.I16 16#usize)
   (i24 : Std.Usize) (a32 : Array (Array Std.I16 16#usize) 2#usize)
   (a33 : Array (Array Std.I16 16#usize) 2#usize)
   (a34 : Array (Array Std.I16 16#usize) 2#usize) (a35 : Array Std.I32 30#usize)
-  (a36 : Array (Array Std.I32 64#usize) 3#usize)
-  (a37 : Array (Array Std.I32 64#usize) 3#usize)
-  (a38 : Array (Array Std.I32 8#usize) 3#usize)
-  (a39 : Array (Array Std.I32 8#usize) 3#usize) (v14 : alloc.vec.Vec Std.U32)
-  (i25 : Std.U32) (v15 : alloc.vec.Vec (Array Std.I32 58#usize))
+  (a36 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a37 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a38 : Array (Array Std.I32 10#usize) 3#usize)
+  (a39 : Array (Array Std.I32 10#usize) 3#usize) (v15 : alloc.vec.Vec Std.U32)
+  (i25 : Std.U32) (v16 : alloc.vec.Vec (Array Std.I32 58#usize))
   (a40 : Array Std.I32 58#usize) (a41 : Array Std.U32 58#usize)
   (a42 : Array Bool 58#usize) (i26 : Std.Usize) (i27 : Std.Usize)
   (i28 : Std.I32) (i29 : Std.I32) (a43 : Array Std.I32 58#usize)
@@ -5570,27 +5913,29 @@ def gw3.Search.gw_sites_loop0
   (a45 : Array Std.I32 64#usize) (i32 : Std.Usize) (i33 : Std.I32)
   (i34 : Std.I32) (a46 : Array Std.U64 224#usize)
   (a47 : Array Std.U64 224#usize) (a48 : Array Std.I32 224#usize)
-  (s1 : search.Scr) (m : Std.Usize) (kk : Std.Usize) (used : Std.U64)
-  (map : Array Std.Usize 64#usize) (i35 : Std.Usize) :
-  Result ((alloc.vec.Vec Std.U8) × Std.Usize × (Array (Array Std.I16
+  (a49 : Array Std.I32 224#usize) (a50 : Array Std.I32 224#usize)
+  (a51 : Array Std.I32 224#usize) (s1 : search.Scr) (m : Std.Usize)
+  (kk : Std.Usize) (used : Std.U64) (map : Array Std.Usize 64#usize)
+  (i35 : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U16) × Std.Usize × (Array (Array Std.I16
     16#usize) 4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array
     (Array Std.I16 16#usize) 4#usize) × (Array Std.I32 64#usize) × (Array
-    Std.I32 64#usize) × (Array Std.U8 64#usize) × (Array Std.I32 64#usize) ×
-    Std.Usize × (Array Std.Usize 64#usize))
+    Std.I32 64#usize) × (Array Std.U16 64#usize) × (Array Std.I32 64#usize)
+    × Std.Usize × (Array Std.Usize 64#usize))
   := do
   loop
-    (fun (v16, i36, a49, a50, a51, a52, a53, a54, a55, i37, map1, i38) =>
-      gw3.Search.gw_sites_loop0.body c v v1 a a1 i i1 a2 a3 a4 v3 i2 v4 a5 v5
-      a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13 a14 a15 a16 b a17
-      a18 a19 i9 i10 v7 b1 v8 i11 v9 v10 i13 i14 i15 i16 i17 i18 a26 i19 i20
-      i21 b2 i22 v11 v12 v13 a27 a28 i23 a29 a30 a31 i24 a32 a33 a34 a35 a36
-      a37 a38 a39 v14 i25 v15 a40 a41 a42 i26 i27 i28 i29 a43 i30 i31 a45 i33
-      i34 a46 a47 a48 s1 m kk used v16 i36 a49 a50 a51 a52 a53 a54 a55 i37 map1
-      i38)
-    (v2, i12, a20, a21, a22, a23, a24, a25, a44, i32, map, i35)
+    (fun (v17, i36, a52, a53, a54, a55, a56, a57, a58, i37, map1, i38) =>
+      gw3.Search.gw_sites_loop0.body c v v1 v2 a a1 i i1 a2 a3 a4 v4 i2 v5 a5
+      v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13 a14 a15 a16 b a17
+      a18 a19 i9 i10 v8 b1 v9 i11 v10 v11 i13 i14 i15 i16 i17 i18 a26 i19 i20
+      i21 b2 i22 v12 v13 v14 a27 a28 i23 a29 a30 a31 i24 a32 a33 a34 a35 a36
+      a37 a38 a39 v15 i25 v16 a40 a41 a42 i26 i27 i28 i29 a43 i30 i31 a45 i33
+      i34 a46 a47 a48 a49 a50 a51 s1 m kk used v17 i36 a52 a53 a54 a55 a56 a57
+      a58 i37 map1 i38)
+    (v3, i12, a20, a21, a22, a23, a24, a25, a44, i32, map, i35)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]: loop body 3:
-    Source: 'src/gw3.rs', lines 1249:12-1253:13 -/
+    Source: 'src/gw3.rs', lines 1402:12-1406:13 -/
 @[rust_loop_body]
 def gw3.Search.gw_sites_loop1_loop0.body
   (map : Array Std.Usize 64#usize) (b : Std.U64) (x : Std.U64) :
@@ -5609,7 +5954,7 @@ def gw3.Search.gw_sites_loop1_loop0.body
   else ok (done b)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]: loop 3:
-    Source: 'src/gw3.rs', lines 1249:12-1253:13 -/
+    Source: 'src/gw3.rs', lines 1402:12-1406:13 -/
 @[rust_loop]
 def gw3.Search.gw_sites_loop1_loop0
   (map : Array Std.Usize 64#usize) (b : Std.U64) (x : Std.U64) :
@@ -5620,14 +5965,14 @@ def gw3.Search.gw_sites_loop1_loop0
     (b, x)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]: loop body 2:
-    Source: 'src/gw3.rs', lines 1246:8-1256:9 -/
+    Source: 'src/gw3.rs', lines 1399:8-1409:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_sites_loop1.body
   (a : Array Std.U64 224#usize) (kk : Std.Usize)
-  (map : Array Std.Usize 64#usize) (a1 : Array Std.U64 6#usize) (j : Std.Usize)
-  :
-  Result (ControlFlow ((Array Std.U64 6#usize) × Std.Usize) (Array Std.U64
-    6#usize))
+  (map : Array Std.Usize 64#usize) (a1 : Array Std.U64 10#usize)
+  (j : Std.Usize) :
+  Result (ControlFlow ((Array Std.U64 10#usize) × Std.Usize) (Array Std.U64
+    10#usize))
   := do
   if j < kk
   then
@@ -5639,19 +5984,19 @@ def gw3.Search.gw_sites_loop1.body
   else ok (done a1)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]: loop 2:
-    Source: 'src/gw3.rs', lines 1246:8-1256:9 -/
+    Source: 'src/gw3.rs', lines 1399:8-1409:9 -/
 @[rust_loop]
 def gw3.Search.gw_sites_loop1
-  (a : Array Std.U64 6#usize) (a1 : Array Std.U64 224#usize) (kk : Std.Usize)
+  (a : Array Std.U64 10#usize) (a1 : Array Std.U64 224#usize) (kk : Std.Usize)
   (map : Array Std.Usize 64#usize) (j : Std.Usize) :
-  Result (Array Std.U64 6#usize)
+  Result (Array Std.U64 10#usize)
   := do
   loop
     (fun (a2, j1) => gw3.Search.gw_sites_loop1.body a1 kk map a2 j1)
     (a, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_sites]:
-    Source: 'src/gw3.rs', lines 1214:4-1257:5 -/
+    Source: 'src/gw3.rs', lines 1367:4-1410:5 -/
 def gw3.Search.gw_sites
   (self : search.Search) (m : Std.Usize) (kk : Std.Usize) (used : Std.U64) :
   Result search.Search
@@ -5659,32 +6004,33 @@ def gw3.Search.gw_sites
   let map := Array.repeat 64#usize 0#usize
   let (v, i, a, a1, a2, a3, a4, a5, a6, i1, map1) ←
     gw3.Search.gw_sites_loop0 self.c self.allowed self.occ self.cinf 
-      self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs
-      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
-      self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
-      self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi 
-      self.badl self.runm self.aot_l self.occ_clean self.dirs self.pos
-      self.code self.split_depth self.replay_len self.replay self.collect_on
-      self.collected self.gw.gh_ep self.gw.ghh self.gw.gct 0#usize self.gw.w_k
-      self.gw.w_r self.gw.w_tx self.gw.w_ty self.gw.w_tz self.gw.w_full
-      self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_cell self.gw.w_st
-      self.gw.w_cov self.gw.w_ob self.gw.w_states self.gw.w_hins self.gw.w_cins
-      self.gw.w_hdp self.gw.w_nv self.gw.w_d self.gw.w_bv self.gw.w_br
-      self.gw.w_brok self.gw.w_f self.gw.w_ne self.gw.w_ex self.gw.w_ey
-      self.gw.w_ez self.gw.w_ne2 self.gw.w_fx self.gw.w_fy self.gw.w_fz
-      self.gw.w_f2 self.gw.wc_l self.gw.wc_h self.gw.wc_bmn self.gw.wc_bmx
-      self.gw.wg_ep self.gw.wg_epc self.gw.wi_c self.gw.wi_l self.gw.wi_dead
-      self.gw.wi_ok self.gw.cand_row self.gw.cand_off self.gw.cand_len
-      self.gw.cand_t self.gw.wpc self.gw.w_fl self.gw.w_dead1 self.gw.w_cl
-      self.gw.cell_c self.gw.w_ncl self.gw.w3_t0 self.gw.w3_t1 self.gw.msk
-      self.gw.keep self.gw.ksz self.scr m kk used map 0#usize
+      self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa self.la
+      self.obs self.nobs self.pend self.npend self.ws self.nwit
+      self.tour_giveup self.st self.red self.out self.hd self.tl self.tst
+      self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
+      self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean 
+      self.dirs self.pos self.code self.split_depth self.replay_len self.replay
+      self.collect_on self.collected self.gw.gh_ep self.gw.ghh self.gw.gct
+      0#usize self.gw.w_k self.gw.w_r self.gw.w_tx self.gw.w_ty self.gw.w_tz
+      self.gw.w_full self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_cell
+      self.gw.w_st self.gw.w_cov self.gw.w_ob self.gw.w_states self.gw.w_hins
+      self.gw.w_cins self.gw.w_hdp self.gw.w_nv self.gw.w_d self.gw.w_bv
+      self.gw.w_br self.gw.w_brok self.gw.w_f self.gw.w_ne self.gw.w_ex
+      self.gw.w_ey self.gw.w_ez self.gw.w_ne2 self.gw.w_fx self.gw.w_fy
+      self.gw.w_fz self.gw.w_f2 self.gw.wc_l self.gw.wc_h self.gw.wc_bmn
+      self.gw.wc_bmx self.gw.wg_ep self.gw.wg_epc self.gw.wi_c self.gw.wi_l
+      self.gw.wi_dead self.gw.wi_ok self.gw.cand_row self.gw.cand_off
+      self.gw.cand_len self.gw.cand_t self.gw.wpc self.gw.w_fl self.gw.w_dead1
+      self.gw.w_cl self.gw.cell_c self.gw.w_ncl self.gw.w3_t0 self.gw.w3_t1
+      self.gw.msk self.gw.keep self.gw.ksz self.gw.kc self.gw.kns self.gw.kdm
+      self.scr m kk used map 0#usize
   let a7 ←
     gw3.Search.gw_sites_loop1 self.gw.w_ob self.gw.keep kk map1 0#usize
   ok
     {
       self
         with
-        cinf := v,
+        cobl := v,
         gw :=
           {
             self.gw
@@ -5703,7 +6049,7 @@ def gw3.Search.gw_sites
     }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_f2_push]:
-    Source: 'src/gw3.rs', lines 1202:4-1209:5 -/
+    Source: 'src/gw3.rs', lines 1355:4-1362:5 -/
 def gw3.Search.gw_f2_push
   (self : search.Search) (c2 : Std.I32) : Result search.Search := do
   let a ← Array.update self.gw.w_f2 self.gw.w_ne2 c2
@@ -5740,7 +6086,7 @@ def gw3.Search.gw_f2_push
     }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_f2_has]: loop body 0:
-    Source: 'src/gw3.rs', lines 1193:8-1198:9 -/
+    Source: 'src/gw3.rs', lines 1346:8-1351:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_f2_has_loop.body
   (self : search.Search) (c2 : Std.I32) (dup : Bool) (z : Std.Usize) :
@@ -5760,7 +6106,7 @@ def gw3.Search.gw_f2_has_loop.body
   else ok (done dup)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_f2_has]: loop 0:
-    Source: 'src/gw3.rs', lines 1193:8-1198:9 -/
+    Source: 'src/gw3.rs', lines 1346:8-1351:9 -/
 @[rust_loop]
 def gw3.Search.gw_f2_has_loop
   (self : search.Search) (c2 : Std.I32) (dup : Bool) (z : Std.Usize) :
@@ -5771,14 +6117,14 @@ def gw3.Search.gw_f2_has_loop
     (dup, z)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_f2_has]:
-    Source: 'src/gw3.rs', lines 1190:4-1200:5 -/
+    Source: 'src/gw3.rs', lines 1343:4-1353:5 -/
 @[reducible]
 def gw3.Search.gw_f2_has
   (self : search.Search) (c2 : Std.I32) : Result Bool := do
   gw3.Search.gw_f2_has_loop self c2 false 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry2_from]: loop body 0:
-    Source: 'src/gw3.rs', lines 1179:8-1187:9 -/
+    Source: 'src/gw3.rs', lines 1332:8-1340:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_entry2_from_loop.body
   (i : Std.I32) (c : Std.I32) (t0 : Std.I32) (self : search.Search)
@@ -5856,7 +6202,7 @@ def gw3.Search.gw_entry2_from_loop.body
   else ok (done self)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry2_from]: loop 0:
-    Source: 'src/gw3.rs', lines 1179:8-1187:9 -/
+    Source: 'src/gw3.rs', lines 1332:8-1340:9 -/
 @[rust_loop]
 def gw3.Search.gw_entry2_from_loop
   (self : search.Search) (i : Std.I32) (c : Std.I32) (t0 : Std.I32)
@@ -5868,7 +6214,7 @@ def gw3.Search.gw_entry2_from_loop
     (self, k2)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry2_from]:
-    Source: 'src/gw3.rs', lines 1177:4-1188:5 -/
+    Source: 'src/gw3.rs', lines 1330:4-1341:5 -/
 @[reducible]
 def gw3.Search.gw_entry2_from
   (self : search.Search) (i : Std.I32) (c : Std.I32) (t0 : Std.I32) :
@@ -5877,7 +6223,7 @@ def gw3.Search.gw_entry2_from
   gw3.Search.gw_entry2_from_loop self i c t0 0#i32
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry2]: loop body 0:
-    Source: 'src/gw3.rs', lines 1165:8-1173:9 -/
+    Source: 'src/gw3.rs', lines 1318:8-1326:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_entry2_loop.body
   (t0 : Std.I32) (t1 : Std.I32) (self : search.Search) (i : Std.I32) :
@@ -5940,7 +6286,7 @@ def gw3.Search.gw_entry2_loop.body
   else ok (done self)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry2]: loop 0:
-    Source: 'src/gw3.rs', lines 1165:8-1173:9 -/
+    Source: 'src/gw3.rs', lines 1318:8-1326:9 -/
 @[rust_loop]
 def gw3.Search.gw_entry2_loop
   (self : search.Search) (t0 : Std.I32) (t1 : Std.I32) (i : Std.I32) :
@@ -5951,7 +6297,7 @@ def gw3.Search.gw_entry2_loop
     (self, i)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry2]:
-    Source: 'src/gw3.rs', lines 1163:4-1174:5 -/
+    Source: 'src/gw3.rs', lines 1316:4-1327:5 -/
 @[reducible]
 def gw3.Search.gw_entry2
   (self : search.Search) (t0 : Std.I32) (t1 : Std.I32) :
@@ -5960,7 +6306,7 @@ def gw3.Search.gw_entry2
   gw3.Search.gw_entry2_loop self t0 t1 0#i32
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry1]: loop body 0:
-    Source: 'src/gw3.rs', lines 1140:8-1152:9 -/
+    Source: 'src/gw3.rs', lines 1293:8-1305:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_entry1_loop0.body
   (v : alloc.vec.Vec Std.U8) (i : Std.I32) (i1 : Std.I32) (t1 : Std.I32)
@@ -6059,7 +6405,7 @@ def gw3.Search.gw_entry1_loop0.body
   else ok (done (n, a, a1, a2))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry1]: loop 0:
-    Source: 'src/gw3.rs', lines 1140:8-1152:9 -/
+    Source: 'src/gw3.rs', lines 1293:8-1305:9 -/
 @[rust_loop]
 def gw3.Search.gw_entry1_loop0
   (v : alloc.vec.Vec Std.U8) (i : Std.I32) (i1 : Std.I32) (n : Std.Usize)
@@ -6074,7 +6420,7 @@ def gw3.Search.gw_entry1_loop0
     (n, a, a1, a2, kq)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry1]: loop body 1:
-    Source: 'src/gw3.rs', lines 1154:8-1159:9 -/
+    Source: 'src/gw3.rs', lines 1307:8-1312:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_entry1_loop1.body
   (a : Array Std.I16 16#usize) (a1 : Array Std.I16 16#usize)
@@ -6093,7 +6439,7 @@ def gw3.Search.gw_entry1_loop1.body
   else ok (done (a, a1, a2))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry1]: loop 1:
-    Source: 'src/gw3.rs', lines 1154:8-1159:9 -/
+    Source: 'src/gw3.rs', lines 1307:8-1312:9 -/
 @[rust_loop]
 def gw3.Search.gw_entry1_loop1
   (a : Array Std.I16 16#usize) (a1 : Array Std.I16 16#usize)
@@ -6106,7 +6452,7 @@ def gw3.Search.gw_entry1_loop1
     (a, a1, a2, z)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entry1]:
-    Source: 'src/gw3.rs', lines 1137:4-1160:5 -/
+    Source: 'src/gw3.rs', lines 1290:4-1313:5 -/
 def gw3.Search.gw_entry1
   (self : search.Search) (t1 : Std.I32) : Result search.Search := do
   let (z, a, a1, a2) ←
@@ -6121,7 +6467,7 @@ def gw3.Search.gw_entry1
     }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::pad_lanes]:
-    Source: 'src/gw3.rs', lines 1044:4-1051:5 -/
+    Source: 'src/gw3.rs', lines 1092:4-1099:5 -/
 def gw3.Search.pad_lanes
   (self : search.Search) (z : Std.Usize) (x0 : Std.I16) (y0 : Std.I16)
   (z0 : Std.I16) :
@@ -6150,7 +6496,7 @@ def gw3.Search.pad_lanes
 partial_fixpoint
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_entries]:
-    Source: 'src/gw3.rs', lines 1118:4-1134:5 -/
+    Source: 'src/gw3.rs', lines 1271:4-1287:5 -/
 def gw3.Search.gw_entries
   (self : search.Search) : Result (Bool × search.Search) := do
   let t1 ←
@@ -6187,59 +6533,219 @@ def gw3.Search.gw_entries
       ok (false, self3)
     else ok (false, self2)
 
-/-- [u2rs::gw3::{u2rs::search::Search}::gw_dominated]: loop body 0:
-    Source: 'src/gw3.rs', lines 1079:8-1087:9 -/
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_dm_upd]: loop body 0:
+    Source: 'src/gw3.rs', lines 1260:8-1266:9 -/
 @[rust_loop_body]
-def gw3.Search.gw_dominated_loop.body
-  (a : Array Std.U64 224#usize) (j : Std.Usize) (k : Std.Usize) (b : Std.U64)
-  (dom : Bool) (i : Std.Usize) :
-  Result (ControlFlow (Bool × Std.Usize) Bool)
+def gw3.Search.gw_dm_upd_loop.body
+  (a : Array Std.I32 224#usize) (kk : Std.Usize) (st : Std.I32)
+  (a1 : Array Std.I32 224#usize) (j : Std.Usize) :
+  Result (ControlFlow ((Array Std.I32 224#usize) × Std.Usize) (Array Std.I32
+    224#usize))
   := do
-  if i < k
+  if j < kk
   then
-    if dom
-    then ok (done dom)
-    else
-      let dom1 ←
-        if i != j
-        then
-          do
-          let a1 ← Array.index_usize a i
-          let i1 ← lift (~~~ b)
-          let i2 ← lift (a1 &&& i1)
-          if i2 = 0#u64
-          then if a1 != b
-               then ok true
-               else if i < j
-                    then ok true
-                    else ok dom
-          else ok dom
-        else ok dom
-      let i1 ← i + 1#usize
-      ok (cont (dom1, i1))
-  else ok (done dom)
+    let i ← Array.index_usize a j
+    let d ← cfg.mdist i st
+    let i1 ← Array.index_usize a1 j
+    if d < i1
+    then
+      let a2 ← Array.update a1 j d
+      let j1 ← j + 1#usize
+      ok (cont (a2, j1))
+    else let j1 ← j + 1#usize
+         ok (cont (a1, j1))
+  else ok (done a1)
 
-/-- [u2rs::gw3::{u2rs::search::Search}::gw_dominated]: loop 0:
-    Source: 'src/gw3.rs', lines 1079:8-1087:9 -/
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_dm_upd]: loop 0:
+    Source: 'src/gw3.rs', lines 1260:8-1266:9 -/
 @[rust_loop]
-def gw3.Search.gw_dominated_loop
-  (a : Array Std.U64 224#usize) (j : Std.Usize) (k : Std.Usize) (b : Std.U64)
-  (dom : Bool) (i : Std.Usize) :
-  Result Bool
+def gw3.Search.gw_dm_upd_loop
+  (a : Array Std.I32 224#usize) (a1 : Array Std.I32 224#usize) (kk : Std.Usize)
+  (st : Std.I32) (j : Std.Usize) :
+  Result (Array Std.I32 224#usize)
   := do
   loop
-    (fun (dom1, i1) => gw3.Search.gw_dominated_loop.body a j k b dom1 i1)
-    (dom, i)
+    (fun (a2, j1) => gw3.Search.gw_dm_upd_loop.body a kk st a2 j1)
+    (a1, j)
 
-/-- [u2rs::gw3::{u2rs::search::Search}::gw_dominated]:
-    Source: 'src/gw3.rs', lines 1075:4-1089:5 -/
-def gw3.Search.gw_dominated
-  (self : search.Search) (j : Std.Usize) (k : Std.Usize) : Result Bool := do
-  let b ← Array.index_usize self.gw.msk j
-  gw3.Search.gw_dominated_loop self.gw.msk j k b false 0#usize
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_dm_upd]:
+    Source: 'src/gw3.rs', lines 1257:4-1267:5 -/
+def gw3.Search.gw_dm_upd
+  (self : search.Search) («from» : Std.Usize) (kk : Std.Usize)
+  (t : Std.Usize) :
+  Result search.Search
+  := do
+  let st ← Array.index_usize self.gw.kns t
+  let a ← gw3.Search.gw_dm_upd_loop self.gw.kns self.gw.kdm kk st «from»
+  ok { self with gw := { self.gw with kdm := a } }
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_swap]:
+    Source: 'src/gw3.rs', lines 1247:4-1254:5 -/
+def gw3.Search.gw_swap
+  (self : search.Search) (a : Std.Usize) (b : Std.Usize) :
+  Result search.Search
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.gw.keep)
+  let s1 ← core.slice.Slice.swap s a b
+  let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut self.gw.ksz)
+  let s3 ← core.slice.Slice.swap s2 a b
+  let (s4, to_slice_mut_back2) ← lift (Array.to_slice_mut self.gw.kc)
+  let s5 ← core.slice.Slice.swap s4 a b
+  let (s6, to_slice_mut_back3) ← lift (Array.to_slice_mut self.gw.kns)
+  let s7 ← core.slice.Slice.swap s6 a b
+  let (s8, to_slice_mut_back4) ← lift (Array.to_slice_mut self.gw.kdm)
+  let s9 ← core.slice.Slice.swap s8 a b
+  let a1 := to_slice_mut_back s1
+  let a2 := to_slice_mut_back1 s3
+  let a3 := to_slice_mut_back2 s5
+  let a4 := to_slice_mut_back3 s7
+  let a5 := to_slice_mut_back4 s9
+  ok
+    {
+      self
+        with
+        gw :=
+          { self.gw with keep := a1, ksz := a2, kc := a3, kns := a4, kdm := a5
+          }
+    }
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_best]: loop body 0:
+    Source: 'src/gw3.rs', lines 1234:8-1242:9 -/
+@[rust_loop_body]
+def gw3.Search.gw_best_loop.body
+  (self : search.Search) (kk : Std.Usize) (best : Std.Usize) (j : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
+  := do
+  if j < kk
+  then
+    let i ← Array.index_usize self.gw.kdm j
+    let i1 ← Array.index_usize self.gw.kdm best
+    let better ←
+      if i > i1
+      then ok true
+      else
+        if i = i1
+        then
+          do
+          let i2 ← Array.index_usize self.gw.kc j
+          let i3 ← Array.index_usize self.gw.kc best
+          if i2 > i3
+          then ok true
+          else
+            if i2 = i3
+            then
+              let i4 ← Array.index_usize self.gw.ksz j
+              let i5 ← Array.index_usize self.gw.ksz best
+              ok (i4 < i5)
+            else ok false
+        else ok false
+    let best1 ← if better
+                  then ok j
+                  else ok best
+    let j1 ← j + 1#usize
+    ok (cont (best1, j1))
+  else ok (done best)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_best]: loop 0:
+    Source: 'src/gw3.rs', lines 1234:8-1242:9 -/
+@[rust_loop]
+def gw3.Search.gw_best_loop
+  (self : search.Search) (kk : Std.Usize) (best : Std.Usize) (j : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun (best1, j1) => gw3.Search.gw_best_loop.body self kk best1 j1)
+    (best, j)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_best]:
+    Source: 'src/gw3.rs', lines 1231:4-1244:5 -/
+def gw3.Search.gw_best
+  (self : search.Search) («from» : Std.Usize) (kk : Std.Usize) :
+  Result Std.Usize
+  := do
+  let j ← «from» + 1#usize
+  gw3.Search.gw_best_loop self kk «from» j
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_site_c]: loop body 0:
+    Source: 'src/gw3.rs', lines 1217:8-1226:9 -/
+@[rust_loop_body]
+def gw3.Search.gw_site_c_loop.body
+  (self : search.Search) (x : Std.U64) (best : Std.I32) (bs : Std.I32) :
+  Result (ControlFlow (Std.U64 × Std.I32 × Std.I32) (Std.I32 × Std.I32))
+  := do
+  if x != 0#u64
+  then
+    let i ← core.num.U64.trailing_zeros x
+    let i1 ← lift (UScalar.cast .Usize i)
+    let i2 ← x - 1#u64
+    let x1 ← lift (x &&& i2)
+    let s ← Array.index_usize self.gw.cell_c i1
+    let i3 ← cfg.mdist self.hd s
+    let i4 ← cfg.mdist s self.tl
+    let d ← i3 + i4
+    if d < best
+    then ok (cont (x1, d, s))
+    else ok (cont (x1, best, bs))
+  else ok (done (best, bs))
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_site_c]: loop 0:
+    Source: 'src/gw3.rs', lines 1217:8-1226:9 -/
+@[rust_loop]
+def gw3.Search.gw_site_c_loop
+  (self : search.Search) (x : Std.U64) (best : Std.I32) (bs : Std.I32) :
+  Result (Std.I32 × Std.I32)
+  := do
+  loop
+    (fun (x1, best1, bs1) => gw3.Search.gw_site_c_loop.body self x1 best1 bs1)
+    (x, best, bs)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_site_c]:
+    Source: 'src/gw3.rs', lines 1213:4-1228:5 -/
+def gw3.Search.gw_site_c
+  (self : search.Search) (b : Std.U64) : Result (Std.I32 × Std.I32) := do
+  let best ← 1#i32 <<< 20#i32
+  gw3.Search.gw_site_c_loop self b best 0#i32
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_keysel]: loop body 0:
+    Source: 'src/gw3.rs', lines 1202:8-1208:9 -/
+@[rust_loop_body]
+def gw3.Search.gw_keysel_loop.body
+  (kk : Std.Usize) (self : search.Search) (j : Std.Usize) :
+  Result (ControlFlow (search.Search × Std.Usize) search.Search)
+  := do
+  if j < kk
+  then
+    let i ← Array.index_usize self.gw.keep j
+    let (c, s) ← gw3.Search.gw_site_c self i
+    let a ← Array.update self.gw.kc j c
+    let a1 ← Array.update self.gw.kns j s
+    let i1 ← 1#i32 <<< 20#i32
+    let a2 ← Array.update self.gw.kdm j i1
+    let j1 ← j + 1#usize
+    ok (cont
+      ({ self with gw := { self.gw with kc := a, kns := a1, kdm := a2 } }, j1))
+  else ok (done self)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_keysel]: loop 0:
+    Source: 'src/gw3.rs', lines 1202:8-1208:9 -/
+@[rust_loop]
+def gw3.Search.gw_keysel_loop
+  (self : search.Search) (kk : Std.Usize) (j : Std.Usize) :
+  Result search.Search
+  := do
+  loop
+    (fun (self1, j1) => gw3.Search.gw_keysel_loop.body kk self1 j1)
+    (self, j)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_keysel]:
+    Source: 'src/gw3.rs', lines 1200:4-1209:5 -/
+@[reducible]
+def gw3.Search.gw_keysel
+  (self : search.Search) (kk : Std.Usize) : Result search.Search := do
+  gw3.Search.gw_keysel_loop self kk 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::keep_shift]:
-    Source: 'src/gw3.rs', lines 1063:4-1072:5 -/
+    Source: 'src/gw3.rs', lines 1111:4-1120:5 -/
 def gw3.Search.keep_shift
   (self : search.Search) (b : Std.I32) (x : Std.U64) (y : Std.I32) :
   Result search.Search
@@ -6280,7 +6786,7 @@ def gw3.Search.keep_shift
 partial_fixpoint
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_insert_keep]:
-    Source: 'src/gw3.rs', lines 1055:4-1059:5 -/
+    Source: 'src/gw3.rs', lines 1103:4-1107:5 -/
 def gw3.Search.gw_insert_keep
   (self : search.Search) (a : Std.Usize) : Result search.Search := do
   let x ← Array.index_usize self.gw.keep a
@@ -6289,8 +6795,422 @@ def gw3.Search.gw_insert_keep
   let i1 ← i - 1#i32
   gw3.Search.keep_shift self i1 x y
 
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_sort_ksz]: loop body 0:
+    Source: 'src/gw3.rs', lines 1193:8-1196:9 -/
+@[rust_loop_body]
+def gw3.Search.gw_sort_ksz_loop.body
+  (kk : Std.Usize) (self : search.Search) (a : Std.Usize) :
+  Result (ControlFlow (search.Search × Std.Usize) search.Search)
+  := do
+  if a < kk
+  then
+    let self1 ← gw3.Search.gw_insert_keep self a
+    let a1 ← a + 1#usize
+    ok (cont (self1, a1))
+  else ok (done self)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_sort_ksz]: loop 0:
+    Source: 'src/gw3.rs', lines 1193:8-1196:9 -/
+@[rust_loop]
+def gw3.Search.gw_sort_ksz_loop
+  (self : search.Search) (kk : Std.Usize) (a : Std.Usize) :
+  Result search.Search
+  := do
+  loop
+    (fun (self1, a1) => gw3.Search.gw_sort_ksz_loop.body kk self1 a1)
+    (self, a)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_sort_ksz]:
+    Source: 'src/gw3.rs', lines 1191:4-1197:5 -/
+@[reducible]
+def gw3.Search.gw_sort_ksz
+  (self : search.Search) (kk : Std.Usize) : Result search.Search := do
+  gw3.Search.gw_sort_ksz_loop self kk 1#usize
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_select]: loop body 0:
+    Source: 'src/gw3.rs', lines 1180:8-1187:9 -/
+@[rust_loop_body]
+def gw3.Search.gw_select_loop.body
+  (kk : Std.Usize) (sel : Std.I32) (self : search.Search) (pos : Std.Usize) :
+  Result (ControlFlow (search.Search × Std.Usize) (Std.I32 × Std.I32 ×
+    Std.I32 × Std.Usize × Std.Usize × Std.Usize × Std.I32 × Bool × Bool
+    × Bool × Bool × Bool × Bool × Bool × Bool × Bool × Bool × Bool ×
+    Bool × Bool × Std.I32 × Std.I32 × Bool × Bool × Bool × Bool ×
+    Std.I32 × Bool × Bool × Std.I32 × Std.I32 × Std.U64 × Std.Usize ×
+    Std.I32 × Bool × Std.I32 × Bool × Bool × (alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16)
+    × (Array Std.I32 122#usize) × (Array Std.I32 122#usize) × Std.I32 ×
+    Std.I32 × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    Std.I32 3#usize) × (alloc.vec.Vec search.Ob) × Std.Usize ×
+    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
+    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
+    Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec
+    Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 ×
+    Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize) 3#usize) × (Array
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8
+    64#usize) 3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array
+    Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32
+    58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32 ×
+    (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32))
+    × gw3.Gw × search.Scr))
+  := do
+  if pos < self.c.gwk
+  then
+    let b ← gw3.Search.gw_best self pos kk
+    let self1 ← gw3.Search.gw_swap self pos b
+    let self2 ←
+      if sel = 2#i32
+      then do
+           let i ← pos + 1#usize
+           gw3.Search.gw_dm_upd self1 i kk pos
+      else ok self1
+    let pos1 ← pos + 1#usize
+    ok (cont (self2, pos1))
+  else
+    ok (done (self.c.n, self.c.alt, self.c.split, self.c.part_r, self.c.part_m,
+      self.c.threads, self.c.bfs_limit, self.c.reduce, self.c.tauleaf,
+      self.c.tour, self.c.aot, self.c.aotm, self.c.aotc, self.c.aotp,
+      self.c.prime, self.c.stair, self.c.face, self.c.plane4, self.c.crank,
+      self.c.cycleaf, self.c.adapt, self.c.tau, self.c.tauz, self.c.tauax,
+      self.c.ax1d, self.c.hkw, self.c.hkk, self.c.mstonly, self.c.walk,
+      self.c.walk_lo, self.c.walk_hi, self.c.gwlim, self.c.gwk, self.c.gwsel,
+      self.c.pre1, self.c.w3inc, self.c.lib, self.c.selfc, self.allowed,
+      self.occ, self.cinf, self.cobl, self.pb, self.lb, self.nh, self.nt,
+      self.cnt, self.fa, self.la, self.obs, self.nobs, self.pend, self.npend,
+      self.ws, self.nwit, self.tour_giveup, self.st, self.red, self.out,
+      self.hd, self.tl, self.tst, self.zr4, self.rayidx, self.tk, self.crs,
+      self.cmn, self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
+      self.aot_l, self.occ_clean, self.dirs, self.pos, self.code,
+      self.split_depth, self.replay_len, self.replay, self.collect_on,
+      self.collected, self.gw, self.scr))
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_select]: loop 0:
+    Source: 'src/gw3.rs', lines 1180:8-1187:9 -/
+@[rust_loop]
+def gw3.Search.gw_select_loop
+  (self : search.Search) (kk : Std.Usize) (sel : Std.I32) (pos : Std.Usize) :
+  Result (Std.I32 × Std.I32 × Std.I32 × Std.Usize × Std.Usize × Std.Usize
+    × Std.I32 × Bool × Bool × Bool × Bool × Bool × Bool × Bool × Bool
+    × Bool × Bool × Bool × Bool × Bool × Std.I32 × Std.I32 × Bool ×
+    Bool × Bool × Bool × Std.I32 × Bool × Bool × Std.I32 × Std.I32 ×
+    Std.U64 × Std.Usize × Std.I32 × Bool × Std.I32 × Bool × Bool ×
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8)
+    × (alloc.vec.Vec Std.U16) × (Array Std.I32 122#usize) × (Array Std.I32
+    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
+    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
+    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
+    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
+    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
+    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
+    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
+    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
+    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
+    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
+    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
+    Std.I32)) × gw3.Gw × search.Scr)
+  := do
+  loop
+    (fun (self1, pos1) => gw3.Search.gw_select_loop.body kk sel self1 pos1)
+    (self, pos)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_select]:
+    Source: 'src/gw3.rs', lines 1172:4-1188:5 -/
+def gw3.Search.gw_select
+  (self : search.Search) (kk : Std.Usize) : Result search.Search := do
+  let self1 ← gw3.Search.gw_keysel self kk
+  let (i, i1, i2, i3, i4, i5, i6, b, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10,
+    b11, b12, i7, i8, b13, b14, b15, b16, i9, b17, b18, i10, i11, i12, i13,
+    i14, b19, i15, b20, b21, v, v1, v2, v3, a, a1, i16, i17, a2, a3, a4, v4,
+    i18, v5, a5, v6, a6, i19, s, r, v7, i20, i21, a7, i22, i23, i24, a8, a9,
+    a10, a11, a12, a13, a14, a15, a16, b22, a17, a18, a19, i25, i26, v8, b23,
+    v9, g, s1, pos) ←
+    if self1.c.gwsel = 3#i32
+    then
+      do
+      let self2 ← gw3.Search.gw_sort_ksz self1 kk
+      let pos1 ← self2.c.gwk / 2#usize
+      ok (self2.c.n, self2.c.alt, self2.c.split, self2.c.part_r,
+        self2.c.part_m, self2.c.threads, self2.c.bfs_limit, self2.c.reduce,
+        self2.c.tauleaf, self2.c.tour, self2.c.aot, self2.c.aotm, self2.c.aotc,
+        self2.c.aotp, self2.c.prime, self2.c.stair, self2.c.face,
+        self2.c.plane4, self2.c.crank, self2.c.cycleaf, self2.c.adapt,
+        self2.c.tau, self2.c.tauz, self2.c.tauax, self2.c.ax1d, self2.c.hkw,
+        self2.c.hkk, self2.c.mstonly, self2.c.walk, self2.c.walk_lo,
+        self2.c.walk_hi, self2.c.gwlim, self2.c.gwk, self2.c.gwsel,
+        self2.c.pre1, self2.c.w3inc, self2.c.lib, self2.c.selfc, self2.allowed,
+        self2.occ, self2.cinf, self2.cobl, self2.pb, self2.lb, self2.nh,
+        self2.nt, self2.cnt, self2.fa, self2.la, self2.obs, self2.nobs,
+        self2.pend, self2.npend, self2.ws, self2.nwit, self2.tour_giveup,
+        self2.st, self2.red, self2.out, self2.hd, self2.tl, self2.tst,
+        self2.zr4, self2.rayidx, self2.tk, self2.crs, self2.cmn, self2.cmx,
+        self2.cdef, self2.nlo, self2.nhi, self2.badl, self2.runm, self2.aot_l,
+        self2.occ_clean, self2.dirs, self2.pos, self2.code, self2.split_depth,
+        self2.replay_len, self2.replay, self2.collect_on, self2.collected,
+        self2.gw, self2.scr, pos1)
+    else
+      ok (self1.c.n, self1.c.alt, self1.c.split, self1.c.part_r,
+        self1.c.part_m, self1.c.threads, self1.c.bfs_limit, self1.c.reduce,
+        self1.c.tauleaf, self1.c.tour, self1.c.aot, self1.c.aotm, self1.c.aotc,
+        self1.c.aotp, self1.c.prime, self1.c.stair, self1.c.face,
+        self1.c.plane4, self1.c.crank, self1.c.cycleaf, self1.c.adapt,
+        self1.c.tau, self1.c.tauz, self1.c.tauax, self1.c.ax1d, self1.c.hkw,
+        self1.c.hkk, self1.c.mstonly, self1.c.walk, self1.c.walk_lo,
+        self1.c.walk_hi, self1.c.gwlim, self1.c.gwk, self1.c.gwsel,
+        self1.c.pre1, self1.c.w3inc, self1.c.lib, self1.c.selfc, self1.allowed,
+        self1.occ, self1.cinf, self1.cobl, self1.pb, self1.lb, self1.nh,
+        self1.nt, self1.cnt, self1.fa, self1.la, self1.obs, self1.nobs,
+        self1.pend, self1.npend, self1.ws, self1.nwit, self1.tour_giveup,
+        self1.st, self1.red, self1.out, self1.hd, self1.tl, self1.tst,
+        self1.zr4, self1.rayidx, self1.tk, self1.crs, self1.cmn, self1.cmx,
+        self1.cdef, self1.nlo, self1.nhi, self1.badl, self1.runm, self1.aot_l,
+        self1.occ_clean, self1.dirs, self1.pos, self1.code, self1.split_depth,
+        self1.replay_len, self1.replay, self1.collect_on, self1.collected,
+        self1.gw, self1.scr, 0#usize)
+  let (i27, i28, i29, i30, i31, i32, i33, b24, b25, b26, b27, b28, b29, b30,
+    b31, b32, b33, b34, b35, b36, i34, i35, b37, b38, b39, b40, i36, b41, b42,
+    i37, i38, i39, i40, i41, b43, i42, b44, b45, v10, v11, v12, v13, a20, a21,
+    i43, i44, a22, a23, a24, v14, i45, v15, a25, v16, a26, i46, s2, r1, v17,
+    i47, i48, a27, i49, i50, i51, a28, a29, a30, a31, a32, a33, a34, a35, a36,
+    b46, a37, a38, a39, i52, i53, v18, b47, v19, g1, s3) ←
+    gw3.Search.gw_select_loop
+      {
+        c :=
+          {
+            n := i,
+            alt := i1,
+            split := i2,
+            part_r := i3,
+            part_m := i4,
+            threads := i5,
+            bfs_limit := i6,
+            reduce := b,
+            tauleaf := b1,
+            tour := b2,
+            aot := b3,
+            aotm := b4,
+            aotc := b5,
+            aotp := b6,
+            prime := b7,
+            stair := b8,
+            face := b9,
+            plane4 := b10,
+            crank := b11,
+            cycleaf := b12,
+            adapt := i7,
+            tau := i8,
+            tauz := b13,
+            tauax := b14,
+            ax1d := b15,
+            hkw := b16,
+            hkk := i9,
+            mstonly := b17,
+            walk := b18,
+            walk_lo := i10,
+            walk_hi := i11,
+            gwlim := i12,
+            gwk := i13,
+            gwsel := i14,
+            pre1 := b19,
+            w3inc := i15,
+            lib := b20,
+            selfc := b21
+          },
+        allowed := v,
+        occ := v1,
+        cinf := v2,
+        cobl := v3,
+        pb := a,
+        lb := a1,
+        nh := i16,
+        nt := i17,
+        cnt := a2,
+        fa := a3,
+        la := a4,
+        obs := v4,
+        nobs := i18,
+        pend := v5,
+        npend := a5,
+        ws := v6,
+        nwit := a6,
+        tour_giveup := i19,
+        st := s,
+        red := r,
+        out := v7,
+        hd := i20,
+        tl := i21,
+        tst := a7,
+        zr4 := i22,
+        rayidx := i23,
+        tk := i24,
+        crs := a8,
+        cmn := a9,
+        cmx := a10,
+        cdef := a11,
+        nlo := a12,
+        nhi := a13,
+        badl := a14,
+        runm := a15,
+        aot_l := a16,
+        occ_clean := b22,
+        dirs := a17,
+        pos := a18,
+        code := a19,
+        split_depth := i25,
+        replay_len := i26,
+        replay := v8,
+        collect_on := b23,
+        collected := v9,
+        gw := g,
+        scr := s1
+      } kk self1.c.gwsel pos
+  ok
+    {
+      c :=
+        {
+          n := i27,
+          alt := i28,
+          split := i29,
+          part_r := i30,
+          part_m := i31,
+          threads := i32,
+          bfs_limit := i33,
+          reduce := b24,
+          tauleaf := b25,
+          tour := b26,
+          aot := b27,
+          aotm := b28,
+          aotc := b29,
+          aotp := b30,
+          prime := b31,
+          stair := b32,
+          face := b33,
+          plane4 := b34,
+          crank := b35,
+          cycleaf := b36,
+          adapt := i34,
+          tau := i35,
+          tauz := b37,
+          tauax := b38,
+          ax1d := b39,
+          hkw := b40,
+          hkk := i36,
+          mstonly := b41,
+          walk := b42,
+          walk_lo := i37,
+          walk_hi := i38,
+          gwlim := i39,
+          gwk := i40,
+          gwsel := i41,
+          pre1 := b43,
+          w3inc := i42,
+          lib := b44,
+          selfc := b45
+        },
+      allowed := v10,
+      occ := v11,
+      cinf := v12,
+      cobl := v13,
+      pb := a20,
+      lb := a21,
+      nh := i43,
+      nt := i44,
+      cnt := a22,
+      fa := a23,
+      la := a24,
+      obs := v14,
+      nobs := i45,
+      pend := v15,
+      npend := a25,
+      ws := v16,
+      nwit := a26,
+      tour_giveup := i46,
+      st := s2,
+      red := r1,
+      out := v17,
+      hd := i47,
+      tl := i48,
+      tst := a27,
+      zr4 := i49,
+      rayidx := i50,
+      tk := i51,
+      crs := a28,
+      cmn := a29,
+      cmx := a30,
+      cdef := a31,
+      nlo := a32,
+      nhi := a33,
+      badl := a34,
+      runm := a35,
+      aot_l := a36,
+      occ_clean := b46,
+      dirs := a37,
+      pos := a38,
+      code := a39,
+      split_depth := i52,
+      replay_len := i53,
+      replay := v18,
+      collect_on := b47,
+      collected := v19,
+      gw := g1,
+      scr := s3
+    }
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_dominated]: loop body 0:
+    Source: 'src/gw3.rs', lines 1127:8-1135:9 -/
+@[rust_loop_body]
+def gw3.Search.gw_dominated_loop.body
+  (a : Array Std.U64 224#usize) (j : Std.Usize) (k : Std.Usize) (b : Std.U64)
+  (dom : Bool) (i : Std.Usize) :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  if i < k
+  then
+    if dom
+    then ok (done dom)
+    else
+      let dom1 ←
+        if i != j
+        then
+          do
+          let a1 ← Array.index_usize a i
+          let i1 ← lift (~~~ b)
+          let i2 ← lift (a1 &&& i1)
+          if i2 = 0#u64
+          then if a1 != b
+               then ok true
+               else if i < j
+                    then ok true
+                    else ok dom
+          else ok dom
+        else ok dom
+      let i1 ← i + 1#usize
+      ok (cont (dom1, i1))
+  else ok (done dom)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_dominated]: loop 0:
+    Source: 'src/gw3.rs', lines 1127:8-1135:9 -/
+@[rust_loop]
+def gw3.Search.gw_dominated_loop
+  (a : Array Std.U64 224#usize) (j : Std.Usize) (k : Std.Usize) (b : Std.U64)
+  (dom : Bool) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (dom1, i1) => gw3.Search.gw_dominated_loop.body a j k b dom1 i1)
+    (dom, i)
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gw_dominated]:
+    Source: 'src/gw3.rs', lines 1123:4-1137:5 -/
+def gw3.Search.gw_dominated
+  (self : search.Search) (j : Std.Usize) (k : Std.Usize) : Result Bool := do
+  let b ← Array.index_usize self.gw.msk j
+  gw3.Search.gw_dominated_loop self.gw.msk j k b false 0#usize
+
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_dominate]: loop body 0:
-    Source: 'src/gw3.rs', lines 1096:8-1104:9 -/
+    Source: 'src/gw3.rs', lines 1144:8-1152:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_dominate_loop0.body
   (k : Std.Usize) (self : search.Search) (kk : Std.Usize) (j : Std.Usize) :
@@ -6318,7 +7238,7 @@ def gw3.Search.gw_dominate_loop0.body
   else ok (done (self, kk))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_dominate]: loop 0:
-    Source: 'src/gw3.rs', lines 1096:8-1104:9 -/
+    Source: 'src/gw3.rs', lines 1144:8-1152:9 -/
 @[rust_loop]
 def gw3.Search.gw_dominate_loop0
   (self : search.Search) (k : Std.Usize) (kk : Std.Usize) (j : Std.Usize) :
@@ -6329,7 +7249,7 @@ def gw3.Search.gw_dominate_loop0
     (self, kk, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_dominate]: loop body 1:
-    Source: 'src/gw3.rs', lines 1107:12-1110:13 -/
+    Source: 'src/gw3.rs', lines 1156:16-1159:17 -/
 @[rust_loop_body]
 def gw3.Search.gw_dominate_loop1.body
   (kk : Std.Usize) (self : search.Search) (a : Std.Usize) :
@@ -6343,7 +7263,7 @@ def gw3.Search.gw_dominate_loop1.body
   else ok (done self)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_dominate]: loop 1:
-    Source: 'src/gw3.rs', lines 1107:12-1110:13 -/
+    Source: 'src/gw3.rs', lines 1156:16-1159:17 -/
 @[rust_loop]
 def gw3.Search.gw_dominate_loop1
   (self : search.Search) (kk : Std.Usize) (a : Std.Usize) :
@@ -6354,20 +7274,24 @@ def gw3.Search.gw_dominate_loop1
     (self, a)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_dominate]:
-    Source: 'src/gw3.rs', lines 1093:4-1114:5 -/
+    Source: 'src/gw3.rs', lines 1141:4-1166:5 -/
 def gw3.Search.gw_dominate
   (self : search.Search) (k : Std.Usize) :
   Result (Std.Usize × search.Search)
   := do
   let (self1, kk) ← gw3.Search.gw_dominate_loop0 self k 0#usize 0#usize
-  if kk > cfg.GWKU
+  if kk > self1.c.gwk
   then
-    let self2 ← gw3.Search.gw_dominate_loop1 self1 kk 1#usize
-    ok (cfg.GWKU, self2)
+    if self1.c.gwsel = 0#i32
+    then
+      let self2 ← gw3.Search.gw_dominate_loop1 self1 kk 1#usize
+      ok (self2.c.gwk, self2)
+    else let self2 ← gw3.Search.gw_select self1 kk
+         ok (self2.c.gwk, self2)
   else ok (kk, self1)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::find_cell]: loop body 0:
-    Source: 'src/gw3.rs', lines 942:8-947:9 -/
+    Source: 'src/gw3.rs', lines 990:8-995:9 -/
 @[rust_loop_body]
 def gw3.Search.find_cell_loop.body
   (cell : Array Std.I32 64#usize) (m : Std.Usize) (s : Std.I32) (f : Std.I32)
@@ -6388,7 +7312,7 @@ def gw3.Search.find_cell_loop.body
   else ok (done f)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::find_cell]: loop 0:
-    Source: 'src/gw3.rs', lines 942:8-947:9 -/
+    Source: 'src/gw3.rs', lines 990:8-995:9 -/
 @[rust_loop]
 def gw3.Search.find_cell_loop
   (cell : Array Std.I32 64#usize) (m : Std.Usize) (s : Std.I32) (f : Std.I32)
@@ -6400,7 +7324,7 @@ def gw3.Search.find_cell_loop
     (f, i)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::find_cell]:
-    Source: 'src/gw3.rs', lines 939:4-949:5 -/
+    Source: 'src/gw3.rs', lines 987:4-997:5 -/
 @[reducible]
 def gw3.Search.find_cell
   (cell : Array Std.I32 64#usize) (m : Std.Usize) (s : Std.I32) :
@@ -6409,7 +7333,7 @@ def gw3.Search.find_cell
   gw3.Search.find_cell_loop cell m s (-1)#i32 0#usize
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ray_full_check]: loop body 1:
-    Source: 'src/gw3.rs', lines 963:16-974:17 -/
+    Source: 'src/gw3.rs', lines 1011:16-1022:17 -/
 @[rust_loop_body]
 def gw3.Search.ray_full_check_loop0_loop0.body
   (v : alloc.vec.Vec search.Ob) (i : Std.I32) (i1 : Std.I32) (r1 : Std.I32)
@@ -6451,7 +7375,7 @@ def gw3.Search.ray_full_check_loop0_loop0.body
   else ok (done (c2, m2, full2))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ray_full_check]: loop 1:
-    Source: 'src/gw3.rs', lines 963:16-974:17 -/
+    Source: 'src/gw3.rs', lines 1011:16-1022:17 -/
 @[rust_loop]
 def gw3.Search.ray_full_check_loop0_loop0
   (v : alloc.vec.Vec search.Ob) (i : Std.I32) (i1 : Std.I32) (r1 : Std.I32)
@@ -6465,7 +7389,7 @@ def gw3.Search.ray_full_check_loop0_loop0
     (c2, m2, full2, u2)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ray_full_check]: loop body 0:
-    Source: 'src/gw3.rs', lines 958:8-976:9 -/
+    Source: 'src/gw3.rs', lines 1006:8-1024:9 -/
 @[rust_loop_body]
 def gw3.Search.ray_full_check_loop0.body
   (self : search.Search) (li : Std.Usize) (nn : Std.Usize) (r1 : Std.I32)
@@ -6494,7 +7418,7 @@ def gw3.Search.ray_full_check_loop0.body
   else ok (done (self, full2))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ray_full_check]: loop 0:
-    Source: 'src/gw3.rs', lines 958:8-976:9 -/
+    Source: 'src/gw3.rs', lines 1006:8-1024:9 -/
 @[rust_loop]
 def gw3.Search.ray_full_check_loop0
   (self : search.Search) (li : Std.Usize) (nn : Std.Usize) (r1 : Std.I32)
@@ -6508,7 +7432,7 @@ def gw3.Search.ray_full_check_loop0
     (c2, m2, full2, a2)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::ray_full_check]:
-    Source: 'src/gw3.rs', lines 953:4-980:5 -/
+    Source: 'src/gw3.rs', lines 1001:4-1028:5 -/
 def gw3.Search.ray_full_check
   (self : search.Search) (li : Std.Usize) (nn : Std.Usize) (r1 : Std.I32) :
   Result search.Search
@@ -6523,7 +7447,7 @@ def gw3.Search.ray_full_check
     ok { self1 with st := { self1.st with w3fullray := i } }
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_collect]: loop body 0:
-    Source: 'src/gw3.rs', lines 994:8-1000:9 -/
+    Source: 'src/gw3.rs', lines 1042:8-1048:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_collect_loop0.body
   (li : Std.Usize) (nn : Std.Usize) (self : search.Search) (raypend : Bool)
@@ -6552,7 +7476,7 @@ def gw3.Search.gw_collect_loop0.body
   else ok (done (self, raypend))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_collect]: loop 0:
-    Source: 'src/gw3.rs', lines 994:8-1000:9 -/
+    Source: 'src/gw3.rs', lines 1042:8-1048:9 -/
 @[rust_loop]
 def gw3.Search.gw_collect_loop0
   (self : search.Search) (li : Std.Usize) (nn : Std.Usize) (raypend : Bool)
@@ -6565,7 +7489,7 @@ def gw3.Search.gw_collect_loop0
     (self, raypend, a)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_collect]: loop body 2:
-    Source: 'src/gw3.rs', lines 1006:12-1028:13 -/
+    Source: 'src/gw3.rs', lines 1054:12-1076:13 -/
 @[rust_loop_body]
 def gw3.Search.gw_collect_loop1_loop0.body
   (r1 : Std.I32) (li : Std.Usize) (nn : Std.Usize) (raypend : Bool)
@@ -6573,21 +7497,22 @@ def gw3.Search.gw_collect_loop1_loop0.body
   (b : Std.U64) (u : Std.Usize) :
   Result (ControlFlow (search.Search × Std.Usize × Std.I32 × Std.U64 ×
     Std.Usize) (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
-    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
-    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
-    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
-    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
+    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
-    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
-    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
-    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
-    Std.I32)) × gw3.Gw × search.Scr × Std.Usize × Std.I32 × Std.U64))
+    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
+    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
+    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
+    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
+    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
+    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
+    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
+    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × gw3.Gw × search.Scr
+    × Std.Usize × Std.I32 × Std.U64))
   := do
   let o ←
     alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob)
@@ -6634,48 +7559,50 @@ def gw3.Search.gw_collect_loop1_loop0.body
         else ok (cont (self1, m1, status1, b, u1))
       else ok (cont (self, m, status, b, u1))
     else
-      ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, self.lb,
-        self.nh, self.nt, self.cnt, self.fa, self.la, self.obs, self.nobs,
-        self.pend, self.npend, self.ws, self.nwit, self.tour_giveup, 
-        self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
-        self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef,
-        self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
-        self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
-        self.replay, self.collect_on, self.collected, self.gw, self.scr, m,
-        status, b))
+      ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl, 
+        self.pb, self.lb, self.nh, self.nt, self.cnt, self.fa, self.la,
+        self.obs, self.nobs, self.pend, self.npend, self.ws, self.nwit,
+        self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
+        self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn, 
+        self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
+        self.aot_l, self.occ_clean, self.dirs, self.pos, self.code,
+        self.split_depth, self.replay_len, self.replay, self.collect_on,
+        self.collected, self.gw, self.scr, m, status, b))
   else
-    ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, self.lb,
-      self.nh, self.nt, self.cnt, self.fa, self.la, self.obs, self.nobs,
-      self.pend, self.npend, self.ws, self.nwit, self.tour_giveup, self.st,
-      self.red, self.out, self.hd, self.tl, self.tst, self.zr4, self.rayidx,
-      self.tk, self.crs, self.cmn, self.cmx, self.cdef, self.nlo, self.nhi,
-      self.badl, self.runm, self.aot_l, self.occ_clean, self.dirs, self.pos,
-      self.code, self.split_depth, self.replay_len, self.replay,
-      self.collect_on, self.collected, self.gw, self.scr, m, status, b))
+    ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl, self.pb,
+      self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
+      self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
+      self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
+      self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef, 
+      self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
+      self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
+      self.replay, self.collect_on, self.collected, self.gw, self.scr, m,
+      status, b))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_collect]: loop 2:
-    Source: 'src/gw3.rs', lines 1006:12-1028:13 -/
+    Source: 'src/gw3.rs', lines 1054:12-1076:13 -/
 @[rust_loop]
 def gw3.Search.gw_collect_loop1_loop0
   (self : search.Search) (r1 : Std.I32) (li : Std.Usize) (nn : Std.Usize)
   (m : Std.Usize) (raypend : Bool) (status : Std.I32) (oi : Std.Usize)
   (b : Std.U64) (u : Std.Usize) :
   Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
-    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
-    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
-    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
-    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
+    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
-    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
-    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
-    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
-    Std.I32)) × gw3.Gw × search.Scr × Std.Usize × Std.I32 × Std.U64)
+    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
+    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
+    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
+    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
+    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
+    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
+    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
+    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × gw3.Gw × search.Scr
+    × Std.Usize × Std.I32 × Std.U64)
   := do
   loop
     (fun (self1, m1, status1, b1, u1) => gw3.Search.gw_collect_loop1_loop0.body
@@ -6683,7 +7610,7 @@ def gw3.Search.gw_collect_loop1_loop0
     (self, m, status, b, u)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_collect]: loop body 1:
-    Source: 'src/gw3.rs', lines 1002:8-1039:9 -/
+    Source: 'src/gw3.rs', lines 1050:8-1087:9 -/
 @[rust_loop_body]
 def gw3.Search.gw_collect_loop1.body
   (r1 : Std.I32) (li : Std.Usize) (nn : Std.Usize) (raypend : Bool)
@@ -6701,9 +7628,9 @@ def gw3.Search.gw_collect_loop1.body
           Std.I32 224#usize)) self.pend li
       let i ← Array.index_usize a1 a
       let oi ← lift (IScalar.hcast .Usize i)
-      let (c, v, v1, v2, a2, a3, i1, i2, a4, a5, a6, v3, i3, v4, a7, v5, a8,
-        i4, s, r, v6, i5, i6, a9, i7, i8, i9, a10, a11, a12, a13, a14, a15,
-        a16, a17, a18, b, a19, a20, a21, i10, i11, v7, b1, v8, g, s1, m1,
+      let (c, v, v1, v2, v3, a2, a3, i1, i2, a4, a5, a6, v4, i3, v5, a7, v6,
+        a8, i4, s, r, v7, i5, i6, a9, i7, i8, i9, a10, a11, a12, a13, a14, a15,
+        a16, a17, a18, b, a19, a20, a21, i10, i11, v8, b1, v9, g, s1, m1,
         status1, b2) ←
         gw3.Search.gw_collect_loop1_loop0 self r1 li nn m raypend status oi
           0#u64 0#usize
@@ -6728,6 +7655,7 @@ def gw3.Search.gw_collect_loop1.body
            allowed := v,
            occ := v1,
            cinf := v2,
+           cobl := v3,
            pb := a2,
            lb := a3,
            nh := i1,
@@ -6735,16 +7663,16 @@ def gw3.Search.gw_collect_loop1.body
            cnt := a4,
            fa := a5,
            la := a6,
-           obs := v3,
+           obs := v4,
            nobs := i3,
-           pend := v4,
+           pend := v5,
            npend := a7,
-           ws := v5,
+           ws := v6,
            nwit := a8,
            tour_giveup := i4,
            st := s2,
            red := r,
-           out := v6,
+           out := v7,
            hd := i5,
            tl := i6,
            tst := a9,
@@ -6766,9 +7694,9 @@ def gw3.Search.gw_collect_loop1.body
            code := a21,
            split_depth := i10,
            replay_len := i11,
-           replay := v7,
+           replay := v8,
            collect_on := b1,
-           collected := v8,
+           collected := v9,
            gw := g1,
            scr := s1
          }, m1, k1, status2, a22))
@@ -6776,7 +7704,7 @@ def gw3.Search.gw_collect_loop1.body
   else ok (done (self, m, k, status))
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_collect]: loop 1:
-    Source: 'src/gw3.rs', lines 1002:8-1039:9 -/
+    Source: 'src/gw3.rs', lines 1050:8-1087:9 -/
 @[rust_loop]
 def gw3.Search.gw_collect_loop1
   (self : search.Search) (r1 : Std.I32) (li : Std.Usize) (nn : Std.Usize)
@@ -6790,7 +7718,7 @@ def gw3.Search.gw_collect_loop1
     (self, m, k, status, a)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gw_collect]:
-    Source: 'src/gw3.rs', lines 988:4-1041:5 -/
+    Source: 'src/gw3.rs', lines 1036:4-1089:5 -/
 def gw3.Search.gw_collect
   (self : search.Search) (r1 : Std.I32) (li : Std.Usize) (nn : Std.Usize) :
   Result ((Std.I32 × Std.Usize × Std.Usize × Bool) × search.Search)
@@ -6802,7 +7730,7 @@ def gw3.Search.gw_collect
   ok ((status, m, k, raypend), self2)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3_body]: loop body 0:
-    Source: 'src/gw3.rs', lines 1363:8-1366:9 -/
+    Source: 'src/gw3.rs', lines 1516:8-1519:9 -/
 @[rust_loop_body]
 def gw3.Search.gwalk3_body_loop0.body
   (a : Array Std.U64 224#usize) (kk : Std.Usize) (used : Std.U64)
@@ -6818,7 +7746,7 @@ def gw3.Search.gwalk3_body_loop0.body
   else ok (done used)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3_body]: loop 0:
-    Source: 'src/gw3.rs', lines 1363:8-1366:9 -/
+    Source: 'src/gw3.rs', lines 1516:8-1519:9 -/
 @[rust_loop]
 def gw3.Search.gwalk3_body_loop0
   (a : Array Std.U64 224#usize) (kk : Std.Usize) (used : Std.U64)
@@ -6830,7 +7758,7 @@ def gw3.Search.gwalk3_body_loop0
     (used, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3_body]: loop body 1:
-    Source: 'src/gw3.rs', lines 1363:8-1366:9 -/
+    Source: 'src/gw3.rs', lines 1516:8-1519:9 -/
 @[rust_loop_body]
 def gw3.Search.gwalk3_body_loop1.body
   (a : Array Std.U64 224#usize) (kk : Std.Usize) (used : Std.U64)
@@ -6846,7 +7774,7 @@ def gw3.Search.gwalk3_body_loop1.body
   else ok (done used)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3_body]: loop 1:
-    Source: 'src/gw3.rs', lines 1363:8-1366:9 -/
+    Source: 'src/gw3.rs', lines 1516:8-1519:9 -/
 @[rust_loop]
 def gw3.Search.gwalk3_body_loop1
   (a : Array Std.U64 224#usize) (kk : Std.Usize) (used : Std.U64)
@@ -6858,7 +7786,7 @@ def gw3.Search.gwalk3_body_loop1
     (used, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3_body]: loop body 2:
-    Source: 'src/gw3.rs', lines 1363:8-1366:9 -/
+    Source: 'src/gw3.rs', lines 1516:8-1519:9 -/
 @[rust_loop_body]
 def gw3.Search.gwalk3_body_loop2.body
   (a : Array Std.U64 224#usize) (kk : Std.Usize) (used : Std.U64)
@@ -6874,7 +7802,7 @@ def gw3.Search.gwalk3_body_loop2.body
   else ok (done used)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3_body]: loop 2:
-    Source: 'src/gw3.rs', lines 1363:8-1366:9 -/
+    Source: 'src/gw3.rs', lines 1516:8-1519:9 -/
 @[rust_loop]
 def gw3.Search.gwalk3_body_loop2
   (a : Array Std.U64 224#usize) (kk : Std.Usize) (used : Std.U64)
@@ -6886,7 +7814,7 @@ def gw3.Search.gwalk3_body_loop2
     (used, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3_body]: loop body 3:
-    Source: 'src/gw3.rs', lines 1363:8-1366:9 -/
+    Source: 'src/gw3.rs', lines 1516:8-1519:9 -/
 @[rust_loop_body]
 def gw3.Search.gwalk3_body_loop3.body
   (a : Array Std.U64 224#usize) (kk : Std.Usize) (used : Std.U64)
@@ -6902,7 +7830,7 @@ def gw3.Search.gwalk3_body_loop3.body
   else ok (done used)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3_body]: loop 3:
-    Source: 'src/gw3.rs', lines 1363:8-1366:9 -/
+    Source: 'src/gw3.rs', lines 1516:8-1519:9 -/
 @[rust_loop]
 def gw3.Search.gwalk3_body_loop3
   (a : Array Std.U64 224#usize) (kk : Std.Usize) (used : Std.U64)
@@ -6914,7 +7842,7 @@ def gw3.Search.gwalk3_body_loop3
     (used, j)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3_body]:
-    Source: 'src/gw3.rs', lines 1325:4-1372:5 -/
+    Source: 'src/gw3.rs', lines 1478:4-1525:5 -/
 def gw3.Search.gwalk3_body
   (self : search.Search) (r1 : Std.I32) (li : Std.Usize) (nn : Std.Usize) :
   Result (Bool × search.Search)
@@ -6929,7 +7857,7 @@ def gw3.Search.gwalk3_body
       let v2 ← alloc.vec.from_elem_global core.clone.CloneU64 0#u64 i1
       let v3 ←
         alloc.vec.from_elem_global search.XE.Insts.CoreCloneClone
-          { ep := 0#u32, key := 0#u32, dm := 0#u32 } i
+          { ep := 0#u32, key := 0#u64, dm := 0#u32 } i
       ok (v2, v3)
     else ok (self.gw.ghh, self.gw.gct)
   let i ← self.st.w3calls + 1#u64
@@ -7197,93 +8125,14 @@ def gw3.Search.gwalk3_body
           gw3.Search.gw_finish self4 r1 tt kk raypend
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3]: loop body 0:
-    Source: 'src/gw3.rs', lines 915:8-919:9
+    Source: 'src/gw3.rs', lines 962:8-967:9
     Visibility: public -/
 @[rust_loop_body]
 def gw3.Search.gwalk3_loop.body
   (self : search.Search) (i : Std.Usize) :
   Result (ControlFlow (search.Search × Std.Usize) (cfg.Cfg × (alloc.vec.Vec
-    Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (Array
-    Std.I32 122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 ×
-    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
-    3#usize) × (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array
-    Std.I32 224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array
-    Std.I32 224#usize)) × (Array Std.Usize 58#usize) × Std.U64 ×
-    search.Stats × reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8))
-    × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 ×
-    Std.I32 × (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8
-    64#usize) 3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array
-    Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32
-    58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32 ×
-    (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32))
-    × Std.U32 × (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) ×
-    Std.Usize × Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 ×
-    Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array (Array
-    Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize) 4#usize) ×
-    (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array Std.U8
-    64#usize) × (Array Std.U64 6#usize) × Std.U64 × Std.I32 × Std.I32 ×
-    Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
-    4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
-    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (Array Bool
-    64#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize) ×
-    Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) × (Array
-    Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16 16#usize) 2#usize)
-    × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array Std.I16
-    16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array (Array Std.I32
-    64#usize) 3#usize) × (Array (Array Std.I32 64#usize) 3#usize) × (Array
-    (Array Std.I32 8#usize) 3#usize) × (Array (Array Std.I32 8#usize) 3#usize)
-    × (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32
-    58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize) ×
-    (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
-    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
-    × (Array Std.I32 64#usize) × Std.I32 × Std.I32 × (Array Std.U64
-    224#usize) × (Array Std.U64 224#usize) × (Array Std.I32 224#usize) ×
-    search.Scr))
-  := do
-  if i < self.gw.w_ncl
-  then
-    let i1 ← Array.index_usize self.gw.w_cl i
-    let c ← lift (IScalar.hcast .Usize i1)
-    let (i2, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
-        self.cinf c
-    let i3 ← lift (i2 &&& 128#u8)
-    let i4 ← i + 1#usize
-    let v := index_mut_back i3
-    ok (cont ({ self with cinf := v }, i4))
-  else
-    ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, self.lb,
-      self.nh, self.nt, self.cnt, self.fa, self.la, self.obs, self.nobs,
-      self.pend, self.npend, self.ws, self.nwit, self.tour_giveup, self.st,
-      self.red, self.out, self.hd, self.tl, self.tst, self.zr4, self.rayidx,
-      self.tk, self.crs, self.cmn, self.cmx, self.cdef, self.nlo, self.nhi,
-      self.badl, self.runm, self.aot_l, self.occ_clean, self.dirs, self.pos,
-      self.code, self.split_depth, self.replay_len, self.replay,
-      self.collect_on, self.collected, self.gw.gh_ep, self.gw.ghh, self.gw.gct,
-      self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx, self.gw.w_ty,
-      self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y, self.gw.w_z,
-      self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
-      self.gw.w_states, self.gw.w_hins, self.gw.w_cins, self.gw.w_hdp,
-      self.gw.w_nv, self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok,
-      self.gw.w_f, self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez,
-      self.gw.w_ne2, self.gw.w_fx, self.gw.w_fy, self.gw.w_fz, self.gw.w_f2,
-      self.gw.wc_l, self.gw.wc_h, self.gw.wc_bmn, self.gw.wc_bmx,
-      self.gw.wg_ep, self.gw.wg_epc, self.gw.wi_c, self.gw.wi_l,
-      self.gw.wi_dead, self.gw.wi_ok, self.gw.cand_row, self.gw.cand_off,
-      self.gw.cand_len, self.gw.cand_t, self.gw.wpc, self.gw.w_fl,
-      self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c, self.gw.w3_t0,
-      self.gw.w3_t1, self.gw.msk, self.gw.keep, self.gw.ksz, self.scr))
-
-/-- [u2rs::gw3::{u2rs::search::Search}::gwalk3]: loop 0:
-    Source: 'src/gw3.rs', lines 915:8-919:9
-    Visibility: public -/
-@[rust_loop]
-def gw3.Search.gwalk3_loop
-  (self : search.Search) (i : Std.Usize) :
-  Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
+    Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec Std.U16) × (Array Std.I32 122#usize) × (Array Std.I32
     122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
     Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
@@ -7302,23 +8151,110 @@ def gw3.Search.gwalk3_loop
     Std.I32 × Std.U32 × (Array (Array Std.I16 16#usize) 4#usize) × (Array
     (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
     4#usize) × (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × (Array
-    Std.U8 64#usize) × (Array Std.U64 6#usize) × Std.U64 × Std.I32 ×
+    Std.U16 64#usize) × (Array Std.U64 10#usize) × Std.U64 × Std.I32 ×
     Std.I32 × Bool × Std.Usize × (alloc.vec.Vec (Array (Array Std.I16
     16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize)
     4#usize)) × (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) ×
-    (Array Bool 64#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize)
+    (Array Bool 1024#usize) × (Array (Array (Array Std.I16 16#usize) 4#usize)
     6#usize) × Std.Usize × (Array Std.I16 16#usize) × (Array Std.I16
     16#usize) × (Array Std.I16 16#usize) × Std.Usize × (Array (Array Std.I16
     16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) × (Array
     (Array Std.I16 16#usize) 2#usize) × (Array Std.I32 30#usize) × (Array
-    (Array Std.I32 64#usize) 3#usize) × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array (Array Std.I32 8#usize) 3#usize) × (Array (Array
-    Std.I32 8#usize) 3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 ×
+    (Array Std.I32 1024#usize) 3#usize) × (Array (Array Std.I32 1024#usize)
+    3#usize) × (Array (Array Std.I32 10#usize) 3#usize) × (Array (Array
+    Std.I32 10#usize) 3#usize) × (alloc.vec.Vec Std.U32) × Std.U32 ×
     (alloc.vec.Vec (Array Std.I32 58#usize)) × (Array Std.I32 58#usize) ×
     (Array Std.U32 58#usize) × (Array Bool 58#usize) × Std.Usize × Std.Usize
     × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.U32 ×
     (Array Std.I32 64#usize) × (Array Std.I32 64#usize) × Std.I32 × Std.I32
     × (Array Std.U64 224#usize) × (Array Std.U64 224#usize) × (Array Std.I32
+    224#usize) × (Array Std.I32 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × search.Scr))
+  := do
+  if i < self.gw.w_ncl
+  then
+    let i1 ← Array.index_usize self.gw.w_cl i
+    let c ← lift (IScalar.hcast .Usize i1)
+    let (i2, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+        self.cinf c
+    let i3 ← lift (i2 &&& 128#u8)
+    let (_, index_mut_back1) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.U16)
+        self.cobl c
+    let i4 ← i + 1#usize
+    let v := index_mut_back1 0#u16
+    let v1 := index_mut_back i3
+    ok (cont ({ self with cinf := v1, cobl := v }, i4))
+  else
+    ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl, self.pb,
+      self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
+      self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
+      self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
+      self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef, 
+      self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
+      self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
+      self.replay, self.collect_on, self.collected, self.gw.gh_ep, self.gw.ghh,
+      self.gw.gct, self.gw.w_m, self.gw.w_k, self.gw.w_r, self.gw.w_tx,
+      self.gw.w_ty, self.gw.w_tz, self.gw.w_full, self.gw.w_x, self.gw.w_y,
+      self.gw.w_z, self.gw.w_cell, self.gw.w_st, self.gw.w_cov, self.gw.w_ob,
+      self.gw.w_states, self.gw.w_hins, self.gw.w_cins, self.gw.w_hdp,
+      self.gw.w_nv, self.gw.w_d, self.gw.w_bv, self.gw.w_br, self.gw.w_brok,
+      self.gw.w_f, self.gw.w_ne, self.gw.w_ex, self.gw.w_ey, self.gw.w_ez,
+      self.gw.w_ne2, self.gw.w_fx, self.gw.w_fy, self.gw.w_fz, self.gw.w_f2,
+      self.gw.wc_l, self.gw.wc_h, self.gw.wc_bmn, self.gw.wc_bmx,
+      self.gw.wg_ep, self.gw.wg_epc, self.gw.wi_c, self.gw.wi_l,
+      self.gw.wi_dead, self.gw.wi_ok, self.gw.cand_row, self.gw.cand_off,
+      self.gw.cand_len, self.gw.cand_t, self.gw.wpc, self.gw.w_fl,
+      self.gw.w_dead1, self.gw.w_cl, self.gw.cell_c, self.gw.w3_t0,
+      self.gw.w3_t1, self.gw.msk, self.gw.keep, self.gw.ksz, self.gw.kc,
+      self.gw.kns, self.gw.kdm, self.scr))
+
+/-- [u2rs::gw3::{u2rs::search::Search}::gwalk3]: loop 0:
+    Source: 'src/gw3.rs', lines 962:8-967:9
+    Visibility: public -/
+@[rust_loop]
+def gw3.Search.gwalk3_loop
+  (self : search.Search) (i : Std.Usize) :
+  Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
+    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
+    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
+    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
+    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
+    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
+    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
+    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
+    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
+    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × Std.U32 ×
+    (alloc.vec.Vec Std.U64) × (alloc.vec.Vec search.XE) × Std.Usize ×
+    Std.Usize × Std.I32 × Std.I32 × Std.I32 × Std.I32 × Std.U32 × (Array
+    (Array Std.I16 16#usize) 4#usize) × (Array (Array Std.I16 16#usize)
+    4#usize) × (Array (Array Std.I16 16#usize) 4#usize) × (Array Std.I32
+    64#usize) × (Array Std.I32 64#usize) × (Array Std.U16 64#usize) × (Array
+    Std.U64 10#usize) × Std.U64 × Std.I32 × Std.I32 × Bool × Std.Usize ×
+    (alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec
+    (Array (Array Std.I16 16#usize) 4#usize)) × (alloc.vec.Vec (Array (Array
+    Std.I16 16#usize) 4#usize)) × (Array Bool 1024#usize) × (Array (Array
+    (Array Std.I16 16#usize) 4#usize) 6#usize) × Std.Usize × (Array Std.I16
+    16#usize) × (Array Std.I16 16#usize) × (Array Std.I16 16#usize) ×
+    Std.Usize × (Array (Array Std.I16 16#usize) 2#usize) × (Array (Array
+    Std.I16 16#usize) 2#usize) × (Array (Array Std.I16 16#usize) 2#usize) ×
+    (Array Std.I32 30#usize) × (Array (Array Std.I32 1024#usize) 3#usize) ×
+    (Array (Array Std.I32 1024#usize) 3#usize) × (Array (Array Std.I32
+    10#usize) 3#usize) × (Array (Array Std.I32 10#usize) 3#usize) ×
+    (alloc.vec.Vec Std.U32) × Std.U32 × (alloc.vec.Vec (Array Std.I32
+    58#usize)) × (Array Std.I32 58#usize) × (Array Std.U32 58#usize) ×
+    (Array Bool 58#usize) × Std.Usize × Std.Usize × Std.I32 × Std.I32 ×
+    (Array Std.I32 58#usize) × Std.I32 × Std.U32 × (Array Std.I32 64#usize)
+    × (Array Std.I32 64#usize) × Std.I32 × Std.I32 × (Array Std.U64
+    224#usize) × (Array Std.U64 224#usize) × (Array Std.I32 224#usize) ×
+    (Array Std.I32 224#usize) × (Array Std.I32 224#usize) × (Array Std.I32
     224#usize) × search.Scr)
   := do
   loop
@@ -7326,20 +8262,20 @@ def gw3.Search.gwalk3_loop
     (self, i)
 
 /-- [u2rs::gw3::{u2rs::search::Search}::gwalk3]:
-    Source: 'src/gw3.rs', lines 912:4-922:5
+    Source: 'src/gw3.rs', lines 959:4-970:5
     Visibility: public -/
 def gw3.Search.gwalk3
   (self : search.Search) (r1 : Std.I32) (li : Std.Usize) (nn : Std.Usize) :
   Result (Bool × search.Search)
   := do
   let (r, self1) ← gw3.Search.gwalk3_body self r1 li nn
-  let (c, v, v1, v2, a, a1, i, i1, a2, a3, a4, v3, i2, v4, a5, v5, a6, i3, s,
-    r2, v6, i4, i5, a7, i6, i7, i8, a8, a9, a10, a11, a12, a13, a14, a15, a16,
-    b, a17, a18, a19, i9, i10, v7, b1, v8, i11, v9, v10, i12, i13, i14, i15,
-    i16, i17, i18, a20, a21, a22, a23, a24, a25, a26, i19, i20, i21, b2, i22,
-    v11, v12, v13, a27, a28, i23, a29, a30, a31, i24, a32, a33, a34, a35, a36,
-    a37, a38, a39, v14, i25, v15, a40, a41, a42, i26, i27, i28, i29, a43, i30,
-    i31, a44, a45, i32, i33, a46, a47, a48, s1) ←
+  let (c, v, v1, v2, v3, a, a1, i, i1, a2, a3, a4, v4, i2, v5, a5, v6, a6, i3,
+    s, r2, v7, i4, i5, a7, i6, i7, i8, a8, a9, a10, a11, a12, a13, a14, a15,
+    a16, b, a17, a18, a19, i9, i10, v8, b1, v9, i11, v10, v11, i12, i13, i14,
+    i15, i16, i17, i18, a20, a21, a22, a23, a24, a25, a26, i19, i20, i21, b2,
+    i22, v12, v13, v14, a27, a28, i23, a29, a30, a31, i24, a32, a33, a34, a35,
+    a36, a37, a38, a39, v15, i25, v16, a40, a41, a42, i26, i27, i28, i29, a43,
+    i30, i31, a44, a45, i32, i33, a46, a47, a48, a49, a50, a51, s1) ←
     gw3.Search.gwalk3_loop self1 0#usize
   ok (r,
     {
@@ -7347,6 +8283,7 @@ def gw3.Search.gwalk3
       allowed := v,
       occ := v1,
       cinf := v2,
+      cobl := v3,
       pb := a,
       lb := a1,
       nh := i,
@@ -7354,16 +8291,16 @@ def gw3.Search.gwalk3
       cnt := a2,
       fa := a3,
       la := a4,
-      obs := v3,
+      obs := v4,
       nobs := i2,
-      pend := v4,
+      pend := v5,
       npend := a5,
-      ws := v5,
+      ws := v6,
       nwit := a6,
       tour_giveup := i3,
       st := s,
       red := r2,
-      out := v6,
+      out := v7,
       hd := i4,
       tl := i5,
       tst := a7,
@@ -7385,14 +8322,14 @@ def gw3.Search.gwalk3
       code := a19,
       split_depth := i9,
       replay_len := i10,
-      replay := v7,
+      replay := v8,
       collect_on := b1,
-      collected := v8,
+      collected := v9,
       gw :=
         {
           gh_ep := i11,
-          ghh := v9,
-          gct := v10,
+          ghh := v10,
+          gct := v11,
           w_m := i12,
           w_k := i13,
           w_r := i14,
@@ -7412,9 +8349,9 @@ def gw3.Search.gwalk3
           w_cins := i21,
           w_hdp := b2,
           w_nv := i22,
-          w_d := v11,
-          w_bv := v12,
-          w_br := v13,
+          w_d := v12,
+          w_bv := v13,
+          w_br := v14,
           w_brok := a27,
           w_f := a28,
           w_ne := i23,
@@ -7430,9 +8367,9 @@ def gw3.Search.gwalk3
           wc_h := a37,
           wc_bmn := a38,
           wc_bmx := a39,
-          wg_ep := v14,
+          wg_ep := v15,
           wg_epc := i25,
-          wi_c := v15,
+          wi_c := v16,
           wi_l := a40,
           wi_dead := a41,
           wi_ok := a42,
@@ -7450,10 +8387,241 @@ def gw3.Search.gwalk3
           w3_t1 := i33,
           msk := a46,
           keep := a47,
-          ksz := a48
+          ksz := a48,
+          kc := a49,
+          kns := a50,
+          kdm := a51
         },
       scr := s1
     })
+
+/-- [u2rs::libtab::LIB_N]
+    Source: 'src/libtab.rs', lines 4:0-4:29
+    Visibility: public -/
+@[global_simps, irreducible] def libtab.LIB_N : Std.Usize := 232#usize
+
+/-- [u2rs::libtab::LIB_MAXM]
+    Source: 'src/libtab.rs', lines 5:0-5:28
+    Visibility: public -/
+@[global_simps, irreducible] def libtab.LIB_MAXM : Std.I32 := 6#i32
+
+/-- [u2rs::libtab::LIB_KEY]
+    Source: 'src/libtab.rs', lines 6:0-6:1889
+    Visibility: public -/
+@[global_simps, irreducible]
+def libtab.LIB_KEY : Array Std.I32 232#usize :=
+  Array.make 232#usize [
+    139985#i32, 140021#i32, 140081#i32, 140087#i32, 140114#i32, 140120#i32,
+    140130#i32, 140131#i32, 186721#i32, 186757#i32, 186817#i32, 186823#i32,
+    186936#i32, 186972#i32, 187032#i32, 187038#i32, 187083#i32, 187119#i32,
+    187239#i32, 187245#i32, 187298#i32, 187334#i32, 187454#i32, 187460#i32,
+    187720#i32, 187756#i32, 187816#i32, 187822#i32, 233809#i32, 233809#i32,
+    233881#i32, 233905#i32, 234061#i32, 234091#i32, 234097#i32, 234241#i32,
+    234277#i32, 234445#i32, 234463#i32, 234487#i32, 234487#i32, 234499#i32,
+    234553#i32, 234559#i32, 235104#i32, 235104#i32, 235176#i32, 235200#i32,
+    235356#i32, 235386#i32, 235392#i32, 235536#i32, 235572#i32, 235740#i32,
+    235758#i32, 235782#i32, 235782#i32, 235794#i32, 235848#i32, 235854#i32,
+    235899#i32, 236043#i32, 236151#i32, 236259#i32, 236763#i32, 236799#i32,
+    236955#i32, 236985#i32, 236997#i32, 237021#i32, 237135#i32, 237141#i32,
+    237194#i32, 237194#i32, 237314#i32, 237338#i32, 237350#i32, 237446#i32,
+    237446#i32, 237536#i32, 237554#i32, 237572#i32, 238058#i32, 238094#i32,
+    238250#i32, 238250#i32, 238280#i32, 238292#i32, 238292#i32, 238316#i32,
+    238430#i32, 238436#i32, 239776#i32, 239776#i32, 239836#i32, 239848#i32,
+    239848#i32, 239872#i32, 240028#i32, 240028#i32, 240058#i32, 240064#i32,
+    240064#i32, 240094#i32, 240208#i32, 240244#i32, 240412#i32, 240412#i32,
+    240430#i32, 240454#i32, 240454#i32, 240466#i32, 240520#i32, 240520#i32,
+    240526#i32, 240526#i32, 283057#i32, 283153#i32, 283489#i32, 283711#i32,
+    284815#i32, 285649#i32, 285901#i32, 285931#i32, 286081#i32, 286117#i32,
+    286951#i32, 287059#i32, 287191#i32, 287203#i32, 287263#i32, 287275#i32,
+    290832#i32, 290928#i32, 291264#i32, 291486#i32, 292590#i32, 293424#i32,
+    293676#i32, 293706#i32, 293856#i32, 293892#i32, 294726#i32, 294834#i32,
+    294966#i32, 294978#i32, 295038#i32, 295050#i32, 300699#i32, 300951#i32,
+    301563#i32, 301599#i32, 302001#i32, 302181#i32, 302253#i32, 302397#i32,
+    303290#i32, 303410#i32, 303446#i32, 304130#i32, 304154#i32, 304346#i32,
+    304376#i32, 304838#i32, 304928#i32, 304964#i32, 305468#i32, 305486#i32,
+    305684#i32, 305708#i32, 308474#i32, 308594#i32, 308726#i32, 308816#i32,
+    309338#i32, 309374#i32, 309746#i32, 309776#i32, 309926#i32, 309956#i32,
+    310004#i32, 310028#i32, 310148#i32, 310172#i32, 318832#i32, 318892#i32,
+    318904#i32, 318928#i32, 319252#i32, 319264#i32, 319264#i32, 319324#i32,
+    319336#i32, 319468#i32, 319486#i32, 319576#i32, 320380#i32, 320410#i32,
+    320416#i32, 320446#i32, 320590#i32, 320596#i32, 320596#i32, 320626#i32,
+    320632#i32, 320806#i32, 320818#i32, 320878#i32, 321424#i32, 321484#i32,
+    321496#i32, 321676#i32, 321706#i32, 321712#i32, 321856#i32, 321892#i32,
+    322708#i32, 322726#i32, 322816#i32, 322816#i32, 322834#i32, 322966#i32,
+    322978#i32, 323038#i32, 323038#i32, 323050#i32, 323356#i32, 323374#i32,
+    323398#i32, 323410#i32, 323464#i32, 323470#i32
+    ]
+
+/-- [u2rs::libtab::LIB_NC]
+    Source: 'src/libtab.rs', lines 7:0-7:728
+    Visibility: public -/
+@[global_simps, irreducible]
+def libtab.LIB_NC : Array Std.I32 232#usize :=
+  Array.make 232#usize [
+    2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32,
+    2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32,
+    2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 2#i32, 3#i32, 4#i32,
+    4#i32, 3#i32, 4#i32, 3#i32, 4#i32, 3#i32, 3#i32, 4#i32, 3#i32, 3#i32,
+    4#i32, 3#i32, 4#i32, 4#i32, 3#i32, 4#i32, 4#i32, 3#i32, 4#i32, 3#i32,
+    4#i32, 3#i32, 3#i32, 4#i32, 3#i32, 3#i32, 4#i32, 3#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 3#i32, 3#i32, 4#i32, 3#i32, 4#i32, 3#i32,
+    4#i32, 4#i32, 3#i32, 4#i32, 3#i32, 4#i32, 3#i32, 3#i32, 4#i32, 3#i32,
+    4#i32, 3#i32, 3#i32, 3#i32, 3#i32, 4#i32, 3#i32, 3#i32, 4#i32, 3#i32,
+    4#i32, 4#i32, 4#i32, 3#i32, 3#i32, 4#i32, 3#i32, 3#i32, 4#i32, 3#i32,
+    3#i32, 4#i32, 3#i32, 3#i32, 3#i32, 3#i32, 4#i32, 3#i32, 3#i32, 4#i32,
+    3#i32, 3#i32, 4#i32, 3#i32, 4#i32, 3#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32, 4#i32,
+    4#i32, 4#i32
+    ]
+
+/-- [u2rs::libtab::LIB_C]
+    Source: 'src/libtab.rs', lines 8:0-8:4792
+    Visibility: public -/
+@[global_simps, irreducible]
+def libtab.LIB_C : Array Std.I32 928#usize :=
+  Array.make 928#usize [
+    (-4032)#i32, 64#i32, 0#i32, 0#i32, (-4032)#i32, 64#i32, 0#i32, 0#i32,
+    (-4095)#i32, 1#i32, 0#i32, 0#i32, (-4097)#i32, (-1)#i32, 0#i32, 0#i32,
+    64#i32, 4160#i32, 0#i32, 0#i32, 64#i32, 4160#i32, 0#i32, 0#i32, 1#i32,
+    4097#i32, 0#i32, 0#i32, (-1)#i32, 4095#i32, 0#i32, 0#i32, 4096#i32,
+    4097#i32, 0#i32, 0#i32, 4096#i32, 4097#i32, 0#i32, 0#i32, 64#i32, 65#i32,
+    0#i32, 0#i32, (-64)#i32, (-63)#i32, 0#i32, 0#i32, 4095#i32, 4096#i32,
+    0#i32, 0#i32, 4095#i32, 4096#i32, 0#i32, 0#i32, 63#i32, 64#i32, 0#i32,
+    0#i32, (-65)#i32, (-64)#i32, 0#i32, 0#i32, 4096#i32, 4160#i32, 0#i32,
+    0#i32, 4096#i32, 4160#i32, 0#i32, 0#i32, 1#i32, 65#i32, 0#i32, 0#i32,
+    (-1)#i32, 63#i32, 0#i32, 0#i32, 4032#i32, 4096#i32, 0#i32, 0#i32, 4032#i32,
+    4096#i32, 0#i32, 0#i32, (-63)#i32, 1#i32, 0#i32, 0#i32, (-65)#i32,
+    (-1)#i32, 0#i32, 0#i32, (-4032)#i32, 64#i32, 0#i32, 0#i32, (-4032)#i32,
+    64#i32, 0#i32, 0#i32, (-4095)#i32, 1#i32, 0#i32, 0#i32, (-4097)#i32,
+    (-1)#i32, 0#i32, 0#i32, 64#i32, 4160#i32, 4161#i32, 0#i32, 4096#i32,
+    4097#i32, 4160#i32, 4161#i32, 4096#i32, 4097#i32, 8192#i32, 8193#i32,
+    64#i32, 128#i32, 129#i32, 0#i32, 4032#i32, 4033#i32, 4096#i32, 4097#i32,
+    4032#i32, 4096#i32, 4097#i32, 0#i32, 4096#i32, 4097#i32, 8192#i32,
+    8193#i32, 4096#i32, 8192#i32, 8193#i32, 0#i32, 4096#i32, 8192#i32,
+    8193#i32, 0#i32, 64#i32, 65#i32, 128#i32, 129#i32, (-4032)#i32, 64#i32,
+    65#i32, 0#i32, (-4160)#i32, (-64)#i32, (-63)#i32, 0#i32, (-128)#i32,
+    (-127)#i32, (-64)#i32, (-63)#i32, (-4160)#i32, (-64)#i32, (-63)#i32, 0#i32,
+    (-4032)#i32, (-4031)#i32, 64#i32, 65#i32, (-4160)#i32, (-4159)#i32,
+    (-64)#i32, (-63)#i32, 64#i32, 4159#i32, 4160#i32, 0#i32, 4095#i32,
+    4096#i32, 4159#i32, 4160#i32, 4095#i32, 4096#i32, 8191#i32, 8192#i32,
+    64#i32, 127#i32, 128#i32, 0#i32, 4031#i32, 4032#i32, 4095#i32, 4096#i32,
+    4032#i32, 4095#i32, 4096#i32, 0#i32, 4095#i32, 4096#i32, 8191#i32,
+    8192#i32, 4096#i32, 8191#i32, 8192#i32, 0#i32, 4096#i32, 8191#i32,
+    8192#i32, 0#i32, 63#i32, 64#i32, 127#i32, 128#i32, (-4032)#i32, 63#i32,
+    64#i32, 0#i32, (-4160)#i32, (-65)#i32, (-64)#i32, 0#i32, (-129)#i32,
+    (-128)#i32, (-65)#i32, (-64)#i32, (-4160)#i32, (-65)#i32, (-64)#i32, 0#i32,
+    (-4033)#i32, (-4032)#i32, 63#i32, 64#i32, (-4161)#i32, (-4160)#i32,
+    (-65)#i32, (-64)#i32, 4096#i32, 4097#i32, 4160#i32, 4161#i32, 4096#i32,
+    4160#i32, 8192#i32, 8256#i32, 4095#i32, 4096#i32, 4159#i32, 4160#i32,
+    4096#i32, 4160#i32, 8192#i32, 8256#i32, 4096#i32, 8192#i32, 8256#i32,
+    0#i32, 4096#i32, 8192#i32, 8256#i32, 0#i32, 1#i32, 2#i32, 65#i32, 66#i32,
+    (-4095)#i32, 1#i32, 65#i32, 0#i32, (-2)#i32, (-1)#i32, 62#i32, 63#i32,
+    (-4097)#i32, (-1)#i32, 63#i32, 0#i32, (-4095)#i32, (-4031)#i32, 1#i32,
+    65#i32, (-4097)#i32, (-4033)#i32, (-1)#i32, 63#i32, 1#i32, 4033#i32,
+    4097#i32, 0#i32, 4032#i32, 4033#i32, 4096#i32, 4097#i32, 4032#i32,
+    4096#i32, 4097#i32, 0#i32, 4032#i32, 4096#i32, 8128#i32, 8192#i32,
+    (-62)#i32, 1#i32, 2#i32, 0#i32, (-1)#i32, 4031#i32, 4095#i32, 0#i32,
+    4031#i32, 4032#i32, 4095#i32, 4096#i32, 4032#i32, 4095#i32, 4096#i32,
+    0#i32, 4032#i32, 4096#i32, 8128#i32, 8192#i32, (-66)#i32, (-2)#i32,
+    (-1)#i32, 0#i32, 4096#i32, 8128#i32, 8192#i32, 0#i32, 4096#i32, 8128#i32,
+    8192#i32, 0#i32, (-4095)#i32, (-63)#i32, 1#i32, 0#i32, (-63)#i32,
+    (-62)#i32, 1#i32, 2#i32, (-4095)#i32, (-63)#i32, 1#i32, 0#i32, (-4097)#i32,
+    (-65)#i32, (-1)#i32, 0#i32, (-66)#i32, (-65)#i32, (-2)#i32, (-1)#i32,
+    (-4097)#i32, (-65)#i32, (-1)#i32, 0#i32, (-4159)#i32, (-4095)#i32,
+    (-63)#i32, 1#i32, (-4161)#i32, (-4097)#i32, (-65)#i32, (-1)#i32,
+    (-4032)#i32, (-4031)#i32, 64#i32, 65#i32, (-4031)#i32, 1#i32, 65#i32,
+    0#i32, (-4032)#i32, 64#i32, 65#i32, 0#i32, (-4032)#i32, (-3968)#i32,
+    64#i32, 128#i32, (-4032)#i32, 64#i32, 65#i32, 0#i32, (-4094)#i32, 1#i32,
+    2#i32, 0#i32, (-4033)#i32, (-4032)#i32, 63#i32, 64#i32, (-4033)#i32,
+    (-1)#i32, 63#i32, 0#i32, (-4032)#i32, 63#i32, 64#i32, 0#i32, (-4032)#i32,
+    (-3968)#i32, 64#i32, 128#i32, (-4032)#i32, 63#i32, 64#i32, 0#i32,
+    (-4098)#i32, (-2)#i32, (-1)#i32, 0#i32, (-3968)#i32, 64#i32, 128#i32,
+    0#i32, (-3968)#i32, 64#i32, 128#i32, 0#i32, (-4095)#i32, (-4094)#i32,
+    1#i32, 2#i32, (-4095)#i32, (-63)#i32, 1#i32, 0#i32, (-4095)#i32, (-63)#i32,
+    1#i32, 0#i32, (-4098)#i32, (-4097)#i32, (-2)#i32, (-1)#i32, (-4097)#i32,
+    (-65)#i32, (-1)#i32, 0#i32, (-4097)#i32, (-65)#i32, (-1)#i32, 0#i32,
+    (-4159)#i32, (-4095)#i32, (-63)#i32, 1#i32, (-4159)#i32, (-64)#i32,
+    (-63)#i32, 0#i32, (-4161)#i32, (-4097)#i32, (-65)#i32, (-1)#i32,
+    (-4161)#i32, (-65)#i32, (-64)#i32, 0#i32, 64#i32, 128#i32, 4224#i32,
+    4225#i32, 64#i32, 128#i32, 192#i32, 193#i32, 64#i32, 4160#i32, 8256#i32,
+    8257#i32, (-3968)#i32, 64#i32, 128#i32, 129#i32, 3968#i32, 4032#i32,
+    4096#i32, 4097#i32, 4096#i32, 4160#i32, 8256#i32, 8257#i32, 4032#i32,
+    4096#i32, 8128#i32, 8129#i32, 4096#i32, 8128#i32, 8192#i32, 8193#i32,
+    4096#i32, 8192#i32, 12288#i32, 12289#i32, 4096#i32, 8192#i32, 12288#i32,
+    12289#i32, (-4032)#i32, (-3968)#i32, 64#i32, 65#i32, (-8128)#i32,
+    (-4032)#i32, 64#i32, 65#i32, (-4224)#i32, (-4160)#i32, (-64)#i32,
+    (-63)#i32, (-4224)#i32, (-4160)#i32, (-64)#i32, (-63)#i32, (-8256)#i32,
+    (-4160)#i32, (-64)#i32, (-63)#i32, (-8256)#i32, (-4160)#i32, (-64)#i32,
+    (-63)#i32, 64#i32, 128#i32, 4223#i32, 4224#i32, 64#i32, 128#i32, 191#i32,
+    192#i32, 64#i32, 4160#i32, 8255#i32, 8256#i32, (-3968)#i32, 64#i32,
+    127#i32, 128#i32, 3968#i32, 4032#i32, 4095#i32, 4096#i32, 4096#i32,
+    4160#i32, 8255#i32, 8256#i32, 4032#i32, 4096#i32, 8127#i32, 8128#i32,
+    4096#i32, 8128#i32, 8191#i32, 8192#i32, 4096#i32, 8192#i32, 12287#i32,
+    12288#i32, 4096#i32, 8192#i32, 12287#i32, 12288#i32, (-4032)#i32,
+    (-3968)#i32, 63#i32, 64#i32, (-8128)#i32, (-4032)#i32, 63#i32, 64#i32,
+    (-4224)#i32, (-4160)#i32, (-65)#i32, (-64)#i32, (-4224)#i32, (-4160)#i32,
+    (-65)#i32, (-64)#i32, (-8256)#i32, (-4160)#i32, (-65)#i32, (-64)#i32,
+    (-8256)#i32, (-4160)#i32, (-65)#i32, (-64)#i32, 4096#i32, 4097#i32,
+    8193#i32, 8257#i32, 4095#i32, 4096#i32, 8191#i32, 8255#i32, 4096#i32,
+    8192#i32, 12288#i32, 12352#i32, 4096#i32, 8192#i32, 12288#i32, 12352#i32,
+    (-4095)#i32, (-4094)#i32, 1#i32, 65#i32, (-8191)#i32, (-4095)#i32, 1#i32,
+    65#i32, (-4098)#i32, (-4097)#i32, (-1)#i32, 63#i32, (-8193)#i32,
+    (-4097)#i32, (-1)#i32, 63#i32, 1#i32, 2#i32, 4034#i32, 4098#i32, 1#i32,
+    4033#i32, 4097#i32, 4098#i32, (-61)#i32, 1#i32, 2#i32, 3#i32, 4032#i32,
+    4096#i32, 4097#i32, 4098#i32, 1#i32, 4097#i32, 8129#i32, 8193#i32,
+    (-4094)#i32, (-62)#i32, 1#i32, 2#i32, (-4094)#i32, (-62)#i32, 1#i32, 2#i32,
+    (-2)#i32, (-1)#i32, 4030#i32, 4094#i32, (-1)#i32, 4031#i32, 4094#i32,
+    4095#i32, (-67)#i32, (-3)#i32, (-2)#i32, (-1)#i32, 4032#i32, 4094#i32,
+    4095#i32, 4096#i32, (-1)#i32, 4095#i32, 8127#i32, 8191#i32, (-4098)#i32,
+    (-66)#i32, (-2)#i32, (-1)#i32, (-4098)#i32, (-66)#i32, (-2)#i32, (-1)#i32,
+    4096#i32, 4097#i32, 8129#i32, 8193#i32, 4096#i32, 8128#i32, 8192#i32,
+    8193#i32, 4095#i32, 4096#i32, 8127#i32, 8191#i32, 4096#i32, 8128#i32,
+    8191#i32, 8192#i32, 4096#i32, 8192#i32, 12224#i32, 12288#i32, 4096#i32,
+    8192#i32, 12224#i32, 12288#i32, (-4095)#i32, (-4094)#i32, (-63)#i32, 1#i32,
+    (-4095)#i32, (-4094)#i32, (-63)#i32, 1#i32, (-8191)#i32, (-4095)#i32,
+    (-63)#i32, 1#i32, (-8191)#i32, (-4095)#i32, (-63)#i32, 1#i32, (-4098)#i32,
+    (-4097)#i32, (-65)#i32, (-1)#i32, (-4098)#i32, (-4097)#i32, (-65)#i32,
+    (-1)#i32, (-8193)#i32, (-4097)#i32, (-65)#i32, (-1)#i32, (-8193)#i32,
+    (-4097)#i32, (-65)#i32, (-1)#i32, (-4030)#i32, 1#i32, 2#i32, 66#i32,
+    (-4031)#i32, 1#i32, 65#i32, 66#i32, (-4031)#i32, 1#i32, 65#i32, 66#i32,
+    (-4093)#i32, 1#i32, 2#i32, 3#i32, (-4032)#i32, 64#i32, 65#i32, 66#i32,
+    (-4032)#i32, 64#i32, 65#i32, 66#i32, (-3967)#i32, 1#i32, 65#i32, 129#i32,
+    (-4032)#i32, 64#i32, 65#i32, 129#i32, (-4032)#i32, 64#i32, 65#i32, 129#i32,
+    (-4094)#i32, (-62)#i32, 1#i32, 2#i32, (-4094)#i32, (-62)#i32, 1#i32, 2#i32,
+    (-4158)#i32, (-63)#i32, (-62)#i32, 1#i32, (-4034)#i32, (-2)#i32, (-1)#i32,
+    62#i32, (-4033)#i32, (-1)#i32, 62#i32, 63#i32, (-4033)#i32, (-1)#i32,
+    62#i32, 63#i32, (-4099)#i32, (-3)#i32, (-2)#i32, (-1)#i32, (-4032)#i32,
+    62#i32, 63#i32, 64#i32, (-4032)#i32, 62#i32, 63#i32, 64#i32, (-3969)#i32,
+    (-1)#i32, 63#i32, 127#i32, (-4032)#i32, 63#i32, 64#i32, 127#i32,
+    (-4032)#i32, 63#i32, 64#i32, 127#i32, (-4098)#i32, (-66)#i32, (-2)#i32,
+    (-1)#i32, (-4098)#i32, (-66)#i32, (-2)#i32, (-1)#i32, (-4162)#i32,
+    (-66)#i32, (-65)#i32, (-1)#i32, (-3967)#i32, 64#i32, 65#i32, 129#i32,
+    (-3968)#i32, 64#i32, 128#i32, 129#i32, (-3968)#i32, 64#i32, 128#i32,
+    129#i32, (-3969)#i32, 63#i32, 64#i32, 127#i32, (-3968)#i32, 64#i32,
+    127#i32, 128#i32, (-3968)#i32, 64#i32, 127#i32, 128#i32, (-3904)#i32,
+    64#i32, 128#i32, 192#i32, (-3904)#i32, 64#i32, 128#i32, 192#i32,
+    (-4095)#i32, (-63)#i32, (-62)#i32, 1#i32, (-4095)#i32, (-63)#i32,
+    (-62)#i32, 1#i32, (-4158)#i32, (-64)#i32, (-63)#i32, (-62)#i32,
+    (-4095)#i32, (-127)#i32, (-63)#i32, 1#i32, (-4095)#i32, (-127)#i32,
+    (-63)#i32, 1#i32, (-4097)#i32, (-66)#i32, (-65)#i32, (-1)#i32, (-4097)#i32,
+    (-66)#i32, (-65)#i32, (-1)#i32, (-4162)#i32, (-66)#i32, (-65)#i32,
+    (-64)#i32, (-4097)#i32, (-129)#i32, (-65)#i32, (-1)#i32, (-4097)#i32,
+    (-129)#i32, (-65)#i32, (-1)#i32, (-4159)#i32, (-127)#i32, (-64)#i32,
+    (-63)#i32, (-4159)#i32, (-127)#i32, (-64)#i32, (-63)#i32, (-4161)#i32,
+    (-129)#i32, (-65)#i32, (-64)#i32, (-4161)#i32, (-129)#i32, (-65)#i32,
+    (-64)#i32, (-4223)#i32, (-128)#i32, (-127)#i32, (-64)#i32, (-4225)#i32,
+    (-129)#i32, (-128)#i32, (-64)#i32
+    ]
 
 /-- [u2rs::reducer::R]
     Source: 'src/reducer.rs', lines 7:0-7:18 -/
@@ -8071,7 +9239,7 @@ def reducer.Reducer.reducible
   reducer.Reducer.reducible_loop1 self2 n limit 0#usize cur 0#i32
 
 /-- [u2rs::search::widen1]:
-    Source: 'src/search.rs', lines 9:0-11:1 -/
+    Source: 'src/search.rs', lines 10:0-12:1 -/
 def search.widen1
   (lo : Std.I32) (hi : Std.I32) (c : Std.I32) :
   Result (Std.I32 × Std.I32)
@@ -8084,7 +9252,7 @@ def search.widen1
   else ok (i, hi)
 
 /-- [u2rs::search::{impl core::clone::Clone for u2rs::search::Ob}::clone]:
-    Source: 'src/search.rs', lines 14:9-14:14
+    Source: 'src/search.rs', lines 15:9-15:14
     Visibility: public -/
 def search.Ob.Insts.CoreCloneClone.clone
   (self : search.Ob) : Result search.Ob := do
@@ -8095,14 +9263,14 @@ def search.Ob.Insts.CoreCloneClone.clone
   ok { cnt := i, c1 := a, cm := a1, site := a2 }
 
 /-- Trait implementation: [u2rs::search::{impl core::clone::Clone for u2rs::search::Ob}]
-    Source: 'src/search.rs', lines 14:9-14:14 -/
+    Source: 'src/search.rs', lines 15:9-15:14 -/
 @[reducible]
 def search.Ob.Insts.CoreCloneClone : core.clone.Clone search.Ob := {
   clone := search.Ob.Insts.CoreCloneClone.clone
 }
 
 /-- [u2rs::search::{u2rs::search::Ob}::new]:
-    Source: 'src/search.rs', lines 23:4-25:5
+    Source: 'src/search.rs', lines 24:4-26:5
     Visibility: public -/
 def search.Ob.new : Result search.Ob := do
   let a := Array.repeat 3#usize 0#i32
@@ -8111,7 +9279,7 @@ def search.Ob.new : Result search.Ob := do
   ok { cnt := 0#usize, c1 := a, cm := a1, site := a2 }
 
 /-- [u2rs::search::ob_masks]: loop body 0:
-    Source: 'src/search.rs', lines 34:4-40:5
+    Source: 'src/search.rs', lines 35:4-41:5
     Visibility: public -/
 @[rust_loop_body]
 def search.ob_masks_loop.body
@@ -8146,7 +9314,7 @@ def search.ob_masks_loop.body
   else ok (done a1)
 
 /-- [u2rs::search::ob_masks]: loop 0:
-    Source: 'src/search.rs', lines 34:4-40:5
+    Source: 'src/search.rs', lines 35:4-41:5
     Visibility: public -/
 @[rust_loop]
 def search.ob_masks_loop
@@ -8159,7 +9327,7 @@ def search.ob_masks_loop
     (a, u)
 
 /-- [u2rs::search::ob_masks]:
-    Source: 'src/search.rs', lines 29:0-41:1
+    Source: 'src/search.rs', lines 30:0-42:1
     Visibility: public -/
 def search.ob_masks (ob : search.Ob) : Result search.Ob := do
   let a := Array.repeat 3#usize 0#u64
@@ -8171,7 +9339,7 @@ def search.ob_masks (ob : search.Ob) : Result search.Ob := do
   ok { ob with c1 := (Array.make 3#usize [ i, i1, i2 ]), cm := a1 }
 
 /-- [u2rs::search::{impl core::clone::Clone for u2rs::search::Stats}::clone]:
-    Source: 'src/search.rs', lines 44:9-44:14
+    Source: 'src/search.rs', lines 45:9-45:14
     Visibility: public -/
 def search.Stats.Insts.CoreCloneClone.clone
   (self : search.Stats) : Result search.Stats := do
@@ -8226,14 +9394,14 @@ def search.Stats.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [u2rs::search::{impl core::clone::Clone for u2rs::search::Stats}]
-    Source: 'src/search.rs', lines 44:9-44:14 -/
+    Source: 'src/search.rs', lines 45:9-45:14 -/
 @[reducible]
 def search.Stats.Insts.CoreCloneClone : core.clone.Clone search.Stats := {
   clone := search.Stats.Insts.CoreCloneClone.clone
 }
 
 /-- [u2rs::search::{u2rs::search::Stats}::new]:
-    Source: 'src/search.rs', lines 71:4-77:5
+    Source: 'src/search.rs', lines 72:4-78:5
     Visibility: public -/
 def search.Stats.new : Result search.Stats := do
   let a := Array.repeat 5#usize 0#u64
@@ -8265,7 +9433,7 @@ def search.Stats.new : Result search.Stats := do
     }
 
 /-- [u2rs::search::{u2rs::search::Stats}::add]: loop body 1:
-    Source: 'src/search.rs', lines 104:12-107:13
+    Source: 'src/search.rs', lines 105:12-108:13
     Visibility: public -/
 @[rust_loop_body]
 def search.Stats.add_loop0_loop0.body
@@ -8289,7 +9457,7 @@ def search.Stats.add_loop0_loop0.body
   else ok (done a1)
 
 /-- [u2rs::search::{u2rs::search::Stats}::add]: loop 1:
-    Source: 'src/search.rs', lines 104:12-107:13
+    Source: 'src/search.rs', lines 105:12-108:13
     Visibility: public -/
 @[rust_loop]
 def search.Stats.add_loop0_loop0
@@ -8303,7 +9471,7 @@ def search.Stats.add_loop0_loop0
     (a, q)
 
 /-- [u2rs::search::{u2rs::search::Stats}::add]: loop body 0:
-    Source: 'src/search.rs', lines 102:8-109:9
+    Source: 'src/search.rs', lines 103:8-110:9
     Visibility: public -/
 @[rust_loop_body]
 def search.Stats.add_loop0.body
@@ -8320,7 +9488,7 @@ def search.Stats.add_loop0.body
   else ok (done a1)
 
 /-- [u2rs::search::{u2rs::search::Stats}::add]: loop 0:
-    Source: 'src/search.rs', lines 102:8-109:9
+    Source: 'src/search.rs', lines 103:8-110:9
     Visibility: public -/
 @[rust_loop]
 def search.Stats.add_loop0
@@ -8333,7 +9501,7 @@ def search.Stats.add_loop0
     (a, r)
 
 /-- [u2rs::search::{u2rs::search::Stats}::add]:
-    Source: 'src/search.rs', lines 79:4-110:5
+    Source: 'src/search.rs', lines 80:4-111:5
     Visibility: public -/
 def search.Stats.add
   (self : search.Stats) (o : search.Stats) : Result search.Stats := do
@@ -8386,14 +9554,14 @@ def search.Stats.add
     }
 
 /-- Trait implementation: [u2rs::search::{impl core::marker::Copy for u2rs::search::XE}]
-    Source: 'src/search.rs', lines 117:16-117:20 -/
+    Source: 'src/search.rs', lines 118:16-118:20 -/
 @[reducible]
 def search.XE.Insts.CoreMarkerCopy : core.marker.Copy search.XE := {
   cloneInst := search.XE.Insts.CoreCloneClone
 }
 
 /-- [u2rs::search::nonmono]:
-    Source: 'src/search.rs', lines 218:0-220:1 -/
+    Source: 'src/search.rs', lines 221:0-223:1 -/
 def search.nonmono (m : Std.I32) : Result Bool := do
   let i ← m >>> 1#i32
   let i1 ← lift (m &&& i)
@@ -8401,7 +9569,7 @@ def search.nonmono (m : Std.I32) : Result Bool := do
   ok (i2 != 0#i32)
 
 /-- [u2rs::search::{u2rs::search::Search}::new]: loop body 0:
-    Source: 'src/search.rs', lines 228:8-237:9
+    Source: 'src/search.rs', lines 231:8-240:9
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.new_loop.body
@@ -8437,7 +9605,7 @@ def search.Search.new_loop.body
         do
         let i5 ← core.num.I32.abs y
         if i5 <= 27#i32
-        then ok (z <= 24#i32)
+        then ok (z <= 26#i32)
         else ok false
       else ok false
     let i5 ← if lexgt
@@ -8464,7 +9632,7 @@ def search.Search.new_loop.body
   else ok (done (allowed, cinf))
 
 /-- [u2rs::search::{u2rs::search::Search}::new]: loop 0:
-    Source: 'src/search.rs', lines 228:8-237:9
+    Source: 'src/search.rs', lines 231:8-240:9
     Visibility: public -/
 @[rust_loop]
 def search.Search.new_loop
@@ -8478,7 +9646,7 @@ def search.Search.new_loop
     (allowed, cinf, p)
 
 /-- [u2rs::search::{u2rs::search::Search}::new]:
-    Source: 'src/search.rs', lines 224:4-296:5
+    Source: 'src/search.rs', lines 227:4-300:5
     Visibility: public -/
 def search.Search.new (c : cfg.Cfg) : Result search.Search := do
   let i ← cfg.NS
@@ -8487,6 +9655,7 @@ def search.Search.new (c : cfg.Cfg) : Result search.Search := do
   let (allowed1, cinf1) ← search.Search.new_loop i allowed cinf 0#usize
   let c1 ← cfg.Cfg.Insts.CoreCloneClone.clone c
   let v ← alloc.vec.from_elem_global core.clone.CloneU8 0#u8 i
+  let v1 ← alloc.vec.from_elem_global core.clone.CloneU16 0#u16 i
   let a := Array.repeat 122#usize 0#i32
   let a1 := Array.repeat 122#usize 0#i32
   let a2 := Array.repeat 3#usize 0#i32
@@ -8494,15 +9663,15 @@ def search.Search.new (c : cfg.Cfg) : Result search.Search := do
   let a4 := Array.repeat 3#usize 0#i32
   let o ← search.Ob.new
   let i1 ← cfg.PW
-  let v1 ← alloc.vec.from_elem_global search.Ob.Insts.CoreCloneClone o i1
+  let v2 ← alloc.vec.from_elem_global search.Ob.Insts.CoreCloneClone o i1
   let a5 := Array.repeat 224#usize 0#i32
   let i2 ← search.XN
-  let v2 ←
+  let v3 ←
     alloc.vec.from_elem_global (core.clone.CloneArray 224#usize
       core.clone.CloneI32) a5 i2
   let a6 := Array.repeat 58#usize 0#usize
   let a7 := Array.repeat 224#usize 0#i32
-  let v3 ←
+  let v4 ←
     alloc.vec.from_elem_global (core.clone.CloneArray 224#usize
       core.clone.CloneI32) a7 i2
   let a8 := Array.repeat 58#usize 0#usize
@@ -8540,6 +9709,7 @@ def search.Search.new (c : cfg.Cfg) : Result search.Search := do
       allowed := allowed1,
       occ := v,
       cinf := cinf1,
+      cobl := v1,
       pb := a,
       lb := a1,
       nh := 0#i32,
@@ -8547,11 +9717,11 @@ def search.Search.new (c : cfg.Cfg) : Result search.Search := do
       cnt := a2,
       fa := a3,
       la := a4,
-      obs := v1,
+      obs := v2,
       nobs := 0#usize,
-      pend := v2,
+      pend := v3,
       npend := a6,
-      ws := v3,
+      ws := v4,
       nwit := a8,
       tour_giveup := 0#u64,
       st := s,
@@ -8596,7 +9766,7 @@ def search.Search.new (c : cfg.Cfg) : Result search.Search := do
     }
 
 /-- [u2rs::search::{u2rs::search::Search}::pp]:
-    Source: 'src/search.rs', lines 299:4-301:5
+    Source: 'src/search.rs', lines 303:4-305:5
     Visibility: public -/
 def search.Search.pp
   (self : search.Search) (k : Std.I32) : Result Std.I32 := do
@@ -8606,7 +9776,7 @@ def search.Search.pp
   Array.index_usize self.pb i2
 
 /-- [u2rs::search::{u2rs::search::Search}::occupied]:
-    Source: 'src/search.rs', lines 307:4-309:5 -/
+    Source: 'src/search.rs', lines 311:4-313:5 -/
 def search.Search.occupied
   (self : search.Search) (p : Std.I32) : Result Bool := do
   let i ← lift (IScalar.hcast .Usize p)
@@ -8616,7 +9786,7 @@ def search.Search.occupied
   ok (i1 != 0#u8)
 
 /-- [u2rs::search::{u2rs::search::Search}::is_allowed]:
-    Source: 'src/search.rs', lines 311:4-313:5 -/
+    Source: 'src/search.rs', lines 315:4-317:5 -/
 def search.Search.is_allowed
   (self : search.Search) (p : Std.I32) : Result Bool := do
   let i ← lift (IScalar.hcast .Usize p)
@@ -8626,7 +9796,7 @@ def search.Search.is_allowed
   ok (i1 != 0#u8)
 
 /-- [u2rs::search::{u2rs::search::Search}::owed]: loop body 0:
-    Source: 'src/search.rs', lines 323:8-344:9
+    Source: 'src/search.rs', lines 327:8-348:9
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.owed_loop.body
@@ -8714,7 +9884,7 @@ def search.Search.owed_loop.body
   else ok (done t)
 
 /-- [u2rs::search::{u2rs::search::Search}::owed]: loop 0:
-    Source: 'src/search.rs', lines 323:8-344:9
+    Source: 'src/search.rs', lines 327:8-348:9
     Visibility: public -/
 @[rust_loop]
 def search.Search.owed_loop
@@ -8728,7 +9898,7 @@ def search.Search.owed_loop
     (t, p)
 
 /-- [u2rs::search::{u2rs::search::Search}::owed]:
-    Source: 'src/search.rs', lines 318:4-346:5
+    Source: 'src/search.rs', lines 322:4-350:5
     Visibility: public -/
 def search.Search.owed
   (self : search.Search) (a : Std.Usize) : Result Std.I32 := do
@@ -8741,7 +9911,7 @@ def search.Search.owed
   search.Search.owed_loop self.c self.zr4 self.crs self.badl a 0#i32 mn mx mn
 
 /-- [u2rs::search::{u2rs::search::Search}::plane_step]:
-    Source: 'src/search.rs', lines 349:4-365:5
+    Source: 'src/search.rs', lines 353:4-369:5
     Visibility: public -/
 def search.Search.plane_step
   (self : search.Search) (a : Std.Usize) (d : Std.I32) («from» : Std.I32) :
@@ -8803,7 +9973,7 @@ def search.Search.plane_step
       ok ((smn, smx, sdef, pl), { self with crs := a4, cdef := a5 })
 
 /-- [u2rs::search::{u2rs::search::Search}::plane_undo]:
-    Source: 'src/search.rs', lines 368:4-373:5
+    Source: 'src/search.rs', lines 372:4-377:5
     Visibility: public -/
 def search.Search.plane_undo
   (self : search.Search) (a : Std.Usize) (smn : Std.I32) (smx : Std.I32)
@@ -8822,7 +9992,7 @@ def search.Search.plane_undo
   ok { self with crs := a7, cmn := a4, cmx := a5, cdef := a6 }
 
 /-- [u2rs::search::{u2rs::search::Search}::stair_step]: loop body 0:
-    Source: 'src/search.rs', lines 379:8-383:9
+    Source: 'src/search.rs', lines 383:8-387:9
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.stair_step_loop0.body
@@ -8844,7 +10014,7 @@ def search.Search.stair_step_loop0.body
   else ok (done (self, a, a1))
 
 /-- [u2rs::search::{u2rs::search::Search}::stair_step]: loop 0:
-    Source: 'src/search.rs', lines 379:8-383:9
+    Source: 'src/search.rs', lines 383:8-387:9
     Visibility: public -/
 @[rust_loop]
 def search.Search.stair_step_loop0
@@ -8857,28 +10027,28 @@ def search.Search.stair_step_loop0
     (a, a1, b)
 
 /-- [u2rs::search::{u2rs::search::Search}::stair_step]: loop body 1:
-    Source: 'src/search.rs', lines 386:8-399:9
+    Source: 'src/search.rs', lines 390:8-403:9
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.stair_step_loop1.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (b : Bool) (a14 : Array Std.I32 57#usize)
   (a15 : Array Std.I32 58#usize) (a16 : Array Std.I32 57#usize) (i9 : Std.I32)
-  (i10 : Std.I32) (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (i10 : Std.I32) (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (sd : Std.Usize) (a17 : Std.Usize) (d : Std.I32) («from» : Std.I32)
   (a18 : Array Std.I32 3#usize) (a19 : Array (Array Std.U8 64#usize) 3#usize)
   (a20 : Array (Array Std.I32 3#usize) 2#usize) (a21 : Array Std.I32 3#usize)
@@ -8931,6 +10101,7 @@ def search.Search.stair_step_loop1.body
                   allowed := v,
                   occ := v1,
                   cinf := v2,
+                  cobl := v3,
                   pb := a,
                   lb := a1,
                   nh := i,
@@ -8938,16 +10109,16 @@ def search.Search.stair_step_loop1.body
                   cnt := a2,
                   fa := a3,
                   la := a4,
-                  obs := v3,
+                  obs := v4,
                   nobs := i2,
-                  pend := v4,
+                  pend := v5,
                   npend := a5,
-                  ws := v5,
+                  ws := v6,
                   nwit := a6,
                   tour_giveup := i3,
                   st := s,
                   red := r,
-                  out := v6,
+                  out := v7,
                   hd := i4,
                   tl := i5,
                   tst := a7,
@@ -8969,9 +10140,9 @@ def search.Search.stair_step_loop1.body
                   code := a16,
                   split_depth := i9,
                   replay_len := i10,
-                  replay := v7,
+                  replay := v8,
                   collect_on := b1,
-                  collected := v8,
+                  collected := v9,
                   gw := g,
                   scr := s1
                 } b2
@@ -8987,20 +10158,20 @@ def search.Search.stair_step_loop1.body
   else ok (done (a18, a19, a20, a21))
 
 /-- [u2rs::search::{u2rs::search::Search}::stair_step]: loop 1:
-    Source: 'src/search.rs', lines 386:8-399:9
+    Source: 'src/search.rs', lines 390:8-403:9
     Visibility: public -/
 @[rust_loop]
 def search.Search.stair_step_loop1
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -9009,8 +10180,8 @@ def search.Search.stair_step_loop1
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (sd : Std.Usize) (a20 : Std.Usize) (d : Std.I32) («from» : Std.I32)
   (a21 : Array Std.I32 3#usize) (b2 : Std.Usize) :
   Result ((Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize) 3#usize) ×
@@ -9018,13 +10189,13 @@ def search.Search.stair_step_loop1
   := do
   loop
     (fun (a22, a23, a24, a25, b3) => search.Search.stair_step_loop1.body c v v1
-      v2 a a1 i i1 a2 a3 a4 v3 i2 v4 a5 v5 a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9
-      a10 a12 a13 a16 b a17 a18 a19 i9 i10 v7 b1 v8 g s1 sd a20 d «from» a22
-      a23 a24 a25 b3)
+      v2 v3 a a1 i i1 a2 a3 a4 v4 i2 v5 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8
+      a9 a10 a12 a13 a16 b a17 a18 a19 i9 i10 v8 b1 v9 g s1 sd a20 d «from»
+      a22 a23 a24 a25 b3)
     (a11, a14, a15, a21, b2)
 
 /-- [u2rs::search::{u2rs::search::Search}::stair_step]:
-    Source: 'src/search.rs', lines 376:4-401:5
+    Source: 'src/search.rs', lines 380:4-405:5
     Visibility: public -/
 def search.Search.stair_step
   (self : search.Search) (sd : Std.Usize) (a : Std.Usize) (d : Std.I32)
@@ -9040,8 +10211,8 @@ def search.Search.stair_step
   let a8 := index_mut_back a7
   let (a9, a10, a11, a12) ←
     search.Search.stair_step_loop1 self1.c self1.allowed self1.occ self1.cinf
-      self1.pb self1.lb self1.nh self1.nt self1.cnt self1.fa self1.la 
-      self1.obs self1.nobs self1.pend self1.npend self1.ws self1.nwit
+      self1.cobl self1.pb self1.lb self1.nh self1.nt self1.cnt self1.fa
+      self1.la self1.obs self1.nobs self1.pend self1.npend self1.ws self1.nwit
       self1.tour_giveup self1.st self1.red self1.out self1.hd self1.tl
       self1.tst self1.zr4 self1.rayidx self1.tk self1.crs self1.cmn self1.cmx
       self1.cdef self1.nlo self1.nhi self1.badl a8 self1.aot_l self1.occ_clean
@@ -9052,7 +10223,7 @@ def search.Search.stair_step
     { self1 with cdef := a9, badl := a10, runm := a11 })
 
 /-- [u2rs::search::{u2rs::search::Search}::stair_undo]: loop body 0:
-    Source: 'src/search.rs', lines 406:8-415:9
+    Source: 'src/search.rs', lines 410:8-419:9
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.stair_undo_loop.body
@@ -9090,7 +10261,7 @@ def search.Search.stair_undo_loop.body
   else ok (done self)
 
 /-- [u2rs::search::{u2rs::search::Search}::stair_undo]: loop 0:
-    Source: 'src/search.rs', lines 406:8-415:9
+    Source: 'src/search.rs', lines 410:8-419:9
     Visibility: public -/
 @[rust_loop]
 def search.Search.stair_undo_loop
@@ -9103,7 +10274,7 @@ def search.Search.stair_undo_loop
     (self, b)
 
 /-- [u2rs::search::{u2rs::search::Search}::stair_undo]:
-    Source: 'src/search.rs', lines 404:4-416:5
+    Source: 'src/search.rs', lines 408:4-420:5
     Visibility: public -/
 @[reducible]
 def search.Search.stair_undo
@@ -9114,14 +10285,94 @@ def search.Search.stair_undo
   search.Search.stair_undo_loop self sd a sv 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::face_check]: loop body 1:
-    Source: 'src/search.rs', lines 428:12-439:13
+    Source: 'src/search.rs', lines 432:12-443:13
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.face_check_loop0_loop0.body
   (self : search.Search) (dir : Std.I32) (nx : Std.I32) (a : Std.I32)
   (c : Std.I32) (l : Std.I32) (k : Std.I32) :
   Result (ControlFlow (Std.I32 × Std.I32) (cfg.Cfg × (alloc.vec.Vec Std.U8)
-    × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (Array Std.I32
+    × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec
+    Std.U16) × (Array Std.I32 122#usize) × (Array Std.I32 122#usize) ×
+    Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) × Std.Usize ×
+    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
+    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
+    Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec
+    Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 ×
+    Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize) 3#usize) × (Array
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8
+    64#usize) 3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array
+    Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32
+    58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32 ×
+    (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32))
+    × gw3.Gw × search.Scr × Bool))
+  := do
+  let i ← -. self.nt
+  if k >= i
+  then
+    if k <= self.nh
+    then
+      let q ← search.Search.pp self k
+      let i1 ← cfg.coord a q
+      if i1 != c
+      then
+        ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl,
+          self.pb, self.lb, self.nh, self.nt, self.cnt, self.fa, self.la,
+          self.obs, self.nobs, self.pend, self.npend, self.ws, self.nwit,
+          self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
+          self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn,
+          self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
+          self.aot_l, self.occ_clean, self.dirs, self.pos, self.code,
+          self.split_depth, self.replay_len, self.replay, self.collect_on,
+          self.collected, self.gw, self.scr, false))
+      else
+        let l1 ← l + 1#i32
+        let i2 ← cfg.mdist q nx
+        let i3 ← l1 - i2
+        if i3 >= 4#i32
+        then
+          ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl,
+            self.pb, self.lb, self.nh, self.nt, self.cnt, self.fa, self.la,
+            self.obs, self.nobs, self.pend, self.npend, self.ws, self.nwit,
+            self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
+            self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn,
+            self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
+            self.aot_l, self.occ_clean, self.dirs, self.pos, self.code,
+            self.split_depth, self.replay_len, self.replay, self.collect_on,
+            self.collected, self.gw, self.scr, true))
+        else let k1 ← k - dir
+             ok (cont (l1, k1))
+    else
+      ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl, 
+        self.pb, self.lb, self.nh, self.nt, self.cnt, self.fa, self.la,
+        self.obs, self.nobs, self.pend, self.npend, self.ws, self.nwit,
+        self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
+        self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn, 
+        self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
+        self.aot_l, self.occ_clean, self.dirs, self.pos, self.code,
+        self.split_depth, self.replay_len, self.replay, self.collect_on,
+        self.collected, self.gw, self.scr, false))
+  else
+    ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl, self.pb,
+      self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
+      self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
+      self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
+      self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef, 
+      self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
+      self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
+      self.replay, self.collect_on, self.collected, self.gw, self.scr, false))
+
+/-- [u2rs::search::{u2rs::search::Search}::face_check]: loop 1:
+    Source: 'src/search.rs', lines 432:12-443:13
+    Visibility: public -/
+@[rust_loop]
+def search.Search.face_check_loop0_loop0
+  (self : search.Search) (dir : Std.I32) (nx : Std.I32) (a : Std.I32)
+  (c : Std.I32) (l : Std.I32) (k : Std.I32) :
+  Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
     122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
     (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
@@ -9136,86 +10387,7 @@ def search.Search.face_check_loop0_loop0.body
     3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
     (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
     × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × gw3.Gw × search.Scr
-    × Bool))
-  := do
-  let i ← -. self.nt
-  if k >= i
-  then
-    if k <= self.nh
-    then
-      let q ← search.Search.pp self k
-      let i1 ← cfg.coord a q
-      if i1 != c
-      then
-        ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, 
-          self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
-          self.nobs, self.pend, self.npend, self.ws, self.nwit,
-          self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
-          self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn,
-          self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
-          self.aot_l, self.occ_clean, self.dirs, self.pos, self.code,
-          self.split_depth, self.replay_len, self.replay, self.collect_on,
-          self.collected, self.gw, self.scr, false))
-      else
-        let l1 ← l + 1#i32
-        let i2 ← cfg.mdist q nx
-        let i3 ← l1 - i2
-        if i3 >= 4#i32
-        then
-          ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb,
-            self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
-            self.nobs, self.pend, self.npend, self.ws, self.nwit,
-            self.tour_giveup, self.st, self.red, self.out, self.hd, self.tl,
-            self.tst, self.zr4, self.rayidx, self.tk, self.crs, self.cmn,
-            self.cmx, self.cdef, self.nlo, self.nhi, self.badl, self.runm,
-            self.aot_l, self.occ_clean, self.dirs, self.pos, self.code,
-            self.split_depth, self.replay_len, self.replay, self.collect_on,
-            self.collected, self.gw, self.scr, true))
-        else let k1 ← k - dir
-             ok (cont (l1, k1))
-    else
-      ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, self.lb,
-        self.nh, self.nt, self.cnt, self.fa, self.la, self.obs, self.nobs,
-        self.pend, self.npend, self.ws, self.nwit, self.tour_giveup, 
-        self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
-        self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef,
-        self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
-        self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
-        self.replay, self.collect_on, self.collected, self.gw, self.scr,
-        false))
-  else
-    ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, self.lb,
-      self.nh, self.nt, self.cnt, self.fa, self.la, self.obs, self.nobs,
-      self.pend, self.npend, self.ws, self.nwit, self.tour_giveup, self.st,
-      self.red, self.out, self.hd, self.tl, self.tst, self.zr4, self.rayidx,
-      self.tk, self.crs, self.cmn, self.cmx, self.cdef, self.nlo, self.nhi,
-      self.badl, self.runm, self.aot_l, self.occ_clean, self.dirs, self.pos,
-      self.code, self.split_depth, self.replay_len, self.replay,
-      self.collect_on, self.collected, self.gw, self.scr, false))
-
-/-- [u2rs::search::{u2rs::search::Search}::face_check]: loop 1:
-    Source: 'src/search.rs', lines 428:12-439:13
-    Visibility: public -/
-@[rust_loop]
-def search.Search.face_check_loop0_loop0
-  (self : search.Search) (dir : Std.I32) (nx : Std.I32) (a : Std.I32)
-  (c : Std.I32) (l : Std.I32) (k : Std.I32) :
-  Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
-    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
-    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
-    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
-    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
-    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
-    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
-    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
-    Std.I32)) × gw3.Gw × search.Scr × Bool)
+    × Bool)
   := do
   loop
     (fun (l1, k1) => search.Search.face_check_loop0_loop0.body self dir nx a c
@@ -9223,7 +10395,7 @@ def search.Search.face_check_loop0_loop0
     (l, k)
 
 /-- [u2rs::search::{u2rs::search::Search}::face_check]: loop body 0:
-    Source: 'src/search.rs', lines 423:8-458:5
+    Source: 'src/search.rs', lines 427:8-462:5
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.face_check_loop0.body
@@ -9236,9 +10408,9 @@ def search.Search.face_check_loop0.body
   then
     let c ← cfg.coord a nx
     let k ← kn - dir
-    let (c1, v, v1, v2, a1, a2, i, i1, a3, a4, a5, v3, i2, v4, a6, v5, a7, i3,
-      s, r, v6, i4, i5, a8, i6, i7, i8, a9, a10, a11, a12, a13, a14, a15, a16,
-      a17, b, a18, a19, a20, i9, i10, v7, b1, v8, g, s1, ex) ←
+    let (c1, v, v1, v2, v3, a1, a2, i, i1, a3, a4, a5, v4, i2, v5, a6, v6, a7,
+      i3, s, r, v7, i4, i5, a8, i6, i7, i8, a9, a10, a11, a12, a13, a14, a15,
+      a16, a17, b, a18, a19, a20, i9, i10, v8, b1, v9, g, s1, ex) ←
       search.Search.face_check_loop0_loop0 self dir nx a c 0#i32 k
     if ex
     then
@@ -9254,6 +10426,7 @@ def search.Search.face_check_loop0.body
               allowed := v,
               occ := v1,
               cinf := v2,
+              cobl := v3,
               pb := a1,
               lb := a2,
               nh := i,
@@ -9261,16 +10434,16 @@ def search.Search.face_check_loop0.body
               cnt := a3,
               fa := a4,
               la := a5,
-              obs := v3,
+              obs := v4,
               nobs := i2,
-              pend := v4,
+              pend := v5,
               npend := a6,
-              ws := v5,
+              ws := v6,
               nwit := a7,
               tour_giveup := i3,
               st := s,
               red := r,
-              out := v6,
+              out := v7,
               hd := i4,
               tl := i5,
               tst := a8,
@@ -9292,9 +10465,9 @@ def search.Search.face_check_loop0.body
               code := a20,
               split_depth := i9,
               replay_len := i10,
-              replay := v7,
+              replay := v8,
               collect_on := b1,
-              collected := v8,
+              collected := v9,
               gw := g,
               scr := s1
             }))
@@ -9323,6 +10496,7 @@ def search.Search.face_check_loop0.body
                      allowed := v,
                      occ := v1,
                      cinf := v2,
+                     cobl := v3,
                      pb := a1,
                      lb := a2,
                      nh := i,
@@ -9330,16 +10504,16 @@ def search.Search.face_check_loop0.body
                      cnt := a3,
                      fa := a4,
                      la := a5,
-                     obs := v3,
+                     obs := v4,
                      nobs := i2,
-                     pend := v4,
+                     pend := v5,
                      npend := a6,
-                     ws := v5,
+                     ws := v6,
                      nwit := a7,
                      tour_giveup := i3,
                      st := s,
                      red := r,
-                     out := v6,
+                     out := v7,
                      hd := i4,
                      tl := i5,
                      tst := a8,
@@ -9361,9 +10535,9 @@ def search.Search.face_check_loop0.body
                      code := a20,
                      split_depth := i9,
                      replay_len := i10,
-                     replay := v7,
+                     replay := v8,
                      collect_on := b1,
-                     collected := v8,
+                     collected := v9,
                      gw := g,
                      scr := s1
                    }, true, a22))
@@ -9376,6 +10550,7 @@ def search.Search.face_check_loop0.body
                      allowed := v,
                      occ := v1,
                      cinf := v2,
+                     cobl := v3,
                      pb := a1,
                      lb := a2,
                      nh := i,
@@ -9383,16 +10558,16 @@ def search.Search.face_check_loop0.body
                      cnt := a3,
                      fa := a4,
                      la := a5,
-                     obs := v3,
+                     obs := v4,
                      nobs := i2,
-                     pend := v4,
+                     pend := v5,
                      npend := a6,
-                     ws := v5,
+                     ws := v6,
                      nwit := a7,
                      tour_giveup := i3,
                      st := s,
                      red := r,
-                     out := v6,
+                     out := v7,
                      hd := i4,
                      tl := i5,
                      tst := a8,
@@ -9414,9 +10589,9 @@ def search.Search.face_check_loop0.body
                      code := a20,
                      split_depth := i9,
                      replay_len := i10,
-                     replay := v7,
+                     replay := v8,
                      collect_on := b1,
-                     collected := v8,
+                     collected := v9,
                      gw := g,
                      scr := s1
                    }, true, a21))
@@ -9435,6 +10610,7 @@ def search.Search.face_check_loop0.body
                      allowed := v,
                      occ := v1,
                      cinf := v2,
+                     cobl := v3,
                      pb := a1,
                      lb := a2,
                      nh := i,
@@ -9442,16 +10618,16 @@ def search.Search.face_check_loop0.body
                      cnt := a3,
                      fa := a4,
                      la := a5,
-                     obs := v3,
+                     obs := v4,
                      nobs := i2,
-                     pend := v4,
+                     pend := v5,
                      npend := a6,
-                     ws := v5,
+                     ws := v6,
                      nwit := a7,
                      tour_giveup := i3,
                      st := s,
                      red := r,
-                     out := v6,
+                     out := v7,
                      hd := i4,
                      tl := i5,
                      tst := a8,
@@ -9473,9 +10649,9 @@ def search.Search.face_check_loop0.body
                      code := a20,
                      split_depth := i9,
                      replay_len := i10,
-                     replay := v7,
+                     replay := v8,
                      collect_on := b1,
-                     collected := v8,
+                     collected := v9,
                      gw := g,
                      scr := s1
                    }, true, a22))
@@ -9487,6 +10663,7 @@ def search.Search.face_check_loop0.body
                      allowed := v,
                      occ := v1,
                      cinf := v2,
+                     cobl := v3,
                      pb := a1,
                      lb := a2,
                      nh := i,
@@ -9494,16 +10671,16 @@ def search.Search.face_check_loop0.body
                      cnt := a3,
                      fa := a4,
                      la := a5,
-                     obs := v3,
+                     obs := v4,
                      nobs := i2,
-                     pend := v4,
+                     pend := v5,
                      npend := a6,
-                     ws := v5,
+                     ws := v6,
                      nwit := a7,
                      tour_giveup := i3,
                      st := s,
                      red := r,
-                     out := v6,
+                     out := v7,
                      hd := i4,
                      tl := i5,
                      tst := a8,
@@ -9525,9 +10702,9 @@ def search.Search.face_check_loop0.body
                      code := a20,
                      split_depth := i9,
                      replay_len := i10,
-                     replay := v7,
+                     replay := v8,
                      collect_on := b1,
-                     collected := v8,
+                     collected := v9,
                      gw := g,
                      scr := s1
                    }, changed, a21))
@@ -9539,6 +10716,7 @@ def search.Search.face_check_loop0.body
                  allowed := v,
                  occ := v1,
                  cinf := v2,
+                 cobl := v3,
                  pb := a1,
                  lb := a2,
                  nh := i,
@@ -9546,16 +10724,16 @@ def search.Search.face_check_loop0.body
                  cnt := a3,
                  fa := a4,
                  la := a5,
-                 obs := v3,
+                 obs := v4,
                  nobs := i2,
-                 pend := v4,
+                 pend := v5,
                  npend := a6,
-                 ws := v5,
+                 ws := v6,
                  nwit := a7,
                  tour_giveup := i3,
                  st := s,
                  red := r,
-                 out := v6,
+                 out := v7,
                  hd := i4,
                  tl := i5,
                  tst := a8,
@@ -9577,9 +10755,9 @@ def search.Search.face_check_loop0.body
                  code := a20,
                  split_depth := i9,
                  replay_len := i10,
-                 replay := v7,
+                 replay := v8,
                  collect_on := b1,
-                 collected := v8,
+                 collected := v9,
                  gw := g,
                  scr := s1
                }, changed, a21))
@@ -9608,6 +10786,7 @@ def search.Search.face_check_loop0.body
                    allowed := v,
                    occ := v1,
                    cinf := v2,
+                   cobl := v3,
                    pb := a1,
                    lb := a2,
                    nh := i,
@@ -9615,16 +10794,16 @@ def search.Search.face_check_loop0.body
                    cnt := a3,
                    fa := a4,
                    la := a5,
-                   obs := v3,
+                   obs := v4,
                    nobs := i2,
-                   pend := v4,
+                   pend := v5,
                    npend := a6,
-                   ws := v5,
+                   ws := v6,
                    nwit := a7,
                    tour_giveup := i3,
                    st := s,
                    red := r,
-                   out := v6,
+                   out := v7,
                    hd := i4,
                    tl := i5,
                    tst := a8,
@@ -9646,9 +10825,9 @@ def search.Search.face_check_loop0.body
                    code := a20,
                    split_depth := i9,
                    replay_len := i10,
-                   replay := v7,
+                   replay := v8,
                    collect_on := b1,
-                   collected := v8,
+                   collected := v9,
                    gw := g,
                    scr := s1
                  }, true, a22))
@@ -9661,6 +10840,7 @@ def search.Search.face_check_loop0.body
                    allowed := v,
                    occ := v1,
                    cinf := v2,
+                   cobl := v3,
                    pb := a1,
                    lb := a2,
                    nh := i,
@@ -9668,16 +10848,16 @@ def search.Search.face_check_loop0.body
                    cnt := a3,
                    fa := a4,
                    la := a5,
-                   obs := v3,
+                   obs := v4,
                    nobs := i2,
-                   pend := v4,
+                   pend := v5,
                    npend := a6,
-                   ws := v5,
+                   ws := v6,
                    nwit := a7,
                    tour_giveup := i3,
                    st := s,
                    red := r,
-                   out := v6,
+                   out := v7,
                    hd := i4,
                    tl := i5,
                    tst := a8,
@@ -9699,9 +10879,9 @@ def search.Search.face_check_loop0.body
                    code := a20,
                    split_depth := i9,
                    replay_len := i10,
-                   replay := v7,
+                   replay := v8,
                    collect_on := b1,
-                   collected := v8,
+                   collected := v9,
                    gw := g,
                    scr := s1
                  }, true, a21))
@@ -9720,6 +10900,7 @@ def search.Search.face_check_loop0.body
                    allowed := v,
                    occ := v1,
                    cinf := v2,
+                   cobl := v3,
                    pb := a1,
                    lb := a2,
                    nh := i,
@@ -9727,16 +10908,16 @@ def search.Search.face_check_loop0.body
                    cnt := a3,
                    fa := a4,
                    la := a5,
-                   obs := v3,
+                   obs := v4,
                    nobs := i2,
-                   pend := v4,
+                   pend := v5,
                    npend := a6,
-                   ws := v5,
+                   ws := v6,
                    nwit := a7,
                    tour_giveup := i3,
                    st := s,
                    red := r,
-                   out := v6,
+                   out := v7,
                    hd := i4,
                    tl := i5,
                    tst := a8,
@@ -9758,9 +10939,9 @@ def search.Search.face_check_loop0.body
                    code := a20,
                    split_depth := i9,
                    replay_len := i10,
-                   replay := v7,
+                   replay := v8,
                    collect_on := b1,
-                   collected := v8,
+                   collected := v9,
                    gw := g,
                    scr := s1
                  }, true, a22))
@@ -9772,6 +10953,7 @@ def search.Search.face_check_loop0.body
                    allowed := v,
                    occ := v1,
                    cinf := v2,
+                   cobl := v3,
                    pb := a1,
                    lb := a2,
                    nh := i,
@@ -9779,16 +10961,16 @@ def search.Search.face_check_loop0.body
                    cnt := a3,
                    fa := a4,
                    la := a5,
-                   obs := v3,
+                   obs := v4,
                    nobs := i2,
-                   pend := v4,
+                   pend := v5,
                    npend := a6,
-                   ws := v5,
+                   ws := v6,
                    nwit := a7,
                    tour_giveup := i3,
                    st := s,
                    red := r,
-                   out := v6,
+                   out := v7,
                    hd := i4,
                    tl := i5,
                    tst := a8,
@@ -9810,9 +10992,9 @@ def search.Search.face_check_loop0.body
                    code := a20,
                    split_depth := i9,
                    replay_len := i10,
-                   replay := v7,
+                   replay := v8,
                    collect_on := b1,
-                   collected := v8,
+                   collected := v9,
                    gw := g,
                    scr := s1
                  }, changed, a21))
@@ -9824,6 +11006,7 @@ def search.Search.face_check_loop0.body
                allowed := v,
                occ := v1,
                cinf := v2,
+               cobl := v3,
                pb := a1,
                lb := a2,
                nh := i,
@@ -9831,16 +11014,16 @@ def search.Search.face_check_loop0.body
                cnt := a3,
                fa := a4,
                la := a5,
-               obs := v3,
+               obs := v4,
                nobs := i2,
-               pend := v4,
+               pend := v5,
                npend := a6,
-               ws := v5,
+               ws := v6,
                nwit := a7,
                tour_giveup := i3,
                st := s,
                red := r,
-               out := v6,
+               out := v7,
                hd := i4,
                tl := i5,
                tst := a8,
@@ -9862,9 +11045,9 @@ def search.Search.face_check_loop0.body
                code := a20,
                split_depth := i9,
                replay_len := i10,
-               replay := v7,
+               replay := v8,
                collect_on := b1,
-               collected := v8,
+               collected := v9,
                gw := g,
                scr := s1
              }, changed, a21))
@@ -9876,6 +11059,7 @@ def search.Search.face_check_loop0.body
            allowed := v,
            occ := v1,
            cinf := v2,
+           cobl := v3,
            pb := a1,
            lb := a2,
            nh := i,
@@ -9883,16 +11067,16 @@ def search.Search.face_check_loop0.body
            cnt := a3,
            fa := a4,
            la := a5,
-           obs := v3,
+           obs := v4,
            nobs := i2,
-           pend := v4,
+           pend := v5,
            npend := a6,
-           ws := v5,
+           ws := v6,
            nwit := a7,
            tour_giveup := i3,
            st := s,
            red := r,
-           out := v6,
+           out := v7,
            hd := i4,
            tl := i5,
            tst := a8,
@@ -9914,16 +11098,16 @@ def search.Search.face_check_loop0.body
            code := a20,
            split_depth := i9,
            replay_len := i10,
-           replay := v7,
+           replay := v8,
            collect_on := b1,
-           collected := v8,
+           collected := v9,
            gw := g,
            scr := s1
          }, changed, a21))
   else ok (done (true, changed, self))
 
 /-- [u2rs::search::{u2rs::search::Search}::face_check]: loop 0:
-    Source: 'src/search.rs', lines 423:8-458:5
+    Source: 'src/search.rs', lines 427:8-462:5
     Visibility: public -/
 @[rust_loop]
 def search.Search.face_check_loop0
@@ -9937,7 +11121,7 @@ def search.Search.face_check_loop0
     (self, changed, a)
 
 /-- [u2rs::search::{u2rs::search::Search}::face_check]:
-    Source: 'src/search.rs', lines 419:4-458:5
+    Source: 'src/search.rs', lines 423:4-462:5
     Visibility: public -/
 def search.Search.face_check
   (self : search.Search) (kn : Std.I32) (dir : Std.I32) :
@@ -9949,19 +11133,19 @@ def search.Search.face_check
   ok ((b, b1), self1)
 
 /-- [u2rs::search::{u2rs::search::Search}::curtain2]: loop body 0:
-    Source: 'src/search.rs', lines 466:8-486:5 -/
+    Source: 'src/search.rs', lines 470:8-490:5 -/
 @[rust_loop_body]
 def search.Search.curtain2_loop.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
   (a4 : Array Std.I32 3#usize) (i2 : Std.Usize)
-  (v3 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
   (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v5 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -9970,10 +11154,10 @@ def search.Search.curtain2_loop.body
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v6 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v7 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (i11 : Std.I32) (back : Std.I32) (oi : Std.Usize)
-  (v8 : alloc.vec.Vec search.Ob) (k : Std.I32) :
+  (v9 : alloc.vec.Vec search.Ob) (k : Std.I32) :
   Result (ControlFlow ((alloc.vec.Vec search.Ob) × Std.I32) (Std.I32 ×
     (alloc.vec.Vec search.Ob)))
   := do
@@ -9987,6 +11171,7 @@ def search.Search.curtain2_loop.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -9994,16 +11179,16 @@ def search.Search.curtain2_loop.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v8,
+          obs := v9,
           nobs := i2,
-          pend := v3,
+          pend := v4,
           npend := a5,
-          ws := v4,
+          ws := v5,
           nwit := a6,
           tour_giveup := i3,
           st := s,
           red := r,
-          out := v5,
+          out := v6,
           hd := i4,
           tl := i5,
           tst := a7,
@@ -10025,9 +11210,9 @@ def search.Search.curtain2_loop.body
           code := a19,
           split_depth := i9,
           replay_len := i10,
-          replay := v6,
+          replay := v7,
           collect_on := b1,
-          collected := v7,
+          collected := v8,
           gw := g,
           scr := s1
         } k
@@ -10039,6 +11224,7 @@ def search.Search.curtain2_loop.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -10046,16 +11232,16 @@ def search.Search.curtain2_loop.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v8,
+          obs := v9,
           nobs := i2,
-          pend := v3,
+          pend := v4,
           npend := a5,
-          ws := v4,
+          ws := v5,
           nwit := a6,
           tour_giveup := i3,
           st := s,
           red := r,
-          out := v5,
+          out := v6,
           hd := i4,
           tl := i5,
           tst := a7,
@@ -10077,14 +11263,14 @@ def search.Search.curtain2_loop.body
           code := a19,
           split_depth := i9,
           replay_len := i10,
-          replay := v6,
+          replay := v7,
           collect_on := b1,
-          collected := v7,
+          collected := v8,
           gw := g,
           scr := s1
         } s2
     if b2
-    then ok (done (1#i32, v8))
+    then ok (done (1#i32, v9))
     else
       let b3 ←
         search.Search.is_allowed
@@ -10093,6 +11279,7 @@ def search.Search.curtain2_loop.body
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
             nh := i,
@@ -10100,16 +11287,16 @@ def search.Search.curtain2_loop.body
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v8,
+            obs := v9,
             nobs := i2,
-            pend := v3,
+            pend := v4,
             npend := a5,
-            ws := v4,
+            ws := v5,
             nwit := a6,
             tour_giveup := i3,
             st := s,
             red := r,
-            out := v5,
+            out := v6,
             hd := i4,
             tl := i5,
             tst := a7,
@@ -10131,62 +11318,118 @@ def search.Search.curtain2_loop.body
             code := a19,
             split_depth := i9,
             replay_len := i10,
-            replay := v6,
+            replay := v7,
             collect_on := b1,
-            collected := v7,
+            collected := v8,
             gw := g,
             scr := s1
           } s2
-      let v9 ←
+      let v10 ←
         if b3
         then
           do
           let o ←
             alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-              search.Ob) v8 oi
+              search.Ob) v9 oi
           let (o1, index_mut_back) ←
             alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-              search.Ob) v8 oi
+              search.Ob) v9 oi
           let a20 ← Array.update o1.site o.cnt s2
           let i14 ← o.cnt + 1#usize
-          let v10 := index_mut_back { o1 with site := a20 }
+          let v11 := index_mut_back { o1 with site := a20 }
           let (o2, index_mut_back1) ←
             alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-              search.Ob) v10 oi
+              search.Ob) v11 oi
           ok (index_mut_back1 { o2 with cnt := i14 })
-        else ok v8
+        else ok v9
       let k1 ← k + 1#i32
-      ok (cont (v9, k1))
+      ok (cont (v10, k1))
   else
     let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v8
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v9
         oi
-    let v9 ←
+    let v10 ←
       if o.cnt > 0#usize
       then
         do
         let (o1, index_mut_back) ←
           alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-            search.Ob) v8 oi
+            search.Ob) v9 oi
         let o2 ← search.ob_masks o1
         ok (index_mut_back o2)
-      else ok v8
+      else ok v9
     let o1 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v9
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v10
         oi
     if o1.cnt > 0#usize
-    then ok (done (0#i32, v9))
-    else ok (done ((-1)#i32, v9))
+    then ok (done (0#i32, v10))
+    else ok (done ((-1)#i32, v10))
 
 /-- [u2rs::search::{u2rs::search::Search}::curtain2]: loop 0:
-    Source: 'src/search.rs', lines 466:8-486:5 -/
+    Source: 'src/search.rs', lines 470:8-490:5 -/
 @[rust_loop]
 def search.Search.curtain2_loop
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
+  (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
+  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
+  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
+  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
+  (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (i11 : Std.I32) (back : Std.I32) (oi : Std.Usize) (k : Std.I32) :
+  Result (Std.I32 × (alloc.vec.Vec search.Ob))
+  := do
+  loop
+    (fun (v10, k1) => search.Search.curtain2_loop.body c v v1 v2 v3 a a1 i i1
+      a2 a3 a4 i2 v5 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b a17 a18 a19 i9 i10 v8 b1 v9 g s1 i11 back oi v10 k1)
+    (v4, k)
+
+/-- [u2rs::search::{u2rs::search::Search}::curtain2]:
+    Source: 'src/search.rs', lines 467:4-490:5 -/
+def search.Search.curtain2
+  (self : search.Search) (j : Std.I32) (i : Std.I32) (back : Std.I32)
+  (oi : Std.Usize) :
+  Result (Std.I32 × search.Search)
+  := do
+  let (o, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice search.Ob)
+      self.obs oi
+  let k ← j + 2#i32
+  let v := index_mut_back { o with cnt := 0#usize }
+  let (i1, v1) ←
+    search.Search.curtain2_loop self.c self.allowed self.occ self.cinf
+      self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa self.la v
+      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
+      self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
+      self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi 
+      self.badl self.runm self.aot_l self.occ_clean self.dirs self.pos
+      self.code self.split_depth self.replay_len self.replay self.collect_on
+      self.collected self.gw self.scr i back oi k
+  ok (i1, { self with obs := v1 })
+
+/-- [u2rs::search::{u2rs::search::Search}::crank_row]: loop body 0:
+    Source: 'src/search.rs', lines 496:8-516:5 -/
+@[rust_loop_body]
+def search.Search.crank_row_loop.body
+  (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (i2 : Std.Usize)
   (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a5 : Array Std.Usize 58#usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
@@ -10202,64 +11445,8 @@ def search.Search.curtain2_loop
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
   (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
   (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (i11 : Std.I32) (back : Std.I32) (oi : Std.Usize) (k : Std.I32) :
-  Result (Std.I32 × (alloc.vec.Vec search.Ob))
-  := do
-  loop
-    (fun (v9, k1) => search.Search.curtain2_loop.body c v v1 v2 a a1 i i1 a2 a3
-      a4 i2 v4 a5 v5 a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13 a14
-      a15 a16 b a17 a18 a19 i9 i10 v7 b1 v8 g s1 i11 back oi v9 k1)
-    (v3, k)
-
-/-- [u2rs::search::{u2rs::search::Search}::curtain2]:
-    Source: 'src/search.rs', lines 463:4-486:5 -/
-def search.Search.curtain2
-  (self : search.Search) (j : Std.I32) (i : Std.I32) (back : Std.I32)
-  (oi : Std.Usize) :
-  Result (Std.I32 × search.Search)
-  := do
-  let (o, index_mut_back) ←
-    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice search.Ob)
-      self.obs oi
-  let k ← j + 2#i32
-  let v := index_mut_back { o with cnt := 0#usize }
-  let (i1, v1) ←
-    search.Search.curtain2_loop self.c self.allowed self.occ self.cinf 
-      self.pb self.lb self.nh self.nt self.cnt self.fa self.la v self.nobs
-      self.pend self.npend self.ws self.nwit self.tour_giveup self.st 
-      self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx 
-      self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi 
-      self.badl self.runm self.aot_l self.occ_clean self.dirs self.pos
-      self.code self.split_depth self.replay_len self.replay self.collect_on
-      self.collected self.gw self.scr i back oi k
-  ok (i1, { self with obs := v1 })
-
-/-- [u2rs::search::{u2rs::search::Search}::crank_row]: loop body 0:
-    Source: 'src/search.rs', lines 492:8-512:5 -/
-@[rust_loop_body]
-def search.Search.crank_row_loop.body
-  (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (i2 : Std.Usize)
-  (v3 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v5 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
-  (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
-  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
-  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
-  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
-  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v6 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v7 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (base : Std.I32) (b2 : Std.I32) (k : Std.I32) (c1 : Std.I32) (oi : Std.Usize)
-  (v8 : alloc.vec.Vec search.Ob) (t : Std.I32) :
+  (v9 : alloc.vec.Vec search.Ob) (t : Std.I32) :
   Result (ControlFlow ((alloc.vec.Vec search.Ob) × Std.I32) (Std.I32 ×
     (alloc.vec.Vec search.Ob)))
   := do
@@ -10279,6 +11466,7 @@ def search.Search.crank_row_loop.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -10286,16 +11474,16 @@ def search.Search.crank_row_loop.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v8,
+          obs := v9,
           nobs := i2,
-          pend := v3,
+          pend := v4,
           npend := a5,
-          ws := v4,
+          ws := v5,
           nwit := a6,
           tour_giveup := i3,
           st := s,
           red := r,
-          out := v5,
+          out := v6,
           hd := i4,
           tl := i5,
           tst := a7,
@@ -10317,14 +11505,14 @@ def search.Search.crank_row_loop.body
           code := a19,
           split_depth := i9,
           replay_len := i10,
-          replay := v6,
+          replay := v7,
           collect_on := b1,
-          collected := v7,
+          collected := v8,
           gw := g,
           scr := s1
         } s2
     if b3
-    then ok (done (1#i32, v8))
+    then ok (done (1#i32, v9))
     else
       let b4 ←
         search.Search.is_allowed
@@ -10333,6 +11521,7 @@ def search.Search.crank_row_loop.body
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
             nh := i,
@@ -10340,16 +11529,16 @@ def search.Search.crank_row_loop.body
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v8,
+            obs := v9,
             nobs := i2,
-            pend := v3,
+            pend := v4,
             npend := a5,
-            ws := v4,
+            ws := v5,
             nwit := a6,
             tour_giveup := i3,
             st := s,
             red := r,
-            out := v5,
+            out := v6,
             hd := i4,
             tl := i5,
             tst := a7,
@@ -10371,67 +11560,67 @@ def search.Search.crank_row_loop.body
             code := a19,
             split_depth := i9,
             replay_len := i10,
-            replay := v6,
+            replay := v7,
             collect_on := b1,
-            collected := v7,
+            collected := v8,
             gw := g,
             scr := s1
           } s2
-      let v9 ←
+      let v10 ←
         if b4
         then
           do
           let o ←
             alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-              search.Ob) v8 oi
+              search.Ob) v9 oi
           let (o1, index_mut_back) ←
             alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-              search.Ob) v8 oi
+              search.Ob) v9 oi
           let a20 ← Array.update o1.site o.cnt s2
           let i17 ← o.cnt + 1#usize
-          let v10 := index_mut_back { o1 with site := a20 }
+          let v11 := index_mut_back { o1 with site := a20 }
           let (o2, index_mut_back1) ←
             alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-              search.Ob) v10 oi
+              search.Ob) v11 oi
           ok (index_mut_back1 { o2 with cnt := i17 })
-        else ok v8
+        else ok v9
       let t1 ← t + 1#i32
-      ok (cont (v9, t1))
+      ok (cont (v10, t1))
   else
     let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v8
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v9
         oi
-    let v9 ←
+    let v10 ←
       if o.cnt > 0#usize
       then
         do
         let (o1, index_mut_back) ←
           alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-            search.Ob) v8 oi
+            search.Ob) v9 oi
         let o2 ← search.ob_masks o1
         ok (index_mut_back o2)
-      else ok v8
+      else ok v9
     let o1 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v9
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v10
         oi
     if o1.cnt > 0#usize
-    then ok (done (0#i32, v9))
-    else ok (done ((-1)#i32, v9))
+    then ok (done (0#i32, v10))
+    else ok (done ((-1)#i32, v10))
 
 /-- [u2rs::search::{u2rs::search::Search}::crank_row]: loop 0:
-    Source: 'src/search.rs', lines 492:8-512:5 -/
+    Source: 'src/search.rs', lines 496:8-516:5 -/
 @[rust_loop]
 def search.Search.crank_row_loop
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -10440,20 +11629,20 @@ def search.Search.crank_row_loop
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (base : Std.I32) (b2 : Std.I32) (k : Std.I32) (c1 : Std.I32) (oi : Std.Usize)
   (t : Std.I32) :
   Result (Std.I32 × (alloc.vec.Vec search.Ob))
   := do
   loop
-    (fun (v9, t1) => search.Search.crank_row_loop.body c v v1 v2 a a1 i i1 a2
-      a3 a4 i2 v4 a5 v5 a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13
-      a14 a15 a16 b a17 a18 a19 i9 i10 v7 b1 v8 g s1 base b2 k c1 oi v9 t1)
-    (v3, t)
+    (fun (v10, t1) => search.Search.crank_row_loop.body c v v1 v2 v3 a a1 i i1
+      a2 a3 a4 i2 v5 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b a17 a18 a19 i9 i10 v8 b1 v9 g s1 base b2 k c1 oi v10 t1)
+    (v4, t)
 
 /-- [u2rs::search::{u2rs::search::Search}::crank_row]:
-    Source: 'src/search.rs', lines 489:4-512:5 -/
+    Source: 'src/search.rs', lines 493:4-516:5 -/
 def search.Search.crank_row
   (self : search.Search) (base : Std.I32) (b : Std.I32) (k : Std.I32)
   (c : Std.I32) (oi : Std.Usize) :
@@ -10464,10 +11653,10 @@ def search.Search.crank_row
       self.obs oi
   let v := index_mut_back { o with cnt := 0#usize }
   let (i, v1) ←
-    search.Search.crank_row_loop self.c self.allowed self.occ self.cinf 
-      self.pb self.lb self.nh self.nt self.cnt self.fa self.la v self.nobs
-      self.pend self.npend self.ws self.nwit self.tour_giveup self.st 
-      self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx 
+    search.Search.crank_row_loop self.c self.allowed self.occ self.cinf
+      self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa self.la v
+      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
+      self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
       self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi 
       self.badl self.runm self.aot_l self.occ_clean self.dirs self.pos
       self.code self.split_depth self.replay_len self.replay self.collect_on
@@ -10475,7 +11664,7 @@ def search.Search.crank_row
   ok (i, { self with obs := v1 })
 
 /-- [u2rs::search::{u2rs::search::Search}::single]:
-    Source: 'src/search.rs', lines 515:4-526:5 -/
+    Source: 'src/search.rs', lines 519:4-530:5 -/
 def search.Search.single
   (self : search.Search) (s : Std.I32) (oi : Std.Usize) :
   Result (Std.I32 × search.Search)
@@ -10505,7 +11694,7 @@ def search.Search.single
     else ok ((-1)#i32, self)
 
 /-- [u2rs::search::{u2rs::search::Search}::widen_lo]: loop body 0:
-    Source: 'src/search.rs', lines 534:8-539:9 -/
+    Source: 'src/search.rs', lines 538:8-543:9 -/
 @[rust_loop_body]
 def search.Search.widen_lo_loop.body
   (c1 : Array Std.I32 3#usize) (lo : Array Std.I32 3#usize) (q : Std.Usize) :
@@ -10525,7 +11714,7 @@ def search.Search.widen_lo_loop.body
   else ok (done lo)
 
 /-- [u2rs::search::{u2rs::search::Search}::widen_lo]: loop 0:
-    Source: 'src/search.rs', lines 534:8-539:9 -/
+    Source: 'src/search.rs', lines 538:8-543:9 -/
 @[rust_loop]
 def search.Search.widen_lo_loop
   (c1 : Array Std.I32 3#usize) (lo : Array Std.I32 3#usize) (q : Std.Usize) :
@@ -10536,7 +11725,7 @@ def search.Search.widen_lo_loop
     (lo, q)
 
 /-- [u2rs::search::{u2rs::search::Search}::widen_lo]:
-    Source: 'src/search.rs', lines 531:4-541:5 -/
+    Source: 'src/search.rs', lines 535:4-545:5 -/
 @[reducible]
 def search.Search.widen_lo
   (lo : Array Std.I32 3#usize) (c1 : Array Std.I32 3#usize) (q0 : Std.Usize) :
@@ -10545,7 +11734,7 @@ def search.Search.widen_lo
   search.Search.widen_lo_loop c1 lo q0
 
 /-- [u2rs::search::{u2rs::search::Search}::widen_hi]: loop body 0:
-    Source: 'src/search.rs', lines 547:8-552:9 -/
+    Source: 'src/search.rs', lines 551:8-556:9 -/
 @[rust_loop_body]
 def search.Search.widen_hi_loop.body
   (c1 : Array Std.I32 3#usize) (hi : Array Std.I32 3#usize) (q : Std.Usize) :
@@ -10565,7 +11754,7 @@ def search.Search.widen_hi_loop.body
   else ok (done hi)
 
 /-- [u2rs::search::{u2rs::search::Search}::widen_hi]: loop 0:
-    Source: 'src/search.rs', lines 547:8-552:9 -/
+    Source: 'src/search.rs', lines 551:8-556:9 -/
 @[rust_loop]
 def search.Search.widen_hi_loop
   (c1 : Array Std.I32 3#usize) (hi : Array Std.I32 3#usize) (q : Std.Usize) :
@@ -10576,7 +11765,7 @@ def search.Search.widen_hi_loop
     (hi, q)
 
 /-- [u2rs::search::{u2rs::search::Search}::widen_hi]:
-    Source: 'src/search.rs', lines 544:4-554:5 -/
+    Source: 'src/search.rs', lines 548:4-558:5 -/
 @[reducible]
 def search.Search.widen_hi
   (hi : Array Std.I32 3#usize) (c1 : Array Std.I32 3#usize) (q0 : Std.Usize) :
@@ -10585,7 +11774,7 @@ def search.Search.widen_hi
   search.Search.widen_hi_loop c1 hi q0
 
 /-- [u2rs::search::{u2rs::search::Search}::widen_from]:
-    Source: 'src/search.rs', lines 558:4-566:5 -/
+    Source: 'src/search.rs', lines 562:4-570:5 -/
 def search.Search.widen_from
   (self : search.Search) (cnt : Std.Usize) (oi : Std.I32) :
   Result Std.Usize
@@ -10600,19 +11789,19 @@ def search.Search.widen_from
     else ok 3#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_lo]: loop body 0:
-    Source: 'src/search.rs', lines 572:8-579:9 -/
+    Source: 'src/search.rs', lines 576:8-583:9 -/
 @[rust_loop_body]
 def search.Search.need3_lo_loop.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -10621,8 +11810,8 @@ def search.Search.need3_lo_loop.body
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (li : Std.Usize) (np : Std.Usize) (lo : Array Std.I32 3#usize)
   (a20 : Std.Usize) :
   Result (ControlFlow ((Array Std.I32 3#usize) × Std.Usize) (Array Std.I32
@@ -10632,15 +11821,15 @@ def search.Search.need3_lo_loop.body
   then
     let a21 ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Array Std.I32
-        224#usize)) v4 li
+        224#usize)) v5 li
     let oi ← Array.index_usize a21 a20
     let i11 ← lift (IScalar.hcast .Usize oi)
     let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v3
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v4
         i11
     let i12 ← lift (IScalar.hcast .Usize oi)
     let o1 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v3
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v4
         i12
     let q0 ←
       search.Search.widen_from
@@ -10649,6 +11838,7 @@ def search.Search.need3_lo_loop.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -10656,16 +11846,16 @@ def search.Search.need3_lo_loop.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i2,
-          pend := v4,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
           tour_giveup := i3,
           st := s,
           red := r,
-          out := v6,
+          out := v7,
           hd := i4,
           tl := i5,
           tst := a7,
@@ -10687,9 +11877,9 @@ def search.Search.need3_lo_loop.body
           code := a19,
           split_depth := i9,
           replay_len := i10,
-          replay := v7,
+          replay := v8,
           collect_on := b1,
-          collected := v8,
+          collected := v9,
           gw := g,
           scr := s1
         } o.cnt oi
@@ -10699,19 +11889,19 @@ def search.Search.need3_lo_loop.body
   else ok (done lo)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_lo]: loop 0:
-    Source: 'src/search.rs', lines 572:8-579:9 -/
+    Source: 'src/search.rs', lines 576:8-583:9 -/
 @[rust_loop]
 def search.Search.need3_lo_loop
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -10720,20 +11910,20 @@ def search.Search.need3_lo_loop
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (li : Std.Usize) (np : Std.Usize) (lo : Array Std.I32 3#usize)
   (a20 : Std.Usize) :
   Result (Array Std.I32 3#usize)
   := do
   loop
-    (fun (lo1, a21) => search.Search.need3_lo_loop.body c v v1 v2 a a1 i i1 a2
-      a3 a4 v3 i2 v4 a5 v5 a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13
-      a14 a15 a16 b a17 a18 a19 i9 i10 v7 b1 v8 g s1 li np lo1 a21)
+    (fun (lo1, a21) => search.Search.need3_lo_loop.body c v v1 v2 v3 a a1 i i1
+      a2 a3 a4 v4 i2 v5 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12
+      a13 a14 a15 a16 b a17 a18 a19 i9 i10 v8 b1 v9 g s1 li np lo1 a21)
     (lo, a20)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_lo]:
-    Source: 'src/search.rs', lines 569:4-581:5 -/
+    Source: 'src/search.rs', lines 573:4-585:5 -/
 def search.Search.need3_lo
   (self : search.Search) (li : Std.Usize) (np : Std.Usize) :
   Result (Array Std.I32 3#usize)
@@ -10742,8 +11932,8 @@ def search.Search.need3_lo
   let i1 ← cfg.cy self.tl
   let i2 ← cfg.cz self.tl
   search.Search.need3_lo_loop self.c self.allowed self.occ self.cinf 
-    self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs 
-    self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
+    self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa self.la 
+    self.obs self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup
     self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
     self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi self.badl
     self.runm self.aot_l self.occ_clean self.dirs self.pos self.code
@@ -10751,19 +11941,19 @@ def search.Search.need3_lo
     self.gw self.scr li np (Array.make 3#usize [ i, i1, i2 ]) 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_hi]: loop body 0:
-    Source: 'src/search.rs', lines 587:8-594:9 -/
+    Source: 'src/search.rs', lines 591:8-598:9 -/
 @[rust_loop_body]
 def search.Search.need3_hi_loop.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -10772,8 +11962,8 @@ def search.Search.need3_hi_loop.body
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (li : Std.Usize) (np : Std.Usize) (hi : Array Std.I32 3#usize)
   (a20 : Std.Usize) :
   Result (ControlFlow ((Array Std.I32 3#usize) × Std.Usize) (Array Std.I32
@@ -10783,15 +11973,15 @@ def search.Search.need3_hi_loop.body
   then
     let a21 ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Array Std.I32
-        224#usize)) v4 li
+        224#usize)) v5 li
     let oi ← Array.index_usize a21 a20
     let i11 ← lift (IScalar.hcast .Usize oi)
     let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v3
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v4
         i11
     let i12 ← lift (IScalar.hcast .Usize oi)
     let o1 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v3
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v4
         i12
     let q0 ←
       search.Search.widen_from
@@ -10800,6 +11990,7 @@ def search.Search.need3_hi_loop.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -10807,16 +11998,16 @@ def search.Search.need3_hi_loop.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i2,
-          pend := v4,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
           tour_giveup := i3,
           st := s,
           red := r,
-          out := v6,
+          out := v7,
           hd := i4,
           tl := i5,
           tst := a7,
@@ -10838,9 +12029,9 @@ def search.Search.need3_hi_loop.body
           code := a19,
           split_depth := i9,
           replay_len := i10,
-          replay := v7,
+          replay := v8,
           collect_on := b1,
-          collected := v8,
+          collected := v9,
           gw := g,
           scr := s1
         } o.cnt oi
@@ -10850,19 +12041,19 @@ def search.Search.need3_hi_loop.body
   else ok (done hi)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_hi]: loop 0:
-    Source: 'src/search.rs', lines 587:8-594:9 -/
+    Source: 'src/search.rs', lines 591:8-598:9 -/
 @[rust_loop]
 def search.Search.need3_hi_loop
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -10871,20 +12062,20 @@ def search.Search.need3_hi_loop
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (li : Std.Usize) (np : Std.Usize) (hi : Array Std.I32 3#usize)
   (a20 : Std.Usize) :
   Result (Array Std.I32 3#usize)
   := do
   loop
-    (fun (hi1, a21) => search.Search.need3_hi_loop.body c v v1 v2 a a1 i i1 a2
-      a3 a4 v3 i2 v4 a5 v5 a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13
-      a14 a15 a16 b a17 a18 a19 i9 i10 v7 b1 v8 g s1 li np hi1 a21)
+    (fun (hi1, a21) => search.Search.need3_hi_loop.body c v v1 v2 v3 a a1 i i1
+      a2 a3 a4 v4 i2 v5 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12
+      a13 a14 a15 a16 b a17 a18 a19 i9 i10 v8 b1 v9 g s1 li np hi1 a21)
     (hi, a20)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_hi]:
-    Source: 'src/search.rs', lines 584:4-596:5 -/
+    Source: 'src/search.rs', lines 588:4-600:5 -/
 def search.Search.need3_hi
   (self : search.Search) (li : Std.Usize) (np : Std.Usize) :
   Result (Array Std.I32 3#usize)
@@ -10893,8 +12084,8 @@ def search.Search.need3_hi
   let i1 ← cfg.cy self.tl
   let i2 ← cfg.cz self.tl
   search.Search.need3_hi_loop self.c self.allowed self.occ self.cinf 
-    self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs 
-    self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
+    self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa self.la 
+    self.obs self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup
     self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
     self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi self.badl
     self.runm self.aot_l self.occ_clean self.dirs self.pos self.code
@@ -10902,7 +12093,7 @@ def search.Search.need3_hi
     self.gw self.scr li np (Array.make 3#usize [ i, i1, i2 ]) 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_multi_any]: loop body 0:
-    Source: 'src/search.rs', lines 602:8-606:9 -/
+    Source: 'src/search.rs', lines 606:8-610:9 -/
 @[rust_loop_body]
 def search.Search.need3_multi_any_loop.body
   (self : search.Search) (li : Std.Usize) (np : Std.Usize) (multi : Bool)
@@ -10927,7 +12118,7 @@ def search.Search.need3_multi_any_loop.body
   else ok (done multi)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_multi_any]: loop 0:
-    Source: 'src/search.rs', lines 602:8-606:9 -/
+    Source: 'src/search.rs', lines 606:8-610:9 -/
 @[rust_loop]
 def search.Search.need3_multi_any_loop
   (self : search.Search) (li : Std.Usize) (np : Std.Usize) (multi : Bool)
@@ -10940,14 +12131,14 @@ def search.Search.need3_multi_any_loop
     (multi, a)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_multi_any]:
-    Source: 'src/search.rs', lines 599:4-608:5 -/
+    Source: 'src/search.rs', lines 603:4-612:5 -/
 @[reducible]
 def search.Search.need3_multi_any
   (self : search.Search) (li : Std.Usize) (np : Std.Usize) : Result Bool := do
   search.Search.need3_multi_any_loop self li np false 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_trav]:
-    Source: 'src/search.rs', lines 611:4-613:5 -/
+    Source: 'src/search.rs', lines 615:4-617:5 -/
 def search.Search.need3_trav
   (c0 : Array Std.I32 3#usize) (ct : Array Std.I32 3#usize)
   (l : Array Std.I32 3#usize) (h : Array Std.I32 3#usize) :
@@ -10971,7 +12162,7 @@ def search.Search.need3_trav
   ok (Array.make 3#usize [ i4, i9, i14 ])
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_insert]: loop body 0:
-    Source: 'src/search.rs', lines 618:8-622:9 -/
+    Source: 'src/search.rs', lines 622:8-626:9 -/
 @[rust_loop_body]
 def search.Search.ax1d_insert_loop.body
   (b : Std.I32) (self : search.Search) (j : Std.Usize) :
@@ -10993,7 +12184,7 @@ def search.Search.ax1d_insert_loop.body
   else ok (done (self, j))
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_insert]: loop 0:
-    Source: 'src/search.rs', lines 618:8-622:9 -/
+    Source: 'src/search.rs', lines 622:8-626:9 -/
 @[rust_loop]
 def search.Search.ax1d_insert_loop
   (self : search.Search) (b : Std.I32) (j : Std.Usize) :
@@ -11004,7 +12195,7 @@ def search.Search.ax1d_insert_loop
     (self, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_insert]:
-    Source: 'src/search.rs', lines 616:4-625:5 -/
+    Source: 'src/search.rs', lines 620:4-629:5 -/
 def search.Search.ax1d_insert
   (self : search.Search) (k : Std.Usize) (b : Std.I32) (c : Std.I32) :
   Result search.Search
@@ -11015,7 +12206,7 @@ def search.Search.ax1d_insert
   ok { self1 with scr := { self1.scr with bb := a, aa := a1 } }
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_collect]: loop body 0:
-    Source: 'src/search.rs', lines 635:8-650:9 -/
+    Source: 'src/search.rs', lines 639:8-654:9 -/
 @[rust_loop_body]
 def search.Search.ax1d_collect_loop.body
   (q : Std.Usize) (li : Std.Usize) (np : Std.Usize) (big : Std.I32)
@@ -11057,7 +12248,7 @@ def search.Search.ax1d_collect_loop.body
   else ok (done (k, self))
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_collect]: loop 0:
-    Source: 'src/search.rs', lines 635:8-650:9 -/
+    Source: 'src/search.rs', lines 639:8-654:9 -/
 @[rust_loop]
 def search.Search.ax1d_collect_loop
   (self : search.Search) (q : Std.Usize) (li : Std.Usize) (np : Std.Usize)
@@ -11071,7 +12262,7 @@ def search.Search.ax1d_collect_loop
     (self, k, a)
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_collect]:
-    Source: 'src/search.rs', lines 629:4-652:5 -/
+    Source: 'src/search.rs', lines 633:4-656:5 -/
 def search.Search.ax1d_collect
   (self : search.Search) (q : Std.Usize) (l : Std.I32) (h : Std.I32)
   (li : Std.Usize) (np : Std.Usize) :
@@ -11083,7 +12274,7 @@ def search.Search.ax1d_collect
   search.Search.ax1d_collect_loop self q li np big 0#usize lb hb 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_best]: loop body 0:
-    Source: 'src/search.rs', lines 660:8-663:9 -/
+    Source: 'src/search.rs', lines 664:8-667:9 -/
 @[rust_loop_body]
 def search.Search.ax1d_best_loop0.body
   (a : Array Std.I32 225#usize) (a1 : Array Std.I32 226#usize) (j : Std.Usize)
@@ -11105,7 +12296,7 @@ def search.Search.ax1d_best_loop0.body
   else ok (done a1)
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_best]: loop 0:
-    Source: 'src/search.rs', lines 660:8-663:9 -/
+    Source: 'src/search.rs', lines 664:8-667:9 -/
 @[rust_loop]
 def search.Search.ax1d_best_loop0
   (a : Array Std.I32 225#usize) (a1 : Array Std.I32 226#usize) (j : Std.Usize)
@@ -11117,7 +12308,7 @@ def search.Search.ax1d_best_loop0
     (a1, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_best]: loop body 1:
-    Source: 'src/search.rs', lines 667:8-681:9 -/
+    Source: 'src/search.rs', lines 671:8-685:9 -/
 @[rust_loop_body]
 def search.Search.ax1d_best_loop1.body
   (a : Array Std.I32 225#usize) (a1 : Array Std.I32 226#usize) (k : Std.Usize)
@@ -11156,7 +12347,7 @@ def search.Search.ax1d_best_loop1.body
   else ok (done best)
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_best]: loop 1:
-    Source: 'src/search.rs', lines 667:8-681:9 -/
+    Source: 'src/search.rs', lines 671:8-685:9 -/
 @[rust_loop]
 def search.Search.ax1d_best_loop1
   (a : Array Std.I32 225#usize) (a1 : Array Std.I32 226#usize) (k : Std.Usize)
@@ -11170,7 +12361,7 @@ def search.Search.ax1d_best_loop1
     (best, i, done1)
 
 /-- [u2rs::search::{u2rs::search::Search}::ax1d_best]:
-    Source: 'src/search.rs', lines 656:4-683:5 -/
+    Source: 'src/search.rs', lines 660:4-687:5 -/
 def search.Search.ax1d_best
   (self : search.Search) (k : Std.Usize) (c0 : Std.I32) (ct : Std.I32)
   (l : Std.I32) (h : Std.I32) :
@@ -11186,7 +12377,7 @@ def search.Search.ax1d_best
   ok (best, { self with scr := { self.scr with suf := a1 } })
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_ax1d]: loop body 0:
-    Source: 'src/search.rs', lines 689:8-698:9 -/
+    Source: 'src/search.rs', lines 693:8-702:9 -/
 @[rust_loop_body]
 def search.Search.need3_ax1d_loop.body
   (c0 : Array Std.I32 3#usize) (ct : Array Std.I32 3#usize)
@@ -11219,7 +12410,7 @@ def search.Search.need3_ax1d_loop.body
   else ok (done (tq, self))
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_ax1d]: loop 0:
-    Source: 'src/search.rs', lines 689:8-698:9 -/
+    Source: 'src/search.rs', lines 693:8-702:9 -/
 @[rust_loop]
 def search.Search.need3_ax1d_loop
   (self : search.Search) (c0 : Array Std.I32 3#usize)
@@ -11234,7 +12425,7 @@ def search.Search.need3_ax1d_loop
     (self, tq, q)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_ax1d]:
-    Source: 'src/search.rs', lines 686:4-700:5 -/
+    Source: 'src/search.rs', lines 690:4-704:5 -/
 @[reducible]
 def search.Search.need3_ax1d
   (self : search.Search) (c0 : Array Std.I32 3#usize)
@@ -11246,7 +12437,7 @@ def search.Search.need3_ax1d
   search.Search.need3_ax1d_loop self c0 ct l h li np tq 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::multi_need]:
-    Source: 'src/search.rs', lines 704:4-722:5 -/
+    Source: 'src/search.rs', lines 708:4-726:5 -/
 def search.Search.multi_need
   (m : Std.U64) (c0 : Std.I32) (ct : Std.I32) (l : Std.I32) (h : Std.I32)
   (t0 : Std.I32) :
@@ -11275,7 +12466,7 @@ def search.Search.multi_need
     else ok bst1
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_multi]: loop body 1:
-    Source: 'src/search.rs', lines 735:16-741:17 -/
+    Source: 'src/search.rs', lines 739:16-745:17 -/
 @[rust_loop_body]
 def search.Search.need3_multi_loop0_loop0.body
   (c0 : Array Std.I32 3#usize) (ct : Array Std.I32 3#usize)
@@ -11305,7 +12496,7 @@ def search.Search.need3_multi_loop0_loop0.body
   else ok (done tq)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_multi]: loop 1:
-    Source: 'src/search.rs', lines 735:16-741:17 -/
+    Source: 'src/search.rs', lines 739:16-745:17 -/
 @[rust_loop]
 def search.Search.need3_multi_loop0_loop0
   (c0 : Array Std.I32 3#usize) (ct : Array Std.I32 3#usize)
@@ -11320,7 +12511,7 @@ def search.Search.need3_multi_loop0_loop0
     (tq, q)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_multi]: loop body 0:
-    Source: 'src/search.rs', lines 729:8-744:9 -/
+    Source: 'src/search.rs', lines 733:8-748:9 -/
 @[rust_loop_body]
 def search.Search.need3_multi_loop0.body
   (self : search.Search) (c0 : Array Std.I32 3#usize)
@@ -11351,7 +12542,7 @@ def search.Search.need3_multi_loop0.body
   else ok (done tq)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_multi]: loop 0:
-    Source: 'src/search.rs', lines 729:8-744:9 -/
+    Source: 'src/search.rs', lines 733:8-748:9 -/
 @[rust_loop]
 def search.Search.need3_multi_loop0
   (self : search.Search) (c0 : Array Std.I32 3#usize)
@@ -11366,7 +12557,7 @@ def search.Search.need3_multi_loop0
     (tq, a)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3_multi]:
-    Source: 'src/search.rs', lines 725:4-746:5 -/
+    Source: 'src/search.rs', lines 729:4-750:5 -/
 @[reducible]
 def search.Search.need3_multi
   (self : search.Search) (c0 : Array Std.I32 3#usize)
@@ -11378,7 +12569,7 @@ def search.Search.need3_multi
   search.Search.need3_multi_loop0 self c0 ct l h li np tq tq 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::need3]: loop body 0:
-    Source: 'src/search.rs', lines 759:8-763:9
+    Source: 'src/search.rs', lines 763:8-767:9
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.need3_loop.body
@@ -11402,7 +12593,7 @@ def search.Search.need3_loop.body
   else ok (done (l, h))
 
 /-- [u2rs::search::{u2rs::search::Search}::need3]: loop 0:
-    Source: 'src/search.rs', lines 759:8-763:9
+    Source: 'src/search.rs', lines 763:8-767:9
     Visibility: public -/
 @[rust_loop]
 def search.Search.need3_loop
@@ -11416,7 +12607,7 @@ def search.Search.need3_loop
     (l, h, q)
 
 /-- [u2rs::search::{u2rs::search::Search}::need3]:
-    Source: 'src/search.rs', lines 750:4-771:5
+    Source: 'src/search.rs', lines 754:4-775:5
     Visibility: public -/
 def search.Search.need3
   (self : search.Search) («from» : Std.I32) (li : Std.Usize) (np : Std.Usize)
@@ -11486,7 +12677,7 @@ def search.Search.need3
     else ok ((tq, lo, hi), self)
 
 /-- [u2rs::search::{u2rs::search::Search}::owed_plane]:
-    Source: 'src/search.rs', lines 775:4-802:5 -/
+    Source: 'src/search.rs', lines 779:4-806:5 -/
 def search.Search.owed_plane
   (self : search.Search) (a : Std.Usize) (p : Std.I32) (mn : Std.I32)
   (mx : Std.I32) :
@@ -11571,19 +12762,19 @@ def search.Search.owed_plane
       else req2 - c
 
 /-- [u2rs::search::{u2rs::search::Search}::plane_route_need]: loop body 0:
-    Source: 'src/search.rs', lines 815:8-826:9 -/
+    Source: 'src/search.rs', lines 819:8-830:9 -/
 @[rust_loop_body]
 def search.Search.plane_route_need_loop.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -11592,8 +12783,8 @@ def search.Search.plane_route_need_loop.body
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (q : Std.Usize) (c0 : Std.I32) (ct : Std.I32) (l : Std.I32) (h : Std.I32)
   (mn : Std.I32) (mx : Std.I32) (b2 : Std.I32) (tot0 : Std.I32)
   (tot1 : Std.I32) (p : Std.I32) :
@@ -11608,6 +12799,7 @@ def search.Search.plane_route_need_loop.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -11615,16 +12807,16 @@ def search.Search.plane_route_need_loop.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i2,
-          pend := v4,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
           tour_giveup := i3,
           st := s,
           red := r,
-          out := v6,
+          out := v7,
           hd := i4,
           tl := i5,
           tst := a7,
@@ -11646,9 +12838,9 @@ def search.Search.plane_route_need_loop.body
           code := a19,
           split_depth := i9,
           replay_len := i10,
-          replay := v7,
+          replay := v8,
           collect_on := b1,
-          collected := v8,
+          collected := v9,
           gw := g,
           scr := s1
         } q p mn mx
@@ -11671,19 +12863,19 @@ def search.Search.plane_route_need_loop.body
   else ok (done (tot0, tot1))
 
 /-- [u2rs::search::{u2rs::search::Search}::plane_route_need]: loop 0:
-    Source: 'src/search.rs', lines 815:8-826:9 -/
+    Source: 'src/search.rs', lines 819:8-830:9 -/
 @[rust_loop]
 def search.Search.plane_route_need_loop
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -11692,8 +12884,8 @@ def search.Search.plane_route_need_loop
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (q : Std.Usize) (c0 : Std.I32) (ct : Std.I32) (l : Std.I32) (h : Std.I32)
   (mn : Std.I32) (mx : Std.I32) (b2 : Std.I32) (tot0 : Std.I32)
   (tot1 : Std.I32) (p : Std.I32) :
@@ -11701,13 +12893,13 @@ def search.Search.plane_route_need_loop
   := do
   loop
     (fun (tot01, tot11, p1) => search.Search.plane_route_need_loop.body c v v1
-      v2 a a1 i i1 a2 a3 a4 v3 i2 v4 a5 v5 a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9
-      a10 a11 a12 a13 a14 a15 a16 b a17 a18 a19 i9 i10 v7 b1 v8 g s1 q c0 ct l
-      h mn mx b2 tot01 tot11 p1)
+      v2 v3 a a1 i i1 a2 a3 a4 v4 i2 v5 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8
+      a9 a10 a11 a12 a13 a14 a15 a16 b a17 a18 a19 i9 i10 v8 b1 v9 g s1 q c0 ct
+      l h mn mx b2 tot01 tot11 p1)
     (tot0, tot1, p)
 
 /-- [u2rs::search::{u2rs::search::Search}::plane_route_need]:
-    Source: 'src/search.rs', lines 805:4-828:5 -/
+    Source: 'src/search.rs', lines 809:4-832:5 -/
 def search.Search.plane_route_need
   (self : search.Search) (q : Std.Usize) (c0 : Std.I32) (ct : Std.I32)
   (lo : Std.I32) (hi : Std.I32) :
@@ -11725,8 +12917,8 @@ def search.Search.plane_route_need
   let b ← cfg.imax h mx
   let (tot0, tot1) ←
     search.Search.plane_route_need_loop self.c self.allowed self.occ 
-      self.cinf self.pb self.lb self.nh self.nt self.cnt self.fa self.la
-      self.obs self.nobs self.pend self.npend self.ws self.nwit
+      self.cinf self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa
+      self.la self.obs self.nobs self.pend self.npend self.ws self.nwit
       self.tour_giveup self.st self.red self.out self.hd self.tl self.tst
       self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
       self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean 
@@ -11736,7 +12928,7 @@ def search.Search.plane_route_need
   cfg.imin tot0 tot1
 
 /-- [u2rs::search::{u2rs::search::Search}::aot_ok]: loop body 0:
-    Source: 'src/search.rs', lines 835:8-850:9
+    Source: 'src/search.rs', lines 839:8-854:9
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.aot_ok_loop.body
@@ -11787,7 +12979,7 @@ def search.Search.aot_ok_loop.body
   else ok (done (self, l))
 
 /-- [u2rs::search::{u2rs::search::Search}::aot_ok]: loop 0:
-    Source: 'src/search.rs', lines 835:8-850:9
+    Source: 'src/search.rs', lines 839:8-854:9
     Visibility: public -/
 @[rust_loop]
 def search.Search.aot_ok_loop
@@ -11801,7 +12993,7 @@ def search.Search.aot_ok_loop
     (l, q)
 
 /-- [u2rs::search::{u2rs::search::Search}::aot_ok]:
-    Source: 'src/search.rs', lines 831:4-856:5
+    Source: 'src/search.rs', lines 835:4-860:5
     Visibility: public -/
 def search.Search.aot_ok
   (self : search.Search) (li : Std.Usize) (nn : Std.Usize) :
@@ -11820,7 +13012,7 @@ def search.Search.aot_ok
   ok (i3 <= self2.c.n, { self2 with aot_l := l1 })
 
 /-- [u2rs::search::{u2rs::search::Search}::ob_c1]:
-    Source: 'src/search.rs', lines 1331:4-1333:5 -/
+    Source: 'src/search.rs', lines 1335:4-1337:5 -/
 def search.Search.ob_c1
   (self : search.Search) (o : Std.Usize) (q : Std.Usize) : Result Std.I32 := do
   let o1 ←
@@ -11829,7 +13021,7 @@ def search.Search.ob_c1
   Array.index_usize o1.c1 q
 
 /-- [u2rs::search::{u2rs::search::Search}::ob_cnt]:
-    Source: 'src/search.rs', lines 1321:4-1323:5 -/
+    Source: 'src/search.rs', lines 1325:4-1327:5 -/
 def search.Search.ob_cnt
   (self : search.Search) (o : Std.Usize) : Result Std.Usize := do
   let o1 ←
@@ -11838,7 +13030,7 @@ def search.Search.ob_cnt
   ok o1.cnt
 
 /-- [u2rs::search::{u2rs::search::Search}::pre1_ok]: loop body 0:
-    Source: 'src/search.rs', lines 867:8-890:9 -/
+    Source: 'src/search.rs', lines 871:8-894:9 -/
 @[rust_loop_body]
 def search.Search.pre1_ok_loop0.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -11847,27 +13039,29 @@ def search.Search.pre1_ok_loop0.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (tauax : Bool) (b14 : Bool) (b15 : Bool)
   (i9 : Std.I32) (b16 : Bool) (b17 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b18 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b18 : Bool)
+  (i15 : Std.I32) (b19 : Bool) (b20 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (rayidx : Std.I32) (i21 : Std.I32)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (rayidx : Std.I32) (i23 : Std.I32)
   (a8 : Array (Array Std.I32 64#usize) 3#usize) (a9 : Array Std.I32 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
   (a12 : Array Std.I32 3#usize) (a13 : Array Std.I32 3#usize)
   (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b19 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b20 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b21 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b22 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (li : Std.Usize) (np : Std.Usize) (tauax1 : Bool) (rayidx1 : Std.I32)
   (lo : Array Std.I32 3#usize) (hi : Array Std.I32 3#usize) (a20 : Std.Usize) :
   Result (ControlFlow ((Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
@@ -11877,9 +13071,9 @@ def search.Search.pre1_ok_loop0.body
   then
     let a21 ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Array Std.I32
-        224#usize)) v4 li
+        224#usize)) v5 li
     let oi ← Array.index_usize a21 a20
-    let i24 ← lift (IScalar.hcast .Usize oi)
+    let i26 ← lift (IScalar.hcast .Usize oi)
     let cnt ←
       search.Search.ob_cnt
         {
@@ -11917,35 +13111,40 @@ def search.Search.pre1_ok_loop0.body
               walk_lo := i10,
               walk_hi := i11,
               gwlim := i12,
+              gwk := i13,
+              gwsel := i14,
               pre1 := b18,
-              w3inc := i13
+              w3inc := i15,
+              lib := b19,
+              selfc := b20
             },
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
-          nh := i14,
-          nt := i15,
+          nh := i16,
+          nt := i17,
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
-          nobs := i16,
-          pend := v4,
+          obs := v4,
+          nobs := i18,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
-          tour_giveup := i17,
+          tour_giveup := i19,
           st := s,
           red := r,
-          out := v6,
-          hd := i18,
-          tl := i19,
+          out := v7,
+          hd := i20,
+          tl := i21,
           tst := a7,
-          zr4 := i20,
+          zr4 := i22,
           rayidx,
-          tk := i21,
+          tk := i23,
           crs := a8,
           cmn := a9,
           cmx := a10,
@@ -11955,18 +13154,18 @@ def search.Search.pre1_ok_loop0.body
           badl := a14,
           runm := a15,
           aot_l := a16,
-          occ_clean := b19,
+          occ_clean := b21,
           dirs := a17,
           pos := a18,
           code := a19,
-          split_depth := i22,
-          replay_len := i23,
-          replay := v7,
-          collect_on := b20,
-          collected := v8,
+          split_depth := i24,
+          replay_len := i25,
+          replay := v8,
+          collect_on := b22,
+          collected := v9,
           gw := g,
           scr := s1
-        } i24
+        } i26
     let ray ← if tauax1
                 then ok (oi = rayidx1)
                 else ok false
@@ -11976,94 +13175,6 @@ def search.Search.pre1_ok_loop0.body
       else if ray
            then ok 1#i32
            else ok 3#i32
-    let i25 ← lift (IScalar.hcast .Usize oi)
-    let i26 ←
-      search.Search.ob_c1
-        {
-          c :=
-            {
-              n := i,
-              alt := i1,
-              split := i2,
-              part_r := i3,
-              part_m := i4,
-              threads := i5,
-              bfs_limit := i6,
-              reduce := b,
-              tauleaf := b1,
-              tour := b2,
-              aot := b3,
-              aotm := b4,
-              aotc := b5,
-              aotp := b6,
-              prime := b7,
-              stair := b8,
-              face := b9,
-              plane4 := b10,
-              crank := b11,
-              cycleaf := b12,
-              adapt := i7,
-              tau := i8,
-              tauz := b13,
-              tauax,
-              ax1d := b14,
-              hkw := b15,
-              hkk := i9,
-              mstonly := b16,
-              walk := b17,
-              walk_lo := i10,
-              walk_hi := i11,
-              gwlim := i12,
-              pre1 := b18,
-              w3inc := i13
-            },
-          allowed := v,
-          occ := v1,
-          cinf := v2,
-          pb := a,
-          lb := a1,
-          nh := i14,
-          nt := i15,
-          cnt := a2,
-          fa := a3,
-          la := a4,
-          obs := v3,
-          nobs := i16,
-          pend := v4,
-          npend := a5,
-          ws := v5,
-          nwit := a6,
-          tour_giveup := i17,
-          st := s,
-          red := r,
-          out := v6,
-          hd := i18,
-          tl := i19,
-          tst := a7,
-          zr4 := i20,
-          rayidx,
-          tk := i21,
-          crs := a8,
-          cmn := a9,
-          cmx := a10,
-          cdef := a11,
-          nlo := a12,
-          nhi := a13,
-          badl := a14,
-          runm := a15,
-          aot_l := a16,
-          occ_clean := b19,
-          dirs := a17,
-          pos := a18,
-          code := a19,
-          split_depth := i22,
-          replay_len := i23,
-          replay := v7,
-          collect_on := b20,
-          collected := v8,
-          gw := g,
-          scr := s1
-        } i25 0#usize
     let i27 ← lift (IScalar.hcast .Usize oi)
     let i28 ←
       search.Search.ob_c1
@@ -12102,35 +13213,40 @@ def search.Search.pre1_ok_loop0.body
               walk_lo := i10,
               walk_hi := i11,
               gwlim := i12,
+              gwk := i13,
+              gwsel := i14,
               pre1 := b18,
-              w3inc := i13
+              w3inc := i15,
+              lib := b19,
+              selfc := b20
             },
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
-          nh := i14,
-          nt := i15,
+          nh := i16,
+          nt := i17,
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
-          nobs := i16,
-          pend := v4,
+          obs := v4,
+          nobs := i18,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
-          tour_giveup := i17,
+          tour_giveup := i19,
           st := s,
           red := r,
-          out := v6,
-          hd := i18,
-          tl := i19,
+          out := v7,
+          hd := i20,
+          tl := i21,
           tst := a7,
-          zr4 := i20,
+          zr4 := i22,
           rayidx,
-          tk := i21,
+          tk := i23,
           crs := a8,
           cmn := a9,
           cmx := a10,
@@ -12140,18 +13256,18 @@ def search.Search.pre1_ok_loop0.body
           badl := a14,
           runm := a15,
           aot_l := a16,
-          occ_clean := b19,
+          occ_clean := b21,
           dirs := a17,
           pos := a18,
           code := a19,
-          split_depth := i22,
-          replay_len := i23,
-          replay := v7,
-          collect_on := b20,
-          collected := v8,
+          split_depth := i24,
+          replay_len := i25,
+          replay := v8,
+          collect_on := b22,
+          collected := v9,
           gw := g,
           scr := s1
-        } i27 1#usize
+        } i27 0#usize
     let i29 ← lift (IScalar.hcast .Usize oi)
     let i30 ←
       search.Search.ob_c1
@@ -12190,35 +13306,40 @@ def search.Search.pre1_ok_loop0.body
               walk_lo := i10,
               walk_hi := i11,
               gwlim := i12,
+              gwk := i13,
+              gwsel := i14,
               pre1 := b18,
-              w3inc := i13
+              w3inc := i15,
+              lib := b19,
+              selfc := b20
             },
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
-          nh := i14,
-          nt := i15,
+          nh := i16,
+          nt := i17,
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
-          nobs := i16,
-          pend := v4,
+          obs := v4,
+          nobs := i18,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
-          tour_giveup := i17,
+          tour_giveup := i19,
           st := s,
           red := r,
-          out := v6,
-          hd := i18,
-          tl := i19,
+          out := v7,
+          hd := i20,
+          tl := i21,
           tst := a7,
-          zr4 := i20,
+          zr4 := i22,
           rayidx,
-          tk := i21,
+          tk := i23,
           crs := a8,
           cmn := a9,
           cmx := a10,
@@ -12228,55 +13349,148 @@ def search.Search.pre1_ok_loop0.body
           badl := a14,
           runm := a15,
           aot_l := a16,
-          occ_clean := b19,
+          occ_clean := b21,
           dirs := a17,
           pos := a18,
           code := a19,
-          split_depth := i22,
-          replay_len := i23,
-          replay := v7,
-          collect_on := b20,
-          collected := v8,
+          split_depth := i24,
+          replay_len := i25,
+          replay := v8,
+          collect_on := b22,
+          collected := v9,
           gw := g,
           scr := s1
-        } i29 2#usize
+        } i29 1#usize
+    let i31 ← lift (IScalar.hcast .Usize oi)
+    let i32 ←
+      search.Search.ob_c1
+        {
+          c :=
+            {
+              n := i,
+              alt := i1,
+              split := i2,
+              part_r := i3,
+              part_m := i4,
+              threads := i5,
+              bfs_limit := i6,
+              reduce := b,
+              tauleaf := b1,
+              tour := b2,
+              aot := b3,
+              aotm := b4,
+              aotc := b5,
+              aotp := b6,
+              prime := b7,
+              stair := b8,
+              face := b9,
+              plane4 := b10,
+              crank := b11,
+              cycleaf := b12,
+              adapt := i7,
+              tau := i8,
+              tauz := b13,
+              tauax,
+              ax1d := b14,
+              hkw := b15,
+              hkk := i9,
+              mstonly := b16,
+              walk := b17,
+              walk_lo := i10,
+              walk_hi := i11,
+              gwlim := i12,
+              gwk := i13,
+              gwsel := i14,
+              pre1 := b18,
+              w3inc := i15,
+              lib := b19,
+              selfc := b20
+            },
+          allowed := v,
+          occ := v1,
+          cinf := v2,
+          cobl := v3,
+          pb := a,
+          lb := a1,
+          nh := i16,
+          nt := i17,
+          cnt := a2,
+          fa := a3,
+          la := a4,
+          obs := v4,
+          nobs := i18,
+          pend := v5,
+          npend := a5,
+          ws := v6,
+          nwit := a6,
+          tour_giveup := i19,
+          st := s,
+          red := r,
+          out := v7,
+          hd := i20,
+          tl := i21,
+          tst := a7,
+          zr4 := i22,
+          rayidx,
+          tk := i23,
+          crs := a8,
+          cmn := a9,
+          cmx := a10,
+          cdef := a11,
+          nlo := a12,
+          nhi := a13,
+          badl := a14,
+          runm := a15,
+          aot_l := a16,
+          occ_clean := b21,
+          dirs := a17,
+          pos := a18,
+          code := a19,
+          split_depth := i24,
+          replay_len := i25,
+          replay := v8,
+          collect_on := b22,
+          collected := v9,
+          gw := g,
+          scr := s1
+        } i31 2#usize
     let (lo1, hi1) ←
       if q0 <= 0#i32
       then
         do
-        let i31 ← Array.index_usize lo 0#usize
-        let i32 ← Array.index_usize hi 0#usize
-        let i33 ←
-          Array.index_usize (Array.make 3#usize [ i26, i28, i30 ]) 0#usize
-        let (i34, i35) ← search.widen1 i31 i32 i33
-        let a22 ← Array.update lo 0#usize i34
-        let a23 ← Array.update hi 0#usize i35
+        let i33 ← Array.index_usize lo 0#usize
+        let i34 ← Array.index_usize hi 0#usize
+        let i35 ←
+          Array.index_usize (Array.make 3#usize [ i28, i30, i32 ]) 0#usize
+        let (i36, i37) ← search.widen1 i33 i34 i35
+        let a22 ← Array.update lo 0#usize i36
+        let a23 ← Array.update hi 0#usize i37
         ok (a22, a23)
       else ok (lo, hi)
     let (lo2, hi2) ←
       if q0 <= 1#i32
       then
         do
-        let i31 ← Array.index_usize lo1 1#usize
-        let i32 ← Array.index_usize hi1 1#usize
-        let i33 ←
-          Array.index_usize (Array.make 3#usize [ i26, i28, i30 ]) 1#usize
-        let (i34, i35) ← search.widen1 i31 i32 i33
-        let a22 ← Array.update lo1 1#usize i34
-        let a23 ← Array.update hi1 1#usize i35
+        let i33 ← Array.index_usize lo1 1#usize
+        let i34 ← Array.index_usize hi1 1#usize
+        let i35 ←
+          Array.index_usize (Array.make 3#usize [ i28, i30, i32 ]) 1#usize
+        let (i36, i37) ← search.widen1 i33 i34 i35
+        let a22 ← Array.update lo1 1#usize i36
+        let a23 ← Array.update hi1 1#usize i37
         ok (a22, a23)
       else ok (lo1, hi1)
     let (lo3, hi3) ←
       if q0 <= 2#i32
       then
         do
-        let i31 ← Array.index_usize lo2 2#usize
-        let i32 ← Array.index_usize hi2 2#usize
-        let i33 ←
-          Array.index_usize (Array.make 3#usize [ i26, i28, i30 ]) 2#usize
-        let (i34, i35) ← search.widen1 i31 i32 i33
-        let a22 ← Array.update lo2 2#usize i34
-        let a23 ← Array.update hi2 2#usize i35
+        let i33 ← Array.index_usize lo2 2#usize
+        let i34 ← Array.index_usize hi2 2#usize
+        let i35 ←
+          Array.index_usize (Array.make 3#usize [ i28, i30, i32 ]) 2#usize
+        let (i36, i37) ← search.widen1 i33 i34 i35
+        let a22 ← Array.update lo2 2#usize i36
+        let a23 ← Array.update hi2 2#usize i37
         ok (a22, a23)
       else ok (lo2, hi2)
     let a22 ← a20 + 1#usize
@@ -12284,7 +13498,7 @@ def search.Search.pre1_ok_loop0.body
   else ok (done (lo, hi))
 
 /-- [u2rs::search::{u2rs::search::Search}::pre1_ok]: loop 0:
-    Source: 'src/search.rs', lines 867:8-890:9 -/
+    Source: 'src/search.rs', lines 871:8-894:9 -/
 @[rust_loop]
 def search.Search.pre1_ok_loop0
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -12293,27 +13507,29 @@ def search.Search.pre1_ok_loop0
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (tauax : Bool) (b14 : Bool) (b15 : Bool)
   (i9 : Std.I32) (b16 : Bool) (b17 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b18 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b18 : Bool)
+  (i15 : Std.I32) (b19 : Bool) (b20 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (rayidx : Std.I32) (i21 : Std.I32)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (rayidx : Std.I32) (i23 : Std.I32)
   (a8 : Array (Array Std.I32 64#usize) 3#usize) (a9 : Array Std.I32 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
   (a12 : Array Std.I32 3#usize) (a13 : Array Std.I32 3#usize)
   (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b19 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b20 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b21 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b22 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (li : Std.Usize) (np : Std.Usize) (lo : Array Std.I32 3#usize)
   (hi : Array Std.I32 3#usize) (tauax1 : Bool) (rayidx1 : Std.I32)
   (a20 : Std.Usize) :
@@ -12322,13 +13538,14 @@ def search.Search.pre1_ok_loop0
   loop
     (fun (lo1, hi1, a21) => search.Search.pre1_ok_loop0.body i i1 i2 i3 i4 i5
       i6 b b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 tauax b14 b15 i9
-      b16 b17 i10 i11 i12 b18 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5
-      a6 i17 s r v6 i18 i19 a7 i20 rayidx i21 a8 a9 a10 a11 a12 a13 a14 a15 a16
-      b19 a17 a18 a19 i22 i23 v7 b20 v8 g s1 li np tauax1 rayidx1 lo1 hi1 a21)
+      b16 b17 i10 i11 i12 i13 i14 b18 i15 b19 b20 v v1 v2 v3 a a1 i16 i17 a2 a3
+      a4 v4 i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 rayidx i23 a8 a9 a10 a11
+      a12 a13 a14 a15 a16 b21 a17 a18 a19 i24 i25 v8 b22 v9 g s1 li np tauax1
+      rayidx1 lo1 hi1 a21)
     (lo, hi, a20)
 
 /-- [u2rs::search::{u2rs::search::Search}::pre1_ok]: loop body 1:
-    Source: 'src/search.rs', lines 893:8-902:9 -/
+    Source: 'src/search.rs', lines 897:8-906:9 -/
 @[rust_loop_body]
 def search.Search.pre1_ok_loop1.body
   (b : Bool) (a : Array Std.I32 3#usize) (a1 : Array Std.I32 3#usize)
@@ -12366,7 +13583,7 @@ def search.Search.pre1_ok_loop1.body
   else ok (done l3)
 
 /-- [u2rs::search::{u2rs::search::Search}::pre1_ok]: loop 1:
-    Source: 'src/search.rs', lines 893:8-902:9 -/
+    Source: 'src/search.rs', lines 897:8-906:9 -/
 @[rust_loop]
 def search.Search.pre1_ok_loop1
   (b : Bool) (a : Array Std.I32 3#usize) (a1 : Array Std.I32 3#usize)
@@ -12381,7 +13598,7 @@ def search.Search.pre1_ok_loop1
     (l3, q)
 
 /-- [u2rs::search::{u2rs::search::Search}::pre1_ok]:
-    Source: 'src/search.rs', lines 859:4-907:5 -/
+    Source: 'src/search.rs', lines 863:4-911:5 -/
 def search.Search.pre1_ok
   (self : search.Search) (li : Std.Usize) (np : Std.Usize) : Result Bool := do
   let i ← cfg.cx self.hd
@@ -12397,16 +13614,17 @@ def search.Search.pre1_ok
       self.c.prime self.c.stair self.c.face self.c.plane4 self.c.crank
       self.c.cycleaf self.c.adapt self.c.tau self.c.tauz self.c.tauax
       self.c.ax1d self.c.hkw self.c.hkk self.c.mstonly self.c.walk
-      self.c.walk_lo self.c.walk_hi self.c.gwlim self.c.pre1 self.c.w3inc
-      self.allowed self.occ self.cinf self.pb self.lb self.nh self.nt 
-      self.cnt self.fa self.la self.obs self.nobs self.pend self.npend 
-      self.ws self.nwit self.tour_giveup self.st self.red self.out self.hd
-      self.tl self.tst self.zr4 self.rayidx self.tk self.crs self.cmn 
-      self.cmx self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
-      self.occ_clean self.dirs self.pos self.code self.split_depth
-      self.replay_len self.replay self.collect_on self.collected self.gw
-      self.scr li np (Array.make 3#usize [ i3, i4, i5 ])
-      (Array.make 3#usize [ i3, i4, i5 ]) self.c.tauax self.rayidx 0#usize
+      self.c.walk_lo self.c.walk_hi self.c.gwlim self.c.gwk self.c.gwsel
+      self.c.pre1 self.c.w3inc self.c.lib self.c.selfc self.allowed self.occ
+      self.cinf self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa
+      self.la self.obs self.nobs self.pend self.npend self.ws self.nwit
+      self.tour_giveup self.st self.red self.out self.hd self.tl self.tst
+      self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
+      self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean 
+      self.dirs self.pos self.code self.split_depth self.replay_len self.replay
+      self.collect_on self.collected self.gw self.scr li np
+      (Array.make 3#usize [ i3, i4, i5 ]) (Array.make 3#usize [ i3, i4, i5 ])
+      self.c.tauax self.rayidx 0#usize
   let l3 := Array.repeat 3#usize 0#i32
   let l31 ←
     search.Search.pre1_ok_loop1 self.c.aotc self.cnt self.cdef
@@ -12422,7 +13640,7 @@ def search.Search.pre1_ok
   ok (i9 <= self.c.n)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop body 1:
-    Source: 'src/search.rs', lines 917:12-920:13 -/
+    Source: 'src/search.rs', lines 921:12-924:13 -/
 @[rust_loop_body]
 def search.Search.hk_len_loop0_loop0.body
   (self : search.Search) (k : Std.Usize) (i : Std.Usize)
@@ -12445,7 +13663,7 @@ def search.Search.hk_len_loop0_loop0.body
   else ok (done (self, dq))
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop 1:
-    Source: 'src/search.rs', lines 917:12-920:13 -/
+    Source: 'src/search.rs', lines 921:12-924:13 -/
 @[rust_loop]
 def search.Search.hk_len_loop0_loop0
   (self : search.Search) (k : Std.Usize)
@@ -12458,7 +13676,7 @@ def search.Search.hk_len_loop0_loop0
     (dq, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop body 0:
-    Source: 'src/search.rs', lines 915:8-922:9 -/
+    Source: 'src/search.rs', lines 919:8-926:9 -/
 @[rust_loop_body]
 def search.Search.hk_len_loop0.body
   (k : Std.Usize) (self : search.Search)
@@ -12474,7 +13692,7 @@ def search.Search.hk_len_loop0.body
   else ok (done (self, dq))
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop 0:
-    Source: 'src/search.rs', lines 915:8-922:9 -/
+    Source: 'src/search.rs', lines 919:8-926:9 -/
 @[rust_loop]
 def search.Search.hk_len_loop0
   (self : search.Search) (k : Std.Usize)
@@ -12486,7 +13704,7 @@ def search.Search.hk_len_loop0
     (self, dq, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop body 2:
-    Source: 'src/search.rs', lines 924:8-927:9 -/
+    Source: 'src/search.rs', lines 928:8-931:9 -/
 @[rust_loop_body]
 def search.Search.hk_len_loop1.body
   («from» : Std.I32) (k : Std.Usize) (self : search.Search) (i : Std.Usize) :
@@ -12506,7 +13724,7 @@ def search.Search.hk_len_loop1.body
   else ok (done self)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop 2:
-    Source: 'src/search.rs', lines 924:8-927:9 -/
+    Source: 'src/search.rs', lines 928:8-931:9 -/
 @[rust_loop]
 def search.Search.hk_len_loop1
   (self : search.Search) («from» : Std.I32) (k : Std.Usize) (i : Std.Usize) :
@@ -12517,7 +13735,7 @@ def search.Search.hk_len_loop1
     (self, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop body 5:
-    Source: 'src/search.rs', lines 943:16-951:17 -/
+    Source: 'src/search.rs', lines 947:16-955:17 -/
 @[rust_loop_body]
 def search.Search.hk_len_loop2_loop0_loop0.body
   (k : Std.Usize) (dq : Array (Array Std.I32 8#usize) 8#usize) (i : Std.Usize)
@@ -12548,7 +13766,7 @@ def search.Search.hk_len_loop2_loop0_loop0.body
   else ok (done (self, b))
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop 5:
-    Source: 'src/search.rs', lines 943:16-951:17 -/
+    Source: 'src/search.rs', lines 947:16-955:17 -/
 @[rust_loop]
 def search.Search.hk_len_loop2_loop0_loop0
   (self : search.Search) (k : Std.Usize)
@@ -12562,7 +13780,7 @@ def search.Search.hk_len_loop2_loop0_loop0
     (self, b, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop body 4:
-    Source: 'src/search.rs', lines 935:12-954:13 -/
+    Source: 'src/search.rs', lines 939:12-958:13 -/
 @[rust_loop_body]
 def search.Search.hk_len_loop2_loop0.body
   (k : Std.Usize) (dq : Array (Array Std.I32 8#usize) 8#usize) (m : Std.Usize)
@@ -12590,7 +13808,7 @@ def search.Search.hk_len_loop2_loop0.body
   else ok (done self)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop 4:
-    Source: 'src/search.rs', lines 935:12-954:13 -/
+    Source: 'src/search.rs', lines 939:12-958:13 -/
 @[rust_loop]
 def search.Search.hk_len_loop2_loop0
   (self : search.Search) (k : Std.Usize)
@@ -12603,7 +13821,7 @@ def search.Search.hk_len_loop2_loop0
     (self, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop body 3:
-    Source: 'src/search.rs', lines 929:8-956:9 -/
+    Source: 'src/search.rs', lines 933:8-960:9 -/
 @[rust_loop_body]
 def search.Search.hk_len_loop2.body
   (k : Std.Usize) (full : Std.Usize)
@@ -12625,7 +13843,7 @@ def search.Search.hk_len_loop2.body
   else ok (done self)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop 3:
-    Source: 'src/search.rs', lines 929:8-956:9 -/
+    Source: 'src/search.rs', lines 933:8-960:9 -/
 @[rust_loop]
 def search.Search.hk_len_loop2
   (self : search.Search) (k : Std.Usize) (full : Std.Usize)
@@ -12637,7 +13855,7 @@ def search.Search.hk_len_loop2
     (self, m)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop body 6:
-    Source: 'src/search.rs', lines 959:8-965:9 -/
+    Source: 'src/search.rs', lines 963:8-969:9 -/
 @[rust_loop_body]
 def search.Search.hk_len_loop3.body
   (self : search.Search) (k : Std.Usize) (full : Std.Usize) (best : Std.I32)
@@ -12660,7 +13878,7 @@ def search.Search.hk_len_loop3.body
   else ok (done (best, self))
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]: loop 6:
-    Source: 'src/search.rs', lines 959:8-965:9 -/
+    Source: 'src/search.rs', lines 963:8-969:9 -/
 @[rust_loop]
 def search.Search.hk_len_loop3
   (self : search.Search) (k : Std.Usize) (full : Std.Usize) (best : Std.I32)
@@ -12672,7 +13890,7 @@ def search.Search.hk_len_loop3
     (best, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::hk_len]:
-    Source: 'src/search.rs', lines 911:4-967:5 -/
+    Source: 'src/search.rs', lines 915:4-971:5 -/
 def search.Search.hk_len
   (self : search.Search) («from» : Std.I32) (k : Std.Usize) :
   Result (Std.I32 × search.Search)
@@ -12688,7 +13906,7 @@ def search.Search.hk_len
   search.Search.hk_len_loop3 self3 k full best 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::single_site]:
-    Source: 'src/search.rs', lines 971:4-978:5 -/
+    Source: 'src/search.rs', lines 975:4-982:5 -/
 def search.Search.single_site
   (self : search.Search) (li : Std.Usize) (a : Std.Usize) :
   Result Std.I32
@@ -12706,7 +13924,7 @@ def search.Search.single_site
   else ok (-1)#i32
 
 /-- [u2rs::search::{u2rs::search::Search}::ins_cost]:
-    Source: 'src/search.rs', lines 981:4-985:5 -/
+    Source: 'src/search.rs', lines 985:4-989:5 -/
 def search.Search.ins_cost
   (row : Array Std.I32 224#usize) (tl : Std.I32) (nx : Std.I32) (s2 : Std.I32)
   (m2 : Std.Usize) (qq : Std.Usize) :
@@ -12728,7 +13946,7 @@ def search.Search.ins_cost
   i2 - i3
 
 /-- [u2rs::search::{u2rs::search::Search}::ws_set]:
-    Source: 'src/search.rs', lines 988:4-990:5 -/
+    Source: 'src/search.rs', lines 992:4-994:5 -/
 def search.Search.ws_set
   (self : search.Search) (i1 : Std.Usize) (q : Std.Usize) (v : Std.I32) :
   Result search.Search
@@ -12741,7 +13959,7 @@ def search.Search.ws_set
   ok { self with ws := v1 }
 
 /-- [u2rs::search::{u2rs::search::Search}::ws_get]:
-    Source: 'src/search.rs', lines 993:4-995:5 -/
+    Source: 'src/search.rs', lines 997:4-999:5 -/
 def search.Search.ws_get
   (self : search.Search) (i1 : Std.Usize) (q : Std.Usize) :
   Result Std.I32
@@ -12752,7 +13970,7 @@ def search.Search.ws_get
   Array.index_usize a q
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_take]: loop body 0:
-    Source: 'src/search.rs', lines 1002:8-1009:9 -/
+    Source: 'src/search.rs', lines 1006:8-1013:9 -/
 @[rust_loop_body]
 def search.Search.hkw_take_loop.body
   (i1 : Std.Usize) (k : Std.Usize) (sp : Std.I32) (m2 : Std.Usize)
@@ -12788,7 +14006,7 @@ def search.Search.hkw_take_loop.body
   else ok (done (found, self))
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_take]: loop 0:
-    Source: 'src/search.rs', lines 1002:8-1009:9 -/
+    Source: 'src/search.rs', lines 1006:8-1013:9 -/
 @[rust_loop]
 def search.Search.hkw_take_loop
   (self : search.Search) (i1 : Std.Usize) (k : Std.Usize) (sp : Std.I32)
@@ -12801,7 +14019,7 @@ def search.Search.hkw_take_loop
     (self, i, found)
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_take]:
-    Source: 'src/search.rs', lines 999:4-1011:5 -/
+    Source: 'src/search.rs', lines 1003:4-1015:5 -/
 @[reducible]
 def search.Search.hkw_take
   (self : search.Search) (i1 : Std.Usize) (k : Std.Usize) (sp : Std.I32)
@@ -12811,7 +14029,7 @@ def search.Search.hkw_take
   search.Search.hkw_take_loop self i1 k sp m2 0#usize false
 
 /-- [u2rs::search::{u2rs::search::Search}::best_pos_from]:
-    Source: 'src/search.rs', lines 1020:4-1031:5 -/
+    Source: 'src/search.rs', lines 1024:4-1035:5 -/
 def search.Search.best_pos_from
   (row : Array Std.I32 224#usize) (tl : Std.I32) (nx : Std.I32) (s2 : Std.I32)
   (m2 : Std.Usize) (qq : Std.Usize) (bc : Std.I32) (bp : Std.Usize) :
@@ -12831,7 +14049,7 @@ def search.Search.best_pos_from
 partial_fixpoint
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_best_pos]:
-    Source: 'src/search.rs', lines 1014:4-1016:5 -/
+    Source: 'src/search.rs', lines 1018:4-1020:5 -/
 def search.Search.hkw_best_pos
   (self : search.Search) (i1 : Std.Usize) (nx : Std.I32) (s2 : Std.I32)
   (m2 : Std.Usize) :
@@ -12843,7 +14061,7 @@ def search.Search.hkw_best_pos
   search.Search.best_pos_from a self.tl nx s2 m2 0#usize 1048576#i32 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_insert]: loop body 0:
-    Source: 'src/search.rs', lines 1038:8-1042:9 -/
+    Source: 'src/search.rs', lines 1042:8-1046:9 -/
 @[rust_loop_body]
 def search.Search.hkw_insert_loop.body
   (i1 : Std.Usize) (bp : Std.Usize) (self : search.Search) (qq : Std.Usize) :
@@ -12858,7 +14076,7 @@ def search.Search.hkw_insert_loop.body
   else ok (done self)
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_insert]: loop 0:
-    Source: 'src/search.rs', lines 1038:8-1042:9 -/
+    Source: 'src/search.rs', lines 1042:8-1046:9 -/
 @[rust_loop]
 def search.Search.hkw_insert_loop
   (self : search.Search) (i1 : Std.Usize) (bp : Std.Usize) (qq : Std.Usize) :
@@ -12869,7 +14087,7 @@ def search.Search.hkw_insert_loop
     (self, qq)
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_insert]:
-    Source: 'src/search.rs', lines 1035:4-1044:5 -/
+    Source: 'src/search.rs', lines 1039:4-1048:5 -/
 def search.Search.hkw_insert
   (self : search.Search) (i1 : Std.Usize) (nx : Std.I32) (s2 : Std.I32)
   (m2 : Std.Usize) :
@@ -12880,7 +14098,7 @@ def search.Search.hkw_insert
   search.Search.ws_set self1 i1 bp s2
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_cost]: loop body 0:
-    Source: 'src/search.rs', lines 1051:8-1055:9 -/
+    Source: 'src/search.rs', lines 1055:8-1059:9 -/
 @[rust_loop_body]
 def search.Search.hkw_cost_loop.body
   (self : search.Search) (i1 : Std.Usize) (m2 : Std.Usize) (cost : Std.I32)
@@ -12902,7 +14120,7 @@ def search.Search.hkw_cost_loop.body
   else ok (done (self, cost, «at»))
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_cost]: loop 0:
-    Source: 'src/search.rs', lines 1051:8-1055:9 -/
+    Source: 'src/search.rs', lines 1055:8-1059:9 -/
 @[rust_loop]
 def search.Search.hkw_cost_loop
   (self : search.Search) (i1 : Std.Usize) (m2 : Std.Usize) (cost : Std.I32)
@@ -12915,7 +14133,7 @@ def search.Search.hkw_cost_loop
     (cost, «at», qq)
 
 /-- [u2rs::search::{u2rs::search::Search}::hkw_cost]:
-    Source: 'src/search.rs', lines 1047:4-1057:5 -/
+    Source: 'src/search.rs', lines 1051:4-1061:5 -/
 def search.Search.hkw_cost
   (self : search.Search) (i1 : Std.Usize) (nx : Std.I32) (m2 : Std.Usize) :
   Result Std.I32
@@ -12926,7 +14144,7 @@ def search.Search.hkw_cost
   cost + i
 
 /-- [u2rs::search::{u2rs::search::Search}::prim_relax]: loop body 0:
-    Source: 'src/search.rs', lines 1176:8-1184:9 -/
+    Source: 'src/search.rs', lines 1180:8-1188:9 -/
 @[rust_loop_body]
 def search.Search.prim_relax_loop.body
   (np2 : Std.Usize) (b : Std.Usize) (self : search.Search) (a : Std.Usize) :
@@ -12952,7 +14170,7 @@ def search.Search.prim_relax_loop.body
   else ok (done self)
 
 /-- [u2rs::search::{u2rs::search::Search}::prim_relax]: loop 0:
-    Source: 'src/search.rs', lines 1176:8-1184:9 -/
+    Source: 'src/search.rs', lines 1180:8-1188:9 -/
 @[rust_loop]
 def search.Search.prim_relax_loop
   (self : search.Search) (np2 : Std.Usize) (b : Std.Usize) (a : Std.Usize) :
@@ -12963,7 +14181,7 @@ def search.Search.prim_relax_loop
     (self, a)
 
 /-- [u2rs::search::{u2rs::search::Search}::prim_relax]:
-    Source: 'src/search.rs', lines 1174:4-1185:5 -/
+    Source: 'src/search.rs', lines 1178:4-1189:5 -/
 @[reducible]
 def search.Search.prim_relax
   (self : search.Search) (np2 : Std.Usize) (b : Std.Usize) :
@@ -12972,7 +14190,7 @@ def search.Search.prim_relax
   search.Search.prim_relax_loop self np2 b 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::prim_pick]: loop body 0:
-    Source: 'src/search.rs', lines 1164:8-1169:9 -/
+    Source: 'src/search.rs', lines 1168:8-1173:9 -/
 @[rust_loop_body]
 def search.Search.prim_pick_loop.body
   (self : search.Search) (np2 : Std.Usize) (b : Std.Usize) (a : Std.Usize) :
@@ -12999,7 +14217,7 @@ def search.Search.prim_pick_loop.body
   else ok (done b)
 
 /-- [u2rs::search::{u2rs::search::Search}::prim_pick]: loop 0:
-    Source: 'src/search.rs', lines 1164:8-1169:9 -/
+    Source: 'src/search.rs', lines 1168:8-1173:9 -/
 @[rust_loop]
 def search.Search.prim_pick_loop
   (self : search.Search) (np2 : Std.Usize) (b : Std.Usize) (a : Std.Usize) :
@@ -13010,14 +14228,14 @@ def search.Search.prim_pick_loop
     (b, a)
 
 /-- [u2rs::search::{u2rs::search::Search}::prim_pick]:
-    Source: 'src/search.rs', lines 1161:4-1171:5 -/
+    Source: 'src/search.rs', lines 1165:4-1175:5 -/
 @[reducible]
 def search.Search.prim_pick
   (self : search.Search) (np2 : Std.Usize) : Result Std.Usize := do
   search.Search.prim_pick_loop self np2 np2 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::mst_ok]: loop body 0:
-    Source: 'src/search.rs', lines 1136:8-1140:9 -/
+    Source: 'src/search.rs', lines 1140:8-1144:9 -/
 @[rust_loop_body]
 def search.Search.mst_ok_loop0.body
   (np2 : Std.Usize) (self : search.Search) (a : Std.Usize) :
@@ -13035,7 +14253,7 @@ def search.Search.mst_ok_loop0.body
   else ok (done self)
 
 /-- [u2rs::search::{u2rs::search::Search}::mst_ok]: loop 0:
-    Source: 'src/search.rs', lines 1136:8-1140:9 -/
+    Source: 'src/search.rs', lines 1140:8-1144:9 -/
 @[rust_loop]
 def search.Search.mst_ok_loop0
   (self : search.Search) (np2 : Std.Usize) (a : Std.Usize) :
@@ -13046,7 +14264,7 @@ def search.Search.mst_ok_loop0
     (self, a)
 
 /-- [u2rs::search::{u2rs::search::Search}::mst_ok]: loop body 1:
-    Source: 'src/search.rs', lines 1145:8-1155:9 -/
+    Source: 'src/search.rs', lines 1149:8-1159:9 -/
 @[rust_loop_body]
 def search.Search.mst_ok_loop1.body
   (np2 : Std.Usize) (r1 : Std.I32) (self : search.Search) (total : Std.I32)
@@ -13080,7 +14298,7 @@ def search.Search.mst_ok_loop1.body
   else ok (done (self, over))
 
 /-- [u2rs::search::{u2rs::search::Search}::mst_ok]: loop 1:
-    Source: 'src/search.rs', lines 1145:8-1155:9 -/
+    Source: 'src/search.rs', lines 1149:8-1159:9 -/
 @[rust_loop]
 def search.Search.mst_ok_loop1
   (self : search.Search) (np2 : Std.Usize) (r1 : Std.I32) (total : Std.I32)
@@ -13093,7 +14311,7 @@ def search.Search.mst_ok_loop1
     (self, total, r, over)
 
 /-- [u2rs::search::{u2rs::search::Search}::mst_ok]:
-    Source: 'src/search.rs', lines 1134:4-1157:5 -/
+    Source: 'src/search.rs', lines 1138:4-1161:5 -/
 def search.Search.mst_ok
   (self : search.Search) (np2 : Std.Usize) (r1 : Std.I32) :
   Result (Bool × search.Search)
@@ -13107,19 +14325,19 @@ def search.Search.mst_ok
   ok (¬ over, self2)
 
 /-- [u2rs::search::{u2rs::search::Search}::tour_ok]: loop body 0:
-    Source: 'src/search.rs', lines 1070:8-1077:9 -/
+    Source: 'src/search.rs', lines 1074:8-1081:9 -/
 @[rust_loop_body]
 def search.Search.tour_ok_loop0.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -13128,8 +14346,8 @@ def search.Search.tour_ok_loop0.body
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw)
   (a20 : Array Std.I32 225#usize) (a21 : Array Std.I32 225#usize)
   (a22 : Array Std.I32 226#usize)
   (a23 : Array (Array Std.I32 8#usize) 256#usize)
@@ -13148,6 +14366,7 @@ def search.Search.tour_ok_loop0.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -13155,16 +14374,16 @@ def search.Search.tour_ok_loop0.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i2,
-          pend := v4,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
           tour_giveup := i3,
           st := s,
           red := r,
-          out := v6,
+          out := v7,
           hd := i4,
           tl := i5,
           tst := a7,
@@ -13186,9 +14405,9 @@ def search.Search.tour_ok_loop0.body
           code := a19,
           split_depth := i9,
           replay_len := i10,
-          replay := v7,
+          replay := v8,
           collect_on := b1,
-          collected := v8,
+          collected := v9,
           gw := g,
           scr :=
             {
@@ -13215,19 +14434,19 @@ def search.Search.tour_ok_loop0.body
   else ok (done (a27, np2))
 
 /-- [u2rs::search::{u2rs::search::Search}::tour_ok]: loop 0:
-    Source: 'src/search.rs', lines 1070:8-1077:9 -/
+    Source: 'src/search.rs', lines 1074:8-1081:9 -/
 @[rust_loop]
 def search.Search.tour_ok_loop0
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -13236,8 +14455,8 @@ def search.Search.tour_ok_loop0
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw)
   (a20 : Array Std.I32 225#usize) (a21 : Array Std.I32 225#usize)
   (a22 : Array Std.I32 226#usize)
   (a23 : Array (Array Std.I32 8#usize) 256#usize)
@@ -13247,14 +14466,14 @@ def search.Search.tour_ok_loop0
   Result ((Array Std.I32 226#usize) × Std.Usize)
   := do
   loop
-    (fun (a29, np21, a30) => search.Search.tour_ok_loop0.body c v v1 v2 a a1 i
-      i1 a2 a3 a4 v3 i2 v4 a5 v5 a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11
-      a12 a13 a14 a15 a16 b a17 a18 a19 i9 i10 v7 b1 v8 g a20 a21 a22 a23 a25
+    (fun (a29, np21, a30) => search.Search.tour_ok_loop0.body c v v1 v2 v3 a a1
+      i i1 a2 a3 a4 v4 i2 v5 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11
+      a12 a13 a14 a15 a16 b a17 a18 a19 i9 i10 v8 b1 v9 g a20 a21 a22 a23 a25
       a26 a27 li nn a29 np21 a30)
     (a24, np2, a28)
 
 /-- [u2rs::search::{u2rs::search::Search}::tour_ok]: loop body 1:
-    Source: 'src/search.rs', lines 1085:12-1088:13 -/
+    Source: 'src/search.rs', lines 1089:12-1092:13 -/
 @[rust_loop_body]
 def search.Search.tour_ok_loop1.body
   (k : Std.Usize) (a : Array Bool 226#usize) (i : Std.Usize) :
@@ -13269,7 +14488,7 @@ def search.Search.tour_ok_loop1.body
   else ok (done a)
 
 /-- [u2rs::search::{u2rs::search::Search}::tour_ok]: loop 1:
-    Source: 'src/search.rs', lines 1085:12-1088:13 -/
+    Source: 'src/search.rs', lines 1089:12-1092:13 -/
 @[rust_loop]
 def search.Search.tour_ok_loop1
   (a : Array Bool 226#usize) (k : Std.Usize) (i : Std.Usize) :
@@ -13280,28 +14499,28 @@ def search.Search.tour_ok_loop1
     (a, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::tour_ok]: loop body 2:
-    Source: 'src/search.rs', lines 1091:12-1097:13 -/
+    Source: 'src/search.rs', lines 1095:12-1101:13 -/
 @[rust_loop_body]
 def search.Search.tour_ok_loop2.body
   (i1 : Std.Usize) (k : Std.Usize) (self : search.Search) (m2 : Std.Usize)
   (a : Std.Usize) :
   Result (ControlFlow (search.Search × Std.Usize × Std.Usize) (cfg.Cfg ×
     (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8)
-    × (Array Std.I32 122#usize) × (Array Std.I32 122#usize) × Std.I32 ×
-    Std.I32 × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (alloc.vec.Vec search.Ob) × Std.Usize ×
-    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
-    (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize 58#usize) ×
-    Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec
-    Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize) × Std.I32 ×
-    Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize) 3#usize) × (Array
+    × (alloc.vec.Vec Std.U16) × (Array Std.I32 122#usize) × (Array Std.I32
+    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
+    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
+    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
+    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
+    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
+    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
+    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
+    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8
-    64#usize) 3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array
-    Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32
-    58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32 ×
-    (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32))
-    × gw3.Gw × search.Scr × Std.Usize))
+    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
+    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
+    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
+    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
+    Std.I32)) × gw3.Gw × search.Scr × Std.Usize))
   := do
   let i ← i1 - 1#usize
   let i2 ← Array.index_usize self.nwit i
@@ -13318,37 +14537,38 @@ def search.Search.tour_ok_loop2.body
     let a2 ← a + 1#usize
     ok (cont (self1, m21, a2))
   else
-    ok (done (self.c, self.allowed, self.occ, self.cinf, self.pb, self.lb,
-      self.nh, self.nt, self.cnt, self.fa, self.la, self.obs, self.nobs,
-      self.pend, self.npend, self.ws, self.nwit, self.tour_giveup, self.st,
-      self.red, self.out, self.hd, self.tl, self.tst, self.zr4, self.rayidx,
-      self.tk, self.crs, self.cmn, self.cmx, self.cdef, self.nlo, self.nhi,
-      self.badl, self.runm, self.aot_l, self.occ_clean, self.dirs, self.pos,
-      self.code, self.split_depth, self.replay_len, self.replay,
-      self.collect_on, self.collected, self.gw, self.scr, m2))
+    ok (done (self.c, self.allowed, self.occ, self.cinf, self.cobl, self.pb,
+      self.lb, self.nh, self.nt, self.cnt, self.fa, self.la, self.obs,
+      self.nobs, self.pend, self.npend, self.ws, self.nwit, self.tour_giveup,
+      self.st, self.red, self.out, self.hd, self.tl, self.tst, self.zr4,
+      self.rayidx, self.tk, self.crs, self.cmn, self.cmx, self.cdef, 
+      self.nlo, self.nhi, self.badl, self.runm, self.aot_l, self.occ_clean,
+      self.dirs, self.pos, self.code, self.split_depth, self.replay_len,
+      self.replay, self.collect_on, self.collected, self.gw, self.scr, m2))
 
 /-- [u2rs::search::{u2rs::search::Search}::tour_ok]: loop 2:
-    Source: 'src/search.rs', lines 1091:12-1097:13 -/
+    Source: 'src/search.rs', lines 1095:12-1101:13 -/
 @[rust_loop]
 def search.Search.tour_ok_loop2
   (self : search.Search) (i1 : Std.Usize) (k : Std.Usize) (m2 : Std.Usize)
   (a : Std.Usize) :
   Result (cfg.Cfg × (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8) ×
-    (alloc.vec.Vec Std.U8) × (Array Std.I32 122#usize) × (Array Std.I32
-    122#usize) × Std.I32 × Std.I32 × (Array Std.I32 3#usize) × (Array
-    Std.I32 3#usize) × (Array Std.I32 3#usize) × (alloc.vec.Vec search.Ob) ×
-    Std.Usize × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × (alloc.vec.Vec (Array Std.I32 224#usize)) × (Array Std.Usize
-    58#usize) × Std.U64 × search.Stats × reducer.Reducer × (alloc.vec.Vec
-    (alloc.vec.Vec Std.U8)) × Std.I32 × Std.I32 × (Array Std.I32 58#usize)
-    × Std.I32 × Std.I32 × Std.I32 × (Array (Array Std.I32 64#usize)
-    3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array
+    (alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U16) × (Array Std.I32
+    122#usize) × (Array Std.I32 122#usize) × Std.I32 × Std.I32 × (Array
     Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32 3#usize) ×
-    (Array (Array Std.U8 64#usize) 3#usize) × (Array (Array Std.I32 3#usize)
-    2#usize) × (Array Std.I32 3#usize) × Bool × (Array Std.I32 57#usize) ×
-    (Array Std.I32 58#usize) × (Array Std.I32 57#usize) × Std.I32 × Std.I32
-    × (alloc.vec.Vec Std.I32) × Bool × (alloc.vec.Vec (alloc.vec.Vec
-    Std.I32)) × gw3.Gw × search.Scr × Std.Usize)
+    (alloc.vec.Vec search.Ob) × Std.Usize × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × (alloc.vec.Vec (Array Std.I32
+    224#usize)) × (Array Std.Usize 58#usize) × Std.U64 × search.Stats ×
+    reducer.Reducer × (alloc.vec.Vec (alloc.vec.Vec Std.U8)) × Std.I32 ×
+    Std.I32 × (Array Std.I32 58#usize) × Std.I32 × Std.I32 × Std.I32 ×
+    (Array (Array Std.I32 64#usize) 3#usize) × (Array Std.I32 3#usize) ×
+    (Array Std.I32 3#usize) × (Array Std.I32 3#usize) × (Array Std.I32
+    3#usize) × (Array Std.I32 3#usize) × (Array (Array Std.U8 64#usize)
+    3#usize) × (Array (Array Std.I32 3#usize) 2#usize) × (Array Std.I32
+    3#usize) × Bool × (Array Std.I32 57#usize) × (Array Std.I32 58#usize) ×
+    (Array Std.I32 57#usize) × Std.I32 × Std.I32 × (alloc.vec.Vec Std.I32)
+    × Bool × (alloc.vec.Vec (alloc.vec.Vec Std.I32)) × gw3.Gw × search.Scr
+    × Std.Usize)
   := do
   loop
     (fun (self1, m21, a1) => search.Search.tour_ok_loop2.body i1 k self1 m21
@@ -13356,7 +14576,7 @@ def search.Search.tour_ok_loop2
     (self, m2, a)
 
 /-- [u2rs::search::{u2rs::search::Search}::tour_ok]: loop body 3:
-    Source: 'src/search.rs', lines 1099:12-1106:13 -/
+    Source: 'src/search.rs', lines 1103:12-1110:13 -/
 @[rust_loop_body]
 def search.Search.tour_ok_loop3.body
   (i1 : Std.Usize) (nx : Std.I32) (k : Std.Usize) (self : search.Search)
@@ -13382,7 +14602,7 @@ def search.Search.tour_ok_loop3.body
   else ok (done (self, m2))
 
 /-- [u2rs::search::{u2rs::search::Search}::tour_ok]: loop 3:
-    Source: 'src/search.rs', lines 1099:12-1106:13 -/
+    Source: 'src/search.rs', lines 1103:12-1110:13 -/
 @[rust_loop]
 def search.Search.tour_ok_loop3
   (self : search.Search) (i1 : Std.Usize) (nx : Std.I32) (k : Std.Usize)
@@ -13395,7 +14615,7 @@ def search.Search.tour_ok_loop3
     (self, m2, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::tour_ok]:
-    Source: 'src/search.rs', lines 1062:4-1131:5 -/
+    Source: 'src/search.rs', lines 1066:4-1135:5 -/
 def search.Search.tour_ok
   (self : search.Search) (i1 : Std.Usize) (nx : Std.I32) (li : Std.Usize)
   (nn : Std.Usize) (r1 : Std.I32) :
@@ -13407,10 +14627,10 @@ def search.Search.tour_ok
   let a2 ← Array.update a1 np2 self.tl
   let np21 ← np2 + 1#usize
   let (a3, np22) ←
-    search.Search.tour_ok_loop0 self.c self.allowed self.occ self.cinf 
-      self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs
-      self.nobs self.pend self.npend self.ws a self.tour_giveup self.st
-      self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx 
+    search.Search.tour_ok_loop0 self.c self.allowed self.occ self.cinf
+      self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa self.la
+      self.obs self.nobs self.pend self.npend self.ws a self.tour_giveup
+      self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
       self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi 
       self.badl self.runm self.aot_l self.occ_clean self.dirs self.pos
       self.code self.split_depth self.replay_len self.replay self.collect_on
@@ -13430,9 +14650,10 @@ def search.Search.tour_ok
     if self.c.hkw
     then
       let a4 ← search.Search.tour_ok_loop1 self.scr.used k 0#usize
-      let (c, v, v1, v2, a5, a6, i, i2, a7, a8, a9, v3, i3, v4, a10, v5, a11,
-        i4, s, r, v6, i5, i6, a12, i7, i8, i9, a13, a14, a15, a16, a17, a18,
-        a19, a20, a21, b, a22, a23, a24, i10, i11, v7, b1, v8, g, s1, m2) ←
+      let (c, v, v1, v2, v3, a5, a6, i, i2, a7, a8, a9, v4, i3, v5, a10, v6,
+        a11, i4, s, r, v7, i5, i6, a12, i7, i8, i9, a13, a14, a15, a16, a17,
+        a18, a19, a20, a21, b, a22, a23, a24, i10, i11, v8, b1, v9, g, s1, m2)
+        ←
         search.Search.tour_ok_loop2
           { self with nwit := a, scr := { self.scr with pts := a3, used := a4 }
           } i1 k 0#usize 0#usize
@@ -13443,6 +14664,7 @@ def search.Search.tour_ok
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a5,
             lb := a6,
             nh := i,
@@ -13450,16 +14672,16 @@ def search.Search.tour_ok
             cnt := a7,
             fa := a8,
             la := a9,
-            obs := v3,
+            obs := v4,
             nobs := i3,
-            pend := v4,
+            pend := v5,
             npend := a10,
-            ws := v5,
+            ws := v6,
             nwit := a11,
             tour_giveup := i4,
             st := s,
             red := r,
-            out := v6,
+            out := v7,
             hd := i5,
             tl := i6,
             tst := a12,
@@ -13481,9 +14703,9 @@ def search.Search.tour_ok
             code := a24,
             split_depth := i10,
             replay_len := i11,
-            replay := v7,
+            replay := v8,
             collect_on := b1,
-            collected := v8,
+            collected := v9,
             gw := g,
             scr := s1
           } i1 nx k m2 0#usize
@@ -13640,14 +14862,14 @@ def search.Search.tour_ok
           else ok (false, self1)
 
 /-- [u2rs::search::{u2rs::search::Search}::taul]:
-    Source: 'src/search.rs', lines 1189:4-1195:5 -/
+    Source: 'src/search.rs', lines 1193:4-1199:5 -/
 def search.Search.taul (c : Std.I32) : Result Std.I32 := do
   if c < 2#i32
   then ok (c ^^^ 1#i32)
   else ok c
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_dec]: loop body 0:
-    Source: 'src/search.rs', lines 1206:8-1208:9 -/
+    Source: 'src/search.rs', lines 1210:8-1212:9 -/
 @[rust_loop_body]
 def search.Search.tau_dec_loop0.body
   (n : Std.I32) (i : Std.I32) (i1 : Std.I32) (i2 : Std.Usize) (i3 : Std.Usize)
@@ -13656,32 +14878,34 @@ def search.Search.tau_dec_loop0.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i6 : Std.I32)
   (i7 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i8 : Std.I32) (b17 : Bool) (b18 : Bool) (i9 : Std.I32) (i10 : Std.I32)
-  (i11 : Std.U64) (b19 : Bool) (i12 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i11 : Std.U64) (i12 : Std.Usize) (i13 : Std.I32) (b19 : Bool)
+  (i14 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i13 : Std.I32)
-  (i14 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i15 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i15 : Std.I32) (i16 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i17 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i16 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i17 : Std.I32) (i18 : Std.I32) (a7 : Array Std.I32 58#usize) (i19 : Std.I32)
-  (i20 : Std.I32) (i21 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i18 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i19 : Std.I32) (i20 : Std.I32) (a7 : Array Std.I32 58#usize) (i21 : Std.I32)
+  (i22 : Std.I32) (i23 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (k : Std.I32) :
   Result (ControlFlow Std.I32 Std.I32)
   := do
-  if k < i13
+  if k < i15
   then
-    let i24 ←
+    let i26 ←
       search.Search.lt
         {
           c :=
@@ -13718,35 +14942,40 @@ def search.Search.tau_dec_loop0.body
               walk_lo := i9,
               walk_hi := i10,
               gwlim := i11,
+              gwk := i12,
+              gwsel := i13,
               pre1 := b19,
-              w3inc := i12
+              w3inc := i14,
+              lib := b20,
+              selfc := b21
             },
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
-          nh := i13,
-          nt := i14,
+          nh := i15,
+          nt := i16,
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
-          nobs := i15,
-          pend := v4,
+          obs := v4,
+          nobs := i17,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
-          tour_giveup := i16,
+          tour_giveup := i18,
           st := s,
           red := r,
-          out := v6,
-          hd := i17,
-          tl := i18,
+          out := v7,
+          hd := i19,
+          tl := i20,
           tst := a7,
-          zr4 := i19,
-          rayidx := i20,
-          tk := i21,
+          zr4 := i21,
+          rayidx := i22,
+          tk := i23,
           crs := a8,
           cmn := a9,
           cmx := a10,
@@ -13756,26 +14985,26 @@ def search.Search.tau_dec_loop0.body
           badl := a14,
           runm := a15,
           aot_l := a16,
-          occ_clean := b20,
+          occ_clean := b22,
           dirs := a17,
           pos := a18,
           code := a19,
-          split_depth := i22,
-          replay_len := i23,
-          replay := v7,
-          collect_on := b21,
-          collected := v8,
+          split_depth := i24,
+          replay_len := i25,
+          replay := v8,
+          collect_on := b23,
+          collected := v9,
           gw := g,
           scr := s1
         } k
-    if i24 = 0#i32
+    if i26 = 0#i32
     then let k1 ← k + 1#i32
          ok (cont k1)
     else ok (done k)
   else ok (done k)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_dec]: loop 0:
-    Source: 'src/search.rs', lines 1206:8-1208:9 -/
+    Source: 'src/search.rs', lines 1210:8-1212:9 -/
 @[rust_loop]
 def search.Search.tau_dec_loop0
   (n : Std.I32) (i : Std.I32) (i1 : Std.I32) (i2 : Std.Usize) (i3 : Std.Usize)
@@ -13784,39 +15013,41 @@ def search.Search.tau_dec_loop0
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i6 : Std.I32)
   (i7 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i8 : Std.I32) (b17 : Bool) (b18 : Bool) (i9 : Std.I32) (i10 : Std.I32)
-  (i11 : Std.U64) (b19 : Bool) (i12 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i11 : Std.U64) (i12 : Std.Usize) (i13 : Std.I32) (b19 : Bool)
+  (i14 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i13 : Std.I32)
-  (i14 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i15 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i15 : Std.I32) (i16 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i17 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i16 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i17 : Std.I32) (i18 : Std.I32) (a7 : Array Std.I32 58#usize) (i19 : Std.I32)
-  (i20 : Std.I32) (i21 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i18 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i19 : Std.I32) (i20 : Std.I32) (a7 : Array Std.I32 58#usize) (i21 : Std.I32)
+  (i22 : Std.I32) (i23 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (k : Std.I32) :
   Result Std.I32
   := do
   loop
     (fun k1 => search.Search.tau_dec_loop0.body n i i1 i2 i3 i4 i5 b b1 b2 b3
       b4 b5 b6 b7 b8 b9 b10 b11 b12 i6 i7 b13 b14 b15 b16 i8 b17 b18 i9 i10 i11
-      b19 i12 v v1 v2 a a1 i13 i14 a2 a3 a4 v3 i15 v4 a5 v5 a6 i16 s r v6 i17
-      i18 a7 i19 i20 i21 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17 a18 a19 i22
-      i23 v7 b21 v8 g s1 k1)
+      i12 i13 b19 i14 b20 b21 v v1 v2 v3 a a1 i15 i16 a2 a3 a4 v4 i17 v5 a5 v6
+      a6 i18 s r v7 i19 i20 a7 i21 i22 i23 a8 a9 a10 a11 a12 a13 a14 a15 a16
+      b22 a17 a18 a19 i24 i25 v8 b23 v9 g s1 k1)
     k
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_dec]: loop body 1:
-    Source: 'src/search.rs', lines 1216:12-1226:13 -/
+    Source: 'src/search.rs', lines 1220:12-1230:13 -/
 @[rust_loop_body]
 def search.Search.tau_dec_loop1.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -13825,26 +15056,28 @@ def search.Search.tau_dec_loop1.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (k : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (k : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (res : Std.I32) (j : Std.I32) :
   Result (ControlFlow (Std.I32 × Std.I32) Std.I32)
   := do
@@ -13853,12 +15086,12 @@ def search.Search.tau_dec_loop1.body
     if res = (-2)#i32
     then
       let res1 ←
-        if j >= i15
+        if j >= i17
         then ok (-1)#i32
         else
           do
-          let i24 ← (-1)#i32 - j
-          let i25 ←
+          let i26 ← (-1)#i32 - j
+          let i27 ←
             search.Search.lt
               {
                 c :=
@@ -13895,34 +15128,39 @@ def search.Search.tau_dec_loop1.body
                     walk_lo := i10,
                     walk_hi := i11,
                     gwlim := i12,
+                    gwk := i13,
+                    gwsel := i14,
                     pre1 := b19,
-                    w3inc := i13
+                    w3inc := i15,
+                    lib := b20,
+                    selfc := b21
                   },
                 allowed := v,
                 occ := v1,
                 cinf := v2,
+                cobl := v3,
                 pb := a,
                 lb := a1,
-                nh := i14,
-                nt := i15,
+                nh := i16,
+                nt := i17,
                 cnt := a2,
                 fa := a3,
                 la := a4,
-                obs := v3,
-                nobs := i16,
-                pend := v4,
+                obs := v4,
+                nobs := i18,
+                pend := v5,
                 npend := a5,
-                ws := v5,
+                ws := v6,
                 nwit := a6,
-                tour_giveup := i17,
+                tour_giveup := i19,
                 st := s,
                 red := r,
-                out := v6,
-                hd := i18,
-                tl := i19,
+                out := v7,
+                hd := i20,
+                tl := i21,
                 tst := a7,
-                zr4 := i20,
-                rayidx := i21,
+                zr4 := i22,
+                rayidx := i23,
                 tk := k,
                 crs := a8,
                 cmn := a9,
@@ -13933,19 +15171,19 @@ def search.Search.tau_dec_loop1.body
                 badl := a14,
                 runm := a15,
                 aot_l := a16,
-                occ_clean := b20,
+                occ_clean := b22,
                 dirs := a17,
                 pos := a18,
                 code := a19,
-                split_depth := i22,
-                replay_len := i23,
-                replay := v7,
-                collect_on := b21,
-                collected := v8,
+                split_depth := i24,
+                replay_len := i25,
+                replay := v8,
+                collect_on := b23,
+                collected := v9,
                 gw := g,
                 scr := s1
-              } i24
-          let c ← lift (i25 ^^^ 1#i32)
+              } i26
+          let c ← lift (i27 ^^^ 1#i32)
           if c < 2#i32
           then ok (IScalar.cast_fromBool .I32 (c = 1#i32))
           else ok res
@@ -13955,7 +15193,7 @@ def search.Search.tau_dec_loop1.body
   else ok (done res)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_dec]: loop 1:
-    Source: 'src/search.rs', lines 1216:12-1226:13 -/
+    Source: 'src/search.rs', lines 1220:12-1230:13 -/
 @[rust_loop]
 def search.Search.tau_dec_loop1
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -13964,39 +15202,41 @@ def search.Search.tau_dec_loop1
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (k : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (k : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (res : Std.I32) (j : Std.I32) :
   Result Std.I32
   := do
   loop
     (fun (res1, j1) => search.Search.tau_dec_loop1.body i i1 i2 i3 i4 i5 i6 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 k a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i22 i23 v7 b21 v8 g s1 res1 j1)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 k a8 a9 a10 a11 a12 a13 a14
+      a15 a16 b22 a17 a18 a19 i24 i25 v8 b23 v9 g s1 res1 j1)
     (res, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_dec]: loop body 2:
-    Source: 'src/search.rs', lines 1228:12-1238:13 -/
+    Source: 'src/search.rs', lines 1232:12-1242:13 -/
 @[rust_loop_body]
 def search.Search.tau_dec_loop2.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -14005,36 +15245,38 @@ def search.Search.tau_dec_loop2.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (n : Std.I32) (res : Std.I32) (i25 : Std.I32) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (n : Std.I32) (res : Std.I32) (i27 : Std.I32) :
   Result (ControlFlow (Std.I32 × Std.I32) Std.I32)
   := do
-  let i26 ← n - 2#i32
-  if i25 < i26
+  let i28 ← n - 2#i32
+  if i27 < i28
   then
     if res = (-2)#i32
     then
       let res1 ←
-        if i25 >= i14
+        if i27 >= i16
         then ok (-1)#i32
         else
           do
@@ -14075,35 +15317,40 @@ def search.Search.tau_dec_loop2.body
                     walk_lo := i10,
                     walk_hi := i11,
                     gwlim := i12,
+                    gwk := i13,
+                    gwsel := i14,
                     pre1 := b19,
-                    w3inc := i13
+                    w3inc := i15,
+                    lib := b20,
+                    selfc := b21
                   },
                 allowed := v,
                 occ := v1,
                 cinf := v2,
+                cobl := v3,
                 pb := a,
                 lb := a1,
-                nh := i14,
-                nt := i15,
+                nh := i16,
+                nt := i17,
                 cnt := a2,
                 fa := a3,
                 la := a4,
-                obs := v3,
-                nobs := i16,
-                pend := v4,
+                obs := v4,
+                nobs := i18,
+                pend := v5,
                 npend := a5,
-                ws := v5,
+                ws := v6,
                 nwit := a6,
-                tour_giveup := i17,
+                tour_giveup := i19,
                 st := s,
                 red := r,
-                out := v6,
-                hd := i18,
-                tl := i19,
+                out := v7,
+                hd := i20,
+                tl := i21,
                 tst := a7,
-                zr4 := i20,
-                rayidx := i21,
-                tk := i22,
+                zr4 := i22,
+                rayidx := i23,
+                tk := i24,
                 crs := a8,
                 cmn := a9,
                 cmx := a10,
@@ -14113,28 +15360,28 @@ def search.Search.tau_dec_loop2.body
                 badl := a14,
                 runm := a15,
                 aot_l := a16,
-                occ_clean := b20,
+                occ_clean := b22,
                 dirs := a17,
                 pos := a18,
                 code := a19,
-                split_depth := i23,
-                replay_len := i24,
-                replay := v7,
-                collect_on := b21,
-                collected := v8,
+                split_depth := i25,
+                replay_len := i26,
+                replay := v8,
+                collect_on := b23,
+                collected := v9,
                 gw := g,
                 scr := s1
-              } i25
+              } i27
           if c < 2#i32
           then ok (IScalar.cast_fromBool .I32 (c = 1#i32))
           else ok res
-      let i27 ← i25 + 1#i32
-      ok (cont (res1, i27))
+      let i29 ← i27 + 1#i32
+      ok (cont (res1, i29))
     else ok (done res)
   else ok (done res)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_dec]: loop 2:
-    Source: 'src/search.rs', lines 1228:12-1238:13 -/
+    Source: 'src/search.rs', lines 1232:12-1242:13 -/
 @[rust_loop]
 def search.Search.tau_dec_loop2
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -14143,39 +15390,41 @@ def search.Search.tau_dec_loop2
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (n : Std.I32) (res : Std.I32) (i25 : Std.I32) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (n : Std.I32) (res : Std.I32) (i27 : Std.I32) :
   Result Std.I32
   := do
   loop
-    (fun (res1, i26) => search.Search.tau_dec_loop2.body i i1 i2 i3 i4 i5 i6 b
+    (fun (res1, i28) => search.Search.tau_dec_loop2.body i i1 i2 i3 i4 i5 i6 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17
-      a18 a19 i23 i24 v7 b21 v8 g s1 n res1 i26)
-    (res, i25)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 n res1 i28)
+    (res, i27)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_dec]: loop body 3:
-    Source: 'src/search.rs', lines 1241:12-1255:13 -/
+    Source: 'src/search.rs', lines 1245:12-1259:13 -/
 @[rust_loop_body]
 def search.Search.tau_dec_loop3.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -14184,45 +15433,47 @@ def search.Search.tau_dec_loop3.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (k : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (k : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (n : Std.I32) (k1 : Std.I32) (res : Std.I32) (j : Std.I32) :
   Result (ControlFlow (Std.I32 × Std.I32) Std.I32)
   := do
-  let i24 ← n - k1
-  if j < i24
+  let i26 ← n - k1
+  if j < i26
   then
     if res = (-2)#i32
     then
       let p1 ← k1 + j
-      let i25 ← n - 1#i32
-      let p2 ← i25 - j
+      let i27 ← n - 1#i32
+      let p2 ← i27 - j
       let res1 ←
-        if p1 < i14
+        if p1 < i16
         then
-          if p2 < i14
+          if p2 < i16
           then
             do
             let h ←
-              if p1 < i14
+              if p1 < i16
               then
                 search.Search.lt
                   {
@@ -14260,34 +15511,39 @@ def search.Search.tau_dec_loop3.body
                         walk_lo := i10,
                         walk_hi := i11,
                         gwlim := i12,
+                        gwk := i13,
+                        gwsel := i14,
                         pre1 := b19,
-                        w3inc := i13
+                        w3inc := i15,
+                        lib := b20,
+                        selfc := b21
                       },
                     allowed := v,
                     occ := v1,
                     cinf := v2,
+                    cobl := v3,
                     pb := a,
                     lb := a1,
-                    nh := i14,
-                    nt := i15,
+                    nh := i16,
+                    nt := i17,
                     cnt := a2,
                     fa := a3,
                     la := a4,
-                    obs := v3,
-                    nobs := i16,
-                    pend := v4,
+                    obs := v4,
+                    nobs := i18,
+                    pend := v5,
                     npend := a5,
-                    ws := v5,
+                    ws := v6,
                     nwit := a6,
-                    tour_giveup := i17,
+                    tour_giveup := i19,
                     st := s,
                     red := r,
-                    out := v6,
-                    hd := i18,
-                    tl := i19,
+                    out := v7,
+                    hd := i20,
+                    tl := i21,
                     tst := a7,
-                    zr4 := i20,
-                    rayidx := i21,
+                    zr4 := i22,
+                    rayidx := i23,
                     tk := k,
                     crs := a8,
                     cmn := a9,
@@ -14298,21 +15554,21 @@ def search.Search.tau_dec_loop3.body
                     badl := a14,
                     runm := a15,
                     aot_l := a16,
-                    occ_clean := b20,
+                    occ_clean := b22,
                     dirs := a17,
                     pos := a18,
                     code := a19,
-                    split_depth := i22,
-                    replay_len := i23,
-                    replay := v7,
-                    collect_on := b21,
-                    collected := v8,
+                    split_depth := i24,
+                    replay_len := i25,
+                    replay := v8,
+                    collect_on := b23,
+                    collected := v9,
                     gw := g,
                     scr := s1
                   } p1
               else
                 do
-                let i26 ← p1 - n
+                let i28 ← p1 - n
                 search.Search.lt
                   {
                     c :=
@@ -14349,34 +15605,39 @@ def search.Search.tau_dec_loop3.body
                         walk_lo := i10,
                         walk_hi := i11,
                         gwlim := i12,
+                        gwk := i13,
+                        gwsel := i14,
                         pre1 := b19,
-                        w3inc := i13
+                        w3inc := i15,
+                        lib := b20,
+                        selfc := b21
                       },
                     allowed := v,
                     occ := v1,
                     cinf := v2,
+                    cobl := v3,
                     pb := a,
                     lb := a1,
-                    nh := i14,
-                    nt := i15,
+                    nh := i16,
+                    nt := i17,
                     cnt := a2,
                     fa := a3,
                     la := a4,
-                    obs := v3,
-                    nobs := i16,
-                    pend := v4,
+                    obs := v4,
+                    nobs := i18,
+                    pend := v5,
                     npend := a5,
-                    ws := v5,
+                    ws := v6,
                     nwit := a6,
-                    tour_giveup := i17,
+                    tour_giveup := i19,
                     st := s,
                     red := r,
-                    out := v6,
-                    hd := i18,
-                    tl := i19,
+                    out := v7,
+                    hd := i20,
+                    tl := i21,
                     tst := a7,
-                    zr4 := i20,
-                    rayidx := i21,
+                    zr4 := i22,
+                    rayidx := i23,
                     tk := k,
                     crs := a8,
                     cmn := a9,
@@ -14387,20 +15648,20 @@ def search.Search.tau_dec_loop3.body
                     badl := a14,
                     runm := a15,
                     aot_l := a16,
-                    occ_clean := b20,
+                    occ_clean := b22,
                     dirs := a17,
                     pos := a18,
                     code := a19,
-                    split_depth := i22,
-                    replay_len := i23,
-                    replay := v7,
-                    collect_on := b21,
-                    collected := v8,
+                    split_depth := i24,
+                    replay_len := i25,
+                    replay := v8,
+                    collect_on := b23,
+                    collected := v9,
                     gw := g,
                     scr := s1
-                  } i26
+                  } i28
             let t2 ←
-              if p2 < i14
+              if p2 < i16
               then
                 search.Search.lt
                   {
@@ -14438,34 +15699,39 @@ def search.Search.tau_dec_loop3.body
                         walk_lo := i10,
                         walk_hi := i11,
                         gwlim := i12,
+                        gwk := i13,
+                        gwsel := i14,
                         pre1 := b19,
-                        w3inc := i13
+                        w3inc := i15,
+                        lib := b20,
+                        selfc := b21
                       },
                     allowed := v,
                     occ := v1,
                     cinf := v2,
+                    cobl := v3,
                     pb := a,
                     lb := a1,
-                    nh := i14,
-                    nt := i15,
+                    nh := i16,
+                    nt := i17,
                     cnt := a2,
                     fa := a3,
                     la := a4,
-                    obs := v3,
-                    nobs := i16,
-                    pend := v4,
+                    obs := v4,
+                    nobs := i18,
+                    pend := v5,
                     npend := a5,
-                    ws := v5,
+                    ws := v6,
                     nwit := a6,
-                    tour_giveup := i17,
+                    tour_giveup := i19,
                     st := s,
                     red := r,
-                    out := v6,
-                    hd := i18,
-                    tl := i19,
+                    out := v7,
+                    hd := i20,
+                    tl := i21,
                     tst := a7,
-                    zr4 := i20,
-                    rayidx := i21,
+                    zr4 := i22,
+                    rayidx := i23,
                     tk := k,
                     crs := a8,
                     cmn := a9,
@@ -14476,21 +15742,21 @@ def search.Search.tau_dec_loop3.body
                     badl := a14,
                     runm := a15,
                     aot_l := a16,
-                    occ_clean := b20,
+                    occ_clean := b22,
                     dirs := a17,
                     pos := a18,
                     code := a19,
-                    split_depth := i22,
-                    replay_len := i23,
-                    replay := v7,
-                    collect_on := b21,
-                    collected := v8,
+                    split_depth := i24,
+                    replay_len := i25,
+                    replay := v8,
+                    collect_on := b23,
+                    collected := v9,
                     gw := g,
                     scr := s1
                   } p2
               else
                 do
-                let i26 ← p2 - n
+                let i28 ← p2 - n
                 search.Search.lt
                   {
                     c :=
@@ -14527,34 +15793,39 @@ def search.Search.tau_dec_loop3.body
                         walk_lo := i10,
                         walk_hi := i11,
                         gwlim := i12,
+                        gwk := i13,
+                        gwsel := i14,
                         pre1 := b19,
-                        w3inc := i13
+                        w3inc := i15,
+                        lib := b20,
+                        selfc := b21
                       },
                     allowed := v,
                     occ := v1,
                     cinf := v2,
+                    cobl := v3,
                     pb := a,
                     lb := a1,
-                    nh := i14,
-                    nt := i15,
+                    nh := i16,
+                    nt := i17,
                     cnt := a2,
                     fa := a3,
                     la := a4,
-                    obs := v3,
-                    nobs := i16,
-                    pend := v4,
+                    obs := v4,
+                    nobs := i18,
+                    pend := v5,
                     npend := a5,
-                    ws := v5,
+                    ws := v6,
                     nwit := a6,
-                    tour_giveup := i17,
+                    tour_giveup := i19,
                     st := s,
                     red := r,
-                    out := v6,
-                    hd := i18,
-                    tl := i19,
+                    out := v7,
+                    hd := i20,
+                    tl := i21,
                     tst := a7,
-                    zr4 := i20,
-                    rayidx := i21,
+                    zr4 := i22,
+                    rayidx := i23,
                     tk := k,
                     crs := a8,
                     cmn := a9,
@@ -14565,30 +15836,30 @@ def search.Search.tau_dec_loop3.body
                     badl := a14,
                     runm := a15,
                     aot_l := a16,
-                    occ_clean := b20,
+                    occ_clean := b22,
                     dirs := a17,
                     pos := a18,
                     code := a19,
-                    split_depth := i22,
-                    replay_len := i23,
-                    replay := v7,
-                    collect_on := b21,
-                    collected := v8,
+                    split_depth := i24,
+                    replay_len := i25,
+                    replay := v8,
+                    collect_on := b23,
+                    collected := v9,
                     gw := g,
                     scr := s1
-                  } i26
-            let i26 ← lift (t2 ^^^ 1#i32)
-            let tt ← search.Search.taul i26
+                  } i28
+            let i28 ← lift (t2 ^^^ 1#i32)
+            let tt ← search.Search.taul i28
             if h != tt
             then ok (IScalar.cast_fromBool .I32 (h > tt))
             else ok res
           else
             do
-            let i26 ← n - i15
-            if p2 >= i26
+            let i28 ← n - i17
+            if p2 >= i28
             then
               let h ←
-                if p1 < i14
+                if p1 < i16
                 then
                   search.Search.lt
                     {
@@ -14626,34 +15897,39 @@ def search.Search.tau_dec_loop3.body
                           walk_lo := i10,
                           walk_hi := i11,
                           gwlim := i12,
+                          gwk := i13,
+                          gwsel := i14,
                           pre1 := b19,
-                          w3inc := i13
+                          w3inc := i15,
+                          lib := b20,
+                          selfc := b21
                         },
                       allowed := v,
                       occ := v1,
                       cinf := v2,
+                      cobl := v3,
                       pb := a,
                       lb := a1,
-                      nh := i14,
-                      nt := i15,
+                      nh := i16,
+                      nt := i17,
                       cnt := a2,
                       fa := a3,
                       la := a4,
-                      obs := v3,
-                      nobs := i16,
-                      pend := v4,
+                      obs := v4,
+                      nobs := i18,
+                      pend := v5,
                       npend := a5,
-                      ws := v5,
+                      ws := v6,
                       nwit := a6,
-                      tour_giveup := i17,
+                      tour_giveup := i19,
                       st := s,
                       red := r,
-                      out := v6,
-                      hd := i18,
-                      tl := i19,
+                      out := v7,
+                      hd := i20,
+                      tl := i21,
                       tst := a7,
-                      zr4 := i20,
-                      rayidx := i21,
+                      zr4 := i22,
+                      rayidx := i23,
                       tk := k,
                       crs := a8,
                       cmn := a9,
@@ -14664,21 +15940,21 @@ def search.Search.tau_dec_loop3.body
                       badl := a14,
                       runm := a15,
                       aot_l := a16,
-                      occ_clean := b20,
+                      occ_clean := b22,
                       dirs := a17,
                       pos := a18,
                       code := a19,
-                      split_depth := i22,
-                      replay_len := i23,
-                      replay := v7,
-                      collect_on := b21,
-                      collected := v8,
+                      split_depth := i24,
+                      replay_len := i25,
+                      replay := v8,
+                      collect_on := b23,
+                      collected := v9,
                       gw := g,
                       scr := s1
                     } p1
                 else
                   do
-                  let i27 ← p1 - n
+                  let i29 ← p1 - n
                   search.Search.lt
                     {
                       c :=
@@ -14715,34 +15991,39 @@ def search.Search.tau_dec_loop3.body
                           walk_lo := i10,
                           walk_hi := i11,
                           gwlim := i12,
+                          gwk := i13,
+                          gwsel := i14,
                           pre1 := b19,
-                          w3inc := i13
+                          w3inc := i15,
+                          lib := b20,
+                          selfc := b21
                         },
                       allowed := v,
                       occ := v1,
                       cinf := v2,
+                      cobl := v3,
                       pb := a,
                       lb := a1,
-                      nh := i14,
-                      nt := i15,
+                      nh := i16,
+                      nt := i17,
                       cnt := a2,
                       fa := a3,
                       la := a4,
-                      obs := v3,
-                      nobs := i16,
-                      pend := v4,
+                      obs := v4,
+                      nobs := i18,
+                      pend := v5,
                       npend := a5,
-                      ws := v5,
+                      ws := v6,
                       nwit := a6,
-                      tour_giveup := i17,
+                      tour_giveup := i19,
                       st := s,
                       red := r,
-                      out := v6,
-                      hd := i18,
-                      tl := i19,
+                      out := v7,
+                      hd := i20,
+                      tl := i21,
                       tst := a7,
-                      zr4 := i20,
-                      rayidx := i21,
+                      zr4 := i22,
+                      rayidx := i23,
                       tk := k,
                       crs := a8,
                       cmn := a9,
@@ -14753,20 +16034,20 @@ def search.Search.tau_dec_loop3.body
                       badl := a14,
                       runm := a15,
                       aot_l := a16,
-                      occ_clean := b20,
+                      occ_clean := b22,
                       dirs := a17,
                       pos := a18,
                       code := a19,
-                      split_depth := i22,
-                      replay_len := i23,
-                      replay := v7,
-                      collect_on := b21,
-                      collected := v8,
+                      split_depth := i24,
+                      replay_len := i25,
+                      replay := v8,
+                      collect_on := b23,
+                      collected := v9,
                       gw := g,
                       scr := s1
-                    } i27
+                    } i29
               let t2 ←
-                if p2 < i14
+                if p2 < i16
                 then
                   search.Search.lt
                     {
@@ -14804,34 +16085,39 @@ def search.Search.tau_dec_loop3.body
                           walk_lo := i10,
                           walk_hi := i11,
                           gwlim := i12,
+                          gwk := i13,
+                          gwsel := i14,
                           pre1 := b19,
-                          w3inc := i13
+                          w3inc := i15,
+                          lib := b20,
+                          selfc := b21
                         },
                       allowed := v,
                       occ := v1,
                       cinf := v2,
+                      cobl := v3,
                       pb := a,
                       lb := a1,
-                      nh := i14,
-                      nt := i15,
+                      nh := i16,
+                      nt := i17,
                       cnt := a2,
                       fa := a3,
                       la := a4,
-                      obs := v3,
-                      nobs := i16,
-                      pend := v4,
+                      obs := v4,
+                      nobs := i18,
+                      pend := v5,
                       npend := a5,
-                      ws := v5,
+                      ws := v6,
                       nwit := a6,
-                      tour_giveup := i17,
+                      tour_giveup := i19,
                       st := s,
                       red := r,
-                      out := v6,
-                      hd := i18,
-                      tl := i19,
+                      out := v7,
+                      hd := i20,
+                      tl := i21,
                       tst := a7,
-                      zr4 := i20,
-                      rayidx := i21,
+                      zr4 := i22,
+                      rayidx := i23,
                       tk := k,
                       crs := a8,
                       cmn := a9,
@@ -14842,21 +16128,21 @@ def search.Search.tau_dec_loop3.body
                       badl := a14,
                       runm := a15,
                       aot_l := a16,
-                      occ_clean := b20,
+                      occ_clean := b22,
                       dirs := a17,
                       pos := a18,
                       code := a19,
-                      split_depth := i22,
-                      replay_len := i23,
-                      replay := v7,
-                      collect_on := b21,
-                      collected := v8,
+                      split_depth := i24,
+                      replay_len := i25,
+                      replay := v8,
+                      collect_on := b23,
+                      collected := v9,
                       gw := g,
                       scr := s1
                     } p2
                 else
                   do
-                  let i27 ← p2 - n
+                  let i29 ← p2 - n
                   search.Search.lt
                     {
                       c :=
@@ -14893,34 +16179,39 @@ def search.Search.tau_dec_loop3.body
                           walk_lo := i10,
                           walk_hi := i11,
                           gwlim := i12,
+                          gwk := i13,
+                          gwsel := i14,
                           pre1 := b19,
-                          w3inc := i13
+                          w3inc := i15,
+                          lib := b20,
+                          selfc := b21
                         },
                       allowed := v,
                       occ := v1,
                       cinf := v2,
+                      cobl := v3,
                       pb := a,
                       lb := a1,
-                      nh := i14,
-                      nt := i15,
+                      nh := i16,
+                      nt := i17,
                       cnt := a2,
                       fa := a3,
                       la := a4,
-                      obs := v3,
-                      nobs := i16,
-                      pend := v4,
+                      obs := v4,
+                      nobs := i18,
+                      pend := v5,
                       npend := a5,
-                      ws := v5,
+                      ws := v6,
                       nwit := a6,
-                      tour_giveup := i17,
+                      tour_giveup := i19,
                       st := s,
                       red := r,
-                      out := v6,
-                      hd := i18,
-                      tl := i19,
+                      out := v7,
+                      hd := i20,
+                      tl := i21,
                       tst := a7,
-                      zr4 := i20,
-                      rayidx := i21,
+                      zr4 := i22,
+                      rayidx := i23,
                       tk := k,
                       crs := a8,
                       cmn := a9,
@@ -14931,33 +16222,33 @@ def search.Search.tau_dec_loop3.body
                       badl := a14,
                       runm := a15,
                       aot_l := a16,
-                      occ_clean := b20,
+                      occ_clean := b22,
                       dirs := a17,
                       pos := a18,
                       code := a19,
-                      split_depth := i22,
-                      replay_len := i23,
-                      replay := v7,
-                      collect_on := b21,
-                      collected := v8,
+                      split_depth := i24,
+                      replay_len := i25,
+                      replay := v8,
+                      collect_on := b23,
+                      collected := v9,
                       gw := g,
                       scr := s1
-                    } i27
-              let i27 ← lift (t2 ^^^ 1#i32)
-              let tt ← search.Search.taul i27
+                    } i29
+              let i29 ← lift (t2 ^^^ 1#i32)
+              let tt ← search.Search.taul i29
               if h != tt
               then ok (IScalar.cast_fromBool .I32 (h > tt))
               else ok res
             else ok (-1)#i32
         else
           do
-          let i26 ← n - i15
-          if p1 >= i26
+          let i28 ← n - i17
+          if p1 >= i28
           then
-            if p2 < i14
+            if p2 < i16
             then
               let h ←
-                if p1 < i14
+                if p1 < i16
                 then
                   search.Search.lt
                     {
@@ -14995,34 +16286,39 @@ def search.Search.tau_dec_loop3.body
                           walk_lo := i10,
                           walk_hi := i11,
                           gwlim := i12,
+                          gwk := i13,
+                          gwsel := i14,
                           pre1 := b19,
-                          w3inc := i13
+                          w3inc := i15,
+                          lib := b20,
+                          selfc := b21
                         },
                       allowed := v,
                       occ := v1,
                       cinf := v2,
+                      cobl := v3,
                       pb := a,
                       lb := a1,
-                      nh := i14,
-                      nt := i15,
+                      nh := i16,
+                      nt := i17,
                       cnt := a2,
                       fa := a3,
                       la := a4,
-                      obs := v3,
-                      nobs := i16,
-                      pend := v4,
+                      obs := v4,
+                      nobs := i18,
+                      pend := v5,
                       npend := a5,
-                      ws := v5,
+                      ws := v6,
                       nwit := a6,
-                      tour_giveup := i17,
+                      tour_giveup := i19,
                       st := s,
                       red := r,
-                      out := v6,
-                      hd := i18,
-                      tl := i19,
+                      out := v7,
+                      hd := i20,
+                      tl := i21,
                       tst := a7,
-                      zr4 := i20,
-                      rayidx := i21,
+                      zr4 := i22,
+                      rayidx := i23,
                       tk := k,
                       crs := a8,
                       cmn := a9,
@@ -15033,21 +16329,21 @@ def search.Search.tau_dec_loop3.body
                       badl := a14,
                       runm := a15,
                       aot_l := a16,
-                      occ_clean := b20,
+                      occ_clean := b22,
                       dirs := a17,
                       pos := a18,
                       code := a19,
-                      split_depth := i22,
-                      replay_len := i23,
-                      replay := v7,
-                      collect_on := b21,
-                      collected := v8,
+                      split_depth := i24,
+                      replay_len := i25,
+                      replay := v8,
+                      collect_on := b23,
+                      collected := v9,
                       gw := g,
                       scr := s1
                     } p1
                 else
                   do
-                  let i27 ← p1 - n
+                  let i29 ← p1 - n
                   search.Search.lt
                     {
                       c :=
@@ -15084,34 +16380,39 @@ def search.Search.tau_dec_loop3.body
                           walk_lo := i10,
                           walk_hi := i11,
                           gwlim := i12,
+                          gwk := i13,
+                          gwsel := i14,
                           pre1 := b19,
-                          w3inc := i13
+                          w3inc := i15,
+                          lib := b20,
+                          selfc := b21
                         },
                       allowed := v,
                       occ := v1,
                       cinf := v2,
+                      cobl := v3,
                       pb := a,
                       lb := a1,
-                      nh := i14,
-                      nt := i15,
+                      nh := i16,
+                      nt := i17,
                       cnt := a2,
                       fa := a3,
                       la := a4,
-                      obs := v3,
-                      nobs := i16,
-                      pend := v4,
+                      obs := v4,
+                      nobs := i18,
+                      pend := v5,
                       npend := a5,
-                      ws := v5,
+                      ws := v6,
                       nwit := a6,
-                      tour_giveup := i17,
+                      tour_giveup := i19,
                       st := s,
                       red := r,
-                      out := v6,
-                      hd := i18,
-                      tl := i19,
+                      out := v7,
+                      hd := i20,
+                      tl := i21,
                       tst := a7,
-                      zr4 := i20,
-                      rayidx := i21,
+                      zr4 := i22,
+                      rayidx := i23,
                       tk := k,
                       crs := a8,
                       cmn := a9,
@@ -15122,20 +16423,20 @@ def search.Search.tau_dec_loop3.body
                       badl := a14,
                       runm := a15,
                       aot_l := a16,
-                      occ_clean := b20,
+                      occ_clean := b22,
                       dirs := a17,
                       pos := a18,
                       code := a19,
-                      split_depth := i22,
-                      replay_len := i23,
-                      replay := v7,
-                      collect_on := b21,
-                      collected := v8,
+                      split_depth := i24,
+                      replay_len := i25,
+                      replay := v8,
+                      collect_on := b23,
+                      collected := v9,
                       gw := g,
                       scr := s1
-                    } i27
+                    } i29
               let t2 ←
-                if p2 < i14
+                if p2 < i16
                 then
                   search.Search.lt
                     {
@@ -15173,34 +16474,39 @@ def search.Search.tau_dec_loop3.body
                           walk_lo := i10,
                           walk_hi := i11,
                           gwlim := i12,
+                          gwk := i13,
+                          gwsel := i14,
                           pre1 := b19,
-                          w3inc := i13
+                          w3inc := i15,
+                          lib := b20,
+                          selfc := b21
                         },
                       allowed := v,
                       occ := v1,
                       cinf := v2,
+                      cobl := v3,
                       pb := a,
                       lb := a1,
-                      nh := i14,
-                      nt := i15,
+                      nh := i16,
+                      nt := i17,
                       cnt := a2,
                       fa := a3,
                       la := a4,
-                      obs := v3,
-                      nobs := i16,
-                      pend := v4,
+                      obs := v4,
+                      nobs := i18,
+                      pend := v5,
                       npend := a5,
-                      ws := v5,
+                      ws := v6,
                       nwit := a6,
-                      tour_giveup := i17,
+                      tour_giveup := i19,
                       st := s,
                       red := r,
-                      out := v6,
-                      hd := i18,
-                      tl := i19,
+                      out := v7,
+                      hd := i20,
+                      tl := i21,
                       tst := a7,
-                      zr4 := i20,
-                      rayidx := i21,
+                      zr4 := i22,
+                      rayidx := i23,
                       tk := k,
                       crs := a8,
                       cmn := a9,
@@ -15211,21 +16517,21 @@ def search.Search.tau_dec_loop3.body
                       badl := a14,
                       runm := a15,
                       aot_l := a16,
-                      occ_clean := b20,
+                      occ_clean := b22,
                       dirs := a17,
                       pos := a18,
                       code := a19,
-                      split_depth := i22,
-                      replay_len := i23,
-                      replay := v7,
-                      collect_on := b21,
-                      collected := v8,
+                      split_depth := i24,
+                      replay_len := i25,
+                      replay := v8,
+                      collect_on := b23,
+                      collected := v9,
                       gw := g,
                       scr := s1
                     } p2
                 else
                   do
-                  let i27 ← p2 - n
+                  let i29 ← p2 - n
                   search.Search.lt
                     {
                       c :=
@@ -15262,34 +16568,39 @@ def search.Search.tau_dec_loop3.body
                           walk_lo := i10,
                           walk_hi := i11,
                           gwlim := i12,
+                          gwk := i13,
+                          gwsel := i14,
                           pre1 := b19,
-                          w3inc := i13
+                          w3inc := i15,
+                          lib := b20,
+                          selfc := b21
                         },
                       allowed := v,
                       occ := v1,
                       cinf := v2,
+                      cobl := v3,
                       pb := a,
                       lb := a1,
-                      nh := i14,
-                      nt := i15,
+                      nh := i16,
+                      nt := i17,
                       cnt := a2,
                       fa := a3,
                       la := a4,
-                      obs := v3,
-                      nobs := i16,
-                      pend := v4,
+                      obs := v4,
+                      nobs := i18,
+                      pend := v5,
                       npend := a5,
-                      ws := v5,
+                      ws := v6,
                       nwit := a6,
-                      tour_giveup := i17,
+                      tour_giveup := i19,
                       st := s,
                       red := r,
-                      out := v6,
-                      hd := i18,
-                      tl := i19,
+                      out := v7,
+                      hd := i20,
+                      tl := i21,
                       tst := a7,
-                      zr4 := i20,
-                      rayidx := i21,
+                      zr4 := i22,
+                      rayidx := i23,
                       tk := k,
                       crs := a8,
                       cmn := a9,
@@ -15300,28 +16611,28 @@ def search.Search.tau_dec_loop3.body
                       badl := a14,
                       runm := a15,
                       aot_l := a16,
-                      occ_clean := b20,
+                      occ_clean := b22,
                       dirs := a17,
                       pos := a18,
                       code := a19,
-                      split_depth := i22,
-                      replay_len := i23,
-                      replay := v7,
-                      collect_on := b21,
-                      collected := v8,
+                      split_depth := i24,
+                      replay_len := i25,
+                      replay := v8,
+                      collect_on := b23,
+                      collected := v9,
                       gw := g,
                       scr := s1
-                    } i27
-              let i27 ← lift (t2 ^^^ 1#i32)
-              let tt ← search.Search.taul i27
+                    } i29
+              let i29 ← lift (t2 ^^^ 1#i32)
+              let tt ← search.Search.taul i29
               if h != tt
               then ok (IScalar.cast_fromBool .I32 (h > tt))
               else ok res
             else
-              if p2 >= i26
+              if p2 >= i28
               then
                 let h ←
-                  if p1 < i14
+                  if p1 < i16
                   then
                     search.Search.lt
                       {
@@ -15359,34 +16670,39 @@ def search.Search.tau_dec_loop3.body
                             walk_lo := i10,
                             walk_hi := i11,
                             gwlim := i12,
+                            gwk := i13,
+                            gwsel := i14,
                             pre1 := b19,
-                            w3inc := i13
+                            w3inc := i15,
+                            lib := b20,
+                            selfc := b21
                           },
                         allowed := v,
                         occ := v1,
                         cinf := v2,
+                        cobl := v3,
                         pb := a,
                         lb := a1,
-                        nh := i14,
-                        nt := i15,
+                        nh := i16,
+                        nt := i17,
                         cnt := a2,
                         fa := a3,
                         la := a4,
-                        obs := v3,
-                        nobs := i16,
-                        pend := v4,
+                        obs := v4,
+                        nobs := i18,
+                        pend := v5,
                         npend := a5,
-                        ws := v5,
+                        ws := v6,
                         nwit := a6,
-                        tour_giveup := i17,
+                        tour_giveup := i19,
                         st := s,
                         red := r,
-                        out := v6,
-                        hd := i18,
-                        tl := i19,
+                        out := v7,
+                        hd := i20,
+                        tl := i21,
                         tst := a7,
-                        zr4 := i20,
-                        rayidx := i21,
+                        zr4 := i22,
+                        rayidx := i23,
                         tk := k,
                         crs := a8,
                         cmn := a9,
@@ -15397,21 +16713,21 @@ def search.Search.tau_dec_loop3.body
                         badl := a14,
                         runm := a15,
                         aot_l := a16,
-                        occ_clean := b20,
+                        occ_clean := b22,
                         dirs := a17,
                         pos := a18,
                         code := a19,
-                        split_depth := i22,
-                        replay_len := i23,
-                        replay := v7,
-                        collect_on := b21,
-                        collected := v8,
+                        split_depth := i24,
+                        replay_len := i25,
+                        replay := v8,
+                        collect_on := b23,
+                        collected := v9,
                         gw := g,
                         scr := s1
                       } p1
                   else
                     do
-                    let i27 ← p1 - n
+                    let i29 ← p1 - n
                     search.Search.lt
                       {
                         c :=
@@ -15448,34 +16764,39 @@ def search.Search.tau_dec_loop3.body
                             walk_lo := i10,
                             walk_hi := i11,
                             gwlim := i12,
+                            gwk := i13,
+                            gwsel := i14,
                             pre1 := b19,
-                            w3inc := i13
+                            w3inc := i15,
+                            lib := b20,
+                            selfc := b21
                           },
                         allowed := v,
                         occ := v1,
                         cinf := v2,
+                        cobl := v3,
                         pb := a,
                         lb := a1,
-                        nh := i14,
-                        nt := i15,
+                        nh := i16,
+                        nt := i17,
                         cnt := a2,
                         fa := a3,
                         la := a4,
-                        obs := v3,
-                        nobs := i16,
-                        pend := v4,
+                        obs := v4,
+                        nobs := i18,
+                        pend := v5,
                         npend := a5,
-                        ws := v5,
+                        ws := v6,
                         nwit := a6,
-                        tour_giveup := i17,
+                        tour_giveup := i19,
                         st := s,
                         red := r,
-                        out := v6,
-                        hd := i18,
-                        tl := i19,
+                        out := v7,
+                        hd := i20,
+                        tl := i21,
                         tst := a7,
-                        zr4 := i20,
-                        rayidx := i21,
+                        zr4 := i22,
+                        rayidx := i23,
                         tk := k,
                         crs := a8,
                         cmn := a9,
@@ -15486,20 +16807,20 @@ def search.Search.tau_dec_loop3.body
                         badl := a14,
                         runm := a15,
                         aot_l := a16,
-                        occ_clean := b20,
+                        occ_clean := b22,
                         dirs := a17,
                         pos := a18,
                         code := a19,
-                        split_depth := i22,
-                        replay_len := i23,
-                        replay := v7,
-                        collect_on := b21,
-                        collected := v8,
+                        split_depth := i24,
+                        replay_len := i25,
+                        replay := v8,
+                        collect_on := b23,
+                        collected := v9,
                         gw := g,
                         scr := s1
-                      } i27
+                      } i29
                 let t2 ←
-                  if p2 < i14
+                  if p2 < i16
                   then
                     search.Search.lt
                       {
@@ -15537,34 +16858,39 @@ def search.Search.tau_dec_loop3.body
                             walk_lo := i10,
                             walk_hi := i11,
                             gwlim := i12,
+                            gwk := i13,
+                            gwsel := i14,
                             pre1 := b19,
-                            w3inc := i13
+                            w3inc := i15,
+                            lib := b20,
+                            selfc := b21
                           },
                         allowed := v,
                         occ := v1,
                         cinf := v2,
+                        cobl := v3,
                         pb := a,
                         lb := a1,
-                        nh := i14,
-                        nt := i15,
+                        nh := i16,
+                        nt := i17,
                         cnt := a2,
                         fa := a3,
                         la := a4,
-                        obs := v3,
-                        nobs := i16,
-                        pend := v4,
+                        obs := v4,
+                        nobs := i18,
+                        pend := v5,
                         npend := a5,
-                        ws := v5,
+                        ws := v6,
                         nwit := a6,
-                        tour_giveup := i17,
+                        tour_giveup := i19,
                         st := s,
                         red := r,
-                        out := v6,
-                        hd := i18,
-                        tl := i19,
+                        out := v7,
+                        hd := i20,
+                        tl := i21,
                         tst := a7,
-                        zr4 := i20,
-                        rayidx := i21,
+                        zr4 := i22,
+                        rayidx := i23,
                         tk := k,
                         crs := a8,
                         cmn := a9,
@@ -15575,21 +16901,21 @@ def search.Search.tau_dec_loop3.body
                         badl := a14,
                         runm := a15,
                         aot_l := a16,
-                        occ_clean := b20,
+                        occ_clean := b22,
                         dirs := a17,
                         pos := a18,
                         code := a19,
-                        split_depth := i22,
-                        replay_len := i23,
-                        replay := v7,
-                        collect_on := b21,
-                        collected := v8,
+                        split_depth := i24,
+                        replay_len := i25,
+                        replay := v8,
+                        collect_on := b23,
+                        collected := v9,
                         gw := g,
                         scr := s1
                       } p2
                   else
                     do
-                    let i27 ← p2 - n
+                    let i29 ← p2 - n
                     search.Search.lt
                       {
                         c :=
@@ -15626,34 +16952,39 @@ def search.Search.tau_dec_loop3.body
                             walk_lo := i10,
                             walk_hi := i11,
                             gwlim := i12,
+                            gwk := i13,
+                            gwsel := i14,
                             pre1 := b19,
-                            w3inc := i13
+                            w3inc := i15,
+                            lib := b20,
+                            selfc := b21
                           },
                         allowed := v,
                         occ := v1,
                         cinf := v2,
+                        cobl := v3,
                         pb := a,
                         lb := a1,
-                        nh := i14,
-                        nt := i15,
+                        nh := i16,
+                        nt := i17,
                         cnt := a2,
                         fa := a3,
                         la := a4,
-                        obs := v3,
-                        nobs := i16,
-                        pend := v4,
+                        obs := v4,
+                        nobs := i18,
+                        pend := v5,
                         npend := a5,
-                        ws := v5,
+                        ws := v6,
                         nwit := a6,
-                        tour_giveup := i17,
+                        tour_giveup := i19,
                         st := s,
                         red := r,
-                        out := v6,
-                        hd := i18,
-                        tl := i19,
+                        out := v7,
+                        hd := i20,
+                        tl := i21,
                         tst := a7,
-                        zr4 := i20,
-                        rayidx := i21,
+                        zr4 := i22,
+                        rayidx := i23,
                         tk := k,
                         crs := a8,
                         cmn := a9,
@@ -15664,20 +16995,20 @@ def search.Search.tau_dec_loop3.body
                         badl := a14,
                         runm := a15,
                         aot_l := a16,
-                        occ_clean := b20,
+                        occ_clean := b22,
                         dirs := a17,
                         pos := a18,
                         code := a19,
-                        split_depth := i22,
-                        replay_len := i23,
-                        replay := v7,
-                        collect_on := b21,
-                        collected := v8,
+                        split_depth := i24,
+                        replay_len := i25,
+                        replay := v8,
+                        collect_on := b23,
+                        collected := v9,
                         gw := g,
                         scr := s1
-                      } i27
-                let i27 ← lift (t2 ^^^ 1#i32)
-                let tt ← search.Search.taul i27
+                      } i29
+                let i29 ← lift (t2 ^^^ 1#i32)
+                let tt ← search.Search.taul i29
                 if h != tt
                 then ok (IScalar.cast_fromBool .I32 (h > tt))
                 else ok res
@@ -15689,7 +17020,7 @@ def search.Search.tau_dec_loop3.body
   else ok (done res)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_dec]: loop 3:
-    Source: 'src/search.rs', lines 1241:12-1255:13 -/
+    Source: 'src/search.rs', lines 1245:12-1259:13 -/
 @[rust_loop]
 def search.Search.tau_dec_loop3
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -15698,39 +17029,41 @@ def search.Search.tau_dec_loop3
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (k : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (k : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (n : Std.I32) (k1 : Std.I32) (res : Std.I32) (j : Std.I32) :
   Result Std.I32
   := do
   loop
     (fun (res1, j1) => search.Search.tau_dec_loop3.body i i1 i2 i3 i4 i5 i6 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 k a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i22 i23 v7 b21 v8 g s1 n k1 res1 j1)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 k a8 a9 a10 a11 a12 a13 a14
+      a15 a16 b22 a17 a18 a19 i24 i25 v8 b23 v9 g s1 n k1 res1 j1)
     (res, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_dec]:
-    Source: 'src/search.rs', lines 1200:4-1262:5 -/
+    Source: 'src/search.rs', lines 1204:4-1266:5 -/
 def search.Search.tau_dec
   (self : search.Search) : Result (Std.I32 × search.Search) := do
   if self.nh < 1#i32
@@ -15747,7 +17080,8 @@ def search.Search.tau_dec
           self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt self.c.tau
           self.c.tauz self.c.tauax self.c.ax1d self.c.hkw self.c.hkk
           self.c.mstonly self.c.walk self.c.walk_lo self.c.walk_hi self.c.gwlim
-          self.c.pre1 self.c.w3inc self.allowed self.occ self.cinf self.pb
+          self.c.gwk self.c.gwsel self.c.pre1 self.c.w3inc self.c.lib
+          self.c.selfc self.allowed self.occ self.cinf self.cobl self.pb
           self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
           self.pend self.npend self.ws self.nwit self.tour_giveup self.st
           self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
@@ -15768,8 +17102,9 @@ def search.Search.tau_dec
               self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt 
               self.c.tau self.c.tauz self.c.tauax self.c.ax1d self.c.hkw
               self.c.hkk self.c.mstonly self.c.walk self.c.walk_lo
-              self.c.walk_hi self.c.gwlim self.c.pre1 self.c.w3inc self.allowed
-              self.occ self.cinf self.pb self.lb self.nh self.nt self.cnt
+              self.c.walk_hi self.c.gwlim self.c.gwk self.c.gwsel self.c.pre1
+              self.c.w3inc self.c.lib self.c.selfc self.allowed self.occ
+              self.cinf self.cobl self.pb self.lb self.nh self.nt self.cnt
               self.fa self.la self.obs self.nobs self.pend self.npend 
               self.ws self.nwit self.tour_giveup self.st self.red self.out
               self.hd self.tl self.tst self.zr4 self.rayidx k self.crs 
@@ -15785,8 +17120,9 @@ def search.Search.tau_dec
               self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt 
               self.c.tau self.c.tauz self.c.tauax self.c.ax1d self.c.hkw
               self.c.hkk self.c.mstonly self.c.walk self.c.walk_lo
-              self.c.walk_hi self.c.gwlim self.c.pre1 self.c.w3inc self.allowed
-              self.occ self.cinf self.pb self.lb self.nh self.nt self.cnt
+              self.c.walk_hi self.c.gwlim self.c.gwk self.c.gwsel self.c.pre1
+              self.c.w3inc self.c.lib self.c.selfc self.allowed self.occ
+              self.cinf self.cobl self.pb self.lb self.nh self.nt self.cnt
               self.fa self.la self.obs self.nobs self.pend self.npend 
               self.ws self.nwit self.tour_giveup self.st self.red self.out
               self.hd self.tl self.tst self.zr4 self.rayidx k self.crs 
@@ -15807,8 +17143,9 @@ def search.Search.tau_dec
               self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt 
               self.c.tau self.c.tauz self.c.tauax self.c.ax1d self.c.hkw
               self.c.hkk self.c.mstonly self.c.walk self.c.walk_lo
-              self.c.walk_hi self.c.gwlim self.c.pre1 self.c.w3inc self.allowed
-              self.occ self.cinf self.pb self.lb self.nh self.nt self.cnt
+              self.c.walk_hi self.c.gwlim self.c.gwk self.c.gwsel self.c.pre1
+              self.c.w3inc self.c.lib self.c.selfc self.allowed self.occ
+              self.cinf self.cobl self.pb self.lb self.nh self.nt self.cnt
               self.fa self.la self.obs self.nobs self.pend self.npend 
               self.ws self.nwit self.tour_giveup self.st self.red self.out
               self.hd self.tl self.tst self.zr4 self.rayidx k self.crs 
@@ -15822,7 +17159,7 @@ def search.Search.tau_dec
           else ok (res, { self with tk := k })
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop body 0:
-    Source: 'src/search.rs', lines 1269:8-1271:9 -/
+    Source: 'src/search.rs', lines 1273:8-1275:9 -/
 @[rust_loop_body]
 def search.Search.tau_leaf_cut_loop0.body
   (a : Array Std.I32 57#usize) (k : Std.I32) :
@@ -15836,7 +17173,7 @@ def search.Search.tau_leaf_cut_loop0.body
   else ok (done k)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop 0:
-    Source: 'src/search.rs', lines 1269:8-1271:9 -/
+    Source: 'src/search.rs', lines 1273:8-1275:9 -/
 @[rust_loop]
 def search.Search.tau_leaf_cut_loop0
   (a : Array Std.I32 57#usize) (k : Std.I32) : Result Std.I32 := do
@@ -15845,7 +17182,7 @@ def search.Search.tau_leaf_cut_loop0
     k
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop body 1:
-    Source: 'src/search.rs', lines 1275:12-1281:13 -/
+    Source: 'src/search.rs', lines 1279:12-1285:13 -/
 @[rust_loop_body]
 def search.Search.tau_leaf_cut_loop1.body
   (a : Array Std.I32 58#usize) (n : Std.I32) (k : Std.I32) (i : Std.I32)
@@ -15883,7 +17220,7 @@ def search.Search.tau_leaf_cut_loop1.body
   else ok (done over)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop 1:
-    Source: 'src/search.rs', lines 1275:12-1281:13 -/
+    Source: 'src/search.rs', lines 1279:12-1285:13 -/
 @[rust_loop]
 def search.Search.tau_leaf_cut_loop1
   (a : Array Std.I32 58#usize) (n : Std.I32) (k : Std.I32) (i : Std.I32)
@@ -15895,7 +17232,7 @@ def search.Search.tau_leaf_cut_loop1
     (i, over)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop body 2:
-    Source: 'src/search.rs', lines 1289:12-1295:13 -/
+    Source: 'src/search.rs', lines 1293:12-1299:13 -/
 @[rust_loop_body]
 def search.Search.tau_leaf_cut_loop2.body
   (a : Array Std.I32 57#usize) (n : Std.I32) (res : Std.I32) (j : Std.I32) :
@@ -15920,7 +17257,7 @@ def search.Search.tau_leaf_cut_loop2.body
   else ok (done res)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop 2:
-    Source: 'src/search.rs', lines 1289:12-1295:13 -/
+    Source: 'src/search.rs', lines 1293:12-1299:13 -/
 @[rust_loop]
 def search.Search.tau_leaf_cut_loop2
   (a : Array Std.I32 57#usize) (n : Std.I32) (res : Std.I32) (j : Std.I32) :
@@ -15931,7 +17268,7 @@ def search.Search.tau_leaf_cut_loop2
     (res, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop body 3:
-    Source: 'src/search.rs', lines 1297:12-1303:13 -/
+    Source: 'src/search.rs', lines 1301:12-1307:13 -/
 @[rust_loop_body]
 def search.Search.tau_leaf_cut_loop3.body
   (a : Array Std.I32 57#usize) (n : Std.I32) (res : Std.I32) (i : Std.I32) :
@@ -15954,7 +17291,7 @@ def search.Search.tau_leaf_cut_loop3.body
   else ok (done res)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop 3:
-    Source: 'src/search.rs', lines 1297:12-1303:13 -/
+    Source: 'src/search.rs', lines 1301:12-1307:13 -/
 @[rust_loop]
 def search.Search.tau_leaf_cut_loop3
   (a : Array Std.I32 57#usize) (n : Std.I32) (res : Std.I32) (i : Std.I32) :
@@ -15965,7 +17302,7 @@ def search.Search.tau_leaf_cut_loop3
     (res, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop body 4:
-    Source: 'src/search.rs', lines 1306:12-1313:13 -/
+    Source: 'src/search.rs', lines 1310:12-1317:13 -/
 @[rust_loop_body]
 def search.Search.tau_leaf_cut_loop4.body
   (a : Array Std.I32 57#usize) (n : Std.I32) (k : Std.I32) (res : Std.I32)
@@ -15996,7 +17333,7 @@ def search.Search.tau_leaf_cut_loop4.body
   else ok (done res)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop 4:
-    Source: 'src/search.rs', lines 1306:12-1313:13 -/
+    Source: 'src/search.rs', lines 1310:12-1317:13 -/
 @[rust_loop]
 def search.Search.tau_leaf_cut_loop4
   (a : Array Std.I32 57#usize) (n : Std.I32) (k : Std.I32) (res : Std.I32)
@@ -16008,7 +17345,7 @@ def search.Search.tau_leaf_cut_loop4
     (res, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop body 5:
-    Source: 'src/search.rs', lines 1289:12-1295:13 -/
+    Source: 'src/search.rs', lines 1293:12-1299:13 -/
 @[rust_loop_body]
 def search.Search.tau_leaf_cut_loop5.body
   (a : Array Std.I32 57#usize) (n : Std.I32) (res : Std.I32) (j : Std.I32) :
@@ -16033,7 +17370,7 @@ def search.Search.tau_leaf_cut_loop5.body
   else ok (done res)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop 5:
-    Source: 'src/search.rs', lines 1289:12-1295:13 -/
+    Source: 'src/search.rs', lines 1293:12-1299:13 -/
 @[rust_loop]
 def search.Search.tau_leaf_cut_loop5
   (a : Array Std.I32 57#usize) (n : Std.I32) (res : Std.I32) (j : Std.I32) :
@@ -16044,7 +17381,7 @@ def search.Search.tau_leaf_cut_loop5
     (res, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop body 6:
-    Source: 'src/search.rs', lines 1297:12-1303:13 -/
+    Source: 'src/search.rs', lines 1301:12-1307:13 -/
 @[rust_loop_body]
 def search.Search.tau_leaf_cut_loop6.body
   (a : Array Std.I32 57#usize) (n : Std.I32) (res : Std.I32) (i : Std.I32) :
@@ -16067,7 +17404,7 @@ def search.Search.tau_leaf_cut_loop6.body
   else ok (done res)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop 6:
-    Source: 'src/search.rs', lines 1297:12-1303:13 -/
+    Source: 'src/search.rs', lines 1301:12-1307:13 -/
 @[rust_loop]
 def search.Search.tau_leaf_cut_loop6
   (a : Array Std.I32 57#usize) (n : Std.I32) (res : Std.I32) (i : Std.I32) :
@@ -16078,7 +17415,7 @@ def search.Search.tau_leaf_cut_loop6
     (res, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop body 7:
-    Source: 'src/search.rs', lines 1306:12-1313:13 -/
+    Source: 'src/search.rs', lines 1310:12-1317:13 -/
 @[rust_loop_body]
 def search.Search.tau_leaf_cut_loop7.body
   (a : Array Std.I32 57#usize) (n : Std.I32) (k : Std.I32) (res : Std.I32)
@@ -16109,7 +17446,7 @@ def search.Search.tau_leaf_cut_loop7.body
   else ok (done res)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]: loop 7:
-    Source: 'src/search.rs', lines 1306:12-1313:13 -/
+    Source: 'src/search.rs', lines 1310:12-1317:13 -/
 @[rust_loop]
 def search.Search.tau_leaf_cut_loop7
   (a : Array Std.I32 57#usize) (n : Std.I32) (k : Std.I32) (res : Std.I32)
@@ -16121,7 +17458,7 @@ def search.Search.tau_leaf_cut_loop7
     (res, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::tau_leaf_cut]:
-    Source: 'src/search.rs', lines 1266:4-1316:5 -/
+    Source: 'src/search.rs', lines 1270:4-1320:5 -/
 def search.Search.tau_leaf_cut (self : search.Search) : Result Bool := do
   let k ← search.Search.tau_leaf_cut_loop0 self.dirs 0#i32
   if self.c.tau = 1#i32
@@ -16156,7 +17493,7 @@ def search.Search.tau_leaf_cut (self : search.Search) : Result Bool := do
       ok (res = 1#i32)
 
 /-- [u2rs::search::{u2rs::search::Search}::ob_site]:
-    Source: 'src/search.rs', lines 1326:4-1328:5 -/
+    Source: 'src/search.rs', lines 1330:4-1332:5 -/
 def search.Search.ob_site
   (self : search.Search) (o : Std.Usize) (u : Std.Usize) : Result Std.I32 := do
   let o1 ←
@@ -16165,7 +17502,7 @@ def search.Search.ob_site
   Array.index_usize o1.site u
 
 /-- [u2rs::search::{u2rs::search::Search}::free_nbrs]: loop body 0:
-    Source: 'src/search.rs', lines 1369:8-1375:9 -/
+    Source: 'src/search.rs', lines 1373:8-1379:9 -/
 @[rust_loop_body]
 def search.Search.free_nbrs_loop.body
   (self : search.Search) (s : Std.I32) (av : Std.I32) (q : Std.Usize) :
@@ -16199,7 +17536,7 @@ def search.Search.free_nbrs_loop.body
   else ok (done av)
 
 /-- [u2rs::search::{u2rs::search::Search}::free_nbrs]: loop 0:
-    Source: 'src/search.rs', lines 1369:8-1375:9 -/
+    Source: 'src/search.rs', lines 1373:8-1379:9 -/
 @[rust_loop]
 def search.Search.free_nbrs_loop
   (self : search.Search) (s : Std.I32) (av : Std.I32) (q : Std.Usize) :
@@ -16210,14 +17547,14 @@ def search.Search.free_nbrs_loop
     (av, q)
 
 /-- [u2rs::search::{u2rs::search::Search}::free_nbrs]:
-    Source: 'src/search.rs', lines 1366:4-1377:5 -/
+    Source: 'src/search.rs', lines 1370:4-1381:5 -/
 @[reducible]
 def search.Search.free_nbrs
   (self : search.Search) (s : Std.I32) : Result Std.I32 := do
   search.Search.free_nbrs_loop self s 0#i32 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::ob_fine]: loop body 0:
-    Source: 'src/search.rs', lines 1384:8-1390:9 -/
+    Source: 'src/search.rs', lines 1388:8-1394:9 -/
 @[rust_loop_body]
 def search.Search.ob_fine_loop.body
   (self : search.Search) (oi : Std.Usize) (r1 : Std.I32) (cnt : Std.Usize)
@@ -16244,7 +17581,7 @@ def search.Search.ob_fine_loop.body
   else ok (done fine)
 
 /-- [u2rs::search::{u2rs::search::Search}::ob_fine]: loop 0:
-    Source: 'src/search.rs', lines 1384:8-1390:9 -/
+    Source: 'src/search.rs', lines 1388:8-1394:9 -/
 @[rust_loop]
 def search.Search.ob_fine_loop
   (self : search.Search) (oi : Std.Usize) (r1 : Std.I32) (cnt : Std.Usize)
@@ -16257,14 +17594,14 @@ def search.Search.ob_fine_loop
     (fine, u)
 
 /-- [u2rs::search::{u2rs::search::Search}::ob_fine]:
-    Source: 'src/search.rs', lines 1380:4-1392:5 -/
+    Source: 'src/search.rs', lines 1384:4-1396:5 -/
 def search.Search.ob_fine
   (self : search.Search) (oi : Std.Usize) (r1 : Std.I32) : Result Bool := do
   let cnt ← search.Search.ob_cnt self oi
   search.Search.ob_fine_loop self oi r1 cnt false 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::obs_fine_from]:
-    Source: 'src/search.rs', lines 1336:4-1343:5 -/
+    Source: 'src/search.rs', lines 1340:4-1347:5 -/
 def search.Search.obs_fine_from
   (self : search.Search) (t : Std.Usize) (a : Std.Usize) (nn : Std.Usize)
   (r1 : Std.I32) :
@@ -16286,7 +17623,7 @@ def search.Search.obs_fine_from
 partial_fixpoint
 
 /-- [u2rs::search::{u2rs::search::Search}::find_site]:
-    Source: 'src/search.rs', lines 1355:4-1363:5 -/
+    Source: 'src/search.rs', lines 1359:4-1367:5 -/
 def search.Search.find_site
   (self : search.Search) (o : Std.Usize) (u : Std.Usize) (cnt : Std.Usize)
   (nx : Std.I32) :
@@ -16303,7 +17640,7 @@ def search.Search.find_site
 partial_fixpoint
 
 /-- [u2rs::search::{u2rs::search::Search}::ob_has_site]:
-    Source: 'src/search.rs', lines 1346:4-1351:5 -/
+    Source: 'src/search.rs', lines 1350:4-1355:5 -/
 def search.Search.ob_has_site
   (self : search.Search) (o : Std.Usize) (nx : Std.I32) (nxb : Std.U64)
   (nyb : Std.U64) (nzb : Std.U64) :
@@ -16331,7 +17668,7 @@ def search.Search.ob_has_site
   else ok false
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_curtain]:
-    Source: 'src/search.rs', lines 1398:4-1429:5 -/
+    Source: 'src/search.rs', lines 1402:4-1433:5 -/
 def search.Search.upd_curtain
   (self : search.Search) (side : Std.I32) (li : Std.I32) (ofa : Std.I32)
   (ola : Std.I32) (t : Std.Usize) (nn : Std.Usize) (e : Std.I32) :
@@ -16398,7 +17735,7 @@ def search.Search.upd_curtain
     else ok ((true, nn), self)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_psi]:
-    Source: 'src/search.rs', lines 1434:4-1458:5 -/
+    Source: 'src/search.rs', lines 1438:4-1462:5 -/
 def search.Search.upd_psi
   (self : search.Search) (side : Std.I32) (li : Std.I32) (nx : Std.I32)
   (t : Std.Usize) (nn : Std.Usize) (e : Std.I32) :
@@ -16452,7 +17789,7 @@ def search.Search.upd_psi
   else ok ((true, nn), self1)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop body 0:
-    Source: 'src/search.rs', lines 1473:20-1476:21 -/
+    Source: 'src/search.rs', lines 1477:20-1480:21 -/
 @[rust_loop_body]
 def search.Search.upd_crank_loop0.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -16461,33 +17798,35 @@ def search.Search.upd_crank_loop0.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (b22 : Std.I32) (k : Std.I32) (j : Std.I32) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b24 : Std.I32) (k : Std.I32) (j : Std.I32) :
   Result (ControlFlow (Std.I32 × Std.I32) (Std.I32 × Std.I32))
   := do
-  let i25 ← -. i15
-  if j >= i25
+  let i27 ← -. i17
+  if j >= i27
   then
-    let i26 ←
+    let i28 ←
       search.Search.lt
         {
           c :=
@@ -16524,35 +17863,40 @@ def search.Search.upd_crank_loop0.body
               walk_lo := i10,
               walk_hi := i11,
               gwlim := i12,
+              gwk := i13,
+              gwsel := i14,
               pre1 := b19,
-              w3inc := i13
+              w3inc := i15,
+              lib := b20,
+              selfc := b21
             },
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
-          nh := i14,
-          nt := i15,
+          nh := i16,
+          nt := i17,
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
-          nobs := i16,
-          pend := v4,
+          obs := v4,
+          nobs := i18,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
-          tour_giveup := i17,
+          tour_giveup := i19,
           st := s,
           red := r,
-          out := v6,
-          hd := i18,
-          tl := i19,
+          out := v7,
+          hd := i20,
+          tl := i21,
           tst := a7,
-          zr4 := i20,
-          rayidx := i21,
-          tk := i22,
+          zr4 := i22,
+          rayidx := i23,
+          tk := i24,
           crs := a8,
           cmn := a9,
           cmx := a10,
@@ -16562,19 +17906,19 @@ def search.Search.upd_crank_loop0.body
           badl := a14,
           runm := a15,
           aot_l := a16,
-          occ_clean := b20,
+          occ_clean := b22,
           dirs := a17,
           pos := a18,
           code := a19,
-          split_depth := i23,
-          replay_len := i24,
-          replay := v7,
-          collect_on := b21,
-          collected := v8,
+          split_depth := i25,
+          replay_len := i26,
+          replay := v8,
+          collect_on := b23,
+          collected := v9,
           gw := g,
           scr := s1
         } j
-    if i26 = b22
+    if i28 = b24
     then let j1 ← j - 1#i32
          let k1 ← k + 1#i32
          ok (cont (k1, j1))
@@ -16582,7 +17926,7 @@ def search.Search.upd_crank_loop0.body
   else ok (done (k, j))
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop 0:
-    Source: 'src/search.rs', lines 1473:20-1476:21 -/
+    Source: 'src/search.rs', lines 1477:20-1480:21 -/
 @[rust_loop]
 def search.Search.upd_crank_loop0
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -16591,39 +17935,41 @@ def search.Search.upd_crank_loop0
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (k : Std.I32) (b22 : Std.I32) (j : Std.I32) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (k : Std.I32) (b24 : Std.I32) (j : Std.I32) :
   Result (Std.I32 × Std.I32)
   := do
   loop
     (fun (k1, j1) => search.Search.upd_crank_loop0.body i i1 i2 i3 i4 i5 i6 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17
-      a18 a19 i23 i24 v7 b21 v8 g s1 b22 k1 j1)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 b24 k1 j1)
     (k, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop body 1:
-    Source: 'src/search.rs', lines 1500:16-1512:17 -/
+    Source: 'src/search.rs', lines 1504:16-1516:17 -/
 @[rust_loop_body]
 def search.Search.upd_crank_loop1.body
   (t : Std.Usize) (k : Std.I32) (b : Std.I32) (base : Std.I32)
@@ -16668,7 +18014,7 @@ def search.Search.upd_crank_loop1.body
   else ok (done (self, nn, dead))
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop 1:
-    Source: 'src/search.rs', lines 1500:16-1512:17 -/
+    Source: 'src/search.rs', lines 1504:16-1516:17 -/
 @[rust_loop]
 def search.Search.upd_crank_loop1
   (self : search.Search) (t : Std.Usize) (nn : Std.Usize) (k : Std.I32)
@@ -16681,7 +18027,7 @@ def search.Search.upd_crank_loop1
     (self, nn, c, dead)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop body 2:
-    Source: 'src/search.rs', lines 1486:20-1489:21 -/
+    Source: 'src/search.rs', lines 1490:20-1493:21 -/
 @[rust_loop_body]
 def search.Search.upd_crank_loop2.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -16690,33 +18036,35 @@ def search.Search.upd_crank_loop2.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (b22 : Std.I32) (k : Std.I32) (j : Std.I32) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b24 : Std.I32) (k : Std.I32) (j : Std.I32) :
   Result (ControlFlow (Std.I32 × Std.I32) (Std.I32 × Std.I32))
   := do
-  let i25 ← i14 - 1#i32
-  if j <= i25
+  let i27 ← i16 - 1#i32
+  if j <= i27
   then
-    let i26 ←
+    let i28 ←
       search.Search.lt
         {
           c :=
@@ -16753,35 +18101,40 @@ def search.Search.upd_crank_loop2.body
               walk_lo := i10,
               walk_hi := i11,
               gwlim := i12,
+              gwk := i13,
+              gwsel := i14,
               pre1 := b19,
-              w3inc := i13
+              w3inc := i15,
+              lib := b20,
+              selfc := b21
             },
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
-          nh := i14,
-          nt := i15,
+          nh := i16,
+          nt := i17,
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
-          nobs := i16,
-          pend := v4,
+          obs := v4,
+          nobs := i18,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
-          tour_giveup := i17,
+          tour_giveup := i19,
           st := s,
           red := r,
-          out := v6,
-          hd := i18,
-          tl := i19,
+          out := v7,
+          hd := i20,
+          tl := i21,
           tst := a7,
-          zr4 := i20,
-          rayidx := i21,
-          tk := i22,
+          zr4 := i22,
+          rayidx := i23,
+          tk := i24,
           crs := a8,
           cmn := a9,
           cmx := a10,
@@ -16791,19 +18144,19 @@ def search.Search.upd_crank_loop2.body
           badl := a14,
           runm := a15,
           aot_l := a16,
-          occ_clean := b20,
+          occ_clean := b22,
           dirs := a17,
           pos := a18,
           code := a19,
-          split_depth := i23,
-          replay_len := i24,
-          replay := v7,
-          collect_on := b21,
-          collected := v8,
+          split_depth := i25,
+          replay_len := i26,
+          replay := v8,
+          collect_on := b23,
+          collected := v9,
           gw := g,
           scr := s1
         } j
-    if i26 = b22
+    if i28 = b24
     then let j1 ← j + 1#i32
          let k1 ← k + 1#i32
          ok (cont (k1, j1))
@@ -16811,7 +18164,7 @@ def search.Search.upd_crank_loop2.body
   else ok (done (k, j))
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop 2:
-    Source: 'src/search.rs', lines 1486:20-1489:21 -/
+    Source: 'src/search.rs', lines 1490:20-1493:21 -/
 @[rust_loop]
 def search.Search.upd_crank_loop2
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -16820,39 +18173,41 @@ def search.Search.upd_crank_loop2
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (k : Std.I32) (b22 : Std.I32) (j : Std.I32) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (k : Std.I32) (b24 : Std.I32) (j : Std.I32) :
   Result (Std.I32 × Std.I32)
   := do
   loop
     (fun (k1, j1) => search.Search.upd_crank_loop2.body i i1 i2 i3 i4 i5 i6 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17
-      a18 a19 i23 i24 v7 b21 v8 g s1 b22 k1 j1)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 b24 k1 j1)
     (k, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop body 3:
-    Source: 'src/search.rs', lines 1500:16-1512:17 -/
+    Source: 'src/search.rs', lines 1504:16-1516:17 -/
 @[rust_loop_body]
 def search.Search.upd_crank_loop3.body
   (t : Std.Usize) (k : Std.I32) (b : Std.I32) (base : Std.I32)
@@ -16897,7 +18252,7 @@ def search.Search.upd_crank_loop3.body
   else ok (done (self, nn, dead))
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop 3:
-    Source: 'src/search.rs', lines 1500:16-1512:17 -/
+    Source: 'src/search.rs', lines 1504:16-1516:17 -/
 @[rust_loop]
 def search.Search.upd_crank_loop3
   (self : search.Search) (t : Std.Usize) (nn : Std.Usize) (k : Std.I32)
@@ -16910,7 +18265,7 @@ def search.Search.upd_crank_loop3
     (self, nn, c, dead)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop body 4:
-    Source: 'src/search.rs', lines 1486:20-1489:21 -/
+    Source: 'src/search.rs', lines 1490:20-1493:21 -/
 @[rust_loop_body]
 def search.Search.upd_crank_loop4.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -16919,33 +18274,35 @@ def search.Search.upd_crank_loop4.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (b22 : Std.I32) (k : Std.I32) (j : Std.I32) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b24 : Std.I32) (k : Std.I32) (j : Std.I32) :
   Result (ControlFlow (Std.I32 × Std.I32) (Std.I32 × Std.I32))
   := do
-  let i25 ← i14 - 1#i32
-  if j <= i25
+  let i27 ← i16 - 1#i32
+  if j <= i27
   then
-    let i26 ←
+    let i28 ←
       search.Search.lt
         {
           c :=
@@ -16982,35 +18339,40 @@ def search.Search.upd_crank_loop4.body
               walk_lo := i10,
               walk_hi := i11,
               gwlim := i12,
+              gwk := i13,
+              gwsel := i14,
               pre1 := b19,
-              w3inc := i13
+              w3inc := i15,
+              lib := b20,
+              selfc := b21
             },
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
-          nh := i14,
-          nt := i15,
+          nh := i16,
+          nt := i17,
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
-          nobs := i16,
-          pend := v4,
+          obs := v4,
+          nobs := i18,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
-          tour_giveup := i17,
+          tour_giveup := i19,
           st := s,
           red := r,
-          out := v6,
-          hd := i18,
-          tl := i19,
+          out := v7,
+          hd := i20,
+          tl := i21,
           tst := a7,
-          zr4 := i20,
-          rayidx := i21,
-          tk := i22,
+          zr4 := i22,
+          rayidx := i23,
+          tk := i24,
           crs := a8,
           cmn := a9,
           cmx := a10,
@@ -17020,19 +18382,19 @@ def search.Search.upd_crank_loop4.body
           badl := a14,
           runm := a15,
           aot_l := a16,
-          occ_clean := b20,
+          occ_clean := b22,
           dirs := a17,
           pos := a18,
           code := a19,
-          split_depth := i23,
-          replay_len := i24,
-          replay := v7,
-          collect_on := b21,
-          collected := v8,
+          split_depth := i25,
+          replay_len := i26,
+          replay := v8,
+          collect_on := b23,
+          collected := v9,
           gw := g,
           scr := s1
         } j
-    if i26 = b22
+    if i28 = b24
     then let j1 ← j + 1#i32
          let k1 ← k + 1#i32
          ok (cont (k1, j1))
@@ -17040,7 +18402,7 @@ def search.Search.upd_crank_loop4.body
   else ok (done (k, j))
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop 4:
-    Source: 'src/search.rs', lines 1486:20-1489:21 -/
+    Source: 'src/search.rs', lines 1490:20-1493:21 -/
 @[rust_loop]
 def search.Search.upd_crank_loop4
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -17049,39 +18411,41 @@ def search.Search.upd_crank_loop4
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (k : Std.I32) (b22 : Std.I32) (j : Std.I32) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (k : Std.I32) (b24 : Std.I32) (j : Std.I32) :
   Result (Std.I32 × Std.I32)
   := do
   loop
     (fun (k1, j1) => search.Search.upd_crank_loop4.body i i1 i2 i3 i4 i5 i6 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17
-      a18 a19 i23 i24 v7 b21 v8 g s1 b22 k1 j1)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 b24 k1 j1)
     (k, j)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop body 5:
-    Source: 'src/search.rs', lines 1500:16-1512:17 -/
+    Source: 'src/search.rs', lines 1504:16-1516:17 -/
 @[rust_loop_body]
 def search.Search.upd_crank_loop5.body
   (t : Std.Usize) (k : Std.I32) (b : Std.I32) (base : Std.I32)
@@ -17126,7 +18490,7 @@ def search.Search.upd_crank_loop5.body
   else ok (done (self, nn, dead))
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]: loop 5:
-    Source: 'src/search.rs', lines 1500:16-1512:17 -/
+    Source: 'src/search.rs', lines 1504:16-1516:17 -/
 @[rust_loop]
 def search.Search.upd_crank_loop5
   (self : search.Search) (t : Std.Usize) (nn : Std.Usize) (k : Std.I32)
@@ -17139,7 +18503,7 @@ def search.Search.upd_crank_loop5
     (self, nn, c, dead)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_crank]:
-    Source: 'src/search.rs', lines 1463:4-1519:5 -/
+    Source: 'src/search.rs', lines 1467:4-1523:5 -/
 def search.Search.upd_crank
   (self : search.Search) (side : Std.I32) (li : Std.I32) (t : Std.Usize)
   (nn : Std.Usize) (e : Std.I32) :
@@ -17166,16 +18530,16 @@ def search.Search.upd_crank
                 self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt
                 self.c.tau self.c.tauz self.c.tauax self.c.ax1d self.c.hkw
                 self.c.hkk self.c.mstonly self.c.walk self.c.walk_lo
-                self.c.walk_hi self.c.gwlim self.c.pre1 self.c.w3inc
-                self.allowed self.occ self.cinf self.pb self.lb self.nh 
-                self.nt self.cnt self.fa self.la self.obs self.nobs self.pend
-                self.npend self.ws self.nwit self.tour_giveup self.st 
-                self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
-                self.tk self.crs self.cmn self.cmx self.cdef self.nlo 
-                self.nhi self.badl self.runm self.aot_l self.occ_clean
-                self.dirs self.pos self.code self.split_depth self.replay_len
-                self.replay self.collect_on self.collected self.gw self.scr
-                0#i32 i1 j
+                self.c.walk_hi self.c.gwlim self.c.gwk self.c.gwsel self.c.pre1
+                self.c.w3inc self.c.lib self.c.selfc self.allowed self.occ
+                self.cinf self.cobl self.pb self.lb self.nh self.nt self.cnt
+                self.fa self.la self.obs self.nobs self.pend self.npend 
+                self.ws self.nwit self.tour_giveup self.st self.red self.out
+                self.hd self.tl self.tst self.zr4 self.rayidx self.tk 
+                self.crs self.cmn self.cmx self.cdef self.nlo self.nhi
+                self.badl self.runm self.aot_l self.occ_clean self.dirs
+                self.pos self.code self.split_depth self.replay_len self.replay
+                self.collect_on self.collected self.gw self.scr 0#i32 i1 j
             let i2 ← -. self.nt
             let (st0, hat) ←
               if j1 >= i2
@@ -17218,13 +18582,14 @@ def search.Search.upd_crank
                     self.c.cycleaf self.c.adapt self.c.tau self.c.tauz
                     self.c.tauax self.c.ax1d self.c.hkw self.c.hkk
                     self.c.mstonly self.c.walk self.c.walk_lo self.c.walk_hi
-                    self.c.gwlim self.c.pre1 self.c.w3inc self.allowed 
-                    self.occ self.cinf self.pb self.lb self.nh self.nt 
-                    self.cnt self.fa self.la self.obs self.nobs self.pend
-                    self.npend self.ws self.nwit self.tour_giveup self.st
-                    self.red self.out self.hd self.tl self.tst self.zr4
-                    self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
-                    self.nlo self.nhi self.badl self.runm self.aot_l
+                    self.c.gwlim self.c.gwk self.c.gwsel self.c.pre1
+                    self.c.w3inc self.c.lib self.c.selfc self.allowed 
+                    self.occ self.cinf self.cobl self.pb self.lb self.nh
+                    self.nt self.cnt self.fa self.la self.obs self.nobs
+                    self.pend self.npend self.ws self.nwit self.tour_giveup
+                    self.st self.red self.out self.hd self.tl self.tst 
+                    self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx
+                    self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
                     self.occ_clean self.dirs self.pos self.code
                     self.split_depth self.replay_len self.replay
                     self.collect_on self.collected self.gw self.scr 0#i32 i1 j
@@ -17272,16 +18637,17 @@ def search.Search.upd_crank
                   self.c.face self.c.plane4 self.c.crank self.c.cycleaf
                   self.c.adapt self.c.tau self.c.tauz self.c.tauax self.c.ax1d
                   self.c.hkw self.c.hkk self.c.mstonly self.c.walk
-                  self.c.walk_lo self.c.walk_hi self.c.gwlim self.c.pre1
-                  self.c.w3inc self.allowed self.occ self.cinf self.pb 
-                  self.lb self.nh self.nt self.cnt self.fa self.la self.obs
-                  self.nobs self.pend self.npend self.ws self.nwit
-                  self.tour_giveup self.st self.red self.out self.hd 
-                  self.tl self.tst self.zr4 self.rayidx self.tk self.crs
-                  self.cmn self.cmx self.cdef self.nlo self.nhi self.badl
-                  self.runm self.aot_l self.occ_clean self.dirs self.pos
-                  self.code self.split_depth self.replay_len self.replay
-                  self.collect_on self.collected self.gw self.scr 0#i32 i1 j
+                  self.c.walk_lo self.c.walk_hi self.c.gwlim self.c.gwk
+                  self.c.gwsel self.c.pre1 self.c.w3inc self.c.lib self.c.selfc
+                  self.allowed self.occ self.cinf self.cobl self.pb self.lb
+                  self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
+                  self.pend self.npend self.ws self.nwit self.tour_giveup
+                  self.st self.red self.out self.hd self.tl self.tst 
+                  self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx
+                  self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
+                  self.occ_clean self.dirs self.pos self.code self.split_depth
+                  self.replay_len self.replay self.collect_on self.collected
+                  self.gw self.scr 0#i32 i1 j
               let i2 ← self.nh - 1#i32
               let (st0, hat) ←
                 if j1 <= i2
@@ -17308,24 +18674,24 @@ def search.Search.upd_crank
   else ok ((true, nn), self)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_tau]: loop body 0:
-    Source: 'src/search.rs', lines 1535:24-1540:25 -/
+    Source: 'src/search.rs', lines 1539:24-1544:25 -/
 @[rust_loop_body]
 def search.Search.upd_tau_loop0.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64)
   (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
   (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64)
   (i23 : Std.U64) (i24 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i25 : Std.I32) (i26 : Std.I32) (a8 : Array Std.I32 58#usize) (i27 : Std.I32)
   (i28 : Std.I32) (i29 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -17334,8 +18700,8 @@ def search.Search.upd_tau_loop0.body
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 58#usize)
   (a20 : Array Std.I32 57#usize) (i30 : Std.I32) (i31 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (hit : Bool) (x : Std.I32) :
   Result (ControlFlow (Bool × Std.I32) Bool)
   := do
@@ -17353,6 +18719,7 @@ def search.Search.upd_tau_loop0.body
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
             nh := i,
@@ -17360,11 +18727,11 @@ def search.Search.upd_tau_loop0.body
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v3,
+            obs := v4,
             nobs := i2,
-            pend := v4,
+            pend := v5,
             npend := a5,
-            ws := v5,
+            ws := v6,
             nwit := a6,
             tour_giveup := i3,
             st :=
@@ -17393,7 +18760,7 @@ def search.Search.upd_tau_loop0.body
                 w3r := a7
               },
             red := r,
-            out := v6,
+            out := v7,
             hd := i25,
             tl := i26,
             tst := a8,
@@ -17415,9 +18782,9 @@ def search.Search.upd_tau_loop0.body
             code := a20,
             split_depth := i30,
             replay_len := i31,
-            replay := v7,
+            replay := v8,
             collect_on := b1,
-            collected := v8,
+            collected := v9,
             gw := g,
             scr := s
           } i33
@@ -17429,24 +18796,24 @@ def search.Search.upd_tau_loop0.body
   else ok (done hit)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_tau]: loop 0:
-    Source: 'src/search.rs', lines 1535:24-1540:25 -/
+    Source: 'src/search.rs', lines 1539:24-1544:25 -/
 @[rust_loop]
 def search.Search.upd_tau_loop0
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64)
   (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
   (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64)
   (i23 : Std.U64) (i24 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i25 : Std.I32) (i26 : Std.I32) (a8 : Array Std.I32 58#usize) (i27 : Std.I32)
   (i28 : Std.I32) (i29 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -17455,37 +18822,37 @@ def search.Search.upd_tau_loop0
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 58#usize)
   (a20 : Array Std.I32 57#usize) (i30 : Std.I32) (i31 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (hit : Bool) (x : Std.I32) :
   Result Bool
   := do
   loop
-    (fun (hit1, x1) => search.Search.upd_tau_loop0.body c v v1 v2 a a1 i i1 a2
-      a3 a4 v3 i2 v4 a5 v5 a6 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16
-      i17 i18 i19 i20 i21 i22 i23 i24 a7 r v6 i25 i26 a8 i27 i28 i29 a9 a10 a11
-      a12 a13 a14 a15 a16 a17 b a18 a19 a20 i30 i31 v7 b1 v8 g s hit1 x1)
+    (fun (hit1, x1) => search.Search.upd_tau_loop0.body c v v1 v2 v3 a a1 i i1
+      a2 a3 a4 v4 i2 v5 a5 v6 a6 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15
+      i16 i17 i18 i19 i20 i21 i22 i23 i24 a7 r v7 i25 i26 a8 i27 i28 i29 a9 a10
+      a11 a12 a13 a14 a15 a16 a17 b a18 a19 a20 i30 i31 v8 b1 v9 g s hit1 x1)
     (hit, x)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_tau]: loop body 1:
-    Source: 'src/search.rs', lines 1545:28-1553:29 -/
+    Source: 'src/search.rs', lines 1549:28-1557:29 -/
 @[rust_loop_body]
 def search.Search.upd_tau_loop1.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
   (a4 : Array Std.I32 3#usize) (oi : Std.Usize)
-  (v3 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
   (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64)
   (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64)
   (i10 : Std.U64) (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64)
   (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64)
   (i18 : Std.U64) (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64)
   (i22 : Std.U64) (i23 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v5 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i24 : Std.I32) (i25 : Std.I32) (a8 : Array Std.I32 58#usize) (i26 : Std.I32)
   (i27 : Std.I32) (i28 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -17494,9 +18861,9 @@ def search.Search.upd_tau_loop1.body
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 58#usize)
   (a20 : Array Std.I32 57#usize) (i29 : Std.I32) (i30 : Std.I32)
-  (v6 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v7 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
-  (r1 : Std.I32) (oi1 : Std.Usize) (v8 : alloc.vec.Vec search.Ob) (x : Std.I32)
+  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (r1 : Std.I32) (oi1 : Std.Usize) (v9 : alloc.vec.Vec search.Ob) (x : Std.I32)
   :
   Result (ControlFlow ((alloc.vec.Vec search.Ob) × Std.I32) (alloc.vec.Vec
     search.Ob))
@@ -17512,6 +18879,7 @@ def search.Search.upd_tau_loop1.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -17519,11 +18887,11 @@ def search.Search.upd_tau_loop1.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v8,
+          obs := v9,
           nobs := oi,
-          pend := v3,
+          pend := v4,
           npend := a5,
-          ws := v4,
+          ws := v5,
           nwit := a6,
           tour_giveup := i2,
           st :=
@@ -17552,7 +18920,7 @@ def search.Search.upd_tau_loop1.body
               w3r := a7
             },
           red := r,
-          out := v5,
+          out := v6,
           hd := i24,
           tl := i25,
           tst := a8,
@@ -17574,13 +18942,13 @@ def search.Search.upd_tau_loop1.body
           code := a20,
           split_depth := i29,
           replay_len := i30,
-          replay := v6,
+          replay := v7,
           collect_on := b1,
-          collected := v7,
+          collected := v8,
           gw := g,
           scr := s
         } s1
-    let v9 ←
+    let v10 ←
       if b2
       then
         do
@@ -17591,42 +18959,42 @@ def search.Search.upd_tau_loop1.body
         then
           let o ←
             alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-              search.Ob) v8 oi1
+              search.Ob) v9 oi1
           let (o1, index_mut_back) ←
             alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-              search.Ob) v8 oi1
+              search.Ob) v9 oi1
           let a21 ← Array.update o1.site o.cnt s1
           let i35 ← o.cnt + 1#usize
-          let v10 := index_mut_back { o1 with site := a21 }
+          let v11 := index_mut_back { o1 with site := a21 }
           let (o2, index_mut_back1) ←
             alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-              search.Ob) v10 oi1
+              search.Ob) v11 oi1
           ok (index_mut_back1 { o2 with cnt := i35 })
-        else ok v8
-      else ok v8
+        else ok v9
+      else ok v9
     let x1 ← x + 1#i32
-    ok (cont (v9, x1))
-  else ok (done v8)
+    ok (cont (v10, x1))
+  else ok (done v9)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_tau]: loop 1:
-    Source: 'src/search.rs', lines 1545:28-1553:29 -/
+    Source: 'src/search.rs', lines 1549:28-1557:29 -/
 @[rust_loop]
 def search.Search.upd_tau_loop1
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (oi : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (oi : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64)
   (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64)
   (i10 : Std.U64) (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64)
   (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64)
   (i18 : Std.U64) (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64)
   (i22 : Std.U64) (i23 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i24 : Std.I32) (i25 : Std.I32) (a8 : Array Std.I32 58#usize) (i26 : Std.I32)
   (i27 : Std.I32) (i28 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -17635,20 +19003,20 @@ def search.Search.upd_tau_loop1
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 58#usize)
   (a20 : Array Std.I32 57#usize) (i29 : Std.I32) (i30 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (r1 : Std.I32) (oi1 : Std.Usize) (x : Std.I32) :
   Result (alloc.vec.Vec search.Ob)
   := do
   loop
-    (fun (v9, x1) => search.Search.upd_tau_loop1.body c v v1 v2 a a1 i i1 a2 a3
-      a4 oi v4 a5 v5 a6 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16 i17
-      i18 i19 i20 i21 i22 i23 a7 r v6 i24 i25 a8 i26 i27 i28 a9 a10 a11 a12 a13
-      a14 a15 a16 a17 b a18 a19 a20 i29 i30 v7 b1 v8 g s r1 oi1 v9 x1)
-    (v3, x)
+    (fun (v10, x1) => search.Search.upd_tau_loop1.body c v v1 v2 v3 a a1 i i1
+      a2 a3 a4 oi v5 a5 v6 a6 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15
+      i16 i17 i18 i19 i20 i21 i22 i23 a7 r v7 i24 i25 a8 i26 i27 i28 a9 a10 a11
+      a12 a13 a14 a15 a16 a17 b a18 a19 a20 i29 i30 v8 b1 v9 g s r1 oi1 v10 x1)
+    (v4, x)
 
 /-- [u2rs::search::{u2rs::search::Search}::upd_tau]:
-    Source: 'src/search.rs', lines 1524:4-1579:5 -/
+    Source: 'src/search.rs', lines 1528:4-1583:5 -/
 def search.Search.upd_tau
   (self : search.Search) (t : Std.Usize) (r1 : Std.I32) (nn : Std.Usize) :
   Result ((Bool × Std.Usize) × search.Search)
@@ -17672,9 +19040,9 @@ def search.Search.upd_tau
           let a1 := index_mut_back 0#i32
           let hit ←
             search.Search.upd_tau_loop0 self1.c self1.allowed self1.occ
-              self1.cinf self1.pb self1.lb self1.nh self1.nt self1.cnt 
-              self1.fa self1.la self1.obs self1.nobs self1.pend self1.npend
-              self1.ws self1.nwit self1.tour_giveup self1.st.ntest
+              self1.cinf self1.cobl self1.pb self1.lb self1.nh self1.nt
+              self1.cnt self1.fa self1.la self1.obs self1.nobs self1.pend
+              self1.npend self1.ws self1.nwit self1.tour_giveup self1.st.ntest
               self1.st.nodes self1.st.closed self1.st.cand self1.st.surv
               self1.st.bfs_over self1.st.giveup i3 self1.st.tauob
               self1.st.tauleaf self1.st.w3calls self1.st.w3wit self1.st.w3wit2
@@ -17698,8 +19066,8 @@ def search.Search.upd_tau
             let v := index_mut_back1 { o with cnt := 0#usize }
             let v1 ←
               search.Search.upd_tau_loop1 self1.c self1.allowed self1.occ
-                self1.cinf self1.pb self1.lb self1.nh self1.nt self1.cnt
-                self1.fa self1.la v self1.nobs self1.pend self1.npend 
+                self1.cinf self1.cobl self1.pb self1.lb self1.nh self1.nt
+                self1.cnt self1.fa self1.la v self1.nobs self1.pend self1.npend
                 self1.ws self1.nwit self1.tour_giveup self1.st.ntest
                 self1.st.nodes self1.st.closed self1.st.cand self1.st.surv
                 self1.st.bfs_over self1.st.giveup i3 self1.st.tauob
@@ -17889,19 +19257,53 @@ def search.Search.upd_tau
     else ok ((true, nn), { self with tst := a })
   else ok ((true, nn), self)
 
-/-- [u2rs::search::{u2rs::search::Search}::update2]: loop body 0:
-    Source: 'src/search.rs', lines 1590:8-1598:9 -/
+/-- [u2rs::search::{u2rs::search::Search}::lib_find]: loop body 0:
+    Source: 'src/search.rs', lines 1591:8-1598:9 -/
 @[rust_loop_body]
-def search.Search.update2_loop.body
+def search.Search.lib_find_loop.body
+  (key : Std.I32) (lo : Std.Usize) (hi : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
+  := do
+  if lo < hi
+  then
+    let i ← lo + hi
+    let mid ← i / 2#usize
+    let i1 ← Array.index_usize libtab.LIB_KEY mid
+    if i1 < key
+    then let lo1 ← mid + 1#usize
+         ok (cont (lo1, hi))
+    else ok (cont (lo, mid))
+  else ok (done lo)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_find]: loop 0:
+    Source: 'src/search.rs', lines 1591:8-1598:9 -/
+@[rust_loop]
+def search.Search.lib_find_loop
+  (key : Std.I32) (lo : Std.Usize) (hi : Std.Usize) : Result Std.Usize := do
+  loop
+    (fun (lo1, hi1) => search.Search.lib_find_loop.body key lo1 hi1)
+    (lo, hi)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_find]:
+    Source: 'src/search.rs', lines 1588:4-1600:5 -/
+@[reducible]
+def search.Search.lib_find (key : Std.I32) : Result Std.Usize := do
+  search.Search.lib_find_loop key 0#usize libtab.LIB_N
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_row]: loop body 0:
+    Source: 'src/search.rs', lines 1609:8-1619:9 -/
+@[rust_loop_body]
+def search.Search.lib_row_loop.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (i2 : Std.Usize)
   (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v5 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -17910,32 +19312,901 @@ def search.Search.update2_loop.body
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v6 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v7 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
-  (v8 : alloc.vec.Vec Std.U64) (v9 : alloc.vec.Vec search.XE) (i12 : Std.Usize)
-  (i13 : Std.Usize) (i14 : Std.I32) (i15 : Std.I32) (i16 : Std.I32)
-  (i17 : Std.I32) (i18 : Std.U32)
+  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (base : Std.I32) (i11 : Std.Usize) (oi : Std.Usize) (nc : Std.Usize)
+  (v9 : alloc.vec.Vec search.Ob) (res : Std.I32) (k : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec search.Ob) × Std.I32 × Std.Usize)
+    ((alloc.vec.Vec search.Ob) × Std.I32))
+  := do
+  if k < nc
+  then
+    if res = 0#i32
+    then
+      let i12 ← 4#usize * i11
+      let i13 ← i12 + k
+      let i14 ← Array.index_usize libtab.LIB_C i13
+      let s2 ← base + i14
+      let b2 ←
+        search.Search.occupied
+          {
+            c,
+            allowed := v,
+            occ := v1,
+            cinf := v2,
+            cobl := v3,
+            pb := a,
+            lb := a1,
+            nh := i,
+            nt := i1,
+            cnt := a2,
+            fa := a3,
+            la := a4,
+            obs := v9,
+            nobs := i2,
+            pend := v4,
+            npend := a5,
+            ws := v5,
+            nwit := a6,
+            tour_giveup := i3,
+            st := s,
+            red := r,
+            out := v6,
+            hd := i4,
+            tl := i5,
+            tst := a7,
+            zr4 := i6,
+            rayidx := i7,
+            tk := i8,
+            crs := a8,
+            cmn := a9,
+            cmx := a10,
+            cdef := a11,
+            nlo := a12,
+            nhi := a13,
+            badl := a14,
+            runm := a15,
+            aot_l := a16,
+            occ_clean := b,
+            dirs := a17,
+            pos := a18,
+            code := a19,
+            split_depth := i9,
+            replay_len := i10,
+            replay := v7,
+            collect_on := b1,
+            collected := v8,
+            gw := g,
+            scr := s1
+          } s2
+      let (v10, res1) ←
+        if b2
+        then ok (v9, 1#i32)
+        else
+          do
+          let b3 ←
+            search.Search.is_allowed
+              {
+                c,
+                allowed := v,
+                occ := v1,
+                cinf := v2,
+                cobl := v3,
+                pb := a,
+                lb := a1,
+                nh := i,
+                nt := i1,
+                cnt := a2,
+                fa := a3,
+                la := a4,
+                obs := v9,
+                nobs := i2,
+                pend := v4,
+                npend := a5,
+                ws := v5,
+                nwit := a6,
+                tour_giveup := i3,
+                st := s,
+                red := r,
+                out := v6,
+                hd := i4,
+                tl := i5,
+                tst := a7,
+                zr4 := i6,
+                rayidx := i7,
+                tk := i8,
+                crs := a8,
+                cmn := a9,
+                cmx := a10,
+                cdef := a11,
+                nlo := a12,
+                nhi := a13,
+                badl := a14,
+                runm := a15,
+                aot_l := a16,
+                occ_clean := b,
+                dirs := a17,
+                pos := a18,
+                code := a19,
+                split_depth := i9,
+                replay_len := i10,
+                replay := v7,
+                collect_on := b1,
+                collected := v8,
+                gw := g,
+                scr := s1
+              } s2
+          let v11 ←
+            if b3
+            then
+              do
+              let o ←
+                alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                  search.Ob) v9 oi
+              let (o1, index_mut_back) ←
+                alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+                  search.Ob) v9 oi
+              let a20 ← Array.update o1.site o.cnt s2
+              let i15 ← o.cnt + 1#usize
+              let v12 := index_mut_back { o1 with site := a20 }
+              let (o2, index_mut_back1) ←
+                alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+                  search.Ob) v12 oi
+              ok (index_mut_back1 { o2 with cnt := i15 })
+            else ok v9
+          ok (v11, res)
+      let k1 ← k + 1#usize
+      ok (cont (v10, res1, k1))
+    else ok (done (v9, res))
+  else ok (done (v9, res))
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_row]: loop 0:
+    Source: 'src/search.rs', lines 1609:8-1619:9 -/
+@[rust_loop]
+def search.Search.lib_row_loop
+  (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
+  (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
+  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
+  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
+  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
+  (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (base : Std.I32) (i11 : Std.Usize) (oi : Std.Usize) (nc : Std.Usize)
+  (res : Std.I32) (k : Std.Usize) :
+  Result ((alloc.vec.Vec search.Ob) × Std.I32)
+  := do
+  loop
+    (fun (v10, res1, k1) => search.Search.lib_row_loop.body c v v1 v2 v3 a a1 i
+      i1 a2 a3 a4 i2 v5 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12
+      a13 a14 a15 a16 b a17 a18 a19 i9 i10 v8 b1 v9 g s1 base i11 oi nc v10
+      res1 k1)
+    (v4, res, k)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_row]:
+    Source: 'src/search.rs', lines 1604:4-1628:5 -/
+def search.Search.lib_row
+  (self : search.Search) (base : Std.I32) (i : Std.Usize) (oi : Std.Usize) :
+  Result (Std.I32 × search.Search)
+  := do
+  let (o, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice search.Ob)
+      self.obs oi
+  let i1 ← Array.index_usize libtab.LIB_NC i
+  let nc ← lift (IScalar.hcast .Usize i1)
+  let v := index_mut_back { o with cnt := 0#usize }
+  let (v1, res) ←
+    search.Search.lib_row_loop self.c self.allowed self.occ self.cinf 
+      self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa self.la v
+      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
+      self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
+      self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi 
+      self.badl self.runm self.aot_l self.occ_clean self.dirs self.pos
+      self.code self.split_depth self.replay_len self.replay self.collect_on
+      self.collected self.gw self.scr base i oi nc 0#i32 0#usize
+  if res = 0#i32
+  then
+    let o1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice search.Ob) v1
+        oi
+    if o1.cnt > 0#usize
+    then
+      let (o2, index_mut_back1) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          search.Ob) v1 oi
+      let o3 ← search.ob_masks o2
+      let v2 := index_mut_back1 o3
+      ok (res, { self with obs := v2 })
+    else ok ((-1)#i32, { self with obs := v1 })
+  else ok (res, { self with obs := v1 })
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_obs_from]:
+    Source: 'src/search.rs', lines 1633:4-1650:5 -/
+def search.Search.lib_obs_from
+  (self : search.Search) (i : Std.Usize) (key : Std.I32) (base : Std.I32)
+  (t : Std.Usize) (nn : Std.Usize) :
+  Result ((Bool × Std.Usize) × search.Search)
+  := do
+  if i >= libtab.LIB_N
+  then ok ((true, nn), self)
+  else
+    let i1 ← Array.index_usize libtab.LIB_KEY i
+    if i1 != key
+    then ok ((true, nn), self)
+    else
+      let i2 ← self.nobs + 1#usize
+      let i3 ← cfg.PW
+      if i2 >= i3
+      then ok ((true, nn), self)
+      else
+        let i4 ← nn + 1#usize
+        if i4 >= i3
+        then ok ((true, nn), self)
+        else
+          let (r, self1) ← search.Search.lib_row self base i self.nobs
+          if r = (-1)#i32
+          then ok ((false, nn), self1)
+          else
+            if r = 0#i32
+            then
+              let (a, index_mut_back) ←
+                alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+                  (Array Std.I32 224#usize)) self1.pend t
+              let i5 ← lift (UScalar.hcast .I32 self1.nobs)
+              let a1 ← Array.update a nn i5
+              let i6 ← self1.nobs + 1#usize
+              let v := index_mut_back a1
+              let i7 ← i + 1#usize
+              search.Search.lib_obs_from { self1 with nobs := i6, pend := v }
+                i7 key base t i4
+            else
+              let i5 ← i + 1#usize
+              search.Search.lib_obs_from self1 i5 key base t nn
+partial_fixpoint
+
+/-- [u2rs::search::{u2rs::search::Search}::upd_lib]: loop body 0:
+    Source: 'src/search.rs', lines 1663:12-1684:13 -/
+@[rust_loop_body]
+def search.Search.upd_lib_loop.body
+  (side : Std.I32) (li : Std.I32) (t : Std.Usize) (self : search.Search)
+  (ok1 : Bool) (nn : Std.Usize) (code : Std.I32) (pw : Std.I32) (m : Std.I32)
+  (go : Bool) :
+  Result (ControlFlow (search.Search × Bool × Std.Usize × Std.I32 × Std.I32
+    × Std.I32 × Bool) (search.Search × Bool × Std.Usize))
+  := do
+  if ok1
+  then
+    if go
+    then
+      if m <= libtab.LIB_MAXM
+      then
+        let j ←
+          if side = 0#i32
+          then do
+               let i ← li - m
+               i + 1#i32
+          else do
+               let i ← li + m
+               i - 1#i32
+        let i ← -. self.nt
+        if j < i
+        then ok (cont (self, ok1, nn, code, pw, m, false))
+        else
+          let i1 ← self.nh - 1#i32
+          if j > i1
+          then ok (cont (self, ok1, nn, code, pw, m, false))
+          else
+            let x ← search.Search.lt self j
+            let (code1, pw1) ←
+              if side = 0#i32
+              then
+                do
+                let i2 ← x * pw
+                let code2 ← code + i2
+                let pw2 ← pw * 6#i32
+                ok (code2, pw2)
+              else
+                do
+                let i2 ← code * 6#i32
+                let code2 ← i2 + x
+                ok (code2, pw)
+            let (self1, ok2, nn1) ←
+              if m >= 3#i32
+              then
+                do
+                let i2 ← m * 46656#i32
+                let key ← i2 + code1
+                let base ←
+                  if side = 0#i32
+                  then search.Search.pp self j
+                  else search.Search.pp self li
+                let i3 ← search.Search.lib_find key
+                let ((o, n2), self2) ←
+                  search.Search.lib_obs_from self i3 key base t nn
+                ok (self2, o, n2)
+              else ok (self, ok1, nn)
+            let m1 ← m + 1#i32
+            ok (cont (self1, ok2, nn1, code1, pw1, m1, go))
+      else ok (done (self, ok1, nn))
+    else ok (done (self, ok1, nn))
+  else ok (done (self, ok1, nn))
+
+/-- [u2rs::search::{u2rs::search::Search}::upd_lib]: loop 0:
+    Source: 'src/search.rs', lines 1663:12-1684:13 -/
+@[rust_loop]
+def search.Search.upd_lib_loop
+  (self : search.Search) (side : Std.I32) (li : Std.I32) (t : Std.Usize)
+  (ok1 : Bool) (nn : Std.Usize) (code : Std.I32) (pw : Std.I32) (m : Std.I32)
+  (go : Bool) :
+  Result (search.Search × Bool × Std.Usize)
+  := do
+  loop
+    (fun (self1, ok2, nn1, code1, pw1, m1, go1) =>
+      search.Search.upd_lib_loop.body side li t self1 ok2 nn1 code1 pw1 m1 go1)
+    (self, ok1, nn, code, pw, m, go)
+
+/-- [u2rs::search::{u2rs::search::Search}::upd_lib]:
+    Source: 'src/search.rs', lines 1655:4-1687:5 -/
+def search.Search.upd_lib
+  (self : search.Search) (side : Std.I32) (li : Std.I32) (t : Std.Usize)
+  (nn : Std.Usize) :
+  Result ((Bool × Std.Usize) × search.Search)
+  := do
+  if self.c.lib
+  then
+    let (self1, ok1, nn1) ←
+      search.Search.upd_lib_loop self side li t true nn 0#i32 1#i32 1#i32 true
+    ok ((ok1, nn1), self1)
+  else ok ((true, nn), self)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_free]: loop body 0:
+    Source: 'src/search.rs', lines 1694:8-1699:9 -/
+@[rust_loop_body]
+def search.Search.lib_free_loop.body
+  (self : search.Search) (base : Std.I32) (i : Std.Usize) (nc : Std.Usize)
+  (free : Bool) (k : Std.Usize) :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  if k < nc
+  then
+    if free
+    then
+      let i1 ← 4#usize * i
+      let i2 ← i1 + k
+      let i3 ← Array.index_usize libtab.LIB_C i2
+      let i4 ← base + i3
+      let b ← search.Search.occupied self i4
+      let free1 ← if b
+                    then ok false
+                    else ok free
+      let k1 ← k + 1#usize
+      ok (cont (free1, k1))
+    else ok (done free)
+  else ok (done free)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_free]: loop 0:
+    Source: 'src/search.rs', lines 1694:8-1699:9 -/
+@[rust_loop]
+def search.Search.lib_free_loop
+  (self : search.Search) (base : Std.I32) (i : Std.Usize) (nc : Std.Usize)
+  (free : Bool) (k : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (free1, k1) => search.Search.lib_free_loop.body self base i nc free1
+      k1)
+    (free, k)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_free]:
+    Source: 'src/search.rs', lines 1690:4-1701:5 -/
+def search.Search.lib_free
+  (self : search.Search) (base : Std.I32) (i : Std.Usize) : Result Bool := do
+  let i1 ← Array.index_usize libtab.LIB_NC i
+  let nc ← lift (IScalar.hcast .Usize i1)
+  search.Search.lib_free_loop self base i nc true 0#usize
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_bad_from]:
+    Source: 'src/search.rs', lines 1704:4-1712:5 -/
+def search.Search.lib_bad_from
+  (self : search.Search) (i : Std.Usize) (key : Std.I32) (base : Std.I32) :
+  Result Bool
+  := do
+  if i >= libtab.LIB_N
+  then ok false
+  else
+    let i1 ← Array.index_usize libtab.LIB_KEY i
+    if i1 != key
+    then ok false
+    else
+      let b ← search.Search.lib_free self base i
+      if b
+      then ok true
+      else let i2 ← i + 1#usize
+           search.Search.lib_bad_from self i2 key base
+partial_fixpoint
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_bad_at]: loop body 0:
+    Source: 'src/search.rs', lines 1720:8-1727:9 -/
+@[rust_loop_body]
+def search.Search.lib_bad_at_loop.body
+  (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
+  (i5 : Std.Usize) (i6 : Std.I32) (b : Bool) (b1 : Bool) (b2 : Bool)
+  (b3 : Bool) (b4 : Bool) (b5 : Bool) (b6 : Bool) (b7 : Bool) (b8 : Bool)
+  (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
+  (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
+  (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
+  (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
+  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
+  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
+  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (i27 : Std.Usize) (n : Std.Usize) (code : Std.I32) (bad : Bool) (m : Std.I32)
+  :
+  Result (ControlFlow (Std.I32 × Bool × Std.I32) Bool)
+  := do
+  if m <= libtab.LIB_MAXM
+  then
+    if bad
+    then ok (done bad)
+    else
+      let i28 ← code * 6#i32
+      let i29 ← lift (IScalar.hcast .Usize m)
+      let i30 ← i27 + i29
+      let i31 ← i30 - 1#usize
+      let i32 ← i31 % n
+      let i33 ← Array.index_usize a17 i32
+      let code1 ← i28 + i33
+      let bad1 ←
+        if m >= 3#i32
+        then
+          do
+          let i34 ← m * 46656#i32
+          let key ← i34 + code1
+          let i35 ← search.Search.lib_find key
+          let i36 ← Array.index_usize a18 i27
+          search.Search.lib_bad_from
+            {
+              c :=
+                {
+                  n := i,
+                  alt := i1,
+                  split := i2,
+                  part_r := i3,
+                  part_m := i4,
+                  threads := i5,
+                  bfs_limit := i6,
+                  reduce := b,
+                  tauleaf := b1,
+                  tour := b2,
+                  aot := b3,
+                  aotm := b4,
+                  aotc := b5,
+                  aotp := b6,
+                  prime := b7,
+                  stair := b8,
+                  face := b9,
+                  plane4 := b10,
+                  crank := b11,
+                  cycleaf := b12,
+                  adapt := i7,
+                  tau := i8,
+                  tauz := b13,
+                  tauax := b14,
+                  ax1d := b15,
+                  hkw := b16,
+                  hkk := i9,
+                  mstonly := b17,
+                  walk := b18,
+                  walk_lo := i10,
+                  walk_hi := i11,
+                  gwlim := i12,
+                  gwk := i13,
+                  gwsel := i14,
+                  pre1 := b19,
+                  w3inc := i15,
+                  lib := b20,
+                  selfc := b21
+                },
+              allowed := v,
+              occ := v1,
+              cinf := v2,
+              cobl := v3,
+              pb := a,
+              lb := a1,
+              nh := i16,
+              nt := i17,
+              cnt := a2,
+              fa := a3,
+              la := a4,
+              obs := v4,
+              nobs := i18,
+              pend := v5,
+              npend := a5,
+              ws := v6,
+              nwit := a6,
+              tour_giveup := i19,
+              st := s,
+              red := r,
+              out := v7,
+              hd := i20,
+              tl := i21,
+              tst := a7,
+              zr4 := i22,
+              rayidx := i23,
+              tk := i24,
+              crs := a8,
+              cmn := a9,
+              cmx := a10,
+              cdef := a11,
+              nlo := a12,
+              nhi := a13,
+              badl := a14,
+              runm := a15,
+              aot_l := a16,
+              occ_clean := b22,
+              dirs := a17,
+              pos := a18,
+              code := a19,
+              split_depth := i25,
+              replay_len := i26,
+              replay := v8,
+              collect_on := b23,
+              collected := v9,
+              gw := g,
+              scr := s1
+            } i35 key i36
+        else ok bad
+      let m1 ← m + 1#i32
+      ok (cont (code1, bad1, m1))
+  else ok (done bad)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_bad_at]: loop 0:
+    Source: 'src/search.rs', lines 1720:8-1727:9 -/
+@[rust_loop]
+def search.Search.lib_bad_at_loop
+  (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
+  (i5 : Std.Usize) (i6 : Std.I32) (b : Bool) (b1 : Bool) (b2 : Bool)
+  (b3 : Bool) (b4 : Bool) (b5 : Bool) (b6 : Bool) (b7 : Bool) (b8 : Bool)
+  (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
+  (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
+  (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
+  (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
+  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
+  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
+  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (i27 : Std.Usize) (n : Std.Usize) (code : Std.I32) (bad : Bool) (m : Std.I32)
+  :
+  Result Bool
+  := do
+  loop
+    (fun (code1, bad1, m1) => search.Search.lib_bad_at_loop.body i i1 i2 i3 i4
+      i5 i6 b b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9
+      b17 b18 i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3
+      a4 v4 i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12
+      a13 a14 a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 i27 n code1 bad1
+      m1)
+    (code, bad, m)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_bad_at]:
+    Source: 'src/search.rs', lines 1715:4-1729:5 -/
+def search.Search.lib_bad_at
+  (self : search.Search) (i : Std.Usize) : Result Bool := do
+  let n ← lift (IScalar.hcast .Usize self.c.n)
+  search.Search.lib_bad_at_loop self.c.n self.c.alt self.c.split self.c.part_r
+    self.c.part_m self.c.threads self.c.bfs_limit self.c.reduce self.c.tauleaf
+    self.c.tour self.c.aot self.c.aotm self.c.aotc self.c.aotp self.c.prime
+    self.c.stair self.c.face self.c.plane4 self.c.crank self.c.cycleaf
+    self.c.adapt self.c.tau self.c.tauz self.c.tauax self.c.ax1d self.c.hkw
+    self.c.hkk self.c.mstonly self.c.walk self.c.walk_lo self.c.walk_hi
+    self.c.gwlim self.c.gwk self.c.gwsel self.c.pre1 self.c.w3inc self.c.lib
+    self.c.selfc self.allowed self.occ self.cinf self.cobl self.pb self.lb
+    self.nh self.nt self.cnt self.fa self.la self.obs self.nobs self.pend
+    self.npend self.ws self.nwit self.tour_giveup self.st self.red self.out
+    self.hd self.tl self.tst self.zr4 self.rayidx self.tk self.crs self.cmn
+    self.cmx self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
+    self.occ_clean self.dirs self.pos self.code self.split_depth
+    self.replay_len self.replay self.collect_on self.collected self.gw 
+    self.scr i n 0#i32 false 1#i32
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_leaf_ok]: loop body 0:
+    Source: 'src/search.rs', lines 1737:12-1742:13 -/
+@[rust_loop_body]
+def search.Search.lib_leaf_ok_loop.body
+  (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
+  (i5 : Std.Usize) (i6 : Std.I32) (b : Bool) (b1 : Bool) (b2 : Bool)
+  (b3 : Bool) (b4 : Bool) (b5 : Bool) (b6 : Bool) (b7 : Bool) (b8 : Bool)
+  (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
+  (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
+  (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
+  (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
+  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
+  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
+  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (n : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  if i27 < n
+  then
+    if ok1
+    then
+      let b24 ←
+        search.Search.lib_bad_at
+          {
+            c :=
+              {
+                n := i,
+                alt := i1,
+                split := i2,
+                part_r := i3,
+                part_m := i4,
+                threads := i5,
+                bfs_limit := i6,
+                reduce := b,
+                tauleaf := b1,
+                tour := b2,
+                aot := b3,
+                aotm := b4,
+                aotc := b5,
+                aotp := b6,
+                prime := b7,
+                stair := b8,
+                face := b9,
+                plane4 := b10,
+                crank := b11,
+                cycleaf := b12,
+                adapt := i7,
+                tau := i8,
+                tauz := b13,
+                tauax := b14,
+                ax1d := b15,
+                hkw := b16,
+                hkk := i9,
+                mstonly := b17,
+                walk := b18,
+                walk_lo := i10,
+                walk_hi := i11,
+                gwlim := i12,
+                gwk := i13,
+                gwsel := i14,
+                pre1 := b19,
+                w3inc := i15,
+                lib := b20,
+                selfc := b21
+              },
+            allowed := v,
+            occ := v1,
+            cinf := v2,
+            cobl := v3,
+            pb := a,
+            lb := a1,
+            nh := i16,
+            nt := i17,
+            cnt := a2,
+            fa := a3,
+            la := a4,
+            obs := v4,
+            nobs := i18,
+            pend := v5,
+            npend := a5,
+            ws := v6,
+            nwit := a6,
+            tour_giveup := i19,
+            st := s,
+            red := r,
+            out := v7,
+            hd := i20,
+            tl := i21,
+            tst := a7,
+            zr4 := i22,
+            rayidx := i23,
+            tk := i24,
+            crs := a8,
+            cmn := a9,
+            cmx := a10,
+            cdef := a11,
+            nlo := a12,
+            nhi := a13,
+            badl := a14,
+            runm := a15,
+            aot_l := a16,
+            occ_clean := b22,
+            dirs := a17,
+            pos := a18,
+            code := a19,
+            split_depth := i25,
+            replay_len := i26,
+            replay := v8,
+            collect_on := b23,
+            collected := v9,
+            gw := g,
+            scr := s1
+          } i27
+      let ok2 ← if b24
+                  then ok false
+                  else ok ok1
+      let i28 ← i27 + 1#usize
+      ok (cont (ok2, i28))
+    else ok (done ok1)
+  else ok (done ok1)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_leaf_ok]: loop 0:
+    Source: 'src/search.rs', lines 1737:12-1742:13 -/
+@[rust_loop]
+def search.Search.lib_leaf_ok_loop
+  (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
+  (i5 : Std.Usize) (i6 : Std.I32) (b : Bool) (b1 : Bool) (b2 : Bool)
+  (b3 : Bool) (b4 : Bool) (b5 : Bool) (b6 : Bool) (b7 : Bool) (b8 : Bool)
+  (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
+  (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
+  (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
+  (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
+  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
+  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
+  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (n : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (ok2, i28) => search.Search.lib_leaf_ok_loop.body i i1 i2 i3 i4 i5 i6
+      b b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 n ok2 i28)
+    (ok1, i27)
+
+/-- [u2rs::search::{u2rs::search::Search}::lib_leaf_ok]:
+    Source: 'src/search.rs', lines 1732:4-1745:5 -/
+def search.Search.lib_leaf_ok (self : search.Search) : Result Bool := do
+  let n ← lift (IScalar.hcast .Usize self.c.n)
+  if self.c.lib
+  then
+    search.Search.lib_leaf_ok_loop self.c.n self.c.alt self.c.split
+      self.c.part_r self.c.part_m self.c.threads self.c.bfs_limit self.c.reduce
+      self.c.tauleaf self.c.tour self.c.aot self.c.aotm self.c.aotc self.c.aotp
+      self.c.prime self.c.stair self.c.face self.c.plane4 self.c.crank
+      self.c.cycleaf self.c.adapt self.c.tau self.c.tauz self.c.tauax
+      self.c.ax1d self.c.hkw self.c.hkk self.c.mstonly self.c.walk
+      self.c.walk_lo self.c.walk_hi self.c.gwlim self.c.gwk self.c.gwsel
+      self.c.pre1 self.c.w3inc self.c.lib self.c.selfc self.allowed self.occ
+      self.cinf self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa
+      self.la self.obs self.nobs self.pend self.npend self.ws self.nwit
+      self.tour_giveup self.st self.red self.out self.hd self.tl self.tst
+      self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
+      self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean 
+      self.dirs self.pos self.code self.split_depth self.replay_len self.replay
+      self.collect_on self.collected self.gw self.scr n true 0#usize
+  else ok true
+
+/-- [u2rs::search::{u2rs::search::Search}::update2]: loop body 0:
+    Source: 'src/search.rs', lines 1756:8-1764:9 -/
+@[rust_loop_body]
+def search.Search.update2_loop.body
+  (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
+  (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
+  (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
+  (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
+  (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
+  (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
+  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
+  (v9 : alloc.vec.Vec Std.U64) (v10 : alloc.vec.Vec search.XE)
+  (i12 : Std.Usize) (i13 : Std.Usize) (i14 : Std.I32) (i15 : Std.I32)
+  (i16 : Std.I32) (i17 : Std.I32) (i18 : Std.U32)
   (a20 : Array (Array Std.I16 16#usize) 4#usize)
   (a21 : Array (Array Std.I16 16#usize) 4#usize)
   (a22 : Array (Array Std.I16 16#usize) 4#usize) (a23 : Array Std.I32 64#usize)
-  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U8 64#usize)
-  (a26 : Array Std.U64 6#usize) (i19 : Std.U64) (i20 : Std.I32) (i21 : Std.I32)
-  (b2 : Bool) (i22 : Std.Usize)
-  (v10 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U16 64#usize)
+  (a26 : Array Std.U64 10#usize) (i19 : Std.U64) (i20 : Std.I32)
+  (i21 : Std.I32) (b2 : Bool) (i22 : Std.Usize)
   (v11 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
   (v12 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
-  (a27 : Array Bool 64#usize)
+  (v13 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a27 : Array Bool 1024#usize)
   (a28 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
   (i23 : Std.Usize) (a29 : Array Std.I16 16#usize)
   (a30 : Array Std.I16 16#usize) (a31 : Array Std.I16 16#usize)
   (i24 : Std.Usize) (a32 : Array (Array Std.I16 16#usize) 2#usize)
   (a33 : Array (Array Std.I16 16#usize) 2#usize)
   (a34 : Array (Array Std.I16 16#usize) 2#usize) (a35 : Array Std.I32 30#usize)
-  (a36 : Array (Array Std.I32 64#usize) 3#usize)
-  (a37 : Array (Array Std.I32 64#usize) 3#usize)
-  (a38 : Array (Array Std.I32 8#usize) 3#usize)
-  (a39 : Array (Array Std.I32 8#usize) 3#usize) (v13 : alloc.vec.Vec Std.U32)
-  (i25 : Std.U32) (v14 : alloc.vec.Vec (Array Std.I32 58#usize))
+  (a36 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a37 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a38 : Array (Array Std.I32 10#usize) 3#usize)
+  (a39 : Array (Array Std.I32 10#usize) 3#usize) (v14 : alloc.vec.Vec Std.U32)
+  (i25 : Std.U32) (v15 : alloc.vec.Vec (Array Std.I32 58#usize))
   (a40 : Array Std.I32 58#usize) (a41 : Array Std.U32 58#usize)
   (a42 : Array Bool 58#usize) (i26 : Std.Usize) (i27 : Std.Usize)
   (i28 : Std.I32) (i29 : Std.I32) (a43 : Array Std.I32 58#usize)
@@ -17943,20 +20214,21 @@ def search.Search.update2_loop.body
   (a45 : Array Std.I32 64#usize) (i32 : Std.Usize) (i33 : Std.I32)
   (i34 : Std.I32) (a46 : Array Std.U64 224#usize)
   (a47 : Array Std.U64 224#usize) (a48 : Array Std.I32 224#usize)
-  (s1 : search.Scr) (nx : Std.I32) (t : Std.Usize) (no : Std.Usize)
-  (nxb : Std.U64) (nyb : Std.U64) (nzb : Std.U64)
-  (v15 : alloc.vec.Vec (Array Std.I32 224#usize)) (nn : Std.Usize)
-  (a49 : Std.Usize) :
+  (a49 : Array Std.I32 224#usize) (a50 : Array Std.I32 224#usize)
+  (a51 : Array Std.I32 224#usize) (s1 : search.Scr) (nx : Std.I32)
+  (t : Std.Usize) (no : Std.Usize) (nxb : Std.U64) (nyb : Std.U64)
+  (nzb : Std.U64) (v16 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (nn : Std.Usize) (a52 : Std.Usize) :
   Result (ControlFlow ((alloc.vec.Vec (Array Std.I32 224#usize)) × Std.Usize
     × Std.Usize) ((alloc.vec.Vec (Array Std.I32 224#usize)) × Std.Usize))
   := do
-  if a49 < no
+  if a52 < no
   then
     let i35 ← t - 1#usize
-    let a50 ←
+    let a53 ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Array Std.I32
-        224#usize)) v15 i35
-    let oi ← Array.index_usize a50 a49
+        224#usize)) v16 i35
+    let oi ← Array.index_usize a53 a52
     let i36 ← lift (IScalar.hcast .Usize oi)
     let sat ←
       search.Search.ob_has_site
@@ -17965,6 +20237,7 @@ def search.Search.update2_loop.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -17972,16 +20245,16 @@ def search.Search.update2_loop.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i2,
-          pend := v15,
+          pend := v16,
           npend := a5,
-          ws := v4,
+          ws := v5,
           nwit := a6,
           tour_giveup := i3,
           st := s,
           red := r,
-          out := v5,
+          out := v6,
           hd := i4,
           tl := i5,
           tst := a7,
@@ -18003,14 +20276,14 @@ def search.Search.update2_loop.body
           code := a19,
           split_depth := i9,
           replay_len := i10,
-          replay := v6,
+          replay := v7,
           collect_on := b1,
-          collected := v7,
+          collected := v8,
           gw :=
             {
               gh_ep := i11,
-              ghh := v8,
-              gct := v9,
+              ghh := v9,
+              gct := v10,
               w_m := i12,
               w_k := i13,
               w_r := i14,
@@ -18030,9 +20303,9 @@ def search.Search.update2_loop.body
               w_cins := i21,
               w_hdp := b2,
               w_nv := i22,
-              w_d := v10,
-              w_bv := v11,
-              w_br := v12,
+              w_d := v11,
+              w_bv := v12,
+              w_br := v13,
               w_brok := a27,
               w_f := a28,
               w_ne := i23,
@@ -18048,9 +20321,9 @@ def search.Search.update2_loop.body
               wc_h := a37,
               wc_bmn := a38,
               wc_bmx := a39,
-              wg_ep := v13,
+              wg_ep := v14,
               wg_epc := i25,
-              wi_c := v14,
+              wi_c := v15,
               wi_l := a40,
               wi_dead := a41,
               wi_ok := a42,
@@ -18068,38 +20341,41 @@ def search.Search.update2_loop.body
               w3_t1 := i34,
               msk := a46,
               keep := a47,
-              ksz := a48
+              ksz := a48,
+              kc := a49,
+              kns := a50,
+              kdm := a51
             },
           scr := s1
         } i36 nx nxb nyb nzb
     if sat
-    then let a51 ← a49 + 1#usize
-         ok (cont (v15, nn, a51))
+    then let a54 ← a52 + 1#usize
+         ok (cont (v16, nn, a54))
     else
-      let (a51, index_mut_back) ←
+      let (a54, index_mut_back) ←
         alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Array
-          Std.I32 224#usize)) v15 t
-      let a52 ← Array.update a51 nn oi
+          Std.I32 224#usize)) v16 t
+      let a55 ← Array.update a54 nn oi
       let nn1 ← nn + 1#usize
-      let a53 ← a49 + 1#usize
-      let v16 := index_mut_back a52
-      ok (cont (v16, nn1, a53))
-  else ok (done (v15, nn))
+      let a56 ← a52 + 1#usize
+      let v17 := index_mut_back a55
+      ok (cont (v17, nn1, a56))
+  else ok (done (v16, nn))
 
 /-- [u2rs::search::{u2rs::search::Search}::update2]: loop 0:
-    Source: 'src/search.rs', lines 1590:8-1598:9 -/
+    Source: 'src/search.rs', lines 1756:8-1764:9 -/
 @[rust_loop]
 def search.Search.update2_loop
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i4 : Std.I32) (i5 : Std.I32) (a7 : Array Std.I32 58#usize) (i6 : Std.I32)
   (i7 : Std.I32) (i8 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
@@ -18108,32 +20384,32 @@ def search.Search.update2_loop
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
   (b : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
   (a19 : Array Std.I32 57#usize) (i9 : Std.I32) (i10 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
-  (v9 : alloc.vec.Vec Std.U64) (v10 : alloc.vec.Vec search.XE)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (i11 : Std.U32)
+  (v10 : alloc.vec.Vec Std.U64) (v11 : alloc.vec.Vec search.XE)
   (i12 : Std.Usize) (i13 : Std.Usize) (i14 : Std.I32) (i15 : Std.I32)
   (i16 : Std.I32) (i17 : Std.I32) (i18 : Std.U32)
   (a20 : Array (Array Std.I16 16#usize) 4#usize)
   (a21 : Array (Array Std.I16 16#usize) 4#usize)
   (a22 : Array (Array Std.I16 16#usize) 4#usize) (a23 : Array Std.I32 64#usize)
-  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U8 64#usize)
-  (a26 : Array Std.U64 6#usize) (i19 : Std.U64) (i20 : Std.I32) (i21 : Std.I32)
-  (b2 : Bool) (i22 : Std.Usize)
-  (v11 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a24 : Array Std.I32 64#usize) (a25 : Array Std.U16 64#usize)
+  (a26 : Array Std.U64 10#usize) (i19 : Std.U64) (i20 : Std.I32)
+  (i21 : Std.I32) (b2 : Bool) (i22 : Std.Usize)
   (v12 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
   (v13 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
-  (a27 : Array Bool 64#usize)
+  (v14 : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize))
+  (a27 : Array Bool 1024#usize)
   (a28 : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize)
   (i23 : Std.Usize) (a29 : Array Std.I16 16#usize)
   (a30 : Array Std.I16 16#usize) (a31 : Array Std.I16 16#usize)
   (i24 : Std.Usize) (a32 : Array (Array Std.I16 16#usize) 2#usize)
   (a33 : Array (Array Std.I16 16#usize) 2#usize)
   (a34 : Array (Array Std.I16 16#usize) 2#usize) (a35 : Array Std.I32 30#usize)
-  (a36 : Array (Array Std.I32 64#usize) 3#usize)
-  (a37 : Array (Array Std.I32 64#usize) 3#usize)
-  (a38 : Array (Array Std.I32 8#usize) 3#usize)
-  (a39 : Array (Array Std.I32 8#usize) 3#usize) (v14 : alloc.vec.Vec Std.U32)
-  (i25 : Std.U32) (v15 : alloc.vec.Vec (Array Std.I32 58#usize))
+  (a36 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a37 : Array (Array Std.I32 1024#usize) 3#usize)
+  (a38 : Array (Array Std.I32 10#usize) 3#usize)
+  (a39 : Array (Array Std.I32 10#usize) 3#usize) (v15 : alloc.vec.Vec Std.U32)
+  (i25 : Std.U32) (v16 : alloc.vec.Vec (Array Std.I32 58#usize))
   (a40 : Array Std.I32 58#usize) (a41 : Array Std.U32 58#usize)
   (a42 : Array Bool 58#usize) (i26 : Std.Usize) (i27 : Std.Usize)
   (i28 : Std.I32) (i29 : Std.I32) (a43 : Array Std.I32 58#usize)
@@ -18141,23 +20417,24 @@ def search.Search.update2_loop
   (a45 : Array Std.I32 64#usize) (i32 : Std.Usize) (i33 : Std.I32)
   (i34 : Std.I32) (a46 : Array Std.U64 224#usize)
   (a47 : Array Std.U64 224#usize) (a48 : Array Std.I32 224#usize)
-  (s1 : search.Scr) (nx : Std.I32) (t : Std.Usize) (no : Std.Usize)
-  (nn : Std.Usize) (nxb : Std.U64) (nyb : Std.U64) (nzb : Std.U64)
-  (a49 : Std.Usize) :
+  (a49 : Array Std.I32 224#usize) (a50 : Array Std.I32 224#usize)
+  (a51 : Array Std.I32 224#usize) (s1 : search.Scr) (nx : Std.I32)
+  (t : Std.Usize) (no : Std.Usize) (nn : Std.Usize) (nxb : Std.U64)
+  (nyb : Std.U64) (nzb : Std.U64) (a52 : Std.Usize) :
   Result ((alloc.vec.Vec (Array Std.I32 224#usize)) × Std.Usize)
   := do
   loop
-    (fun (v16, nn1, a50) => search.Search.update2_loop.body c v v1 v2 a a1 i i1
-      a2 a3 a4 v3 i2 a5 v5 a6 i3 s r v6 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12 a13
-      a14 a15 a16 b a17 a18 a19 i9 i10 v7 b1 v8 i11 v9 v10 i12 i13 i14 i15 i16
-      i17 i18 a20 a21 a22 a23 a24 a25 a26 i19 i20 i21 b2 i22 v11 v12 v13 a27
-      a28 i23 a29 a30 a31 i24 a32 a33 a34 a35 a36 a37 a38 a39 v14 i25 v15 a40
-      a41 a42 i26 i27 i28 i29 a43 i30 i31 a44 a45 i32 i33 i34 a46 a47 a48 s1 nx
-      t no nxb nyb nzb v16 nn1 a50)
-    (v4, nn, a49)
+    (fun (v17, nn1, a53) => search.Search.update2_loop.body c v v1 v2 v3 a a1 i
+      i1 a2 a3 a4 v4 i2 a5 v6 a6 i3 s r v7 i4 i5 a7 i6 i7 i8 a8 a9 a10 a11 a12
+      a13 a14 a15 a16 b a17 a18 a19 i9 i10 v8 b1 v9 i11 v10 v11 i12 i13 i14 i15
+      i16 i17 i18 a20 a21 a22 a23 a24 a25 a26 i19 i20 i21 b2 i22 v12 v13 v14
+      a27 a28 i23 a29 a30 a31 i24 a32 a33 a34 a35 a36 a37 a38 a39 v15 i25 v16
+      a40 a41 a42 i26 i27 i28 i29 a43 i30 i31 a44 a45 i32 i33 i34 a46 a47 a48
+      a49 a50 a51 s1 nx t no nxb nyb nzb v17 nn1 a53)
+    (v5, nn, a52)
 
 /-- [u2rs::search::{u2rs::search::Search}::update2]:
-    Source: 'src/search.rs', lines 1581:4-1632:5 -/
+    Source: 'src/search.rs', lines 1747:4-1802:5 -/
 def search.Search.update2
   (self : search.Search) (side : Std.I32) (li : Std.I32) (nx : Std.I32)
   (ofa : Std.I32) (ola : Std.I32) (r1 : Std.I32) :
@@ -18179,25 +20456,26 @@ def search.Search.update2
   let nzb ← 1#u64 <<< i7
   let (v, nn) ←
     search.Search.update2_loop self.c self.allowed self.occ self.cinf 
-      self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs
-      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
-      self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
-      self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi 
-      self.badl self.runm self.aot_l self.occ_clean self.dirs self.pos
-      self.code self.split_depth self.replay_len self.replay self.collect_on
-      self.collected self.gw.gh_ep self.gw.ghh self.gw.gct self.gw.w_m
-      self.gw.w_k self.gw.w_r self.gw.w_tx self.gw.w_ty self.gw.w_tz
-      self.gw.w_full self.gw.w_x self.gw.w_y self.gw.w_z self.gw.w_cell
-      self.gw.w_st self.gw.w_cov self.gw.w_ob self.gw.w_states self.gw.w_hins
-      self.gw.w_cins self.gw.w_hdp self.gw.w_nv self.gw.w_d self.gw.w_bv
-      self.gw.w_br self.gw.w_brok self.gw.w_f self.gw.w_ne self.gw.w_ex
-      self.gw.w_ey self.gw.w_ez self.gw.w_ne2 self.gw.w_fx self.gw.w_fy
-      self.gw.w_fz self.gw.w_f2 self.gw.wc_l self.gw.wc_h self.gw.wc_bmn
-      self.gw.wc_bmx self.gw.wg_ep self.gw.wg_epc self.gw.wi_c self.gw.wi_l
-      self.gw.wi_dead a self.gw.cand_row self.gw.cand_off self.gw.cand_len
-      self.gw.cand_t self.gw.wpc self.gw.w_fl self.gw.w_dead1 self.gw.w_cl
-      self.gw.cell_c self.gw.w_ncl self.gw.w3_t0 self.gw.w3_t1 self.gw.msk
-      self.gw.keep self.gw.ksz self.scr nx t no 0#usize nxb nyb nzb 0#usize
+      self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa self.la
+      self.obs self.nobs self.pend self.npend self.ws self.nwit
+      self.tour_giveup self.st self.red self.out self.hd self.tl self.tst
+      self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
+      self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean 
+      self.dirs self.pos self.code self.split_depth self.replay_len self.replay
+      self.collect_on self.collected self.gw.gh_ep self.gw.ghh self.gw.gct
+      self.gw.w_m self.gw.w_k self.gw.w_r self.gw.w_tx self.gw.w_ty
+      self.gw.w_tz self.gw.w_full self.gw.w_x self.gw.w_y self.gw.w_z
+      self.gw.w_cell self.gw.w_st self.gw.w_cov self.gw.w_ob self.gw.w_states
+      self.gw.w_hins self.gw.w_cins self.gw.w_hdp self.gw.w_nv self.gw.w_d
+      self.gw.w_bv self.gw.w_br self.gw.w_brok self.gw.w_f self.gw.w_ne
+      self.gw.w_ex self.gw.w_ey self.gw.w_ez self.gw.w_ne2 self.gw.w_fx
+      self.gw.w_fy self.gw.w_fz self.gw.w_f2 self.gw.wc_l self.gw.wc_h
+      self.gw.wc_bmn self.gw.wc_bmx self.gw.wg_ep self.gw.wg_epc self.gw.wi_c
+      self.gw.wi_l self.gw.wi_dead a self.gw.cand_row self.gw.cand_off
+      self.gw.cand_len self.gw.cand_t self.gw.wpc self.gw.w_fl self.gw.w_dead1
+      self.gw.w_cl self.gw.cell_c self.gw.w_ncl self.gw.w3_t0 self.gw.w3_t1
+      self.gw.msk self.gw.keep self.gw.ksz self.gw.kc self.gw.kns self.gw.kdm
+      self.scr nx t no 0#usize nxb nyb nzb 0#usize
   let e ←
     search.Search.lt { self with pend := v, gw := { self.gw with wi_ok := a } }
       li
@@ -18216,28 +20494,107 @@ def search.Search.update2
         let ((ok4, nn4), self4) ← search.Search.upd_tau self3 t r1 nn3
         if ok4
         then
-          let a1 ← Array.update self4.npend t nn4
-          let b ←
-            search.Search.obs_fine_from { self4 with npend := a1 } t 0#usize
-              nn4 r1
-          if b
+          let ((ok5, nn5), self5) ← search.Search.upd_lib self4 side li t nn4
+          if ok5
           then
-            if self4.c.aot
+            let a1 ← Array.update self5.npend t nn5
+            let b ←
+              search.Search.obs_fine_from { self5 with npend := a1 } t 0#usize
+                nn5 r1
+            if b
             then
-              let (b1, self5) ←
-                search.Search.aot_ok { self4 with npend := a1 } t nn4
-              if b1
+              if self5.c.aot
               then
+                let (b1, self6) ←
+                  search.Search.aot_ok { self5 with npend := a1 } t nn5
+                if b1
+                then
+                  let (_, index_mut_back) ←
+                    Array.index_mut_usize self6.nwit t
+                  if self6.c.tour
+                  then
+                    if nn5 >= 2#usize
+                    then
+                      let a2 := index_mut_back 0#usize
+                      let (b2, self7) ←
+                        search.Search.tour_ok { self6 with nwit := a2 } t
+                          self6.hd t nn5 r1
+                      if b2
+                      then
+                        if self7.c.walk
+                        then
+                          if r1 >= self7.c.walk_lo
+                          then
+                            if r1 <= self7.c.walk_hi
+                            then
+                              let (b3, self8) ←
+                                gw3.Search.gwalk3 self7 r1 t nn5
+                              if b3
+                              then ok (false, self8)
+                              else ok (true, self8)
+                            else ok (true, self7)
+                          else ok (true, self7)
+                        else ok (true, self7)
+                      else ok (false, self7)
+                    else
+                      if self6.c.walk
+                      then
+                        if r1 >= self6.c.walk_lo
+                        then
+                          if r1 <= self6.c.walk_hi
+                          then
+                            let a2 := index_mut_back 0#usize
+                            let (b2, self7) ←
+                              gw3.Search.gwalk3 { self6 with nwit := a2 } r1 t
+                                nn5
+                            if b2
+                            then ok (false, self7)
+                            else ok (true, self7)
+                          else
+                            let a2 := index_mut_back 0#usize
+                            ok (true, { self6 with nwit := a2 })
+                        else
+                          let a2 := index_mut_back 0#usize
+                          ok (true, { self6 with nwit := a2 })
+                      else
+                        let a2 := index_mut_back 0#usize
+                        ok (true, { self6 with nwit := a2 })
+                  else
+                    if self6.c.walk
+                    then
+                      if r1 >= self6.c.walk_lo
+                      then
+                        if r1 <= self6.c.walk_hi
+                        then
+                          let a2 := index_mut_back 0#usize
+                          let (b2, self7) ←
+                            gw3.Search.gwalk3 { self6 with nwit := a2 } r1 t
+                              nn5
+                          if b2
+                          then ok (false, self7)
+                          else ok (true, self7)
+                        else
+                          let a2 := index_mut_back 0#usize
+                          ok (true, { self6 with nwit := a2 })
+                      else
+                        let a2 := index_mut_back 0#usize
+                        ok (true, { self6 with nwit := a2 })
+                    else
+                      let a2 := index_mut_back 0#usize
+                      ok (true, { self6 with nwit := a2 })
+                else ok (false, self6)
+              else
                 let (_, index_mut_back) ← Array.index_mut_usize self5.nwit t
                 if self5.c.tour
                 then
-                  if nn4 >= 2#usize
+                  if nn5 >= 2#usize
                   then
                     let a2 := index_mut_back 0#usize
-                    let (b2, self6) ←
-                      search.Search.tour_ok { self5 with nwit := a2 } t
-                        self5.hd t nn4 r1
-                    if b2
+                    let (b1, self6) ←
+                      search.Search.tour_ok
+                        { self5 with npend := a1, nwit := a2 } t self5.hd t nn5
+                        r1
+                    if b1
                     then
                       if self6.c.walk
                       then
@@ -18245,9 +20602,9 @@ def search.Search.update2
                         then
                           if r1 <= self6.c.walk_hi
                           then
-                            let (b3, self7) ←
-                              gw3.Search.gwalk3 self6 r1 t nn4
-                            if b3
+                            let (b2, self7) ←
+                              gw3.Search.gwalk3 self6 r1 t nn5
+                            if b2
                             then ok (false, self7)
                             else ok (true, self7)
                           else ok (true, self6)
@@ -18262,21 +20619,21 @@ def search.Search.update2
                         if r1 <= self5.c.walk_hi
                         then
                           let a2 := index_mut_back 0#usize
-                          let (b2, self6) ←
-                            gw3.Search.gwalk3 { self5 with nwit := a2 } r1 t
-                              nn4
-                          if b2
+                          let (b1, self6) ←
+                            gw3.Search.gwalk3
+                              { self5 with npend := a1, nwit := a2 } r1 t nn5
+                          if b1
                           then ok (false, self6)
                           else ok (true, self6)
                         else
                           let a2 := index_mut_back 0#usize
-                          ok (true, { self5 with nwit := a2 })
+                          ok (true, { self5 with npend := a1, nwit := a2 })
                       else
                         let a2 := index_mut_back 0#usize
-                        ok (true, { self5 with nwit := a2 })
+                        ok (true, { self5 with npend := a1, nwit := a2 })
                     else
                       let a2 := index_mut_back 0#usize
-                      ok (true, { self5 with nwit := a2 })
+                      ok (true, { self5 with npend := a1, nwit := a2 })
                 else
                   if self5.c.walk
                   then
@@ -18285,102 +20642,30 @@ def search.Search.update2
                       if r1 <= self5.c.walk_hi
                       then
                         let a2 := index_mut_back 0#usize
-                        let (b2, self6) ←
-                          gw3.Search.gwalk3 { self5 with nwit := a2 } r1 t nn4
-                        if b2
+                        let (b1, self6) ←
+                          gw3.Search.gwalk3
+                            { self5 with npend := a1, nwit := a2 } r1 t nn5
+                        if b1
                         then ok (false, self6)
                         else ok (true, self6)
                       else
                         let a2 := index_mut_back 0#usize
-                        ok (true, { self5 with nwit := a2 })
+                        ok (true, { self5 with npend := a1, nwit := a2 })
                     else
                       let a2 := index_mut_back 0#usize
-                      ok (true, { self5 with nwit := a2 })
+                      ok (true, { self5 with npend := a1, nwit := a2 })
                   else
                     let a2 := index_mut_back 0#usize
-                    ok (true, { self5 with nwit := a2 })
-              else ok (false, self5)
-            else
-              let (_, index_mut_back) ← Array.index_mut_usize self4.nwit t
-              if self4.c.tour
-              then
-                if nn4 >= 2#usize
-                then
-                  let a2 := index_mut_back 0#usize
-                  let (b1, self5) ←
-                    search.Search.tour_ok
-                      { self4 with npend := a1, nwit := a2 } t self4.hd t nn4
-                      r1
-                  if b1
-                  then
-                    if self5.c.walk
-                    then
-                      if r1 >= self5.c.walk_lo
-                      then
-                        if r1 <= self5.c.walk_hi
-                        then
-                          let (b2, self6) ← gw3.Search.gwalk3 self5 r1 t nn4
-                          if b2
-                          then ok (false, self6)
-                          else ok (true, self6)
-                        else ok (true, self5)
-                      else ok (true, self5)
-                    else ok (true, self5)
-                  else ok (false, self5)
-                else
-                  if self4.c.walk
-                  then
-                    if r1 >= self4.c.walk_lo
-                    then
-                      if r1 <= self4.c.walk_hi
-                      then
-                        let a2 := index_mut_back 0#usize
-                        let (b1, self5) ←
-                          gw3.Search.gwalk3
-                            { self4 with npend := a1, nwit := a2 } r1 t nn4
-                        if b1
-                        then ok (false, self5)
-                        else ok (true, self5)
-                      else
-                        let a2 := index_mut_back 0#usize
-                        ok (true, { self4 with npend := a1, nwit := a2 })
-                    else
-                      let a2 := index_mut_back 0#usize
-                      ok (true, { self4 with npend := a1, nwit := a2 })
-                  else
-                    let a2 := index_mut_back 0#usize
-                    ok (true, { self4 with npend := a1, nwit := a2 })
-              else
-                if self4.c.walk
-                then
-                  if r1 >= self4.c.walk_lo
-                  then
-                    if r1 <= self4.c.walk_hi
-                    then
-                      let a2 := index_mut_back 0#usize
-                      let (b1, self5) ←
-                        gw3.Search.gwalk3
-                          { self4 with npend := a1, nwit := a2 } r1 t nn4
-                      if b1
-                      then ok (false, self5)
-                      else ok (true, self5)
-                    else
-                      let a2 := index_mut_back 0#usize
-                      ok (true, { self4 with npend := a1, nwit := a2 })
-                  else
-                    let a2 := index_mut_back 0#usize
-                    ok (true, { self4 with npend := a1, nwit := a2 })
-                else
-                  let a2 := index_mut_back 0#usize
-                  ok (true, { self4 with npend := a1, nwit := a2 })
-          else ok (false, { self4 with npend := a1 })
+                    ok (true, { self5 with npend := a1, nwit := a2 })
+            else ok (false, { self5 with npend := a1 })
+          else ok (false, self5)
         else ok (false, self4)
       else ok (false, self3)
     else ok (false, self2)
   else ok (false, self1)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_counts]: loop body 0:
-    Source: 'src/search.rs', lines 1740:8-1743:9 -/
+    Source: 'src/search.rs', lines 1910:8-1913:9 -/
 @[rust_loop_body]
 def search.Search.full_counts_loop.body
   (a : Array Std.I32 57#usize) (nu : Std.Usize) (c : Array Std.I32 3#usize)
@@ -18401,7 +20686,7 @@ def search.Search.full_counts_loop.body
   else ok (done c)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_counts]: loop 0:
-    Source: 'src/search.rs', lines 1740:8-1743:9 -/
+    Source: 'src/search.rs', lines 1910:8-1913:9 -/
 @[rust_loop]
 def search.Search.full_counts_loop
   (a : Array Std.I32 57#usize) (nu : Std.Usize) (c : Array Std.I32 3#usize)
@@ -18413,7 +20698,7 @@ def search.Search.full_counts_loop
     (c, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_counts]:
-    Source: 'src/search.rs', lines 1736:4-1745:5 -/
+    Source: 'src/search.rs', lines 1906:4-1915:5 -/
 def search.Search.full_counts (self : search.Search) : Result Bool := do
   let nu ← lift (IScalar.hcast .Usize self.c.n)
   let c := Array.repeat 3#usize 0#i32
@@ -18426,7 +20711,7 @@ def search.Search.full_counts (self : search.Search) : Result Bool := do
   else ok false
 
 /-- [u2rs::search::{u2rs::search::Search}::full_psi]: loop body 0:
-    Source: 'src/search.rs', lines 1725:8-1731:9 -/
+    Source: 'src/search.rs', lines 1895:8-1901:9 -/
 @[rust_loop_body]
 def search.Search.full_psi_loop.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -18435,45 +20720,47 @@ def search.Search.full_psi_loop.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (nu : Std.Usize) (ok1 : Bool) (i25 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (nu : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
   Result (ControlFlow (Bool × Std.Usize) Bool)
   := do
-  if i25 < nu
+  if i27 < nu
   then
     if ok1
     then
-      let i26 ← i25 - 1#usize
-      let i27 ← Array.index_usize a18 i26
-      let i28 ← Array.index_usize a17 i26
-      let i29 ← Array.index_usize a17 i25
-      let i30 ← i25 + 1#usize
-      let i31 ← Array.index_usize a18 i30
-      let s2 ← cfg.psi_site i27 i28 i29 i31
+      let i28 ← i27 - 1#usize
+      let i29 ← Array.index_usize a18 i28
+      let i30 ← Array.index_usize a17 i28
+      let i31 ← Array.index_usize a17 i27
+      let i32 ← i27 + 1#usize
+      let i33 ← Array.index_usize a18 i32
+      let s2 ← cfg.psi_site i29 i30 i31 i33
       let ok2 ←
         if s2 >= 0#i32
         then
           do
-          let b22 ←
+          let b24 ←
             search.Search.occupied
               {
                 c :=
@@ -18510,35 +20797,40 @@ def search.Search.full_psi_loop.body
                     walk_lo := i10,
                     walk_hi := i11,
                     gwlim := i12,
+                    gwk := i13,
+                    gwsel := i14,
                     pre1 := b19,
-                    w3inc := i13
+                    w3inc := i15,
+                    lib := b20,
+                    selfc := b21
                   },
                 allowed := v,
                 occ := v1,
                 cinf := v2,
+                cobl := v3,
                 pb := a,
                 lb := a1,
-                nh := i14,
-                nt := i15,
+                nh := i16,
+                nt := i17,
                 cnt := a2,
                 fa := a3,
                 la := a4,
-                obs := v3,
-                nobs := i16,
-                pend := v4,
+                obs := v4,
+                nobs := i18,
+                pend := v5,
                 npend := a5,
-                ws := v5,
+                ws := v6,
                 nwit := a6,
-                tour_giveup := i17,
+                tour_giveup := i19,
                 st := s,
                 red := r,
-                out := v6,
-                hd := i18,
-                tl := i19,
+                out := v7,
+                hd := i20,
+                tl := i21,
                 tst := a7,
-                zr4 := i20,
-                rayidx := i21,
-                tk := i22,
+                zr4 := i22,
+                rayidx := i23,
+                tk := i24,
                 crs := a8,
                 cmn := a9,
                 cmx := a10,
@@ -18548,28 +20840,28 @@ def search.Search.full_psi_loop.body
                 badl := a14,
                 runm := a15,
                 aot_l := a16,
-                occ_clean := b20,
+                occ_clean := b22,
                 dirs := a17,
                 pos := a18,
                 code := a19,
-                split_depth := i23,
-                replay_len := i24,
-                replay := v7,
-                collect_on := b21,
-                collected := v8,
+                split_depth := i25,
+                replay_len := i26,
+                replay := v8,
+                collect_on := b23,
+                collected := v9,
                 gw := g,
                 scr := s1
               } s2
-          if b22
+          if b24
           then ok ok1
           else ok false
         else ok ok1
-      ok (cont (ok2, i30))
+      ok (cont (ok2, i32))
     else ok (done ok1)
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_psi]: loop 0:
-    Source: 'src/search.rs', lines 1725:8-1731:9 -/
+    Source: 'src/search.rs', lines 1895:8-1901:9 -/
 @[rust_loop]
 def search.Search.full_psi_loop
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -18578,39 +20870,41 @@ def search.Search.full_psi_loop
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (nu : Std.Usize) (ok1 : Bool) (i25 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (nu : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
   Result Bool
   := do
   loop
-    (fun (ok2, i26) => search.Search.full_psi_loop.body i i1 i2 i3 i4 i5 i6 b
+    (fun (ok2, i28) => search.Search.full_psi_loop.body i i1 i2 i3 i4 i5 i6 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17
-      a18 a19 i23 i24 v7 b21 v8 g s1 nu ok2 i26)
-    (ok1, i25)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 nu ok2 i28)
+    (ok1, i27)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_psi]:
-    Source: 'src/search.rs', lines 1721:4-1733:5 -/
+    Source: 'src/search.rs', lines 1891:4-1903:5 -/
 def search.Search.full_psi
   (self : search.Search) (i : Std.Usize) : Result Bool := do
   let nu ← lift (IScalar.hcast .Usize self.c.n)
@@ -18620,17 +20914,18 @@ def search.Search.full_psi
     self.c.stair self.c.face self.c.plane4 self.c.crank self.c.cycleaf
     self.c.adapt self.c.tau self.c.tauz self.c.tauax self.c.ax1d self.c.hkw
     self.c.hkk self.c.mstonly self.c.walk self.c.walk_lo self.c.walk_hi
-    self.c.gwlim self.c.pre1 self.c.w3inc self.allowed self.occ self.cinf
-    self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs 
-    self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup 
-    self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
-    self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi self.badl
-    self.runm self.aot_l self.occ_clean self.dirs self.pos self.code
-    self.split_depth self.replay_len self.replay self.collect_on self.collected
-    self.gw self.scr nu true i
+    self.c.gwlim self.c.gwk self.c.gwsel self.c.pre1 self.c.w3inc self.c.lib
+    self.c.selfc self.allowed self.occ self.cinf self.cobl self.pb self.lb
+    self.nh self.nt self.cnt self.fa self.la self.obs self.nobs self.pend
+    self.npend self.ws self.nwit self.tour_giveup self.st self.red self.out
+    self.hd self.tl self.tst self.zr4 self.rayidx self.tk self.crs self.cmn
+    self.cmx self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
+    self.occ_clean self.dirs self.pos self.code self.split_depth
+    self.replay_len self.replay self.collect_on self.collected self.gw 
+    self.scr nu true i
 
 /-- [u2rs::search::{u2rs::search::Search}::full_pair]: loop body 0:
-    Source: 'src/search.rs', lines 1708:12-1713:13 -/
+    Source: 'src/search.rs', lines 1878:12-1883:13 -/
 @[rust_loop_body]
 def search.Search.full_pair_loop.body
   (n : Std.I32) (i : Std.I32) (i1 : Std.I32) (i2 : Std.Usize) (i3 : Std.Usize)
@@ -18639,26 +20934,28 @@ def search.Search.full_pair_loop.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i6 : Std.I32)
   (i7 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i8 : Std.I32) (b17 : Bool) (b18 : Bool) (i9 : Std.I32) (i10 : Std.I32)
-  (i11 : Std.U64) (b19 : Bool) (i12 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i11 : Std.U64) (i12 : Std.Usize) (i13 : Std.I32) (b19 : Bool)
+  (i14 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i13 : Std.I32)
-  (i14 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i15 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i15 : Std.I32) (i16 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i17 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i16 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i17 : Std.I32) (i18 : Std.I32) (a7 : Array Std.I32 58#usize) (i19 : Std.I32)
-  (i20 : Std.I32) (i21 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i18 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i19 : Std.I32) (i20 : Std.I32) (a7 : Array Std.I32 58#usize) (i21 : Std.I32)
+  (i22 : Std.I32) (i23 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (j : Std.Usize) (nu : Std.Usize) (k : Std.I32) (back : Std.I32) (sat : Bool)
   (u : Std.I32) :
   Result (ControlFlow (Bool × Std.I32) Bool)
@@ -18668,12 +20965,12 @@ def search.Search.full_pair_loop.body
     if sat
     then ok (done sat)
     else
-      let i24 ← lift (IScalar.hcast .Usize u)
-      let i25 ← j + i24
-      let i26 ← i25 % nu
-      let i27 ← Array.index_usize a18 i26
-      let i28 ← i27 + back
-      let b22 ←
+      let i26 ← lift (IScalar.hcast .Usize u)
+      let i27 ← j + i26
+      let i28 ← i27 % nu
+      let i29 ← Array.index_usize a18 i28
+      let i30 ← i29 + back
+      let b24 ←
         search.Search.occupied
           {
             c :=
@@ -18710,35 +21007,40 @@ def search.Search.full_pair_loop.body
                 walk_lo := i9,
                 walk_hi := i10,
                 gwlim := i11,
+                gwk := i12,
+                gwsel := i13,
                 pre1 := b19,
-                w3inc := i12
+                w3inc := i14,
+                lib := b20,
+                selfc := b21
               },
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
-            nh := i13,
-            nt := i14,
+            nh := i15,
+            nt := i16,
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v3,
-            nobs := i15,
-            pend := v4,
+            obs := v4,
+            nobs := i17,
+            pend := v5,
             npend := a5,
-            ws := v5,
+            ws := v6,
             nwit := a6,
-            tour_giveup := i16,
+            tour_giveup := i18,
             st := s,
             red := r,
-            out := v6,
-            hd := i17,
-            tl := i18,
+            out := v7,
+            hd := i19,
+            tl := i20,
             tst := a7,
-            zr4 := i19,
-            rayidx := i20,
-            tk := i21,
+            zr4 := i21,
+            rayidx := i22,
+            tk := i23,
             crs := a8,
             cmn := a9,
             cmx := a10,
@@ -18748,19 +21050,19 @@ def search.Search.full_pair_loop.body
             badl := a14,
             runm := a15,
             aot_l := a16,
-            occ_clean := b20,
+            occ_clean := b22,
             dirs := a17,
             pos := a18,
             code := a19,
-            split_depth := i22,
-            replay_len := i23,
-            replay := v7,
-            collect_on := b21,
-            collected := v8,
+            split_depth := i24,
+            replay_len := i25,
+            replay := v8,
+            collect_on := b23,
+            collected := v9,
             gw := g,
             scr := s1
-          } i28
-      let sat1 ← if b22
+          } i30
+      let sat1 ← if b24
                    then ok true
                    else ok sat
       let u1 ← u + 1#i32
@@ -18768,7 +21070,7 @@ def search.Search.full_pair_loop.body
   else ok (done sat)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_pair]: loop 0:
-    Source: 'src/search.rs', lines 1708:12-1713:13 -/
+    Source: 'src/search.rs', lines 1878:12-1883:13 -/
 @[rust_loop]
 def search.Search.full_pair_loop
   (n : Std.I32) (i : Std.I32) (i1 : Std.I32) (i2 : Std.Usize) (i3 : Std.Usize)
@@ -18777,26 +21079,28 @@ def search.Search.full_pair_loop
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i6 : Std.I32)
   (i7 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i8 : Std.I32) (b17 : Bool) (b18 : Bool) (i9 : Std.I32) (i10 : Std.I32)
-  (i11 : Std.U64) (b19 : Bool) (i12 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i11 : Std.U64) (i12 : Std.Usize) (i13 : Std.I32) (b19 : Bool)
+  (i14 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i13 : Std.I32)
-  (i14 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i15 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i15 : Std.I32) (i16 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i17 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i16 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i17 : Std.I32) (i18 : Std.I32) (a7 : Array Std.I32 58#usize) (i19 : Std.I32)
-  (i20 : Std.I32) (i21 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i18 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i19 : Std.I32) (i20 : Std.I32) (a7 : Array Std.I32 58#usize) (i21 : Std.I32)
+  (i22 : Std.I32) (i23 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i22 : Std.I32) (i23 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i24 : Std.I32) (i25 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (j : Std.Usize) (nu : Std.Usize) (k : Std.I32) (back : Std.I32) (sat : Bool)
   (u : Std.I32) :
   Result Bool
@@ -18804,13 +21108,13 @@ def search.Search.full_pair_loop
   loop
     (fun (sat1, u1) => search.Search.full_pair_loop.body n i i1 i2 i3 i4 i5 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i6 i7 b13 b14 b15 b16 i8 b17 b18
-      i9 i10 i11 b19 i12 v v1 v2 a a1 i13 i14 a2 a3 a4 v3 i15 v4 a5 v5 a6 i16 s
-      r v6 i17 i18 a7 i19 i20 i21 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i22 i23 v7 b21 v8 g s1 j nu k back sat1 u1)
+      i9 i10 i11 i12 i13 b19 i14 b20 b21 v v1 v2 v3 a a1 i15 i16 a2 a3 a4 v4
+      i17 v5 a5 v6 a6 i18 s r v7 i19 i20 a7 i21 i22 i23 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b22 a17 a18 a19 i24 i25 v8 b23 v9 g s1 j nu k back sat1 u1)
     (sat, u)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_pair]:
-    Source: 'src/search.rs', lines 1700:4-1718:5 -/
+    Source: 'src/search.rs', lines 1870:4-1888:5 -/
 def search.Search.full_pair
   (self : search.Search) (j : Std.Usize) (j2 : Std.Usize) : Result Bool := do
   let nu ← lift (IScalar.hcast .Usize self.c.n)
@@ -18835,19 +21139,19 @@ def search.Search.full_pair
       self.c.prime self.c.stair self.c.face self.c.plane4 self.c.crank
       self.c.cycleaf self.c.adapt self.c.tau self.c.tauz self.c.tauax
       self.c.ax1d self.c.hkw self.c.hkk self.c.mstonly self.c.walk
-      self.c.walk_lo self.c.walk_hi self.c.gwlim self.c.pre1 self.c.w3inc
-      self.allowed self.occ self.cinf self.pb self.lb self.nh self.nt 
-      self.cnt self.fa self.la self.obs self.nobs self.pend self.npend 
-      self.ws self.nwit self.tour_giveup self.st self.red self.out self.hd
-      self.tl self.tst self.zr4 self.rayidx self.tk self.crs self.cmn 
-      self.cmx self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
-      self.occ_clean self.dirs self.pos self.code self.split_depth
-      self.replay_len self.replay self.collect_on self.collected self.gw
-      self.scr j nu k back false 2#i32
+      self.c.walk_lo self.c.walk_hi self.c.gwlim self.c.gwk self.c.gwsel
+      self.c.pre1 self.c.w3inc self.c.lib self.c.selfc self.allowed self.occ
+      self.cinf self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa
+      self.la self.obs self.nobs self.pend self.npend self.ws self.nwit
+      self.tour_giveup self.st self.red self.out self.hd self.tl self.tst
+      self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
+      self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean 
+      self.dirs self.pos self.code self.split_depth self.replay_len self.replay
+      self.collect_on self.collected self.gw self.scr j nu k back false 2#i32
   else ok true
 
 /-- [u2rs::search::{u2rs::search::Search}::axis_positions]: loop body 0:
-    Source: 'src/search.rs', lines 1678:8-1684:9 -/
+    Source: 'src/search.rs', lines 1848:8-1854:9 -/
 @[rust_loop_body]
 def search.Search.axis_positions_loop.body
   (a : Array Std.I32 57#usize) (a1 : Std.I32) (nu : Std.Usize)
@@ -18871,7 +21175,7 @@ def search.Search.axis_positions_loop.body
   else ok (done (ia, m))
 
 /-- [u2rs::search::{u2rs::search::Search}::axis_positions]: loop 0:
-    Source: 'src/search.rs', lines 1678:8-1684:9 -/
+    Source: 'src/search.rs', lines 1848:8-1854:9 -/
 @[rust_loop]
 def search.Search.axis_positions_loop
   (a : Array Std.I32 57#usize) (a1 : Std.I32) (nu : Std.Usize)
@@ -18884,7 +21188,7 @@ def search.Search.axis_positions_loop
     (ia, m, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::axis_positions]:
-    Source: 'src/search.rs', lines 1673:4-1686:5 -/
+    Source: 'src/search.rs', lines 1843:4-1856:5 -/
 def search.Search.axis_positions
   (self : search.Search) (a : Std.I32) :
   Result ((Array Std.Usize 56#usize) × Std.Usize)
@@ -18894,7 +21198,7 @@ def search.Search.axis_positions
   search.Search.axis_positions_loop self.dirs a nu ia 0#usize 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::full_axis]: loop body 0:
-    Source: 'src/search.rs', lines 1692:8-1695:9 -/
+    Source: 'src/search.rs', lines 1862:8-1865:9 -/
 @[rust_loop_body]
 def search.Search.full_axis_loop.body
   (self : search.Search) (ia : Array Std.Usize 56#usize) (m : Std.Usize)
@@ -18915,7 +21219,7 @@ def search.Search.full_axis_loop.body
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_axis]: loop 0:
-    Source: 'src/search.rs', lines 1692:8-1695:9 -/
+    Source: 'src/search.rs', lines 1862:8-1865:9 -/
 @[rust_loop]
 def search.Search.full_axis_loop
   (self : search.Search) (ia : Array Std.Usize 56#usize) (m : Std.Usize)
@@ -18927,14 +21231,14 @@ def search.Search.full_axis_loop
     (ok1, q)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_axis]:
-    Source: 'src/search.rs', lines 1688:4-1697:5 -/
+    Source: 'src/search.rs', lines 1858:4-1867:5 -/
 def search.Search.full_axis
   (self : search.Search) (a : Std.I32) : Result Bool := do
   let (ia, m) ← search.Search.axis_positions self a
   search.Search.full_axis_loop self ia m true 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::full_curtains]: loop body 0:
-    Source: 'src/search.rs', lines 1665:8-1668:9 -/
+    Source: 'src/search.rs', lines 1835:8-1838:9 -/
 @[rust_loop_body]
 def search.Search.full_curtains_loop.body
   (self : search.Search) (ok1 : Bool) (a : Std.I32) :
@@ -18951,7 +21255,7 @@ def search.Search.full_curtains_loop.body
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_curtains]: loop 0:
-    Source: 'src/search.rs', lines 1665:8-1668:9 -/
+    Source: 'src/search.rs', lines 1835:8-1838:9 -/
 @[rust_loop]
 def search.Search.full_curtains_loop
   (self : search.Search) (ok1 : Bool) (a : Std.I32) : Result Bool := do
@@ -18960,14 +21264,14 @@ def search.Search.full_curtains_loop
     (ok1, a)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_curtains]:
-    Source: 'src/search.rs', lines 1662:4-1670:5 -/
+    Source: 'src/search.rs', lines 1832:4-1840:5 -/
 @[reducible]
 def search.Search.full_curtains
   (self : search.Search) (a : Std.I32) : Result Bool := do
   search.Search.full_curtains_loop self true a
 
 /-- [u2rs::search::{u2rs::search::Search}::full_no_back]: loop body 0:
-    Source: 'src/search.rs', lines 1651:8-1656:9 -/
+    Source: 'src/search.rs', lines 1821:8-1826:9 -/
 @[rust_loop_body]
 def search.Search.full_no_back_loop.body
   (a : Array Std.I32 57#usize) (nu : Std.Usize) (ok1 : Bool) (i : Std.Usize) :
@@ -18991,7 +21295,7 @@ def search.Search.full_no_back_loop.body
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_no_back]: loop 0:
-    Source: 'src/search.rs', lines 1651:8-1656:9 -/
+    Source: 'src/search.rs', lines 1821:8-1826:9 -/
 @[rust_loop]
 def search.Search.full_no_back_loop
   (a : Array Std.I32 57#usize) (nu : Std.Usize) (ok1 : Bool) (i : Std.Usize) :
@@ -19002,14 +21306,14 @@ def search.Search.full_no_back_loop
     (ok1, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::full_no_back]:
-    Source: 'src/search.rs', lines 1647:4-1658:5 -/
+    Source: 'src/search.rs', lines 1817:4-1828:5 -/
 def search.Search.full_no_back
   (self : search.Search) (i : Std.Usize) : Result Bool := do
   let nu ← lift (IScalar.hcast .Usize self.c.n)
   search.Search.full_no_back_loop self.dirs nu true i
 
 /-- [u2rs::search::{u2rs::search::Search}::full_ok]:
-    Source: 'src/search.rs', lines 1638:4-1644:5 -/
+    Source: 'src/search.rs', lines 1808:4-1814:5 -/
 def search.Search.full_ok (self : search.Search) : Result Bool := do
   let b ← search.Search.full_no_back self 0#usize
   if b
@@ -19033,7 +21337,7 @@ def search.Search.full_ok (self : search.Search) : Result Bool := do
   else ok false
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_range]: loop body 0:
-    Source: 'src/search.rs', lines 1753:8-1762:9 -/
+    Source: 'src/search.rs', lines 1923:8-1932:9 -/
 @[rust_loop_body]
 def search.Search.cyc_range_loop.body
   (a : Array Std.I32 58#usize) (a1 : Std.I32) (nu : Std.Usize) (lo : Std.I32)
@@ -19055,7 +21359,7 @@ def search.Search.cyc_range_loop.body
   else ok (done (lo, hi))
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_range]: loop 0:
-    Source: 'src/search.rs', lines 1753:8-1762:9 -/
+    Source: 'src/search.rs', lines 1923:8-1932:9 -/
 @[rust_loop]
 def search.Search.cyc_range_loop
   (a : Array Std.I32 58#usize) (a1 : Std.I32) (nu : Std.Usize) (lo : Std.I32)
@@ -19068,14 +21372,14 @@ def search.Search.cyc_range_loop
     (lo, hi, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_range]:
-    Source: 'src/search.rs', lines 1748:4-1764:5 -/
+    Source: 'src/search.rs', lines 1918:4-1934:5 -/
 def search.Search.cyc_range
   (self : search.Search) (a : Std.I32) : Result (Std.I32 × Std.I32) := do
   let nu ← lift (IScalar.hcast .Usize self.c.n)
   search.Search.cyc_range_loop self.pos a nu 1000#i32 (-1000)#i32 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_run]: loop body 0:
-    Source: 'src/search.rs', lines 1774:8-1789:9 -/
+    Source: 'src/search.rs', lines 1944:8-1959:9 -/
 @[rust_loop_body]
 def search.Search.cyc_run_loop.body
   (b : Bool) (a : Array Std.I32 58#usize) (a1 : Std.I32) (i : Std.Usize)
@@ -19127,7 +21431,7 @@ def search.Search.cyc_run_loop.body
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_run]: loop 0:
-    Source: 'src/search.rs', lines 1774:8-1789:9 -/
+    Source: 'src/search.rs', lines 1944:8-1959:9 -/
 @[rust_loop]
 def search.Search.cyc_run_loop
   (b : Bool) (a : Array Std.I32 58#usize) (a1 : Std.I32) (i : Std.Usize)
@@ -19141,7 +21445,7 @@ def search.Search.cyc_run_loop
     (ok1, l, stop)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_run]:
-    Source: 'src/search.rs', lines 1768:4-1791:5 -/
+    Source: 'src/search.rs', lines 1938:4-1961:5 -/
 def search.Search.cyc_run
   (self : search.Search) (a : Std.I32) (i : Std.Usize) (lo : Std.I32)
   (hi : Std.I32) :
@@ -19154,7 +21458,7 @@ def search.Search.cyc_run
     false
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_faces_axis]: loop body 0:
-    Source: 'src/search.rs', lines 1798:8-1801:9 -/
+    Source: 'src/search.rs', lines 1968:8-1971:9 -/
 @[rust_loop_body]
 def search.Search.cyc_faces_axis_loop.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -19163,31 +21467,33 @@ def search.Search.cyc_faces_axis_loop.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (a20 : Std.I32) (nu : Std.Usize) (lo : Std.I32) (hi : Std.I32) (ok1 : Bool)
-  (i25 : Std.Usize) :
+  (i27 : Std.Usize) :
   Result (ControlFlow (Bool × Std.Usize) Bool)
   := do
-  if i25 < nu
+  if i27 < nu
   then
     if ok1
     then
@@ -19228,35 +21534,40 @@ def search.Search.cyc_faces_axis_loop.body
                 walk_lo := i10,
                 walk_hi := i11,
                 gwlim := i12,
+                gwk := i13,
+                gwsel := i14,
                 pre1 := b19,
-                w3inc := i13
+                w3inc := i15,
+                lib := b20,
+                selfc := b21
               },
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
-            nh := i14,
-            nt := i15,
+            nh := i16,
+            nt := i17,
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v3,
-            nobs := i16,
-            pend := v4,
+            obs := v4,
+            nobs := i18,
+            pend := v5,
             npend := a5,
-            ws := v5,
+            ws := v6,
             nwit := a6,
-            tour_giveup := i17,
+            tour_giveup := i19,
             st := s,
             red := r,
-            out := v6,
-            hd := i18,
-            tl := i19,
+            out := v7,
+            hd := i20,
+            tl := i21,
             tst := a7,
-            zr4 := i20,
-            rayidx := i21,
-            tk := i22,
+            zr4 := i22,
+            rayidx := i23,
+            tk := i24,
             crs := a8,
             cmn := a9,
             cmx := a10,
@@ -19266,25 +21577,25 @@ def search.Search.cyc_faces_axis_loop.body
             badl := a14,
             runm := a15,
             aot_l := a16,
-            occ_clean := b20,
+            occ_clean := b22,
             dirs := a17,
             pos := a18,
             code := a19,
-            split_depth := i23,
-            replay_len := i24,
-            replay := v7,
-            collect_on := b21,
-            collected := v8,
+            split_depth := i25,
+            replay_len := i26,
+            replay := v8,
+            collect_on := b23,
+            collected := v9,
             gw := g,
             scr := s1
-          } a20 i25 lo hi
-      let i26 ← i25 + 1#usize
-      ok (cont (ok2, i26))
+          } a20 i27 lo hi
+      let i28 ← i27 + 1#usize
+      ok (cont (ok2, i28))
     else ok (done ok1)
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_faces_axis]: loop 0:
-    Source: 'src/search.rs', lines 1798:8-1801:9 -/
+    Source: 'src/search.rs', lines 1968:8-1971:9 -/
 @[rust_loop]
 def search.Search.cyc_faces_axis_loop
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -19293,40 +21604,43 @@ def search.Search.cyc_faces_axis_loop
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (a20 : Std.I32) (nu : Std.Usize) (lo : Std.I32) (hi : Std.I32) (ok1 : Bool)
-  (i25 : Std.Usize) :
+  (i27 : Std.Usize) :
   Result Bool
   := do
   loop
-    (fun (ok2, i26) => search.Search.cyc_faces_axis_loop.body i i1 i2 i3 i4 i5
+    (fun (ok2, i28) => search.Search.cyc_faces_axis_loop.body i i1 i2 i3 i4 i5
       i6 b b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17
-      b18 i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6
-      i17 s r v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20
-      a17 a18 a19 i23 i24 v7 b21 v8 g s1 a20 nu lo hi ok2 i26)
-    (ok1, i25)
+      b18 i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4
+      v4 i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12
+      a13 a14 a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 a20 nu lo hi ok2
+      i28)
+    (ok1, i27)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_faces_axis]:
-    Source: 'src/search.rs', lines 1793:4-1803:5 -/
+    Source: 'src/search.rs', lines 1963:4-1973:5 -/
 def search.Search.cyc_faces_axis
   (self : search.Search) (a : Std.I32) : Result Bool := do
   let nu ← lift (IScalar.hcast .Usize self.c.n)
@@ -19337,17 +21651,18 @@ def search.Search.cyc_faces_axis
     self.c.prime self.c.stair self.c.face self.c.plane4 self.c.crank
     self.c.cycleaf self.c.adapt self.c.tau self.c.tauz self.c.tauax self.c.ax1d
     self.c.hkw self.c.hkk self.c.mstonly self.c.walk self.c.walk_lo
-    self.c.walk_hi self.c.gwlim self.c.pre1 self.c.w3inc self.allowed 
-    self.occ self.cinf self.pb self.lb self.nh self.nt self.cnt self.fa 
-    self.la self.obs self.nobs self.pend self.npend self.ws self.nwit
-    self.tour_giveup self.st self.red self.out self.hd self.tl self.tst
-    self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef 
-    self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean self.dirs
-    self.pos self.code self.split_depth self.replay_len self.replay
-    self.collect_on self.collected self.gw self.scr a nu lo hi true 0#usize
+    self.c.walk_hi self.c.gwlim self.c.gwk self.c.gwsel self.c.pre1
+    self.c.w3inc self.c.lib self.c.selfc self.allowed self.occ self.cinf
+    self.cobl self.pb self.lb self.nh self.nt self.cnt self.fa self.la 
+    self.obs self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup
+    self.st self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
+    self.tk self.crs self.cmn self.cmx self.cdef self.nlo self.nhi self.badl
+    self.runm self.aot_l self.occ_clean self.dirs self.pos self.code
+    self.split_depth self.replay_len self.replay self.collect_on self.collected
+    self.gw self.scr a nu lo hi true 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::crank_hit]: loop body 0:
-    Source: 'src/search.rs', lines 1834:8-1839:9 -/
+    Source: 'src/search.rs', lines 2004:8-2009:9 -/
 @[rust_loop_body]
 def search.Search.crank_hit_loop.body
   (self : search.Search) (i : Std.Usize) (b : Std.I32) (c : Std.I32)
@@ -19377,7 +21692,7 @@ def search.Search.crank_hit_loop.body
   else ok (done hit)
 
 /-- [u2rs::search::{u2rs::search::Search}::crank_hit]: loop 0:
-    Source: 'src/search.rs', lines 1834:8-1839:9 -/
+    Source: 'src/search.rs', lines 2004:8-2009:9 -/
 @[rust_loop]
 def search.Search.crank_hit_loop
   (self : search.Search) (i : Std.Usize) (b : Std.I32) (c : Std.I32)
@@ -19389,7 +21704,7 @@ def search.Search.crank_hit_loop
     (hit, t)
 
 /-- [u2rs::search::{u2rs::search::Search}::crank_hit]:
-    Source: 'src/search.rs', lines 1831:4-1841:5 -/
+    Source: 'src/search.rs', lines 2001:4-2011:5 -/
 @[reducible]
 def search.Search.crank_hit
   (self : search.Search) (i : Std.Usize) (b : Std.I32) (c : Std.I32)
@@ -19399,7 +21714,7 @@ def search.Search.crank_hit
   search.Search.crank_hit_loop self i b c k false 0#usize
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_crank_at]: loop body 0:
-    Source: 'src/search.rs', lines 1814:16-1816:17 -/
+    Source: 'src/search.rs', lines 1984:16-1986:17 -/
 @[rust_loop_body]
 def search.Search.cyc_crank_at_loop0.body
   (a : Array Std.I32 57#usize) (i : Std.Usize) (nu : Std.Usize) (b : Std.I32)
@@ -19416,7 +21731,7 @@ def search.Search.cyc_crank_at_loop0.body
   else ok (done k)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_crank_at]: loop 0:
-    Source: 'src/search.rs', lines 1814:16-1816:17 -/
+    Source: 'src/search.rs', lines 1984:16-1986:17 -/
 @[rust_loop]
 def search.Search.cyc_crank_at_loop0
   (a : Array Std.I32 57#usize) (i : Std.Usize) (nu : Std.Usize) (b : Std.I32)
@@ -19428,7 +21743,7 @@ def search.Search.cyc_crank_at_loop0
     k
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_crank_at]: loop body 1:
-    Source: 'src/search.rs', lines 1819:20-1824:21 -/
+    Source: 'src/search.rs', lines 1989:20-1994:21 -/
 @[rust_loop_body]
 def search.Search.cyc_crank_at_loop1.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -19437,27 +21752,29 @@ def search.Search.cyc_crank_at_loop1.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (i25 : Std.Usize) (b22 : Std.I32) (k : Std.Usize) (ok1 : Bool) (c : Std.I32)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (i27 : Std.Usize) (b24 : Std.I32) (k : Std.Usize) (ok1 : Bool) (c : Std.I32)
   :
   Result (ControlFlow (Bool × Std.I32) Bool)
   := do
@@ -19465,10 +21782,10 @@ def search.Search.cyc_crank_at_loop1.body
   then
     if ok1
     then
-      let i26 ← c >>> 1#i32
-      let i27 ← b22 >>> 1#i32
+      let i28 ← c >>> 1#i32
+      let i29 ← b24 >>> 1#i32
       let ok2 ←
-        if i26 != i27
+        if i28 != i29
         then
           search.Search.crank_hit
             {
@@ -19506,35 +21823,40 @@ def search.Search.cyc_crank_at_loop1.body
                   walk_lo := i10,
                   walk_hi := i11,
                   gwlim := i12,
+                  gwk := i13,
+                  gwsel := i14,
                   pre1 := b19,
-                  w3inc := i13
+                  w3inc := i15,
+                  lib := b20,
+                  selfc := b21
                 },
               allowed := v,
               occ := v1,
               cinf := v2,
+              cobl := v3,
               pb := a,
               lb := a1,
-              nh := i14,
-              nt := i15,
+              nh := i16,
+              nt := i17,
               cnt := a2,
               fa := a3,
               la := a4,
-              obs := v3,
-              nobs := i16,
-              pend := v4,
+              obs := v4,
+              nobs := i18,
+              pend := v5,
               npend := a5,
-              ws := v5,
+              ws := v6,
               nwit := a6,
-              tour_giveup := i17,
+              tour_giveup := i19,
               st := s,
               red := r,
-              out := v6,
-              hd := i18,
-              tl := i19,
+              out := v7,
+              hd := i20,
+              tl := i21,
               tst := a7,
-              zr4 := i20,
-              rayidx := i21,
-              tk := i22,
+              zr4 := i22,
+              rayidx := i23,
+              tk := i24,
               crs := a8,
               cmn := a9,
               cmx := a10,
@@ -19544,18 +21866,18 @@ def search.Search.cyc_crank_at_loop1.body
               badl := a14,
               runm := a15,
               aot_l := a16,
-              occ_clean := b20,
+              occ_clean := b22,
               dirs := a17,
               pos := a18,
               code := a19,
-              split_depth := i23,
-              replay_len := i24,
-              replay := v7,
-              collect_on := b21,
-              collected := v8,
+              split_depth := i25,
+              replay_len := i26,
+              replay := v8,
+              collect_on := b23,
+              collected := v9,
               gw := g,
               scr := s1
-            } i25 b22 c k
+            } i27 b24 c k
         else ok ok1
       let c1 ← c + 1#i32
       ok (cont (ok2, c1))
@@ -19563,7 +21885,7 @@ def search.Search.cyc_crank_at_loop1.body
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_crank_at]: loop 1:
-    Source: 'src/search.rs', lines 1819:20-1824:21 -/
+    Source: 'src/search.rs', lines 1989:20-1994:21 -/
 @[rust_loop]
 def search.Search.cyc_crank_at_loop1
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -19572,40 +21894,42 @@ def search.Search.cyc_crank_at_loop1
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (i25 : Std.Usize) (ok1 : Bool) (b22 : Std.I32) (k : Std.Usize) (c : Std.I32)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (i27 : Std.Usize) (ok1 : Bool) (b24 : Std.I32) (k : Std.Usize) (c : Std.I32)
   :
   Result Bool
   := do
   loop
     (fun (ok2, c1) => search.Search.cyc_crank_at_loop1.body i i1 i2 i3 i4 i5 i6
       b b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17
-      a18 a19 i23 i24 v7 b21 v8 g s1 i25 b22 k ok2 c1)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13
+      a14 a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 i27 b24 k ok2 c1)
     (ok1, c)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_crank_at]:
-    Source: 'src/search.rs', lines 1807:4-1829:5 -/
+    Source: 'src/search.rs', lines 1977:4-1999:5 -/
 def search.Search.cyc_crank_at
   (self : search.Search) (i : Std.Usize) : Result Bool := do
   let nu ← lift (IScalar.hcast .Usize self.c.n)
@@ -19631,7 +21955,8 @@ def search.Search.cyc_crank_at
           self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt self.c.tau
           self.c.tauz self.c.tauax self.c.ax1d self.c.hkw self.c.hkk
           self.c.mstonly self.c.walk self.c.walk_lo self.c.walk_hi self.c.gwlim
-          self.c.pre1 self.c.w3inc self.allowed self.occ self.cinf self.pb
+          self.c.gwk self.c.gwsel self.c.pre1 self.c.w3inc self.c.lib
+          self.c.selfc self.allowed self.occ self.cinf self.cobl self.pb
           self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
           self.pend self.npend self.ws self.nwit self.tour_giveup self.st
           self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
@@ -19644,7 +21969,7 @@ def search.Search.cyc_crank_at
   else ok true
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop body 0:
-    Source: 'src/search.rs', lines 1849:12-1852:13 -/
+    Source: 'src/search.rs', lines 2019:12-2022:13 -/
 @[rust_loop_body]
 def search.Search.cyc_ok_loop0.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -19653,26 +21978,28 @@ def search.Search.cyc_ok_loop0.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (ok1 : Bool) (a20 : Std.I32) :
   Result (ControlFlow (Bool × Std.I32) Bool)
   := do
@@ -19717,35 +22044,40 @@ def search.Search.cyc_ok_loop0.body
                 walk_lo := i10,
                 walk_hi := i11,
                 gwlim := i12,
+                gwk := i13,
+                gwsel := i14,
                 pre1 := b19,
-                w3inc := i13
+                w3inc := i15,
+                lib := b20,
+                selfc := b21
               },
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
-            nh := i14,
-            nt := i15,
+            nh := i16,
+            nt := i17,
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v3,
-            nobs := i16,
-            pend := v4,
+            obs := v4,
+            nobs := i18,
+            pend := v5,
             npend := a5,
-            ws := v5,
+            ws := v6,
             nwit := a6,
-            tour_giveup := i17,
+            tour_giveup := i19,
             st := s,
             red := r,
-            out := v6,
-            hd := i18,
-            tl := i19,
+            out := v7,
+            hd := i20,
+            tl := i21,
             tst := a7,
-            zr4 := i20,
-            rayidx := i21,
-            tk := i22,
+            zr4 := i22,
+            rayidx := i23,
+            tk := i24,
             crs := a8,
             cmn := a9,
             cmx := a10,
@@ -19755,15 +22087,15 @@ def search.Search.cyc_ok_loop0.body
             badl := a14,
             runm := a15,
             aot_l := a16,
-            occ_clean := b20,
+            occ_clean := b22,
             dirs := a17,
             pos := a18,
             code := a19,
-            split_depth := i23,
-            replay_len := i24,
-            replay := v7,
-            collect_on := b21,
-            collected := v8,
+            split_depth := i25,
+            replay_len := i26,
+            replay := v8,
+            collect_on := b23,
+            collected := v9,
             gw := g,
             scr := s1
           } a20
@@ -19773,7 +22105,7 @@ def search.Search.cyc_ok_loop0.body
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop 0:
-    Source: 'src/search.rs', lines 1849:12-1852:13 -/
+    Source: 'src/search.rs', lines 2019:12-2022:13 -/
 @[rust_loop]
 def search.Search.cyc_ok_loop0
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -19782,39 +22114,41 @@ def search.Search.cyc_ok_loop0
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (ok1 : Bool) (a20 : Std.I32) :
   Result Bool
   := do
   loop
     (fun (ok2, a21) => search.Search.cyc_ok_loop0.body i i1 i2 i3 i4 i5 i6 b b1
       b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18 i10
-      i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17 s r
-      v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i23 i24 v7 b21 v8 g s1 ok2 a21)
+      i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4 i18
+      v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13 a14
+      a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 ok2 a21)
     (ok1, a20)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop body 1:
-    Source: 'src/search.rs', lines 1856:12-1859:13 -/
+    Source: 'src/search.rs', lines 2026:12-2029:13 -/
 @[rust_loop_body]
 def search.Search.cyc_ok_loop1.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -19823,30 +22157,32 @@ def search.Search.cyc_ok_loop1.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (nu : Std.Usize) (ok1 : Bool) (i25 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (nu : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
   Result (ControlFlow (Bool × Std.Usize) Bool)
   := do
-  if i25 < nu
+  if i27 < nu
   then
     if ok1
     then
@@ -19887,35 +22223,40 @@ def search.Search.cyc_ok_loop1.body
                 walk_lo := i10,
                 walk_hi := i11,
                 gwlim := i12,
+                gwk := i13,
+                gwsel := i14,
                 pre1 := b19,
-                w3inc := i13
+                w3inc := i15,
+                lib := b20,
+                selfc := b21
               },
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
-            nh := i14,
-            nt := i15,
+            nh := i16,
+            nt := i17,
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v3,
-            nobs := i16,
-            pend := v4,
+            obs := v4,
+            nobs := i18,
+            pend := v5,
             npend := a5,
-            ws := v5,
+            ws := v6,
             nwit := a6,
-            tour_giveup := i17,
+            tour_giveup := i19,
             st := s,
             red := r,
-            out := v6,
-            hd := i18,
-            tl := i19,
+            out := v7,
+            hd := i20,
+            tl := i21,
             tst := a7,
-            zr4 := i20,
-            rayidx := i21,
-            tk := i22,
+            zr4 := i22,
+            rayidx := i23,
+            tk := i24,
             crs := a8,
             cmn := a9,
             cmx := a10,
@@ -19925,25 +22266,25 @@ def search.Search.cyc_ok_loop1.body
             badl := a14,
             runm := a15,
             aot_l := a16,
-            occ_clean := b20,
+            occ_clean := b22,
             dirs := a17,
             pos := a18,
             code := a19,
-            split_depth := i23,
-            replay_len := i24,
-            replay := v7,
-            collect_on := b21,
-            collected := v8,
+            split_depth := i25,
+            replay_len := i26,
+            replay := v8,
+            collect_on := b23,
+            collected := v9,
             gw := g,
             scr := s1
-          } i25
-      let i26 ← i25 + 1#usize
-      ok (cont (ok2, i26))
+          } i27
+      let i28 ← i27 + 1#usize
+      ok (cont (ok2, i28))
     else ok (done ok1)
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop 1:
-    Source: 'src/search.rs', lines 1856:12-1859:13 -/
+    Source: 'src/search.rs', lines 2026:12-2029:13 -/
 @[rust_loop]
 def search.Search.cyc_ok_loop1
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -19952,39 +22293,41 @@ def search.Search.cyc_ok_loop1
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (nu : Std.Usize) (ok1 : Bool) (i25 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (nu : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
   Result Bool
   := do
   loop
-    (fun (ok2, i26) => search.Search.cyc_ok_loop1.body i i1 i2 i3 i4 i5 i6 b b1
+    (fun (ok2, i28) => search.Search.cyc_ok_loop1.body i i1 i2 i3 i4 i5 i6 b b1
       b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18 i10
-      i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17 s r
-      v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i23 i24 v7 b21 v8 g s1 nu ok2 i26)
-    (ok1, i25)
+      i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4 i18
+      v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13 a14
+      a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 nu ok2 i28)
+    (ok1, i27)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop body 2:
-    Source: 'src/search.rs', lines 1849:12-1852:13 -/
+    Source: 'src/search.rs', lines 2019:12-2022:13 -/
 @[rust_loop_body]
 def search.Search.cyc_ok_loop2.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -19993,26 +22336,28 @@ def search.Search.cyc_ok_loop2.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (ok1 : Bool) (a20 : Std.I32) :
   Result (ControlFlow (Bool × Std.I32) Bool)
   := do
@@ -20057,35 +22402,40 @@ def search.Search.cyc_ok_loop2.body
                 walk_lo := i10,
                 walk_hi := i11,
                 gwlim := i12,
+                gwk := i13,
+                gwsel := i14,
                 pre1 := b19,
-                w3inc := i13
+                w3inc := i15,
+                lib := b20,
+                selfc := b21
               },
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
-            nh := i14,
-            nt := i15,
+            nh := i16,
+            nt := i17,
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v3,
-            nobs := i16,
-            pend := v4,
+            obs := v4,
+            nobs := i18,
+            pend := v5,
             npend := a5,
-            ws := v5,
+            ws := v6,
             nwit := a6,
-            tour_giveup := i17,
+            tour_giveup := i19,
             st := s,
             red := r,
-            out := v6,
-            hd := i18,
-            tl := i19,
+            out := v7,
+            hd := i20,
+            tl := i21,
             tst := a7,
-            zr4 := i20,
-            rayidx := i21,
-            tk := i22,
+            zr4 := i22,
+            rayidx := i23,
+            tk := i24,
             crs := a8,
             cmn := a9,
             cmx := a10,
@@ -20095,15 +22445,15 @@ def search.Search.cyc_ok_loop2.body
             badl := a14,
             runm := a15,
             aot_l := a16,
-            occ_clean := b20,
+            occ_clean := b22,
             dirs := a17,
             pos := a18,
             code := a19,
-            split_depth := i23,
-            replay_len := i24,
-            replay := v7,
-            collect_on := b21,
-            collected := v8,
+            split_depth := i25,
+            replay_len := i26,
+            replay := v8,
+            collect_on := b23,
+            collected := v9,
             gw := g,
             scr := s1
           } a20
@@ -20113,7 +22463,7 @@ def search.Search.cyc_ok_loop2.body
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop 2:
-    Source: 'src/search.rs', lines 1849:12-1852:13 -/
+    Source: 'src/search.rs', lines 2019:12-2022:13 -/
 @[rust_loop]
 def search.Search.cyc_ok_loop2
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -20122,39 +22472,41 @@ def search.Search.cyc_ok_loop2
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
   (ok1 : Bool) (a20 : Std.I32) :
   Result Bool
   := do
   loop
     (fun (ok2, a21) => search.Search.cyc_ok_loop2.body i i1 i2 i3 i4 i5 i6 b b1
       b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18 i10
-      i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17 s r
-      v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i23 i24 v7 b21 v8 g s1 ok2 a21)
+      i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4 i18
+      v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13 a14
+      a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 ok2 a21)
     (ok1, a20)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop body 3:
-    Source: 'src/search.rs', lines 1856:12-1859:13 -/
+    Source: 'src/search.rs', lines 2026:12-2029:13 -/
 @[rust_loop_body]
 def search.Search.cyc_ok_loop3.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -20163,30 +22515,32 @@ def search.Search.cyc_ok_loop3.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (nu : Std.Usize) (ok1 : Bool) (i25 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (nu : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
   Result (ControlFlow (Bool × Std.Usize) Bool)
   := do
-  if i25 < nu
+  if i27 < nu
   then
     if ok1
     then
@@ -20227,35 +22581,40 @@ def search.Search.cyc_ok_loop3.body
                 walk_lo := i10,
                 walk_hi := i11,
                 gwlim := i12,
+                gwk := i13,
+                gwsel := i14,
                 pre1 := b19,
-                w3inc := i13
+                w3inc := i15,
+                lib := b20,
+                selfc := b21
               },
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
-            nh := i14,
-            nt := i15,
+            nh := i16,
+            nt := i17,
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v3,
-            nobs := i16,
-            pend := v4,
+            obs := v4,
+            nobs := i18,
+            pend := v5,
             npend := a5,
-            ws := v5,
+            ws := v6,
             nwit := a6,
-            tour_giveup := i17,
+            tour_giveup := i19,
             st := s,
             red := r,
-            out := v6,
-            hd := i18,
-            tl := i19,
+            out := v7,
+            hd := i20,
+            tl := i21,
             tst := a7,
-            zr4 := i20,
-            rayidx := i21,
-            tk := i22,
+            zr4 := i22,
+            rayidx := i23,
+            tk := i24,
             crs := a8,
             cmn := a9,
             cmx := a10,
@@ -20265,25 +22624,25 @@ def search.Search.cyc_ok_loop3.body
             badl := a14,
             runm := a15,
             aot_l := a16,
-            occ_clean := b20,
+            occ_clean := b22,
             dirs := a17,
             pos := a18,
             code := a19,
-            split_depth := i23,
-            replay_len := i24,
-            replay := v7,
-            collect_on := b21,
-            collected := v8,
+            split_depth := i25,
+            replay_len := i26,
+            replay := v8,
+            collect_on := b23,
+            collected := v9,
             gw := g,
             scr := s1
-          } i25
-      let i26 ← i25 + 1#usize
-      ok (cont (ok2, i26))
+          } i27
+      let i28 ← i27 + 1#usize
+      ok (cont (ok2, i28))
     else ok (done ok1)
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop 3:
-    Source: 'src/search.rs', lines 1856:12-1859:13 -/
+    Source: 'src/search.rs', lines 2026:12-2029:13 -/
 @[rust_loop]
 def search.Search.cyc_ok_loop3
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -20292,39 +22651,41 @@ def search.Search.cyc_ok_loop3
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (nu : Std.Usize) (ok1 : Bool) (i25 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (nu : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
   Result Bool
   := do
   loop
-    (fun (ok2, i26) => search.Search.cyc_ok_loop3.body i i1 i2 i3 i4 i5 i6 b b1
+    (fun (ok2, i28) => search.Search.cyc_ok_loop3.body i i1 i2 i3 i4 i5 i6 b b1
       b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18 i10
-      i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17 s r
-      v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i23 i24 v7 b21 v8 g s1 nu ok2 i26)
-    (ok1, i25)
+      i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4 i18
+      v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13 a14
+      a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 nu ok2 i28)
+    (ok1, i27)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop body 4:
-    Source: 'src/search.rs', lines 1856:12-1859:13 -/
+    Source: 'src/search.rs', lines 2026:12-2029:13 -/
 @[rust_loop_body]
 def search.Search.cyc_ok_loop4.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -20333,30 +22694,32 @@ def search.Search.cyc_ok_loop4.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (nu : Std.Usize) (ok1 : Bool) (i25 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (nu : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
   Result (ControlFlow (Bool × Std.Usize) Bool)
   := do
-  if i25 < nu
+  if i27 < nu
   then
     if ok1
     then
@@ -20397,35 +22760,40 @@ def search.Search.cyc_ok_loop4.body
                 walk_lo := i10,
                 walk_hi := i11,
                 gwlim := i12,
+                gwk := i13,
+                gwsel := i14,
                 pre1 := b19,
-                w3inc := i13
+                w3inc := i15,
+                lib := b20,
+                selfc := b21
               },
             allowed := v,
             occ := v1,
             cinf := v2,
+            cobl := v3,
             pb := a,
             lb := a1,
-            nh := i14,
-            nt := i15,
+            nh := i16,
+            nt := i17,
             cnt := a2,
             fa := a3,
             la := a4,
-            obs := v3,
-            nobs := i16,
-            pend := v4,
+            obs := v4,
+            nobs := i18,
+            pend := v5,
             npend := a5,
-            ws := v5,
+            ws := v6,
             nwit := a6,
-            tour_giveup := i17,
+            tour_giveup := i19,
             st := s,
             red := r,
-            out := v6,
-            hd := i18,
-            tl := i19,
+            out := v7,
+            hd := i20,
+            tl := i21,
             tst := a7,
-            zr4 := i20,
-            rayidx := i21,
-            tk := i22,
+            zr4 := i22,
+            rayidx := i23,
+            tk := i24,
             crs := a8,
             cmn := a9,
             cmx := a10,
@@ -20435,25 +22803,25 @@ def search.Search.cyc_ok_loop4.body
             badl := a14,
             runm := a15,
             aot_l := a16,
-            occ_clean := b20,
+            occ_clean := b22,
             dirs := a17,
             pos := a18,
             code := a19,
-            split_depth := i23,
-            replay_len := i24,
-            replay := v7,
-            collect_on := b21,
-            collected := v8,
+            split_depth := i25,
+            replay_len := i26,
+            replay := v8,
+            collect_on := b23,
+            collected := v9,
             gw := g,
             scr := s1
-          } i25
-      let i26 ← i25 + 1#usize
-      ok (cont (ok2, i26))
+          } i27
+      let i28 ← i27 + 1#usize
+      ok (cont (ok2, i28))
     else ok (done ok1)
   else ok (done ok1)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]: loop 4:
-    Source: 'src/search.rs', lines 1856:12-1859:13 -/
+    Source: 'src/search.rs', lines 2026:12-2029:13 -/
 @[rust_loop]
 def search.Search.cyc_ok_loop4
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -20462,39 +22830,41 @@ def search.Search.cyc_ok_loop4
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (nu : Std.Usize) (ok1 : Bool) (i25 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (nu : Std.Usize) (ok1 : Bool) (i27 : Std.Usize) :
   Result Bool
   := do
   loop
-    (fun (ok2, i26) => search.Search.cyc_ok_loop4.body i i1 i2 i3 i4 i5 i6 b b1
+    (fun (ok2, i28) => search.Search.cyc_ok_loop4.body i i1 i2 i3 i4 i5 i6 b b1
       b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18 i10
-      i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17 s r
-      v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a11 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i23 i24 v7 b21 v8 g s1 nu ok2 i26)
-    (ok1, i25)
+      i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4 i18
+      v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a11 a12 a13 a14
+      a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 nu ok2 i28)
+    (ok1, i27)
 
 /-- [u2rs::search::{u2rs::search::Search}::cyc_ok]:
-    Source: 'src/search.rs', lines 1844:4-1862:5 -/
+    Source: 'src/search.rs', lines 2014:4-2032:5 -/
 def search.Search.cyc_ok (self : search.Search) : Result Bool := do
   let nu ← lift (IScalar.hcast .Usize self.c.n)
   if self.c.face
@@ -20506,9 +22876,10 @@ def search.Search.cyc_ok (self : search.Search) : Result Bool := do
         self.c.aotp self.c.prime self.c.stair self.c.face self.c.plane4
         self.c.crank self.c.cycleaf self.c.adapt self.c.tau self.c.tauz
         self.c.tauax self.c.ax1d self.c.hkw self.c.hkk self.c.mstonly
-        self.c.walk self.c.walk_lo self.c.walk_hi self.c.gwlim self.c.pre1
-        self.c.w3inc self.allowed self.occ self.cinf self.pb self.lb 
-        self.nh self.nt self.cnt self.fa self.la self.obs self.nobs self.pend
+        self.c.walk self.c.walk_lo self.c.walk_hi self.c.gwlim self.c.gwk
+        self.c.gwsel self.c.pre1 self.c.w3inc self.c.lib self.c.selfc
+        self.allowed self.occ self.cinf self.cobl self.pb self.lb self.nh
+        self.nt self.cnt self.fa self.la self.obs self.nobs self.pend
         self.npend self.ws self.nwit self.tour_giveup self.st self.red 
         self.out self.hd self.tl self.tst self.zr4 self.rayidx self.tk 
         self.crs self.cmn self.cmx self.cdef self.nlo self.nhi self.badl
@@ -20526,7 +22897,8 @@ def search.Search.cyc_ok (self : search.Search) : Result Bool := do
           self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt self.c.tau
           self.c.tauz self.c.tauax self.c.ax1d self.c.hkw self.c.hkk
           self.c.mstonly self.c.walk self.c.walk_lo self.c.walk_hi self.c.gwlim
-          self.c.pre1 self.c.w3inc self.allowed self.occ self.cinf self.pb
+          self.c.gwk self.c.gwsel self.c.pre1 self.c.w3inc self.c.lib
+          self.c.selfc self.allowed self.occ self.cinf self.cobl self.pb
           self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
           self.pend self.npend self.ws self.nwit self.tour_giveup self.st
           self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
@@ -20547,7 +22919,8 @@ def search.Search.cyc_ok (self : search.Search) : Result Bool := do
           self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt self.c.tau
           self.c.tauz self.c.tauax self.c.ax1d self.c.hkw self.c.hkk
           self.c.mstonly self.c.walk self.c.walk_lo self.c.walk_hi self.c.gwlim
-          self.c.pre1 self.c.w3inc self.allowed self.occ self.cinf self.pb
+          self.c.gwk self.c.gwsel self.c.pre1 self.c.w3inc self.c.lib
+          self.c.selfc self.allowed self.occ self.cinf self.cobl self.pb
           self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
           self.pend self.npend self.ws self.nwit self.tour_giveup self.st
           self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
@@ -20566,9 +22939,10 @@ def search.Search.cyc_ok (self : search.Search) : Result Bool := do
             self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt self.c.tau
             self.c.tauz self.c.tauax self.c.ax1d self.c.hkw self.c.hkk
             self.c.mstonly self.c.walk self.c.walk_lo self.c.walk_hi
-            self.c.gwlim self.c.pre1 self.c.w3inc self.allowed self.occ
-            self.cinf self.pb self.lb self.nh self.nt self.cnt self.fa 
-            self.la self.obs self.nobs self.pend self.npend self.ws self.nwit
+            self.c.gwlim self.c.gwk self.c.gwsel self.c.pre1 self.c.w3inc
+            self.c.lib self.c.selfc self.allowed self.occ self.cinf self.cobl
+            self.pb self.lb self.nh self.nt self.cnt self.fa self.la 
+            self.obs self.nobs self.pend self.npend self.ws self.nwit
             self.tour_giveup self.st self.red self.out self.hd self.tl 
             self.tst self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx
             self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
@@ -20587,7 +22961,8 @@ def search.Search.cyc_ok (self : search.Search) : Result Bool := do
           self.c.plane4 self.c.crank self.c.cycleaf self.c.adapt self.c.tau
           self.c.tauz self.c.tauax self.c.ax1d self.c.hkw self.c.hkk
           self.c.mstonly self.c.walk self.c.walk_lo self.c.walk_hi self.c.gwlim
-          self.c.pre1 self.c.w3inc self.allowed self.occ self.cinf self.pb
+          self.c.gwk self.c.gwsel self.c.pre1 self.c.w3inc self.c.lib
+          self.c.selfc self.allowed self.occ self.cinf self.cobl self.pb
           self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
           self.pend self.npend self.ws self.nwit self.tour_giveup self.st
           self.red self.out self.hd self.tl self.tst self.zr4 self.rayidx
@@ -20598,24 +22973,24 @@ def search.Search.cyc_ok (self : search.Search) : Result Bool := do
       else ok true
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 0:
-    Source: 'src/search.rs', lines 1870:8-1873:9 -/
+    Source: 'src/search.rs', lines 2040:8-2043:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop0.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (h : Std.I32) (t : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (h : Std.I32)
+  (t : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64)
   (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
   (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64) (i12 : Std.U64)
   (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64)
   (i17 : Std.U64) (i18 : Std.U64) (i19 : Std.U64) (i20 : Std.U64)
   (i21 : Std.U64) (i22 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i23 : Std.I32) (i24 : Std.I32) (a8 : Array Std.I32 58#usize) (i25 : Std.I32)
   (i26 : Std.I32) (i27 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -20623,8 +22998,8 @@ def search.Search.leaf_loop0.body
   (a14 : Array Std.I32 3#usize) (a15 : Array (Array Std.U8 64#usize) 3#usize)
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 58#usize) (a19 : Array Std.I32 57#usize)
-  (i28 : Std.I32) (i29 : Std.I32) (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (i28 : Std.I32) (i29 : Std.I32) (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (h1 : Std.I32) (a20 : Array Std.I32 57#usize) (i30 : Std.I32) :
   Result (ControlFlow ((Array Std.I32 57#usize) × Std.I32) (Array Std.I32
     57#usize))
@@ -20638,6 +23013,7 @@ def search.Search.leaf_loop0.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := h,
@@ -20645,11 +23021,11 @@ def search.Search.leaf_loop0.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i,
-          pend := v4,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
           tour_giveup := i1,
           st :=
@@ -20678,7 +23054,7 @@ def search.Search.leaf_loop0.body
               w3r := a7
             },
           red := r,
-          out := v6,
+          out := v7,
           hd := i23,
           tl := i24,
           tst := a8,
@@ -20700,9 +23076,9 @@ def search.Search.leaf_loop0.body
           code := a19,
           split_depth := i28,
           replay_len := i29,
-          replay := v7,
+          replay := v8,
           collect_on := b1,
-          collected := v8,
+          collected := v9,
           gw := g,
           scr := s
         } i30
@@ -20713,24 +23089,24 @@ def search.Search.leaf_loop0.body
   else ok (done a20)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 0:
-    Source: 'src/search.rs', lines 1870:8-1873:9 -/
+    Source: 'src/search.rs', lines 2040:8-2043:9 -/
 @[rust_loop]
 def search.Search.leaf_loop0
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (h : Std.I32) (t : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (h : Std.I32)
+  (t : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64)
   (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
   (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U64) (i12 : Std.U64)
   (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64)
   (i17 : Std.U64) (i18 : Std.U64) (i19 : Std.U64) (i20 : Std.U64)
   (i21 : Std.U64) (i22 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i23 : Std.I32) (i24 : Std.I32) (a8 : Array Std.I32 58#usize) (i25 : Std.I32)
   (i26 : Std.I32) (i27 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -20739,37 +23115,37 @@ def search.Search.leaf_loop0
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 58#usize)
   (a20 : Array Std.I32 57#usize) (i28 : Std.I32) (i29 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (h1 : Std.I32) (i30 : Std.I32) :
   Result (Array Std.I32 57#usize)
   := do
   loop
-    (fun (a21, i31) => search.Search.leaf_loop0.body c v v1 v2 a a1 h t a2 a3
-      a4 v3 i v4 a5 v5 a6 i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15
-      i16 i17 i18 i19 i20 i21 i22 a7 r v6 i23 i24 a8 i25 i26 i27 a9 a10 a11 a12
-      a13 a14 a15 a16 a17 b a19 a20 i28 i29 v7 b1 v8 g s h1 a21 i31)
+    (fun (a21, i31) => search.Search.leaf_loop0.body c v v1 v2 v3 a a1 h t a2
+      a3 a4 v4 i v5 a5 v6 a6 i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15
+      i16 i17 i18 i19 i20 i21 i22 a7 r v7 i23 i24 a8 i25 i26 i27 a9 a10 a11 a12
+      a13 a14 a15 a16 a17 b a19 a20 i28 i29 v8 b1 v9 g s h1 a21 i31)
     (a18, i30)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 1:
-    Source: 'src/search.rs', lines 1876:8-1879:9 -/
+    Source: 'src/search.rs', lines 2046:8-2049:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop1.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64)
   (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
   (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64)
   (i23 : Std.U64) (i24 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i25 : Std.I32) (i26 : Std.I32) (a8 : Array Std.I32 58#usize) (i27 : Std.I32)
   (i28 : Std.I32) (i29 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -20777,8 +23153,8 @@ def search.Search.leaf_loop1.body
   (a14 : Array Std.I32 3#usize) (a15 : Array (Array Std.U8 64#usize) 3#usize)
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 58#usize) (a19 : Array Std.I32 57#usize)
-  (i30 : Std.I32) (i31 : Std.I32) (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (i30 : Std.I32) (i31 : Std.I32) (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (h : Std.I32) (t : Std.I32) (a20 : Array Std.I32 57#usize) (k : Std.I32) :
   Result (ControlFlow ((Array Std.I32 57#usize) × Std.I32) (Array Std.I32
     57#usize))
@@ -20794,6 +23170,7 @@ def search.Search.leaf_loop1.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -20801,11 +23178,11 @@ def search.Search.leaf_loop1.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i2,
-          pend := v4,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
           tour_giveup := i3,
           st :=
@@ -20834,7 +23211,7 @@ def search.Search.leaf_loop1.body
               w3r := a7
             },
           red := r,
-          out := v6,
+          out := v7,
           hd := i25,
           tl := i26,
           tst := a8,
@@ -20856,9 +23233,9 @@ def search.Search.leaf_loop1.body
           code := a19,
           split_depth := i30,
           replay_len := i31,
-          replay := v7,
+          replay := v8,
           collect_on := b1,
-          collected := v8,
+          collected := v9,
           gw := g,
           scr := s
         } i33
@@ -20871,24 +23248,24 @@ def search.Search.leaf_loop1.body
   else ok (done a20)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 1:
-    Source: 'src/search.rs', lines 1876:8-1879:9 -/
+    Source: 'src/search.rs', lines 2046:8-2049:9 -/
 @[rust_loop]
 def search.Search.leaf_loop1
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64)
   (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
   (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64)
   (i23 : Std.U64) (i24 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i25 : Std.I32) (i26 : Std.I32) (a8 : Array Std.I32 58#usize) (i27 : Std.I32)
   (i28 : Std.I32) (i29 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -20897,37 +23274,37 @@ def search.Search.leaf_loop1
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 58#usize)
   (a20 : Array Std.I32 57#usize) (i30 : Std.I32) (i31 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (h : Std.I32) (t : Std.I32) (k : Std.I32) :
   Result (Array Std.I32 57#usize)
   := do
   loop
-    (fun (a21, k1) => search.Search.leaf_loop1.body c v v1 v2 a a1 i i1 a2 a3
-      a4 v3 i2 v4 a5 v5 a6 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16 i17
-      i18 i19 i20 i21 i22 i23 i24 a7 r v6 i25 i26 a8 i27 i28 i29 a9 a10 a11 a12
-      a13 a14 a15 a16 a17 b a19 a20 i30 i31 v7 b1 v8 g s h t a21 k1)
+    (fun (a21, k1) => search.Search.leaf_loop1.body c v v1 v2 v3 a a1 i i1 a2
+      a3 a4 v4 i2 v5 a5 v6 a6 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16
+      i17 i18 i19 i20 i21 i22 i23 i24 a7 r v7 i25 i26 a8 i27 i28 i29 a9 a10 a11
+      a12 a13 a14 a15 a16 a17 b a19 a20 i30 i31 v8 b1 v9 g s h t a21 k1)
     (a18, k)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 2:
-    Source: 'src/search.rs', lines 1882:8-1885:9 -/
+    Source: 'src/search.rs', lines 2052:8-2055:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop2.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64)
   (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
   (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64)
   (i23 : Std.U64) (i24 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i25 : Std.I32) (i26 : Std.I32) (a8 : Array Std.I32 58#usize) (i27 : Std.I32)
   (i28 : Std.I32) (i29 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -20935,8 +23312,8 @@ def search.Search.leaf_loop2.body
   (a14 : Array Std.I32 3#usize) (a15 : Array (Array Std.U8 64#usize) 3#usize)
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 57#usize)
-  (i30 : Std.I32) (i31 : Std.I32) (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (i30 : Std.I32) (i31 : Std.I32) (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (h : Std.I32) (a20 : Array Std.I32 58#usize) (i32 : Std.I32) :
   Result (ControlFlow ((Array Std.I32 58#usize) × Std.I32) (Array Std.I32
     58#usize))
@@ -20950,6 +23327,7 @@ def search.Search.leaf_loop2.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -20957,11 +23335,11 @@ def search.Search.leaf_loop2.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i2,
-          pend := v4,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
           tour_giveup := i3,
           st :=
@@ -20990,7 +23368,7 @@ def search.Search.leaf_loop2.body
               w3r := a7
             },
           red := r,
-          out := v6,
+          out := v7,
           hd := i25,
           tl := i26,
           tst := a8,
@@ -21012,9 +23390,9 @@ def search.Search.leaf_loop2.body
           code := a19,
           split_depth := i30,
           replay_len := i31,
-          replay := v7,
+          replay := v8,
           collect_on := b1,
-          collected := v8,
+          collected := v9,
           gw := g,
           scr := s
         } i32
@@ -21025,24 +23403,24 @@ def search.Search.leaf_loop2.body
   else ok (done a20)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 2:
-    Source: 'src/search.rs', lines 1882:8-1885:9 -/
+    Source: 'src/search.rs', lines 2052:8-2055:9 -/
 @[rust_loop]
 def search.Search.leaf_loop2
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64)
   (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
   (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64)
   (i23 : Std.U64) (i24 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i25 : Std.I32) (i26 : Std.I32) (a8 : Array Std.I32 58#usize) (i27 : Std.I32)
   (i28 : Std.I32) (i29 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -21051,37 +23429,37 @@ def search.Search.leaf_loop2
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 58#usize)
   (a20 : Array Std.I32 57#usize) (i30 : Std.I32) (i31 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (h : Std.I32) (i32 : Std.I32) :
   Result (Array Std.I32 58#usize)
   := do
   loop
-    (fun (a21, i33) => search.Search.leaf_loop2.body c v v1 v2 a a1 i i1 a2 a3
-      a4 v3 i2 v4 a5 v5 a6 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16 i17
-      i18 i19 i20 i21 i22 i23 i24 a7 r v6 i25 i26 a8 i27 i28 i29 a9 a10 a11 a12
-      a13 a14 a15 a16 a17 b a18 a20 i30 i31 v7 b1 v8 g s h a21 i33)
+    (fun (a21, i33) => search.Search.leaf_loop2.body c v v1 v2 v3 a a1 i i1 a2
+      a3 a4 v4 i2 v5 a5 v6 a6 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16
+      i17 i18 i19 i20 i21 i22 i23 i24 a7 r v7 i25 i26 a8 i27 i28 i29 a9 a10 a11
+      a12 a13 a14 a15 a16 a17 b a18 a20 i30 i31 v8 b1 v9 g s h a21 i33)
     (a19, i32)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 3:
-    Source: 'src/search.rs', lines 1887:8-1890:9 -/
+    Source: 'src/search.rs', lines 2057:8-2060:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop3.body
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64)
   (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
   (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64)
   (i23 : Std.U64) (i24 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i25 : Std.I32) (i26 : Std.I32) (a8 : Array Std.I32 58#usize) (i27 : Std.I32)
   (i28 : Std.I32) (i29 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -21089,8 +23467,8 @@ def search.Search.leaf_loop3.body
   (a14 : Array Std.I32 3#usize) (a15 : Array (Array Std.U8 64#usize) 3#usize)
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 57#usize)
-  (i30 : Std.I32) (i31 : Std.I32) (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (i30 : Std.I32) (i31 : Std.I32) (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (h : Std.I32) (t : Std.I32) (a20 : Array Std.I32 58#usize) (k : Std.I32) :
   Result (ControlFlow ((Array Std.I32 58#usize) × Std.I32) (Array Std.I32
     58#usize))
@@ -21106,6 +23484,7 @@ def search.Search.leaf_loop3.body
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
           nh := i,
@@ -21113,11 +23492,11 @@ def search.Search.leaf_loop3.body
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
+          obs := v4,
           nobs := i2,
-          pend := v4,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
           tour_giveup := i3,
           st :=
@@ -21146,7 +23525,7 @@ def search.Search.leaf_loop3.body
               w3r := a7
             },
           red := r,
-          out := v6,
+          out := v7,
           hd := i25,
           tl := i26,
           tst := a8,
@@ -21168,9 +23547,9 @@ def search.Search.leaf_loop3.body
           code := a19,
           split_depth := i30,
           replay_len := i31,
-          replay := v7,
+          replay := v8,
           collect_on := b1,
-          collected := v8,
+          collected := v9,
           gw := g,
           scr := s
         } i33
@@ -21183,24 +23562,24 @@ def search.Search.leaf_loop3.body
   else ok (done a20)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 3:
-    Source: 'src/search.rs', lines 1887:8-1890:9 -/
+    Source: 'src/search.rs', lines 2057:8-2060:9 -/
 @[rust_loop]
 def search.Search.leaf_loop3
   (c : cfg.Cfg) (v : alloc.vec.Vec Std.U8) (v1 : alloc.vec.Vec Std.U8)
-  (v2 : alloc.vec.Vec Std.U8) (a : Array Std.I32 122#usize)
-  (a1 : Array Std.I32 122#usize) (i : Std.I32) (i1 : Std.I32)
-  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v2 : alloc.vec.Vec Std.U8) (v3 : alloc.vec.Vec Std.U16)
+  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i : Std.I32)
+  (i1 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i2 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
   (a6 : Array Std.Usize 58#usize) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
   (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64)
   (i11 : Std.U64) (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64)
   (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
   (i19 : Std.U64) (i20 : Std.U64) (i21 : Std.U64) (i22 : Std.U64)
   (i23 : Std.U64) (i24 : Std.U64) (a7 : Array (Array Std.U64 5#usize) 57#usize)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
   (i25 : Std.I32) (i26 : Std.I32) (a8 : Array Std.I32 58#usize) (i27 : Std.I32)
   (i28 : Std.I32) (i29 : Std.I32) (a9 : Array (Array Std.I32 64#usize) 3#usize)
   (a10 : Array Std.I32 3#usize) (a11 : Array Std.I32 3#usize)
@@ -21209,20 +23588,20 @@ def search.Search.leaf_loop3
   (a16 : Array (Array Std.I32 3#usize) 2#usize) (a17 : Array Std.I32 3#usize)
   (b : Bool) (a18 : Array Std.I32 57#usize) (a19 : Array Std.I32 58#usize)
   (a20 : Array Std.I32 57#usize) (i30 : Std.I32) (i31 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b1 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
+  (v8 : alloc.vec.Vec Std.I32) (b1 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s : search.Scr)
   (h : Std.I32) (t : Std.I32) (k : Std.I32) :
   Result (Array Std.I32 58#usize)
   := do
   loop
-    (fun (a21, k1) => search.Search.leaf_loop3.body c v v1 v2 a a1 i i1 a2 a3
-      a4 v3 i2 v4 a5 v5 a6 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16 i17
-      i18 i19 i20 i21 i22 i23 i24 a7 r v6 i25 i26 a8 i27 i28 i29 a9 a10 a11 a12
-      a13 a14 a15 a16 a17 b a18 a20 i30 i31 v7 b1 v8 g s h t a21 k1)
+    (fun (a21, k1) => search.Search.leaf_loop3.body c v v1 v2 v3 a a1 i i1 a2
+      a3 a4 v4 i2 v5 a5 v6 a6 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16
+      i17 i18 i19 i20 i21 i22 i23 i24 a7 r v7 i25 i26 a8 i27 i28 i29 a9 a10 a11
+      a12 a13 a14 a15 a16 a17 b a18 a20 i30 i31 v8 b1 v9 g s h t a21 k1)
     (a19, k)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 4:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop_body]
 def search.Search.leaf_loop4.body
   (i : Std.I32) (a : Array Std.I32 58#usize) (shift : Std.I32)
@@ -21241,7 +23620,7 @@ def search.Search.leaf_loop4.body
   else ok (done v)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 4:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop]
 def search.Search.leaf_loop4
   (i : Std.I32) (a : Array Std.I32 58#usize) (v : Array Std.I32 56#usize)
@@ -21253,7 +23632,7 @@ def search.Search.leaf_loop4
     (v, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 5:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop5.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21273,7 +23652,7 @@ def search.Search.leaf_loop5.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 5:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop5
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21285,7 +23664,7 @@ def search.Search.leaf_loop5
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 6:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop6.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21305,7 +23684,7 @@ def search.Search.leaf_loop6.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 6:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop6
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21317,7 +23696,7 @@ def search.Search.leaf_loop6
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 7:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop_body]
 def search.Search.leaf_loop7.body
   (i : Std.I32) (a : Array Std.I32 58#usize) (shift : Std.I32)
@@ -21336,7 +23715,7 @@ def search.Search.leaf_loop7.body
   else ok (done v)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 7:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop]
 def search.Search.leaf_loop7
   (i : Std.I32) (a : Array Std.I32 58#usize) (v : Array Std.I32 56#usize)
@@ -21348,7 +23727,7 @@ def search.Search.leaf_loop7
     (v, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 8:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop8.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21368,7 +23747,7 @@ def search.Search.leaf_loop8.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 8:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop8
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21380,7 +23759,7 @@ def search.Search.leaf_loop8
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 9:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop9.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21400,7 +23779,7 @@ def search.Search.leaf_loop9.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 9:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop9
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21412,7 +23791,7 @@ def search.Search.leaf_loop9
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 10:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop_body]
 def search.Search.leaf_loop10.body
   (i : Std.I32) (a : Array Std.I32 58#usize) (shift : Std.I32)
@@ -21431,7 +23810,7 @@ def search.Search.leaf_loop10.body
   else ok (done v)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 10:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop]
 def search.Search.leaf_loop10
   (i : Std.I32) (a : Array Std.I32 58#usize) (v : Array Std.I32 56#usize)
@@ -21443,7 +23822,7 @@ def search.Search.leaf_loop10
     (v, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 11:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop11.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21463,7 +23842,7 @@ def search.Search.leaf_loop11.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 11:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop11
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21475,7 +23854,7 @@ def search.Search.leaf_loop11
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 12:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop12.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21495,7 +23874,7 @@ def search.Search.leaf_loop12.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 12:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop12
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21507,7 +23886,7 @@ def search.Search.leaf_loop12
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 13:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop_body]
 def search.Search.leaf_loop13.body
   (i : Std.I32) (a : Array Std.I32 58#usize) (shift : Std.I32)
@@ -21526,7 +23905,7 @@ def search.Search.leaf_loop13.body
   else ok (done v)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 13:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop]
 def search.Search.leaf_loop13
   (i : Std.I32) (a : Array Std.I32 58#usize) (v : Array Std.I32 56#usize)
@@ -21538,7 +23917,7 @@ def search.Search.leaf_loop13
     (v, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 14:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop14.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21558,7 +23937,7 @@ def search.Search.leaf_loop14.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 14:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop14
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21570,7 +23949,7 @@ def search.Search.leaf_loop14
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 15:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop15.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21590,7 +23969,7 @@ def search.Search.leaf_loop15.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 15:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop15
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21602,7 +23981,7 @@ def search.Search.leaf_loop15
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 16:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop_body]
 def search.Search.leaf_loop16.body
   (i : Std.I32) (a : Array Std.I32 58#usize) (shift : Std.I32)
@@ -21621,7 +24000,7 @@ def search.Search.leaf_loop16.body
   else ok (done v)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 16:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop]
 def search.Search.leaf_loop16
   (i : Std.I32) (a : Array Std.I32 58#usize) (v : Array Std.I32 56#usize)
@@ -21633,7 +24012,7 @@ def search.Search.leaf_loop16
     (v, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 17:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop17.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21653,7 +24032,7 @@ def search.Search.leaf_loop17.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 17:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop17
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21665,7 +24044,7 @@ def search.Search.leaf_loop17
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 18:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop18.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21685,7 +24064,7 @@ def search.Search.leaf_loop18.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 18:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop18
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21697,7 +24076,7 @@ def search.Search.leaf_loop18
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 19:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop_body]
 def search.Search.leaf_loop19.body
   (i : Std.I32) (a : Array Std.I32 58#usize) (shift : Std.I32)
@@ -21716,7 +24095,7 @@ def search.Search.leaf_loop19.body
   else ok (done v)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 19:
-    Source: 'src/search.rs', lines 1907:12-1910:13 -/
+    Source: 'src/search.rs', lines 2080:12-2083:13 -/
 @[rust_loop]
 def search.Search.leaf_loop19
   (i : Std.I32) (a : Array Std.I32 58#usize) (v : Array Std.I32 56#usize)
@@ -21728,7 +24107,7 @@ def search.Search.leaf_loop19
     (v, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 20:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop20.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21748,7 +24127,7 @@ def search.Search.leaf_loop20.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 20:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop20
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21760,7 +24139,7 @@ def search.Search.leaf_loop20
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop body 21:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop_body]
 def search.Search.leaf_loop21.body
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21780,7 +24159,7 @@ def search.Search.leaf_loop21.body
   else ok (done w)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]: loop 21:
-    Source: 'src/search.rs', lines 1922:8-1925:9 -/
+    Source: 'src/search.rs', lines 2095:8-2098:9 -/
 @[rust_loop]
 def search.Search.leaf_loop21
   (i : Std.I32) (a : Array Std.I32 57#usize) (w : alloc.vec.Vec Std.U8)
@@ -21792,66 +24171,69 @@ def search.Search.leaf_loop21
     (w, i1)
 
 /-- [u2rs::search::{u2rs::search::Search}::leaf]:
-    Source: 'src/search.rs', lines 1865:4-1927:5 -/
+    Source: 'src/search.rs', lines 2035:4-2100:5 -/
 def search.Search.leaf
   (self : search.Search) (c : Std.I32) : Result search.Search := do
   let i ← self.st.closed + 1#u64
   let a ←
-    search.Search.leaf_loop0 self.c self.allowed self.occ self.cinf self.pb
-      self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
-      self.pend self.npend self.ws self.nwit self.tour_giveup self.st.ntest
-      self.st.nodes i self.st.cand self.st.surv self.st.bfs_over self.st.giveup
-      self.st.taudec self.st.tauob self.st.tauleaf self.st.w3calls
-      self.st.w3wit self.st.w3wit2 self.st.w3d1 self.st.w3dead self.st.w3full
-      self.st.w3fullray self.st.w3over self.st.w3overray self.st.w3states
-      self.st.w3ray self.st.w3r self.red self.out self.hd self.tl self.tst
-      self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
-      self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean 
-      self.dirs self.pos self.code self.split_depth self.replay_len self.replay
-      self.collect_on self.collected self.gw self.scr self.nh 0#i32
+    search.Search.leaf_loop0 self.c self.allowed self.occ self.cinf self.cobl
+      self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs
+      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup
+      self.st.ntest self.st.nodes i self.st.cand self.st.surv self.st.bfs_over
+      self.st.giveup self.st.taudec self.st.tauob self.st.tauleaf
+      self.st.w3calls self.st.w3wit self.st.w3wit2 self.st.w3d1 self.st.w3dead
+      self.st.w3full self.st.w3fullray self.st.w3over self.st.w3overray
+      self.st.w3states self.st.w3ray self.st.w3r self.red self.out self.hd
+      self.tl self.tst self.zr4 self.rayidx self.tk self.crs self.cmn 
+      self.cmx self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
+      self.occ_clean self.dirs self.pos self.code self.split_depth
+      self.replay_len self.replay self.collect_on self.collected self.gw
+      self.scr self.nh 0#i32
   let i1 ← lift (IScalar.hcast .Usize self.nh)
   let a1 ← Array.update a i1 c
   let a2 ←
-    search.Search.leaf_loop1 self.c self.allowed self.occ self.cinf self.pb
-      self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
-      self.pend self.npend self.ws self.nwit self.tour_giveup self.st.ntest
-      self.st.nodes i self.st.cand self.st.surv self.st.bfs_over self.st.giveup
-      self.st.taudec self.st.tauob self.st.tauleaf self.st.w3calls
-      self.st.w3wit self.st.w3wit2 self.st.w3d1 self.st.w3dead self.st.w3full
-      self.st.w3fullray self.st.w3over self.st.w3overray self.st.w3states
-      self.st.w3ray self.st.w3r self.red self.out self.hd self.tl self.tst
-      self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
-      self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean a1
-      self.pos self.code self.split_depth self.replay_len self.replay
-      self.collect_on self.collected self.gw self.scr self.nh self.nt 0#i32
+    search.Search.leaf_loop1 self.c self.allowed self.occ self.cinf self.cobl
+      self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs
+      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup
+      self.st.ntest self.st.nodes i self.st.cand self.st.surv self.st.bfs_over
+      self.st.giveup self.st.taudec self.st.tauob self.st.tauleaf
+      self.st.w3calls self.st.w3wit self.st.w3wit2 self.st.w3d1 self.st.w3dead
+      self.st.w3full self.st.w3fullray self.st.w3over self.st.w3overray
+      self.st.w3states self.st.w3ray self.st.w3r self.red self.out self.hd
+      self.tl self.tst self.zr4 self.rayidx self.tk self.crs self.cmn 
+      self.cmx self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
+      self.occ_clean a1 self.pos self.code self.split_depth self.replay_len
+      self.replay self.collect_on self.collected self.gw self.scr self.nh
+      self.nt 0#i32
   let i2 ← cfg.ORG
   let a3 ← Array.update self.pos 0#usize i2
   let a4 ←
-    search.Search.leaf_loop2 self.c self.allowed self.occ self.cinf self.pb
-      self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
-      self.pend self.npend self.ws self.nwit self.tour_giveup self.st.ntest
-      self.st.nodes i self.st.cand self.st.surv self.st.bfs_over self.st.giveup
-      self.st.taudec self.st.tauob self.st.tauleaf self.st.w3calls
-      self.st.w3wit self.st.w3wit2 self.st.w3d1 self.st.w3dead self.st.w3full
-      self.st.w3fullray self.st.w3over self.st.w3overray self.st.w3states
-      self.st.w3ray self.st.w3r self.red self.out self.hd self.tl self.tst
-      self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
-      self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean a2 a3
-      self.code self.split_depth self.replay_len self.replay self.collect_on
-      self.collected self.gw self.scr self.nh 1#i32
+    search.Search.leaf_loop2 self.c self.allowed self.occ self.cinf self.cobl
+      self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs
+      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup
+      self.st.ntest self.st.nodes i self.st.cand self.st.surv self.st.bfs_over
+      self.st.giveup self.st.taudec self.st.tauob self.st.tauleaf
+      self.st.w3calls self.st.w3wit self.st.w3wit2 self.st.w3d1 self.st.w3dead
+      self.st.w3full self.st.w3fullray self.st.w3over self.st.w3overray
+      self.st.w3states self.st.w3ray self.st.w3r self.red self.out self.hd
+      self.tl self.tst self.zr4 self.rayidx self.tk self.crs self.cmn 
+      self.cmx self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
+      self.occ_clean a2 a3 self.code self.split_depth self.replay_len
+      self.replay self.collect_on self.collected self.gw self.scr self.nh 1#i32
   let a5 ←
-    search.Search.leaf_loop3 self.c self.allowed self.occ self.cinf self.pb
-      self.lb self.nh self.nt self.cnt self.fa self.la self.obs self.nobs
-      self.pend self.npend self.ws self.nwit self.tour_giveup self.st.ntest
-      self.st.nodes i self.st.cand self.st.surv self.st.bfs_over self.st.giveup
-      self.st.taudec self.st.tauob self.st.tauleaf self.st.w3calls
-      self.st.w3wit self.st.w3wit2 self.st.w3d1 self.st.w3dead self.st.w3full
-      self.st.w3fullray self.st.w3over self.st.w3overray self.st.w3states
-      self.st.w3ray self.st.w3r self.red self.out self.hd self.tl self.tst
-      self.zr4 self.rayidx self.tk self.crs self.cmn self.cmx self.cdef
-      self.nlo self.nhi self.badl self.runm self.aot_l self.occ_clean a2 a4
-      self.code self.split_depth self.replay_len self.replay self.collect_on
-      self.collected self.gw self.scr self.nh self.nt 0#i32
+    search.Search.leaf_loop3 self.c self.allowed self.occ self.cinf self.cobl
+      self.pb self.lb self.nh self.nt self.cnt self.fa self.la self.obs
+      self.nobs self.pend self.npend self.ws self.nwit self.tour_giveup
+      self.st.ntest self.st.nodes i self.st.cand self.st.surv self.st.bfs_over
+      self.st.giveup self.st.taudec self.st.tauob self.st.tauleaf
+      self.st.w3calls self.st.w3wit self.st.w3wit2 self.st.w3d1 self.st.w3dead
+      self.st.w3full self.st.w3fullray self.st.w3over self.st.w3overray
+      self.st.w3states self.st.w3ray self.st.w3r self.red self.out self.hd
+      self.tl self.tst self.zr4 self.rayidx self.tk self.crs self.cmn 
+      self.cmx self.cdef self.nlo self.nhi self.badl self.runm self.aot_l
+      self.occ_clean a2 a4 self.code self.split_depth self.replay_len
+      self.replay self.collect_on self.collected self.gw self.scr self.nh
+      self.nt 0#i32
   let i3 ← lift (IScalar.hcast .Usize self.c.n)
   let a6 ← Array.update a5 i3 i2
   let b ←
@@ -21863,6 +24245,253 @@ def search.Search.leaf
     then
       let b1 ←
         search.Search.cyc_ok
+          { self with st := { self.st with closed := i }, dirs := a2, pos := a6
+          }
+      if b1
+      then
+        let b2 ←
+          search.Search.lib_leaf_ok
+            {
+              self
+                with
+                st := { self.st with closed := i }, dirs := a2, pos := a6
+            }
+        if b2
+        then
+          if self.c.tau != 0#i32
+          then
+            if self.c.tauleaf
+            then
+              let b3 ←
+                search.Search.tau_leaf_cut
+                  {
+                    self
+                      with
+                      st := { self.st with closed := i }, dirs := a2, pos := a6
+                  }
+              if b3
+              then
+                let i4 ← self.st.tauleaf + 1#u64
+                ok
+                  {
+                    self
+                      with
+                      st := { self.st with closed := i, tauleaf := i4 },
+                      dirs := a2,
+                      pos := a6
+                  }
+              else
+                let i4 ← self.st.cand + 1#u64
+                if self.c.reduce
+                then
+                  let v := Array.repeat 56#usize 0#i32
+                  let i5 ← 32#i32 - 3#i32
+                  let shift ← i5 * 4096#i32
+                  let v1 ←
+                    search.Search.leaf_loop4 self.c.n a6 v shift 0#usize
+                  let s ← lift (Array.to_slice v1)
+                  let i6 ← lift (IScalar.hcast .Usize self.c.n)
+                  let (r, r1) ←
+                    reducer.Reducer.reducible self.red s i6 self.c.bfs_limit
+                  if r = 1#i32
+                  then
+                    ok
+                      {
+                        self
+                          with
+                          st := { self.st with closed := i, cand := i4 },
+                          red := r1,
+                          dirs := a2,
+                          pos := a6
+                      }
+                  else
+                    let i7 ←
+                      if r = (-1)#i32
+                      then self.st.bfs_over + 1#u64
+                      else ok self.st.bfs_over
+                    let i8 ← self.st.surv + 1#u64
+                    let i9 ← lift (IScalar.hcast .Usize self.c.n)
+                    let w := alloc.vec.Vec.with_capacity Std.U8 i9
+                    let w1 ← search.Search.leaf_loop5 self.c.n a2 w 0#usize
+                    let v2 ← alloc.vec.Vec.push self.out w1
+                    ok
+                      {
+                        self
+                          with
+                          st :=
+                            {
+                              self.st
+                                with
+                                closed := i,
+                                cand := i4,
+                                surv := i8,
+                                bfs_over := i7
+                            },
+                          red := r1,
+                          out := v2,
+                          dirs := a2,
+                          pos := a6
+                      }
+                else
+                  let i5 ← self.st.surv + 1#u64
+                  let i6 ← lift (IScalar.hcast .Usize self.c.n)
+                  let w := alloc.vec.Vec.with_capacity Std.U8 i6
+                  let w1 ← search.Search.leaf_loop6 self.c.n a2 w 0#usize
+                  let v ← alloc.vec.Vec.push self.out w1
+                  ok
+                    {
+                      self
+                        with
+                        st :=
+                          { self.st with closed := i, cand := i4, surv := i5 },
+                        out := v,
+                        dirs := a2,
+                        pos := a6
+                    }
+            else
+              let i4 ← self.st.cand + 1#u64
+              if self.c.reduce
+              then
+                let v := Array.repeat 56#usize 0#i32
+                let i5 ← 32#i32 - 3#i32
+                let shift ← i5 * 4096#i32
+                let v1 ← search.Search.leaf_loop7 self.c.n a6 v shift 0#usize
+                let s ← lift (Array.to_slice v1)
+                let i6 ← lift (IScalar.hcast .Usize self.c.n)
+                let (r, r1) ←
+                  reducer.Reducer.reducible self.red s i6 self.c.bfs_limit
+                if r = 1#i32
+                then
+                  ok
+                    {
+                      self
+                        with
+                        st := { self.st with closed := i, cand := i4 },
+                        red := r1,
+                        dirs := a2,
+                        pos := a6
+                    }
+                else
+                  let i7 ←
+                    if r = (-1)#i32
+                    then self.st.bfs_over + 1#u64
+                    else ok self.st.bfs_over
+                  let i8 ← self.st.surv + 1#u64
+                  let i9 ← lift (IScalar.hcast .Usize self.c.n)
+                  let w := alloc.vec.Vec.with_capacity Std.U8 i9
+                  let w1 ← search.Search.leaf_loop8 self.c.n a2 w 0#usize
+                  let v2 ← alloc.vec.Vec.push self.out w1
+                  ok
+                    {
+                      self
+                        with
+                        st :=
+                          {
+                            self.st
+                              with
+                              closed := i,
+                              cand := i4,
+                              surv := i8,
+                              bfs_over := i7
+                          },
+                        red := r1,
+                        out := v2,
+                        dirs := a2,
+                        pos := a6
+                    }
+              else
+                let i5 ← self.st.surv + 1#u64
+                let i6 ← lift (IScalar.hcast .Usize self.c.n)
+                let w := alloc.vec.Vec.with_capacity Std.U8 i6
+                let w1 ← search.Search.leaf_loop9 self.c.n a2 w 0#usize
+                let v ← alloc.vec.Vec.push self.out w1
+                ok
+                  {
+                    self
+                      with
+                      st :=
+                        { self.st with closed := i, cand := i4, surv := i5 },
+                      out := v,
+                      dirs := a2,
+                      pos := a6
+                  }
+          else
+            let i4 ← self.st.cand + 1#u64
+            if self.c.reduce
+            then
+              let v := Array.repeat 56#usize 0#i32
+              let i5 ← 32#i32 - 3#i32
+              let shift ← i5 * 4096#i32
+              let v1 ← search.Search.leaf_loop10 self.c.n a6 v shift 0#usize
+              let s ← lift (Array.to_slice v1)
+              let i6 ← lift (IScalar.hcast .Usize self.c.n)
+              let (r, r1) ←
+                reducer.Reducer.reducible self.red s i6 self.c.bfs_limit
+              if r = 1#i32
+              then
+                ok
+                  {
+                    self
+                      with
+                      st := { self.st with closed := i, cand := i4 },
+                      red := r1,
+                      dirs := a2,
+                      pos := a6
+                  }
+              else
+                let i7 ←
+                  if r = (-1)#i32
+                  then self.st.bfs_over + 1#u64
+                  else ok self.st.bfs_over
+                let i8 ← self.st.surv + 1#u64
+                let i9 ← lift (IScalar.hcast .Usize self.c.n)
+                let w := alloc.vec.Vec.with_capacity Std.U8 i9
+                let w1 ← search.Search.leaf_loop11 self.c.n a2 w 0#usize
+                let v2 ← alloc.vec.Vec.push self.out w1
+                ok
+                  {
+                    self
+                      with
+                      st :=
+                        {
+                          self.st
+                            with
+                            closed := i, cand := i4, surv := i8, bfs_over := i7
+                        },
+                      red := r1,
+                      out := v2,
+                      dirs := a2,
+                      pos := a6
+                  }
+            else
+              let i5 ← self.st.surv + 1#u64
+              let i6 ← lift (IScalar.hcast .Usize self.c.n)
+              let w := alloc.vec.Vec.with_capacity Std.U8 i6
+              let w1 ← search.Search.leaf_loop12 self.c.n a2 w 0#usize
+              let v ← alloc.vec.Vec.push self.out w1
+              ok
+                {
+                  self
+                    with
+                    st := { self.st with closed := i, cand := i4, surv := i5 },
+                    out := v,
+                    dirs := a2,
+                    pos := a6
+                }
+        else
+          ok
+            {
+              self
+                with
+                st := { self.st with closed := i }, dirs := a2, pos := a6
+            }
+      else
+        ok
+          { self with st := { self.st with closed := i }, dirs := a2, pos := a6
+          }
+    else
+      let b1 ←
+        search.Search.lib_leaf_ok
           { self with st := { self.st with closed := i }, dirs := a2, pos := a6
           }
       if b1
@@ -21896,7 +24525,8 @@ def search.Search.leaf
                 let v := Array.repeat 56#usize 0#i32
                 let i5 ← 32#i32 - 3#i32
                 let shift ← i5 * 4096#i32
-                let v1 ← search.Search.leaf_loop4 self.c.n a6 v shift 0#usize
+                let v1 ←
+                  search.Search.leaf_loop13 self.c.n a6 v shift 0#usize
                 let s ← lift (Array.to_slice v1)
                 let i6 ← lift (IScalar.hcast .Usize self.c.n)
                 let (r, r1) ←
@@ -21920,7 +24550,7 @@ def search.Search.leaf
                   let i8 ← self.st.surv + 1#u64
                   let i9 ← lift (IScalar.hcast .Usize self.c.n)
                   let w := alloc.vec.Vec.with_capacity Std.U8 i9
-                  let w1 ← search.Search.leaf_loop5 self.c.n a2 w 0#usize
+                  let w1 ← search.Search.leaf_loop14 self.c.n a2 w 0#usize
                   let v2 ← alloc.vec.Vec.push self.out w1
                   ok
                     {
@@ -21944,7 +24574,7 @@ def search.Search.leaf
                 let i5 ← self.st.surv + 1#u64
                 let i6 ← lift (IScalar.hcast .Usize self.c.n)
                 let w := alloc.vec.Vec.with_capacity Std.U8 i6
-                let w1 ← search.Search.leaf_loop6 self.c.n a2 w 0#usize
+                let w1 ← search.Search.leaf_loop15 self.c.n a2 w 0#usize
                 let v ← alloc.vec.Vec.push self.out w1
                 ok
                   {
@@ -21963,7 +24593,7 @@ def search.Search.leaf
               let v := Array.repeat 56#usize 0#i32
               let i5 ← 32#i32 - 3#i32
               let shift ← i5 * 4096#i32
-              let v1 ← search.Search.leaf_loop7 self.c.n a6 v shift 0#usize
+              let v1 ← search.Search.leaf_loop16 self.c.n a6 v shift 0#usize
               let s ← lift (Array.to_slice v1)
               let i6 ← lift (IScalar.hcast .Usize self.c.n)
               let (r, r1) ←
@@ -21987,7 +24617,7 @@ def search.Search.leaf
                 let i8 ← self.st.surv + 1#u64
                 let i9 ← lift (IScalar.hcast .Usize self.c.n)
                 let w := alloc.vec.Vec.with_capacity Std.U8 i9
-                let w1 ← search.Search.leaf_loop8 self.c.n a2 w 0#usize
+                let w1 ← search.Search.leaf_loop17 self.c.n a2 w 0#usize
                 let v2 ← alloc.vec.Vec.push self.out w1
                 ok
                   {
@@ -22008,7 +24638,7 @@ def search.Search.leaf
               let i5 ← self.st.surv + 1#u64
               let i6 ← lift (IScalar.hcast .Usize self.c.n)
               let w := alloc.vec.Vec.with_capacity Std.U8 i6
-              let w1 ← search.Search.leaf_loop9 self.c.n a2 w 0#usize
+              let w1 ← search.Search.leaf_loop18 self.c.n a2 w 0#usize
               let v ← alloc.vec.Vec.push self.out w1
               ok
                 {
@@ -22026,7 +24656,7 @@ def search.Search.leaf
             let v := Array.repeat 56#usize 0#i32
             let i5 ← 32#i32 - 3#i32
             let shift ← i5 * 4096#i32
-            let v1 ← search.Search.leaf_loop10 self.c.n a6 v shift 0#usize
+            let v1 ← search.Search.leaf_loop19 self.c.n a6 v shift 0#usize
             let s ← lift (Array.to_slice v1)
             let i6 ← lift (IScalar.hcast .Usize self.c.n)
             let (r, r1) ←
@@ -22050,7 +24680,7 @@ def search.Search.leaf
               let i8 ← self.st.surv + 1#u64
               let i9 ← lift (IScalar.hcast .Usize self.c.n)
               let w := alloc.vec.Vec.with_capacity Std.U8 i9
-              let w1 ← search.Search.leaf_loop11 self.c.n a2 w 0#usize
+              let w1 ← search.Search.leaf_loop20 self.c.n a2 w 0#usize
               let v2 ← alloc.vec.Vec.push self.out w1
               ok
                 {
@@ -22071,7 +24701,7 @@ def search.Search.leaf
             let i5 ← self.st.surv + 1#u64
             let i6 ← lift (IScalar.hcast .Usize self.c.n)
             let w := alloc.vec.Vec.with_capacity Std.U8 i6
-            let w1 ← search.Search.leaf_loop12 self.c.n a2 w 0#usize
+            let w1 ← search.Search.leaf_loop21 self.c.n a2 w 0#usize
             let v ← alloc.vec.Vec.push self.out w1
             ok
               {
@@ -22086,223 +24716,11 @@ def search.Search.leaf
         ok
           { self with st := { self.st with closed := i }, dirs := a2, pos := a6
           }
-    else
-      if self.c.tau != 0#i32
-      then
-        if self.c.tauleaf
-        then
-          let b1 ←
-            search.Search.tau_leaf_cut
-              {
-                self
-                  with
-                  st := { self.st with closed := i }, dirs := a2, pos := a6
-              }
-          if b1
-          then
-            let i4 ← self.st.tauleaf + 1#u64
-            ok
-              {
-                self
-                  with
-                  st := { self.st with closed := i, tauleaf := i4 },
-                  dirs := a2,
-                  pos := a6
-              }
-          else
-            let i4 ← self.st.cand + 1#u64
-            if self.c.reduce
-            then
-              let v := Array.repeat 56#usize 0#i32
-              let i5 ← 32#i32 - 3#i32
-              let shift ← i5 * 4096#i32
-              let v1 ← search.Search.leaf_loop13 self.c.n a6 v shift 0#usize
-              let s ← lift (Array.to_slice v1)
-              let i6 ← lift (IScalar.hcast .Usize self.c.n)
-              let (r, r1) ←
-                reducer.Reducer.reducible self.red s i6 self.c.bfs_limit
-              if r = 1#i32
-              then
-                ok
-                  {
-                    self
-                      with
-                      st := { self.st with closed := i, cand := i4 },
-                      red := r1,
-                      dirs := a2,
-                      pos := a6
-                  }
-              else
-                let i7 ←
-                  if r = (-1)#i32
-                  then self.st.bfs_over + 1#u64
-                  else ok self.st.bfs_over
-                let i8 ← self.st.surv + 1#u64
-                let i9 ← lift (IScalar.hcast .Usize self.c.n)
-                let w := alloc.vec.Vec.with_capacity Std.U8 i9
-                let w1 ← search.Search.leaf_loop14 self.c.n a2 w 0#usize
-                let v2 ← alloc.vec.Vec.push self.out w1
-                ok
-                  {
-                    self
-                      with
-                      st :=
-                        {
-                          self.st
-                            with
-                            closed := i, cand := i4, surv := i8, bfs_over := i7
-                        },
-                      red := r1,
-                      out := v2,
-                      dirs := a2,
-                      pos := a6
-                  }
-            else
-              let i5 ← self.st.surv + 1#u64
-              let i6 ← lift (IScalar.hcast .Usize self.c.n)
-              let w := alloc.vec.Vec.with_capacity Std.U8 i6
-              let w1 ← search.Search.leaf_loop15 self.c.n a2 w 0#usize
-              let v ← alloc.vec.Vec.push self.out w1
-              ok
-                {
-                  self
-                    with
-                    st := { self.st with closed := i, cand := i4, surv := i5 },
-                    out := v,
-                    dirs := a2,
-                    pos := a6
-                }
-        else
-          let i4 ← self.st.cand + 1#u64
-          if self.c.reduce
-          then
-            let v := Array.repeat 56#usize 0#i32
-            let i5 ← 32#i32 - 3#i32
-            let shift ← i5 * 4096#i32
-            let v1 ← search.Search.leaf_loop16 self.c.n a6 v shift 0#usize
-            let s ← lift (Array.to_slice v1)
-            let i6 ← lift (IScalar.hcast .Usize self.c.n)
-            let (r, r1) ←
-              reducer.Reducer.reducible self.red s i6 self.c.bfs_limit
-            if r = 1#i32
-            then
-              ok
-                {
-                  self
-                    with
-                    st := { self.st with closed := i, cand := i4 },
-                    red := r1,
-                    dirs := a2,
-                    pos := a6
-                }
-            else
-              let i7 ←
-                if r = (-1)#i32
-                then self.st.bfs_over + 1#u64
-                else ok self.st.bfs_over
-              let i8 ← self.st.surv + 1#u64
-              let i9 ← lift (IScalar.hcast .Usize self.c.n)
-              let w := alloc.vec.Vec.with_capacity Std.U8 i9
-              let w1 ← search.Search.leaf_loop17 self.c.n a2 w 0#usize
-              let v2 ← alloc.vec.Vec.push self.out w1
-              ok
-                {
-                  self
-                    with
-                    st :=
-                      {
-                        self.st
-                          with
-                          closed := i, cand := i4, surv := i8, bfs_over := i7
-                      },
-                    red := r1,
-                    out := v2,
-                    dirs := a2,
-                    pos := a6
-                }
-          else
-            let i5 ← self.st.surv + 1#u64
-            let i6 ← lift (IScalar.hcast .Usize self.c.n)
-            let w := alloc.vec.Vec.with_capacity Std.U8 i6
-            let w1 ← search.Search.leaf_loop18 self.c.n a2 w 0#usize
-            let v ← alloc.vec.Vec.push self.out w1
-            ok
-              {
-                self
-                  with
-                  st := { self.st with closed := i, cand := i4, surv := i5 },
-                  out := v,
-                  dirs := a2,
-                  pos := a6
-              }
-      else
-        let i4 ← self.st.cand + 1#u64
-        if self.c.reduce
-        then
-          let v := Array.repeat 56#usize 0#i32
-          let i5 ← 32#i32 - 3#i32
-          let shift ← i5 * 4096#i32
-          let v1 ← search.Search.leaf_loop19 self.c.n a6 v shift 0#usize
-          let s ← lift (Array.to_slice v1)
-          let i6 ← lift (IScalar.hcast .Usize self.c.n)
-          let (r, r1) ←
-            reducer.Reducer.reducible self.red s i6 self.c.bfs_limit
-          if r = 1#i32
-          then
-            ok
-              {
-                self
-                  with
-                  st := { self.st with closed := i, cand := i4 },
-                  red := r1,
-                  dirs := a2,
-                  pos := a6
-              }
-          else
-            let i7 ←
-              if r = (-1)#i32
-              then self.st.bfs_over + 1#u64
-              else ok self.st.bfs_over
-            let i8 ← self.st.surv + 1#u64
-            let i9 ← lift (IScalar.hcast .Usize self.c.n)
-            let w := alloc.vec.Vec.with_capacity Std.U8 i9
-            let w1 ← search.Search.leaf_loop20 self.c.n a2 w 0#usize
-            let v2 ← alloc.vec.Vec.push self.out w1
-            ok
-              {
-                self
-                  with
-                  st :=
-                    {
-                      self.st
-                        with
-                        closed := i, cand := i4, surv := i8, bfs_over := i7
-                    },
-                  red := r1,
-                  out := v2,
-                  dirs := a2,
-                  pos := a6
-              }
-        else
-          let i5 ← self.st.surv + 1#u64
-          let i6 ← lift (IScalar.hcast .Usize self.c.n)
-          let w := alloc.vec.Vec.with_capacity Std.U8 i6
-          let w1 ← search.Search.leaf_loop21 self.c.n a2 w 0#usize
-          let v ← alloc.vec.Vec.push self.out w1
-          ok
-            {
-              self
-                with
-                st := { self.st with closed := i, cand := i4, surv := i5 },
-                out := v,
-                dirs := a2,
-                pos := a6
-            }
   else
     ok { self with st := { self.st with closed := i }, dirs := a2, pos := a6 }
 
 /-- [u2rs::search::{u2rs::search::Search}::closing]: loop body 0:
-    Source: 'src/search.rs', lines 1938:8-1943:9 -/
+    Source: 'src/search.rs', lines 2111:8-2116:9 -/
 @[rust_loop_body]
 def search.Search.closing_loop.body
   (hp : Std.I32) (tp : Std.I32) (c : Std.I32) (d : Std.I32) :
@@ -22321,7 +24739,7 @@ def search.Search.closing_loop.body
   else ok (done c)
 
 /-- [u2rs::search::{u2rs::search::Search}::closing]: loop 0:
-    Source: 'src/search.rs', lines 1938:8-1943:9 -/
+    Source: 'src/search.rs', lines 2111:8-2116:9 -/
 @[rust_loop]
 def search.Search.closing_loop
   (hp : Std.I32) (tp : Std.I32) (c : Std.I32) (d : Std.I32) :
@@ -22332,7 +24750,7 @@ def search.Search.closing_loop
     (c, d)
 
 /-- [u2rs::search::{u2rs::search::Search}::closing]:
-    Source: 'src/search.rs', lines 1930:4-1966:5 -/
+    Source: 'src/search.rs', lines 2103:4-2139:5 -/
 def search.Search.closing (self : search.Search) : Result search.Search := do
   let hp ← search.Search.pp self self.nh
   let i ← -. self.nt
@@ -22694,7 +25112,7 @@ def search.Search.closing (self : search.Search) : Result search.Search := do
             else ok self1
 
 /-- [u2rs::search::{u2rs::search::Search}::child_count_ok]:
-    Source: 'src/search.rs', lines 2024:4-2045:5 -/
+    Source: 'src/search.rs', lines 2197:4-2218:5 -/
 def search.Search.child_count_ok
   (self : search.Search) (d : Std.I32) (r : Std.I32) : Result Bool := do
   let a ← d >>> 1#i32
@@ -22733,7 +25151,7 @@ def search.Search.child_count_ok
        else ok ok1
 
 /-- [u2rs::search::{u2rs::search::Search}::step_from]:
-    Source: 'src/search.rs', lines 2121:4-2123:5 -/
+    Source: 'src/search.rs', lines 2294:4-2296:5 -/
 def search.Search.step_from
   (self : search.Search) (side : Std.I32) : Result Std.I32 := do
   if side = 1#i32
@@ -22742,7 +25160,7 @@ def search.Search.step_from
   else search.Search.pp self self.nh
 
 /-- [u2rs::search::{u2rs::search::Search}::step_start_ok]:
-    Source: 'src/search.rs', lines 2109:4-2118:5 -/
+    Source: 'src/search.rs', lines 2282:4-2291:5 -/
 def search.Search.step_start_ok
   (self : search.Search) (side : Std.I32) (d : Std.I32) : Result Bool := do
   let (self1, ok1) ←
@@ -22779,7 +25197,7 @@ def search.Search.step_start_ok
   else ok ok1
 
 /-- [u2rs::search::{u2rs::search::Search}::child_geom_ok]:
-    Source: 'src/search.rs', lines 2006:4-2021:5 -/
+    Source: 'src/search.rs', lines 2179:4-2194:5 -/
 def search.Search.child_geom_ok
   (self : search.Search) (side : Std.I32) (d : Std.I32) (r : Std.I32) :
   Result Bool
@@ -22815,7 +25233,7 @@ def search.Search.child_geom_ok
   else ok false
 
 /-- [u2rs::search::{u2rs::search::Search}::child_ok]:
-    Source: 'src/search.rs', lines 1986:4-2003:5 -/
+    Source: 'src/search.rs', lines 2159:4-2176:5 -/
 def search.Search.child_ok
   (self : search.Search) (side : Std.I32) (d : Std.I32) (r : Std.I32) :
   Result Bool
@@ -22865,7 +25283,7 @@ def search.Search.child_ok
   else ok ok1
 
 /-- [u2rs::search::{u2rs::search::Search}::count_children]: loop body 0:
-    Source: 'src/search.rs', lines 1974:8-1979:9 -/
+    Source: 'src/search.rs', lines 2147:8-2152:9 -/
 @[rust_loop_body]
 def search.Search.count_children_loop.body
   (self : search.Search) (side : Std.I32) (r : Std.I32) (c : Std.I32)
@@ -22883,7 +25301,7 @@ def search.Search.count_children_loop.body
   else ok (done c)
 
 /-- [u2rs::search::{u2rs::search::Search}::count_children]: loop 0:
-    Source: 'src/search.rs', lines 1974:8-1979:9 -/
+    Source: 'src/search.rs', lines 2147:8-2152:9 -/
 @[rust_loop]
 def search.Search.count_children_loop
   (self : search.Search) (side : Std.I32) (r : Std.I32) (c : Std.I32)
@@ -22895,14 +25313,14 @@ def search.Search.count_children_loop
     (c, d)
 
 /-- [u2rs::search::{u2rs::search::Search}::count_children]:
-    Source: 'src/search.rs', lines 1971:4-1981:5 -/
+    Source: 'src/search.rs', lines 2144:4-2154:5 -/
 @[reducible]
 def search.Search.count_children
   (self : search.Search) (side : Std.I32) (r : Std.I32) : Result Std.I32 := do
   search.Search.count_children_loop self side r 0#i32 0#i32
 
 /-- [u2rs::search::{u2rs::search::Search}::step_geom_ok]:
-    Source: 'src/search.rs', lines 2091:4-2106:5 -/
+    Source: 'src/search.rs', lines 2264:4-2279:5 -/
 def search.Search.step_geom_ok
   (self : search.Search) (side : Std.I32) (d : Std.I32) (t : Std.I32)
   (r : Std.I32) :
@@ -22940,7 +25358,7 @@ def search.Search.step_geom_ok
   else ok ok2
 
 /-- [u2rs::search::{u2rs::search::Search}::step_nf_ok]:
-    Source: 'src/search.rs', lines 2065:4-2087:5 -/
+    Source: 'src/search.rs', lines 2238:4-2260:5 -/
 def search.Search.step_nf_ok
   (self : search.Search) (side : Std.I32) (d : Std.I32) (t : Std.I32) :
   Result Bool
@@ -22993,7 +25411,7 @@ def search.Search.step_nf_ok
   else ok ok1
 
 /-- [u2rs::search::{u2rs::search::Search}::step_prune]:
-    Source: 'src/search.rs', lines 2050:4-2062:5 -/
+    Source: 'src/search.rs', lines 2223:4-2235:5 -/
 def search.Search.step_prune
   (self : search.Search) (side : Std.I32) (d : Std.I32) (t : Std.I32)
   (r : Std.I32) :
@@ -23012,7 +25430,7 @@ def search.Search.step_prune
   else ok ok3
 
 /-- [u2rs::search::{u2rs::search::Search}::step_prime_in]:
-    Source: 'src/search.rs', lines 2127:4-2147:5 -/
+    Source: 'src/search.rs', lines 2300:4-2320:5 -/
 def search.Search.step_prime_in
   (self : search.Search) (side : Std.I32) (d : Std.I32) (au : Std.Usize)
   («from» : Std.I32) (r : Std.I32) :
@@ -23065,7 +25483,7 @@ def search.Search.step_prime_in
        }, self)
 
 /-- [u2rs::search::{u2rs::search::Search}::step_prime_out]:
-    Source: 'src/search.rs', lines 2150:4-2157:5 -/
+    Source: 'src/search.rs', lines 2323:4-2330:5 -/
 def search.Search.step_prime_out
   (self : search.Search) (side : Std.I32) (au : Std.Usize)
   (sv : search.PrimeSave) :
@@ -23087,7 +25505,7 @@ def search.Search.step_prime_out
   else ok self1
 
 /-- [u2rs::search::{u2rs::search::Search}::step_push]:
-    Source: 'src/search.rs', lines 2162:4-2194:5 -/
+    Source: 'src/search.rs', lines 2335:4-2367:5 -/
 def search.Search.step_push
   (self : search.Search) (side : Std.I32) (d : Std.I32) (t : Std.I32)
   (nx : Std.I32) (au : Std.Usize) :
@@ -23437,7 +25855,7 @@ def search.Search.step_push
         })
 
 /-- [u2rs::search::{u2rs::search::Search}::step_pop]: loop body 0:
-    Source: 'src/search.rs', lines 2199:8-2203:9 -/
+    Source: 'src/search.rs', lines 2372:8-2376:9 -/
 @[rust_loop_body]
 def search.Search.step_pop_loop.body
   (sv : search.StepSave) (self : search.Search) (b : Std.Usize) :
@@ -23455,7 +25873,7 @@ def search.Search.step_pop_loop.body
   else ok (done (self, sv))
 
 /-- [u2rs::search::{u2rs::search::Search}::step_pop]: loop 0:
-    Source: 'src/search.rs', lines 2199:8-2203:9 -/
+    Source: 'src/search.rs', lines 2372:8-2376:9 -/
 @[rust_loop]
 def search.Search.step_pop_loop
   (self : search.Search) (sv : search.StepSave) (b : Std.Usize) :
@@ -23466,7 +25884,7 @@ def search.Search.step_pop_loop
     (self, b)
 
 /-- [u2rs::search::{u2rs::search::Search}::step_pop]:
-    Source: 'src/search.rs', lines 2197:4-2220:5 -/
+    Source: 'src/search.rs', lines 2370:4-2393:5 -/
 def search.Search.step_pop
   (self : search.Search) (side : Std.I32) (au : Std.Usize) (nx : Std.I32)
   (sv : search.StepSave) (fchg : Bool) :
@@ -23540,7 +25958,7 @@ def search.Search.step_pop
       }
 
 /-- [u2rs::search::{u2rs::search::Search}::step_face]: loop body 0:
-    Source: 'src/search.rs', lines 2234:16-2237:17 -/
+    Source: 'src/search.rs', lines 2407:16-2410:17 -/
 @[rust_loop_body]
 def search.Search.step_face_loop0.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -23549,33 +25967,35 @@ def search.Search.step_face_loop0.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array (Array Std.U8 64#usize) 3#usize)
   (a14 : Array (Array Std.I32 3#usize) 2#usize) (a15 : Array Std.I32 3#usize)
-  (b20 : Bool) (a16 : Array Std.I32 57#usize) (a17 : Array Std.I32 58#usize)
-  (a18 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (a19 : Array Std.I32 3#usize) (b22 : Std.Usize) :
+  (b22 : Bool) (a16 : Array Std.I32 57#usize) (a17 : Array Std.I32 58#usize)
+  (a18 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (a19 : Array Std.I32 3#usize) (b24 : Std.Usize) :
   Result (ControlFlow ((Array Std.I32 3#usize) × Std.Usize) (Array Std.I32
     3#usize))
   := do
-  if b22 < 3#usize
+  if b24 < 3#usize
   then
-    let i25 ←
+    let i27 ←
       search.Search.owed
         {
           c :=
@@ -23612,35 +26032,40 @@ def search.Search.step_face_loop0.body
               walk_lo := i10,
               walk_hi := i11,
               gwlim := i12,
+              gwk := i13,
+              gwsel := i14,
               pre1 := b19,
-              w3inc := i13
+              w3inc := i15,
+              lib := b20,
+              selfc := b21
             },
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
-          nh := i14,
-          nt := i15,
+          nh := i16,
+          nt := i17,
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
-          nobs := i16,
-          pend := v4,
+          obs := v4,
+          nobs := i18,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
-          tour_giveup := i17,
+          tour_giveup := i19,
           st := s,
           red := r,
-          out := v6,
-          hd := i18,
-          tl := i19,
+          out := v7,
+          hd := i20,
+          tl := i21,
           tst := a7,
-          zr4 := i20,
-          rayidx := i21,
-          tk := i22,
+          zr4 := i22,
+          rayidx := i23,
+          tk := i24,
           crs := a8,
           cmn := a9,
           cmx := a10,
@@ -23650,25 +26075,25 @@ def search.Search.step_face_loop0.body
           badl := a13,
           runm := a14,
           aot_l := a15,
-          occ_clean := b20,
+          occ_clean := b22,
           dirs := a16,
           pos := a17,
           code := a18,
-          split_depth := i23,
-          replay_len := i24,
-          replay := v7,
-          collect_on := b21,
-          collected := v8,
+          split_depth := i25,
+          replay_len := i26,
+          replay := v8,
+          collect_on := b23,
+          collected := v9,
           gw := g,
           scr := s1
-        } b22
-    let a20 ← Array.update a19 b22 i25
-    let b23 ← b22 + 1#usize
-    ok (cont (a20, b23))
+        } b24
+    let a20 ← Array.update a19 b24 i27
+    let b25 ← b24 + 1#usize
+    ok (cont (a20, b25))
   else ok (done a19)
 
 /-- [u2rs::search::{u2rs::search::Search}::step_face]: loop 0:
-    Source: 'src/search.rs', lines 2234:16-2237:17 -/
+    Source: 'src/search.rs', lines 2407:16-2410:17 -/
 @[rust_loop]
 def search.Search.step_face_loop0
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -23677,39 +26102,41 @@ def search.Search.step_face_loop0
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (b22 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b24 : Std.Usize) :
   Result (Array Std.I32 3#usize)
   := do
   loop
-    (fun (a20, b23) => search.Search.step_face_loop0.body i i1 i2 i3 i4 i5 i6 b
+    (fun (a20, b25) => search.Search.step_face_loop0.body i i1 i2 i3 i4 i5 i6 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i23 i24 v7 b21 v8 g s1 a20 b23)
-    (a11, b22)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a12 a13 a14
+      a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 a20 b25)
+    (a11, b24)
 
 /-- [u2rs::search::{u2rs::search::Search}::step_face]: loop body 1:
-    Source: 'src/search.rs', lines 2234:16-2237:17 -/
+    Source: 'src/search.rs', lines 2407:16-2410:17 -/
 @[rust_loop_body]
 def search.Search.step_face_loop1.body
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -23718,33 +26145,35 @@ def search.Search.step_face_loop1.body
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array (Array Std.U8 64#usize) 3#usize)
   (a14 : Array (Array Std.I32 3#usize) 2#usize) (a15 : Array Std.I32 3#usize)
-  (b20 : Bool) (a16 : Array Std.I32 57#usize) (a17 : Array Std.I32 58#usize)
-  (a18 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (a19 : Array Std.I32 3#usize) (b22 : Std.Usize) :
+  (b22 : Bool) (a16 : Array Std.I32 57#usize) (a17 : Array Std.I32 58#usize)
+  (a18 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (a19 : Array Std.I32 3#usize) (b24 : Std.Usize) :
   Result (ControlFlow ((Array Std.I32 3#usize) × Std.Usize) (Array Std.I32
     3#usize))
   := do
-  if b22 < 3#usize
+  if b24 < 3#usize
   then
-    let i25 ←
+    let i27 ←
       search.Search.owed
         {
           c :=
@@ -23781,35 +26210,40 @@ def search.Search.step_face_loop1.body
               walk_lo := i10,
               walk_hi := i11,
               gwlim := i12,
+              gwk := i13,
+              gwsel := i14,
               pre1 := b19,
-              w3inc := i13
+              w3inc := i15,
+              lib := b20,
+              selfc := b21
             },
           allowed := v,
           occ := v1,
           cinf := v2,
+          cobl := v3,
           pb := a,
           lb := a1,
-          nh := i14,
-          nt := i15,
+          nh := i16,
+          nt := i17,
           cnt := a2,
           fa := a3,
           la := a4,
-          obs := v3,
-          nobs := i16,
-          pend := v4,
+          obs := v4,
+          nobs := i18,
+          pend := v5,
           npend := a5,
-          ws := v5,
+          ws := v6,
           nwit := a6,
-          tour_giveup := i17,
+          tour_giveup := i19,
           st := s,
           red := r,
-          out := v6,
-          hd := i18,
-          tl := i19,
+          out := v7,
+          hd := i20,
+          tl := i21,
           tst := a7,
-          zr4 := i20,
-          rayidx := i21,
-          tk := i22,
+          zr4 := i22,
+          rayidx := i23,
+          tk := i24,
           crs := a8,
           cmn := a9,
           cmx := a10,
@@ -23819,25 +26253,25 @@ def search.Search.step_face_loop1.body
           badl := a13,
           runm := a14,
           aot_l := a15,
-          occ_clean := b20,
+          occ_clean := b22,
           dirs := a16,
           pos := a17,
           code := a18,
-          split_depth := i23,
-          replay_len := i24,
-          replay := v7,
-          collect_on := b21,
-          collected := v8,
+          split_depth := i25,
+          replay_len := i26,
+          replay := v8,
+          collect_on := b23,
+          collected := v9,
           gw := g,
           scr := s1
-        } b22
-    let a20 ← Array.update a19 b22 i25
-    let b23 ← b22 + 1#usize
-    ok (cont (a20, b23))
+        } b24
+    let a20 ← Array.update a19 b24 i27
+    let b25 ← b24 + 1#usize
+    ok (cont (a20, b25))
   else ok (done a19)
 
 /-- [u2rs::search::{u2rs::search::Search}::step_face]: loop 1:
-    Source: 'src/search.rs', lines 2234:16-2237:17 -/
+    Source: 'src/search.rs', lines 2407:16-2410:17 -/
 @[rust_loop]
 def search.Search.step_face_loop1
   (i : Std.I32) (i1 : Std.I32) (i2 : Std.I32) (i3 : Std.Usize) (i4 : Std.Usize)
@@ -23846,39 +26280,41 @@ def search.Search.step_face_loop1
   (b9 : Bool) (b10 : Bool) (b11 : Bool) (b12 : Bool) (i7 : Std.I32)
   (i8 : Std.I32) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool)
   (i9 : Std.I32) (b17 : Bool) (b18 : Bool) (i10 : Std.I32) (i11 : Std.I32)
-  (i12 : Std.U64) (b19 : Bool) (i13 : Std.I32) (v : alloc.vec.Vec Std.U8)
+  (i12 : Std.U64) (i13 : Std.Usize) (i14 : Std.I32) (b19 : Bool)
+  (i15 : Std.I32) (b20 : Bool) (b21 : Bool) (v : alloc.vec.Vec Std.U8)
   (v1 : alloc.vec.Vec Std.U8) (v2 : alloc.vec.Vec Std.U8)
-  (a : Array Std.I32 122#usize) (a1 : Array Std.I32 122#usize) (i14 : Std.I32)
-  (i15 : Std.I32) (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
-  (a4 : Array Std.I32 3#usize) (v3 : alloc.vec.Vec search.Ob) (i16 : Std.Usize)
-  (v4 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a5 : Array Std.Usize 58#usize)
+  (v3 : alloc.vec.Vec Std.U16) (a : Array Std.I32 122#usize)
+  (a1 : Array Std.I32 122#usize) (i16 : Std.I32) (i17 : Std.I32)
+  (a2 : Array Std.I32 3#usize) (a3 : Array Std.I32 3#usize)
+  (a4 : Array Std.I32 3#usize) (v4 : alloc.vec.Vec search.Ob) (i18 : Std.Usize)
   (v5 : alloc.vec.Vec (Array Std.I32 224#usize))
-  (a6 : Array Std.Usize 58#usize) (i17 : Std.U64) (s : search.Stats)
-  (r : reducer.Reducer) (v6 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  (i18 : Std.I32) (i19 : Std.I32) (a7 : Array Std.I32 58#usize) (i20 : Std.I32)
-  (i21 : Std.I32) (i22 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
+  (a5 : Array Std.Usize 58#usize)
+  (v6 : alloc.vec.Vec (Array Std.I32 224#usize))
+  (a6 : Array Std.Usize 58#usize) (i19 : Std.U64) (s : search.Stats)
+  (r : reducer.Reducer) (v7 : alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  (i20 : Std.I32) (i21 : Std.I32) (a7 : Array Std.I32 58#usize) (i22 : Std.I32)
+  (i23 : Std.I32) (i24 : Std.I32) (a8 : Array (Array Std.I32 64#usize) 3#usize)
   (a9 : Array Std.I32 3#usize) (a10 : Array Std.I32 3#usize)
   (a11 : Array Std.I32 3#usize) (a12 : Array Std.I32 3#usize)
   (a13 : Array Std.I32 3#usize) (a14 : Array (Array Std.U8 64#usize) 3#usize)
   (a15 : Array (Array Std.I32 3#usize) 2#usize) (a16 : Array Std.I32 3#usize)
-  (b20 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
-  (a19 : Array Std.I32 57#usize) (i23 : Std.I32) (i24 : Std.I32)
-  (v7 : alloc.vec.Vec Std.I32) (b21 : Bool)
-  (v8 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
-  (b22 : Std.Usize) :
+  (b22 : Bool) (a17 : Array Std.I32 57#usize) (a18 : Array Std.I32 58#usize)
+  (a19 : Array Std.I32 57#usize) (i25 : Std.I32) (i26 : Std.I32)
+  (v8 : alloc.vec.Vec Std.I32) (b23 : Bool)
+  (v9 : alloc.vec.Vec (alloc.vec.Vec Std.I32)) (g : gw3.Gw) (s1 : search.Scr)
+  (b24 : Std.Usize) :
   Result (Array Std.I32 3#usize)
   := do
   loop
-    (fun (a20, b23) => search.Search.step_face_loop1.body i i1 i2 i3 i4 i5 i6 b
+    (fun (a20, b25) => search.Search.step_face_loop1.body i i1 i2 i3 i4 i5 i6 b
       b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 i7 i8 b13 b14 b15 b16 i9 b17 b18
-      i10 i11 i12 b19 i13 v v1 v2 a a1 i14 i15 a2 a3 a4 v3 i16 v4 a5 v5 a6 i17
-      s r v6 i18 i19 a7 i20 i21 i22 a8 a9 a10 a12 a13 a14 a15 a16 b20 a17 a18
-      a19 i23 i24 v7 b21 v8 g s1 a20 b23)
-    (a11, b22)
+      i10 i11 i12 i13 i14 b19 i15 b20 b21 v v1 v2 v3 a a1 i16 i17 a2 a3 a4 v4
+      i18 v5 a5 v6 a6 i19 s r v7 i20 i21 a7 i22 i23 i24 a8 a9 a10 a12 a13 a14
+      a15 a16 b22 a17 a18 a19 i25 i26 v8 b23 v9 g s1 a20 b25)
+    (a11, b24)
 
 /-- [u2rs::search::{u2rs::search::Search}::step_face]:
-    Source: 'src/search.rs', lines 2223:4-2244:5 -/
+    Source: 'src/search.rs', lines 2396:4-2417:5 -/
 def search.Search.step_face
   (self : search.Search) (side : Std.I32) (r : Std.I32) :
   Result ((Bool × Bool) × search.Search)
@@ -23907,8 +26343,9 @@ def search.Search.step_face
               self1.c.cycleaf self1.c.adapt self1.c.tau self1.c.tauz
               self1.c.tauax self1.c.ax1d self1.c.hkw self1.c.hkk
               self1.c.mstonly self1.c.walk self1.c.walk_lo self1.c.walk_hi
-              self1.c.gwlim self1.c.pre1 self1.c.w3inc self1.allowed 
-              self1.occ self1.cinf self1.pb self1.lb self1.nh self1.nt
+              self1.c.gwlim self1.c.gwk self1.c.gwsel self1.c.pre1
+              self1.c.w3inc self1.c.lib self1.c.selfc self1.allowed self1.occ
+              self1.cinf self1.cobl self1.pb self1.lb self1.nh self1.nt
               self1.cnt self1.fa self1.la self1.obs self1.nobs self1.pend
               self1.npend self1.ws self1.nwit self1.tour_giveup self1.st
               self1.red self1.out self1.hd self1.tl self1.tst self1.zr4
@@ -23954,14 +26391,15 @@ def search.Search.step_face
                 self1.c.cycleaf self1.c.adapt self1.c.tau self1.c.tauz
                 self1.c.tauax self1.c.ax1d self1.c.hkw self1.c.hkk
                 self1.c.mstonly self1.c.walk self1.c.walk_lo self1.c.walk_hi
-                self1.c.gwlim self1.c.pre1 self1.c.w3inc self1.allowed
-                self1.occ self1.cinf self1.pb self1.lb self1.nh self1.nt
-                self1.cnt self1.fa self1.la self1.obs self1.nobs self1.pend
-                self1.npend self1.ws self1.nwit self1.tour_giveup self1.st
-                self1.red self1.out self1.hd self1.tl self1.tst self1.zr4
-                self1.rayidx self1.tk self1.crs self1.cmn self1.cmx self1.cdef
-                self1.nlo self1.nhi self1.badl self1.runm self1.aot_l
-                self1.occ_clean self1.dirs self1.pos self1.code
+                self1.c.gwlim self1.c.gwk self1.c.gwsel self1.c.pre1
+                self1.c.w3inc self1.c.lib self1.c.selfc self1.allowed 
+                self1.occ self1.cinf self1.cobl self1.pb self1.lb self1.nh
+                self1.nt self1.cnt self1.fa self1.la self1.obs self1.nobs
+                self1.pend self1.npend self1.ws self1.nwit self1.tour_giveup
+                self1.st self1.red self1.out self1.hd self1.tl self1.tst
+                self1.zr4 self1.rayidx self1.tk self1.crs self1.cmn self1.cmx
+                self1.cdef self1.nlo self1.nhi self1.badl self1.runm
+                self1.aot_l self1.occ_clean self1.dirs self1.pos self1.code
                 self1.split_depth self1.replay_len self1.replay
                 self1.collect_on self1.collected self1.gw self1.scr 0#usize
             let i ← Array.index_usize a 0#usize
@@ -23979,7 +26417,7 @@ def search.Search.step_face
     else ok ((true, false), self)
 
 /-- [u2rs::search::{u2rs::search::Search}::step_w3inc]:
-    Source: 'src/search.rs', lines 2248:4-2270:5 -/
+    Source: 'src/search.rs', lines 2421:4-2443:5 -/
 def search.Search.step_w3inc
   (self : search.Search) (side : Std.I32) (d : Std.I32) (t : Std.I32)
   (nx : Std.I32) :
@@ -24063,7 +26501,7 @@ def search.Search.step_w3inc
   else ok (true, self)
 
 /-- [u2rs::search::{u2rs::search::Search}::step_tests]:
-    Source: 'src/search.rs', lines 2274:4-2287:5 -/
+    Source: 'src/search.rs', lines 2447:4-2460:5 -/
 def search.Search.step_tests
   (self : search.Search) (side : Std.I32) (d : Std.I32) (t : Std.I32)
   (r : Std.I32) (nx : Std.I32) (sv : search.StepSave) :
@@ -24113,7 +26551,7 @@ def search.Search.step_tests
   else ok ((ok3, fchg), self3)
 
 /-- [u2rs::search::{u2rs::search::Search}::collect_word]: loop body 0:
-    Source: 'src/search.rs', lines 2293:8-2296:9 -/
+    Source: 'src/search.rs', lines 2466:8-2469:9 -/
 @[rust_loop_body]
 def search.Search.collect_word_loop.body
   (self : search.Search) (t : Std.I32) (v : alloc.vec.Vec Std.I32)
@@ -24131,7 +26569,7 @@ def search.Search.collect_word_loop.body
   else ok (done (self, v))
 
 /-- [u2rs::search::{u2rs::search::Search}::collect_word]: loop 0:
-    Source: 'src/search.rs', lines 2293:8-2296:9 -/
+    Source: 'src/search.rs', lines 2466:8-2469:9 -/
 @[rust_loop]
 def search.Search.collect_word_loop
   (self : search.Search) (t : Std.I32) (v : alloc.vec.Vec Std.I32)
@@ -24143,7 +26581,7 @@ def search.Search.collect_word_loop
     (v, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::collect_word]:
-    Source: 'src/search.rs', lines 2290:4-2298:5 -/
+    Source: 'src/search.rs', lines 2463:4-2471:5 -/
 def search.Search.collect_word
   (self : search.Search) (t : Std.I32) : Result search.Search := do
   let i ← t + 1#i32
@@ -24156,7 +26594,7 @@ def search.Search.collect_word
 mutual
 
 /-- [u2rs::search::{u2rs::search::Search}::step_body]:
-    Source: 'src/search.rs', lines 2301:4-2326:5 -/
+    Source: 'src/search.rs', lines 2474:4-2499:5 -/
 def search.Search.step_body
   (self : search.Search) (side : Std.I32) (d : Std.I32) (t : Std.I32)
   (r : Std.I32) :
@@ -24204,7 +26642,7 @@ def search.Search.step_body
 partial_fixpoint
 
 /-- [u2rs::search::{u2rs::search::Search}::dfs]:
-    Source: 'src/search.rs', lines 2329:4-2346:5
+    Source: 'src/search.rs', lines 2502:4-2519:5
     Visibility: public -/
 def search.Search.dfs (self : search.Search) : Result search.Search := do
   let t ← self.nh + self.nt
@@ -24245,7 +26683,7 @@ def search.Search.dfs (self : search.Search) : Result search.Search := do
 partial_fixpoint
 
 /-- [u2rs::search::{u2rs::search::Search}::dfs_from]:
-    Source: 'src/search.rs', lines 2350:4-2357:5 -/
+    Source: 'src/search.rs', lines 2523:4-2530:5 -/
 def search.Search.dfs_from
   (self : search.Search) (side : Std.I32) (t : Std.I32) (r : Std.I32)
   (d : Std.I32) :
@@ -24273,7 +26711,7 @@ partial_fixpoint
 end
 
 /-- [u2rs::search::{u2rs::search::Search}::start]: loop body 0:
-    Source: 'src/search.rs', lines 2376:8-2388:9 -/
+    Source: 'src/search.rs', lines 2549:8-2561:9 -/
 @[rust_loop_body]
 def search.Search.start_loop.body
   (a : Array Std.I32 3#usize) (a1 : Array Std.I32 3#usize)
@@ -24312,7 +26750,7 @@ def search.Search.start_loop.body
   else ok (done (a, a1, a2, a3, a4, a5, a6, a7, a8, a9))
 
 /-- [u2rs::search::{u2rs::search::Search}::start]: loop 0:
-    Source: 'src/search.rs', lines 2376:8-2388:9 -/
+    Source: 'src/search.rs', lines 2549:8-2561:9 -/
 @[rust_loop]
 def search.Search.start_loop
   (a : Array Std.I32 3#usize) (a1 : Array Std.I32 3#usize)
@@ -24334,7 +26772,7 @@ def search.Search.start_loop
     (a, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
 
 /-- [u2rs::search::{u2rs::search::Search}::start]:
-    Source: 'src/search.rs', lines 2360:4-2396:5 -/
+    Source: 'src/search.rs', lines 2533:4-2569:5 -/
 def search.Search.start (self : search.Search) : Result search.Search := do
   let (v, b) ←
     if self.occ_clean
@@ -24403,7 +26841,7 @@ def search.Search.start (self : search.Search) : Result search.Search := do
     }
 
 /-- [u2rs::search::{u2rs::search::Search}::run_prefix]: loop body 0:
-    Source: 'src/search.rs', lines 2403:8-2406:9
+    Source: 'src/search.rs', lines 2576:8-2579:9
     Visibility: public -/
 @[rust_loop_body]
 def search.Search.run_prefix_loop.body
@@ -24421,7 +26859,7 @@ def search.Search.run_prefix_loop.body
   else ok (done v)
 
 /-- [u2rs::search::{u2rs::search::Search}::run_prefix]: loop 0:
-    Source: 'src/search.rs', lines 2403:8-2406:9
+    Source: 'src/search.rs', lines 2576:8-2579:9
     Visibility: public -/
 @[rust_loop]
 def search.Search.run_prefix_loop
@@ -24433,7 +26871,7 @@ def search.Search.run_prefix_loop
     (v, i)
 
 /-- [u2rs::search::{u2rs::search::Search}::run_prefix]:
-    Source: 'src/search.rs', lines 2399:4-2409:5
+    Source: 'src/search.rs', lines 2572:4-2582:5
     Visibility: public -/
 def search.Search.run_prefix
   (self : search.Search) (pre : Slice Std.I32) : Result search.Search := do
@@ -24445,7 +26883,7 @@ def search.Search.run_prefix
   search.Search.dfs { self1 with replay_len := i1, replay := v1 }
 
 /-- [u2rs::search::{u2rs::search::Search}::collect_prefixes]:
-    Source: 'src/search.rs', lines 2412:4-2420:5
+    Source: 'src/search.rs', lines 2585:4-2593:5
     Visibility: public -/
 def search.Search.collect_prefixes
   (self : search.Search) (depth : Std.I32) : Result search.Search := do

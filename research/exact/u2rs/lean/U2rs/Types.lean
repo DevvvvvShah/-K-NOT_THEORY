@@ -21,7 +21,7 @@ set_option maxRecDepth 2048
 namespace u2rs
 
 /-- [u2rs::cfg::Cfg]
-    Source: 'src/cfg.rs', lines 158:0-195:1
+    Source: 'src/cfg.rs', lines 161:0-208:1
     Visibility: public -/
 structure cfg.Cfg where
   n : Std.I32
@@ -56,8 +56,12 @@ structure cfg.Cfg where
   walk_lo : Std.I32
   walk_hi : Std.I32
   gwlim : Std.U64
+  gwk : Std.Usize
+  gwsel : Std.I32
   pre1 : Bool
   w3inc : Std.I32
+  lib : Bool
+  selfc : Bool
 
 /-- [u2rs::gw3::WgState]
     Source: 'src/gw3.rs', lines 11:0-18:1
@@ -82,15 +86,15 @@ structure gw3.WpState where
   res : Std.I32
 
 /-- [u2rs::search::XE]
-    Source: 'src/search.rs', lines 118:0-122:1
+    Source: 'src/search.rs', lines 119:0-123:1
     Visibility: public -/
 structure search.XE where
   ep : Std.U32
-  key : Std.U32
+  key : Std.U64
   dm : Std.U32
 
 /-- [u2rs::gw3::Gw]
-    Source: 'src/gw3.rs', lines 31:0-95:1
+    Source: 'src/gw3.rs', lines 31:0-100:1
     Visibility: public -/
 structure gw3.Gw where
   gh_ep : Std.U32
@@ -108,8 +112,8 @@ structure gw3.Gw where
   w_z : Array (Array Std.I16 16#usize) 4#usize
   w_cell : Array Std.I32 64#usize
   w_st : Array Std.I32 64#usize
-  w_cov : Array Std.U8 64#usize
-  w_ob : Array Std.U64 6#usize
+  w_cov : Array Std.U16 64#usize
+  w_ob : Array Std.U64 10#usize
   w_states : Std.U64
   w_hins : Std.I32
   w_cins : Std.I32
@@ -118,7 +122,7 @@ structure gw3.Gw where
   w_d : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)
   w_bv : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)
   w_br : alloc.vec.Vec (Array (Array Std.I16 16#usize) 4#usize)
-  w_brok : Array Bool 64#usize
+  w_brok : Array Bool 1024#usize
   w_f : Array (Array (Array Std.I16 16#usize) 4#usize) 6#usize
   w_ne : Std.Usize
   w_ex : Array Std.I16 16#usize
@@ -129,10 +133,10 @@ structure gw3.Gw where
   w_fy : Array (Array Std.I16 16#usize) 2#usize
   w_fz : Array (Array Std.I16 16#usize) 2#usize
   w_f2 : Array Std.I32 30#usize
-  wc_l : Array (Array Std.I32 64#usize) 3#usize
-  wc_h : Array (Array Std.I32 64#usize) 3#usize
-  wc_bmn : Array (Array Std.I32 8#usize) 3#usize
-  wc_bmx : Array (Array Std.I32 8#usize) 3#usize
+  wc_l : Array (Array Std.I32 1024#usize) 3#usize
+  wc_h : Array (Array Std.I32 1024#usize) 3#usize
+  wc_bmn : Array (Array Std.I32 10#usize) 3#usize
+  wc_bmx : Array (Array Std.I32 10#usize) 3#usize
   wg_ep : alloc.vec.Vec Std.U32
   wg_epc : Std.U32
   wi_c : alloc.vec.Vec (Array Std.I32 58#usize)
@@ -154,9 +158,12 @@ structure gw3.Gw where
   msk : Array Std.U64 224#usize
   keep : Array Std.U64 224#usize
   ksz : Array Std.I32 224#usize
+  kc : Array Std.I32 224#usize
+  kns : Array Std.I32 224#usize
+  kdm : Array Std.I32 224#usize
 
 /-- [u2rs::search::Scr]
-    Source: 'src/search.rs', lines 176:0-185:1
+    Source: 'src/search.rs', lines 179:0-188:1
     Visibility: public -/
 structure search.Scr where
   bb : Array Std.I32 225#usize
@@ -169,7 +176,7 @@ structure search.Scr where
   used : Array Bool 226#usize
 
 /-- [u2rs::search::Stats]
-    Source: 'src/search.rs', lines 45:0-68:1
+    Source: 'src/search.rs', lines 46:0-69:1
     Visibility: public -/
 structure search.Stats where
   ntest : Std.U64
@@ -196,7 +203,7 @@ structure search.Stats where
   w3r : Array (Array Std.U64 5#usize) 57#usize
 
 /-- [u2rs::search::Ob]
-    Source: 'src/search.rs', lines 15:0-20:1
+    Source: 'src/search.rs', lines 16:0-21:1
     Visibility: public -/
 structure search.Ob where
   cnt : Std.Usize
@@ -217,13 +224,14 @@ structure reducer.Reducer where
   mask : Std.Usize
 
 /-- [u2rs::search::Search]
-    Source: 'src/search.rs', lines 124:0-173:1
+    Source: 'src/search.rs', lines 125:0-176:1
     Visibility: public -/
 structure search.Search where
   c : cfg.Cfg
   allowed : alloc.vec.Vec Std.U8
   occ : alloc.vec.Vec Std.U8
   cinf : alloc.vec.Vec Std.U8
+  cobl : alloc.vec.Vec Std.U16
   pb : Array Std.I32 122#usize
   lb : Array Std.I32 122#usize
   nh : Std.I32
@@ -269,7 +277,7 @@ structure search.Search where
   scr : search.Scr
 
 /-- [u2rs::search::StairSave]
-    Source: 'src/search.rs', lines 211:0-215:1
+    Source: 'src/search.rs', lines 214:0-218:1
     Visibility: public -/
 structure search.StairSave where
   rm : Array Std.I32 3#usize
@@ -277,7 +285,7 @@ structure search.StairSave where
   lev : Array Std.I32 3#usize
 
 /-- [u2rs::search::PrimeSave]
-    Source: 'src/search.rs', lines 188:0-195:1
+    Source: 'src/search.rs', lines 191:0-198:1
     Visibility: public -/
 structure search.PrimeSave where
   ok : Bool
@@ -288,7 +296,7 @@ structure search.PrimeSave where
   ss : search.StairSave
 
 /-- [u2rs::search::StepSave]
-    Source: 'src/search.rs', lines 198:0-208:1
+    Source: 'src/search.rs', lines 201:0-211:1
     Visibility: public -/
 structure search.StepSave where
   ofa : Std.I32
