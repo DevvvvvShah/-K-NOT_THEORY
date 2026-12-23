@@ -11,7 +11,8 @@ propext, Classical.choice, Quot.sound, no assumption about the walk search. For 
 `w`, for every `Survive`, `TauOK` word of length 48, in every run that returns. Termination is not proved.
 
 Proved at node/leaf level, not yet wired to the top: -lib, -face, -crank, -cycleaf, -prime, -stair, -plane4,
--tau 1, -tauz, -tauax.
+-tau 1, -tauz, -tauax, -reduce (never drops the representative), walk obligation selection (any -gwk <= 10, -gwsel),
+-aotc, -aotp, -pre1, -ax1d, -tour, -hk/-hkw.
 
 ## Never proved, on any kernel
 - Termination of the Rust run (the theorems are about runs that return).
