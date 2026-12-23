@@ -44,6 +44,11 @@ How it works (for the options still to come, e.g. tau, which also adds obligatio
 prime, stair, plane4, face together with prime (the preset), tau 1 (tauz, tauax), aotc and aotp together with
 prime, N other than 48.
 
+## N = 50 (claude/uproof-wire3)
+Done: the word hypotheses `LibWord`, `FaceWord`, `Travel.TNode` and the Tau lemmas allow length <= 50 (before,
+`-lib` and the face options were unsatisfiable at N = 50).  All Face, Travel, Tau, Plane, Lib modules build.
+Left: `Opts.n = 48`, `w.length = 48` and the literals 48/47 in Refine and WalkFinish (replace by `N`, 48 <= N <= 50).
+
 ## Next concrete lemma for prime (claude/uproof-wire3)
 Done: `Plane.closing_step` (Proofs/Plane/Closing.lean): at the node of `w` with one letter missing, `plane_step` with the
 closing letter leaves `cdef` zero and `plane_undo` gives the state back (hypotheses `Book`, `Rep`, chain of `w`).

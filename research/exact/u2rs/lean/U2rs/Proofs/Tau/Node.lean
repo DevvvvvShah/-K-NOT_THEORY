@@ -70,7 +70,7 @@ theorem owedP_zr (stair : Bool) (zr4 zr4' : Int) (a : Nat) (ha : a ≠ 2) (cr : 
 
 /-- **The tau rule never cuts the node of a representative word.** -/
 theorem upd_tau_spec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 : Std.I32) (nn : Std.Usize)
-    (hL : TauNode s w H T) (hs : Survive w) (hτ : TauOK w) (hlen : w.length ≤ 48)
+    (hL : TauNode s w H T) (hs : Survive w) (hτ : TauOK w) (hlen : w.length ≤ 50)
     (ht : t.val = H + T) (ht1 : 1 ≤ t.val) (ht2 : t.val < 58)
     (hr1 : (w.length : Int) - H - T ≤ r1.val) (hr2 : r1.val ≤ 1000)
     (hnn : nn.val < 224) (hnobs : s.nobs.val < s.obs.val.length) (hnob2 : s.nobs.val < 1000000)

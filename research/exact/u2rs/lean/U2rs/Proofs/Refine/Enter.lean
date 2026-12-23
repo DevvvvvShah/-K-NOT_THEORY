@@ -39,7 +39,7 @@ theorem pre1_accepts {w : List Nat} {s s2 : Srch} {occ0 occ1 : _root_.Array Bool
     (h : u2rs.search.Search.pre1_ok s1 i n = ok b1) : b1 = true := by
   have N := tnode_of hS hN hR hG hhd htl
   have hN1 : U2rs.Travel.TNode s1 w st1.H st1.T := by
-    rw [e1]; exact ⟨N.surv, N.len48, N.gap, N.hn, N.hhd, N.htl, N.hcnt⟩
+    rw [e1]; exact ⟨N.surv, N.len50, N.gap, N.hn, N.hhd, N.htl, N.hcnt⟩
   have hge : st.H + st.T ≤ 47 := by have := hI.good.gap; omega
   have en : n.val = (s.npend.val[st.H + st.T]!).val := by
     rw [hn, e1, hi]; show (s2.npend.val[st.H + st.T]!).val = _; rw [hnpend]
