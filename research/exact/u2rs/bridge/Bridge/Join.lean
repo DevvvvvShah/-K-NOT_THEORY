@@ -13,7 +13,7 @@ open U2rs U2rs.Refine
 
 /-- every word hypothesis of the top theorem, for any options, follows from `AllRules` -/
 theorem wordHyps_of_allRules (c : u2rs.cfg.Cfg) {w : List Nat} (h : AllRules w) (h8 : 8 ≤ w.length)
-    (hl : w.length ≤ 48) (hk : ∃ T : List Nat → Prop, KnotClass T ∧ T w) : WordHyps c w :=
+    (hl : w.length ≤ 50) (hk : ∃ T : List Nat → Prop, KnotClass T ∧ T w) : WordHyps c w :=
   ⟨fun _ => faceWord_of_allRules h hl, fun _ => ⟨h.1, h.2.1.2.1⟩, fun _ => faceWord_of_allRules h hl,
     fun _ => faceWord_of_allRules h hl, fun _ => ⟨h.2.1.1.1, hk, h.2.1.2.1, h8, hl⟩⟩
 

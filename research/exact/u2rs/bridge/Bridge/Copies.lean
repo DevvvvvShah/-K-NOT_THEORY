@@ -63,7 +63,7 @@ theorem treeStmt_iff : U2rs.Travel.TreeStmt ↔ Lean42.MathPath.TreeStmt := by
 
 /-! ## What `AllRules` gives to the node theorems -/
 
-theorem faceWord_of_allRules {w : List Nat} (h : Lean42.MathPath.AllRules w) (hl : w.length ≤ 48) :
+theorem faceWord_of_allRules {w : List Nat} (h : Lean42.MathPath.AllRules w) (hl : w.length ≤ 50) :
     U2rs.Face.FaceWord w :=
   ⟨h.2.1.1.1, h.2.1.2.2.2, h.2.2.2.2, hl⟩
 
