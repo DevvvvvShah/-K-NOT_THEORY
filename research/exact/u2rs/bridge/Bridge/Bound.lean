@@ -70,40 +70,40 @@ theorem lower_bound_of_lengths (t : Target) (w0 : List Nat) (hw0 : IsPolygon w0)
   obtain ⟨qa, hqa, D, hD, cs, hcs, hnot⟩ := hsep
   exact hnot (colour_invariant t w0 hw0 href qa hqa D hD w cs hw hcs)
 
-/-- a finished campaign at 48: every task listed by `collect_prefixes 12` has a run that returned, and every
-word of 48 letters in its output is separated -/
-def Finished48 (c : u2rs.cfg.Cfg) (t : Target) : Prop :=
+/-- a finished campaign at length `n = c.n` with the split `split`: every task listed by `collect_prefixes split` has a
+run that returned, and every word of `n` letters in its output is separated -/
+def Finished (c : u2rs.cfg.Cfg) (split : Std.I32) (t : Target) : Prop :=
   ∃ s0 s_col, u2rs.search.Search.new c = ok s0 ∧
-    u2rs.search.Search.collect_prefixes s0 12#i32 = ok s_col ∧
+    u2rs.search.Search.collect_prefixes s0 split = ok s_col ∧
     ∀ v ∈ s_col.collected.val, ∃ s_w pre s_run, Worker c s_w ∧ pre.val = v.val ∧
       u2rs.search.Search.run_prefix s_w pre = ok s_run ∧
-      ∀ w, IsPolygon w → w.length = 48 → U2rs.Main.wordInOut w s_run → Sep t w
+      ∀ w, IsPolygon w → (w.length : Int) = c.n.val → U2rs.Main.wordInOut w s_run → Sep t w
 
-theorem sep_of_finished48 {c : u2rs.cfg.Cfg} (hc : Opts c) {t : Target} (hf : Finished48 c t)
-    {w : List Nat} (h : AllRules w) (hl : w.length = 48) (hk : ∃ T : List Nat → Prop, KnotClass T ∧ T w) :
-    Sep t w := by
+theorem sep_of_finished {c : u2rs.cfg.Cfg} (hc : Opts c) {split : Std.I32} (hs1 : 1 ≤ split.val)
+    (hs2 : split.val + 1 ≤ c.n.val) {t : Target} (hf : Finished c split t)
+    {w : List Nat} (h : AllRules w) (hl : (w.length : Int) = c.n.val) (h8 : c.lib = true → 8 ≤ w.length)
+    (hk : ∃ T : List Nat → Prop, KnotClass T ∧ T w) : Sep t w := by
   obtain ⟨s0, s_col, h0, hcol, hrun⟩ := hf
-  obtain ⟨v, hv, hout⟩ := campaign_finds_allRules hc h0 hcol h hl hk
+  obtain ⟨v, hv, hout⟩ := campaign_finds_allRules hc h0 hs1 hs2 hcol h hl h8 hk
   obtain ⟨s_w, pre, s_run, hW, hpre, hr, hsep⟩ := hrun v hv
   exact hsep w h.1 hl (hout s_w pre s_run hW hpre hr)
 
-/-- **What a finished campaign at 48 proves.**  For `t.L ≤ 50`, given separation of the shorter lengths by other
-means (`hshort`), a finished `u2rs` campaign at 48 (needed only if `t.L = 50`, or 49) gives the bound `t.L`. -/
-theorem lower_bound_of_campaign48 {c : u2rs.cfg.Cfg} (hc : Opts c) (t : Target) (w0 : List Nat)
-    (hw0 : IsPolygon w0) (hP : PlanePrime (wpoly w0)) (href : RefOK t w0) (hq : t.qs ≠ []) (hL : t.L ≤ 50)
-    (hshort : ∀ n, 6 ≤ n → n < t.L → n < 48 → n % 2 = 0 →
-      ∀ w, KnotType (wpoly w0) w → AllRules w → w.length = n → Sep t w)
-    (h48 : 48 < t.L → Finished48 c t) :
+/-- **What finished campaigns prove.**  If for every even length `6 ≤ n < t.L` there is a finished `u2rs` campaign
+(options `Opts`, a split from 1 to `n - 1`, with `-lib` only when `8 ≤ n`), the knot type has no word shorter than
+`t.L`. Nothing else is assumed about the lengths. -/
+theorem lower_bound_of_campaigns (t : Target) (w0 : List Nat) (hw0 : IsPolygon w0) (hP : PlanePrime (wpoly w0))
+    (href : RefOK t w0) (hq : t.qs ≠ [])
+    (H : ∀ n : Nat, 6 ≤ n → n < t.L → n % 2 = 0 → ∃ (c : u2rs.cfg.Cfg) (split : Std.I32), Opts c ∧
+      c.n.val = (n : Int) ∧ (c.lib = true → 8 ≤ n) ∧ 1 ≤ split.val ∧ split.val + 1 ≤ n ∧ Finished c split t) :
     ∀ w, KnotType (wpoly w0) w → t.L ≤ w.length := by
   refine lower_bound_of_lengths t w0 hw0 hP href hq fun n h6 hn he w hw hall hl => ?_
-  by_cases h : n < 48
-  · exact hshort n h6 hn h he w hw hall hl
-  have hn48 : n = 48 := by omega
-  exact sep_of_finished48 hc (h48 (by omega)) hall (by omega) ⟨KnotType (wpoly w0), knotClass _, hw⟩
+  obtain ⟨c, split, hc, hcn, h8, hs1, hs2, hf⟩ := H n h6 hn he
+  exact sep_of_finished hc hs1 (by omega) hf hall (by omega) (fun e => by have := h8 e; omega)
+    ⟨KnotType (wpoly w0), knotClass _, hw⟩
 
 #print axioms campaign_finds_prime_knot
 #print axioms lower_bound_of_lengths
-#print axioms lower_bound_of_campaign48
+#print axioms lower_bound_of_campaigns
 #print axioms plane4OK_of_allRules
 #print axioms outerRulesP_iff
 #print axioms routeStmt_iff
