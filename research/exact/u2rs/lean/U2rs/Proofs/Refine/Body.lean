@@ -12,14 +12,14 @@ open U2rs
 theorem ok_post {α : Type} {e : Result α} {P : α → Prop} {r : α} (hs : e ⦃ x => P x ⦄) (he : e = ok r) : P r := by
   rw [he] at hs; simpa [WP.spec_ok] using hs
 
-theorem prune_true {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {side d t r : Std.I32} {b : Bool}
-    (hR : Rel s occ st 48) (hI : Inv s) (hside : side.val = 0 ∨ side.val = 1) (hd : 0 ≤ d.val ∧ d.val < 6)
-    (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (48 - st.H - st.T : Int)) (hge : st.H + st.T + 2 ≤ 48)
+theorem prune_true {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {side d t r : Std.I32} {b : Bool} {N : Nat} (hN : N ≤ 50)
+    (hR : Rel s occ st N) (hI : Inv s) (hside : side.val = 0 ∨ side.val = 1) (hd : 0 ≤ d.val ∧ d.val < 6)
+    (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (N - st.H - st.T : Int)) (hge : st.H + st.T + 2 ≤ N)
     (hnf : (!(decide (eOf side.val.toNat d.val.toNat = L42.rv ((lside st side.val.toNat).headD 7)) ||
       decide (eOf side.val.toNat d.val.toNat = L42.rv ((lside st side.val.toNat).getD 1 7)))) = true)
-    (hg : geoL occ st side.val.toNat d.val.toNat (48 - st.H - st.T) = true)
+    (hg : geoL occ st side.val.toNat d.val.toNat (N - st.H - st.T) = true)
     (hs : startOkL st side.val.toNat (eOf side.val.toNat d.val.toNat) = true)
-    (hc : L42.cntOk 48 (48 - st.H - st.T - 1) (st.c.inc (Lean42.Spec.axis d.val.toNat)) = true)
+    (hc : L42.cntOk N (N - st.H - st.T - 1) (st.c.inc (Lean42.Spec.axis d.val.toNat)) = true)
     (h4 : ¬ (t.val = 0 ∧ d.val = 4))
     (h : u2rs.search.Search.step_prune s side d t r = ok b) : b = true := by
   unfold u2rs.search.Search.step_prune at h
@@ -29,7 +29,7 @@ theorem prune_true {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {side d t 
   obtain ⟨b2, h2, h⟩ := ok_bind_inv h
   rw [if_pos rfl] at h2
   have e2 := ok_post (step_geom_ok_spec hR hI side d t r hside hd (by omega) (by omega) (by omega)) h2
-  rw [show r.val.toNat = 48 - st.H - st.T by omega, hg] at e2
+  rw [show r.val.toNat = N - st.H - st.T by omega, hg] at e2
   have e2' : b2 = true := by
     rw [e2, Bool.true_and]
     simp only [Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not]
@@ -45,7 +45,7 @@ theorem prune_true {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {side d t 
   rw [hR.cx] at cx; rw [hR.cy] at cy; rw [hR.cz] at cz
   have e4 := ok_post (child_count_ok_spec s d r st.c hd (by omega) hR.cx hR.cy hR.cz (by omega) (by omega) (by omega)
     hI.n_rng) h
-  rw [hR.hN, show (r.val - 1).toNat = 48 - st.H - st.T - 1 by omega] at e4
+  rw [hR.hN, show (r.val - 1).toNat = N - st.H - st.T - 1 by omega] at e4
   exact e4.trans hc
 
 /-- the recursive call of `step_body` in the state `sc` with the result `s4` -/
@@ -158,10 +158,10 @@ theorem hdE_ge {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St}
 set_option maxHeartbeats 1000000 in
 /-- `step_body` at the head letter of `w`: it enters the child node of `w` -/
 theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
-    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w)
-    (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ 48)
+    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hτ : Lean42.Spec.TauOK w)
+    (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
     (hd : d.val = (Lean42.Spec.dir w st.H : Int)) (ht : t.val = (st.H + st.T : Int))
-    (hr : r.val = (48 - st.H - st.T : Int)) (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.T)
+    (hr : r.val = (w.length - st.H - st.T : Int)) (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.T)
     (hok : u2rs.search.Search.step_body s 0#i32 d t r = ok s_out) :
     ∃ sc s4 s5 occ1 st1, NodeInv w sc occ1 st1 ∧ st1.H = st.H + 1 ∧ st1.T = st.T ∧ ChildOf s sc t d ∧
       Recurse sc s4 t ∧ (∃ au nx sv fchg, u2rs.search.Search.step_pop s4 0#i32 au nx sv fchg = ok s5) ∧
@@ -173,7 +173,6 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   have hdn : d.val.toNat = Lean42.Spec.dir w st.H := by omega
   obtain ⟨st1, hst, e1H, e1T, e1E, hG1⟩ := L42.SP.headStep_okA hS hN' hI.good hR' hτ false false false
     (fun h => absurd h (by simp)) (fun h => absurd h (by simp))
-  rw [hN] at hst
   rw [← e1E] at hG1
   obtain ⟨hch, hso, -⟩ := headStep_parts hst
   unfold L42.headCheap at hch
@@ -181,7 +180,7 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   obtain ⟨⟨⟨⟨c1, c2⟩, c3⟩, c4⟩, c5⟩ := hch
   rw [u2rs.search.Search.step_body] at hok
   obtain ⟨b0, hprune, hok⟩ := ok_bind_inv hok
-  have hb0 := prune_true hI.rel hI.inv (Or.inl rfl) hdr ht hr hge
+  have hb0 := prune_true hN hI.rel hI.inv (Or.inl rfl) hdr ht hr hge
     (by show (!(decide (d.val.toNat = _) || decide (d.val.toNat = _))) = true
         rw [hdn]; exact c1)
     (by show geoL occ st 0 d.val.toNat _ = true
@@ -245,23 +244,23 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
 set_option maxHeartbeats 1000000 in
 /-- `step_body` at the tail letter of `w`: it enters the child node of `w` -/
 theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
-    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w)
-    (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ 48)
-    (hd : d.val = (L42.rv (Lean42.Spec.dir w (47 - st.T)) : Int)) (h1 : 1 ≤ st.H + st.T) (ht : t.val = (st.H + st.T : Int))
-    (hr : r.val = (48 - st.H - st.T : Int)) (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.H)
+    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hτ : Lean42.Spec.TauOK w)
+    (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
+    (hd : d.val = (L42.rv (Lean42.Spec.dir w (w.length - st.T - 1)) : Int)) (h1 : 1 ≤ st.H + st.T) (ht : t.val = (st.H + st.T : Int))
+    (hr : r.val = (w.length - st.H - st.T : Int)) (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.H)
     (hok : u2rs.search.Search.step_body s 1#i32 d t r = ok s_out) :
     ∃ sc s4 s5 occ1 st1, NodeInv w sc occ1 st1 ∧ st1.H = st.H ∧ st1.T = st.T + 1 ∧ ChildOf s sc t d ∧
       Recurse sc s4 t ∧ (∃ au nx sv fchg, u2rs.search.Search.step_pop s4 1#i32 au nx sv fchg = ok s5) ∧
       (∃ au pv, u2rs.search.Search.step_prime_out s5 1#i32 au pv = ok s_out) := by
   have hN' : w.length ≤ 52 := by omega
   have hR' : st.H + st.T + 2 ≤ w.length := by omega
-  have he6 : Lean42.Spec.dir w (47 - st.T) < 6 := L42.SP.dir_lt hS.1.2.1 _
+  have he6 : Lean42.Spec.dir w (w.length - st.T - 1) < 6 := L42.SP.dir_lt hS.1.2.1 _
   have hd6 := U2rsLeaf.rv_lt6 _ he6
   have hdr : 0 ≤ d.val ∧ d.val < 6 := by omega
-  have hdn : d.val.toNat = L42.rv (Lean42.Spec.dir w (47 - st.T)) := by omega
+  have hdn : d.val.toNat = L42.rv (Lean42.Spec.dir w (w.length - st.T - 1)) := by omega
   obtain ⟨st1, hst, e1H, e1T, e1E, hG1⟩ := L42.SP.tailStep_okA hS hN' hI.good hR' hτ false false false
     (fun h => absurd h (by simp)) (fun h => absurd h (by simp))
-  rw [hN, show 48 - st.T - 1 = 47 - st.T by omega] at hst
+  
   rw [← e1E] at hG1
   obtain ⟨hch, hso, -⟩ := tailStep_parts hst
   unfold L42.tailCheap at hch
@@ -269,7 +268,7 @@ theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   obtain ⟨⟨⟨⟨c1, c2⟩, c3⟩, c4⟩, c5⟩ := hch
   rw [u2rs.search.Search.step_body] at hok
   obtain ⟨b0, hprune, hok⟩ := ok_bind_inv hok
-  have hb0 := prune_true hI.rel hI.inv (Or.inr rfl) hdr ht hr hge
+  have hb0 := prune_true hN hI.rel hI.inv (Or.inr rfl) hdr ht hr hge
     (by show (!(decide (L42.rv d.val.toNat = _) || decide (L42.rv d.val.toNat = _))) = true
         rw [hdn, rv_rv]; exact c1)
     (by show geoL occ st 1 d.val.toNat _ = true
@@ -307,8 +306,8 @@ theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
     rw [if_neg (show ¬ (1#i32 : Std.I32).val = 0 by decide), hnt, show (60 - (st.T : Int)).toNat = 60 - st.T by omega] at this
     rw [this]; exact hI.rel.tlE_eq
   have hnxv := nx_eq hdr hfv (hdE_ge hI).2 hi0 hi1 hnx
-  have hauv : au.val = ax (Lean42.Spec.dir w (47 - st.T)) := by rw [← hau', au_eq hdr hi2, hdn, ax_rv]
-  have hdx : (d ^^^ 1#i32).val = (Lean42.Spec.dir w (47 - st.T) : Int) := by
+  have hauv : au.val = ax (Lean42.Spec.dir w (w.length - st.T - 1)) := by rw [← hau', au_eq hdr hi2, hdn, ax_rv]
+  have hdx : (d ^^^ 1#i32).val = (Lean42.Spec.dir w (w.length - st.T - 1) : Int) := by
     rw [xor1_rv d hdr.1 (by omega), hdn, rv_rv]
   rw [hdn] at hnxv
   obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_tail W hS hN (nodeInv_st hI x) hge hdx he6 hdr.1 hauv hnxv ht hr hends hst hG1 hpush htests
