@@ -380,9 +380,15 @@ structure LeafHyps (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N : Nat) 
     u2rs.search.Search.leaf_loop21 s.c.n a2 w_init 0#usize = ok w1 →
     w1.val = encodeWord w
 
+/-- With `-lib` off the leaf form of the library test passes. -/
+theorem lib_leaf_ok_off (s : Srch) (h : s.c.lib = false) : u2rs.search.Search.lib_leaf_ok s = ok true := by
+  unfold u2rs.search.Search.lib_leaf_ok
+  simp [lift, h]
+
 /-- Every `ok` call to `search.Search.leaf` (under `-cycleaf` off, `-tau 0`, `-noreduce`) preserves
 `DfsRestore` (never mutates any active walk field, and `out` only grows). -/
 theorem leaf_restore (s : Srch) (c : Std.I32)
+    (hlib : s.c.lib = false)
     (hcyc : s.c.cycleaf = false) (htau : s.c.tau.val = 0) (hred : s.c.reduce = false)
     {s' : Srch} (hok : u2rs.search.Search.leaf s c = ok s') :
     DfsRestore s s' := by
@@ -407,6 +413,8 @@ theorem leaf_restore (s : Srch) (c : Std.I32)
   | true =>
     have htau0 : s.c.tau = 0#i32 := IScalar.eq_of_val_eq htau
     simp only [ite_true, hcyc, hred, htau0, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
+    try rw [lib_leaf_ok_off _ (by exact hlib)] at hok
+    try simp only [bind_ok, ite_true, hred, htau0, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
     obtain ⟨_, _, hok⟩ := bind_eq_ok hok
     obtain ⟨_, _, hok⟩ := bind_eq_ok hok
     try simp only [lift, bind_ok] at hok
@@ -423,6 +431,7 @@ set_option maxHeartbeats 2000000 in
 whenever `leafOk` accepts `w = st.hd.reverse ++ cn :: st.td`, `search.Search.leaf s c` preserves
 `DfsRestore` and emits `encodeWord w` into `s'.out`. -/
 theorem leaf_sound (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N cn : Nat) (c : Std.I32)
+    (hlib : s.c.lib = false)
     (hR : Rel s occ st N) (hT : L42.TreeL42.TInv st) (hO : U2rsLeaf.OInv occ st)
     (hlen : st.H + st.T + 1 = N) (hN3 : 3 ≤ N)
     (hc : c.val = (cn : Int)) (hc6 : cn < 6) (hmv : L42.mv st.hdE cn = st.tlE)
@@ -432,7 +441,7 @@ theorem leaf_sound (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N cn : Na
     (hH : LeafHyps s occ st N c)
     {s' : Srch} (hok : u2rs.search.Search.leaf s c = ok s') :
     DfsRestore s s' ∧ wordInOut (st.hd.reverse ++ cn :: st.td) s' := by
-  have hRest := leaf_restore s c hcyc htau hred hok
+  have hRest := leaf_restore s c hlib hcyc htau hred hok
   refine ⟨hRest, ?_⟩
   let w := st.hd.reverse ++ cn :: st.td
   let pos := (st.hp.reverse ++ st.tp.dropLast).toArray
@@ -541,6 +550,8 @@ theorem leaf_sound (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N cn : Na
   subst hb_true
   have htau0 : s.c.tau = 0#i32 := IScalar.eq_of_val_eq htau
   simp only [ite_true, hcyc, hred, htau0, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
+  try rw [lib_leaf_ok_off _ (by exact hlib)] at hok
+  try simp only [bind_ok, ite_true, hred, htau0, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
   obtain ⟨_, _, hok⟩ := bind_eq_ok hok
   obtain ⟨_, _, hok⟩ := bind_eq_ok hok
   try simp only [lift, bind_ok] at hok
@@ -554,7 +565,7 @@ theorem leaf_sound (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (N cn : Na
 /-! ## 4. Goal 1: `step_body` restoration (`dfs_restore_sound`) and `step_body_head` / `step_body_tail` -/
 
 /-- The options of the in-scope run that the restoration proof uses: `-tau 0`, `-cycleaf` off, `-noreduce`. -/
-def InScope (c : u2rs.cfg.Cfg) : Prop := c.tau.val = 0 ∧ c.cycleaf = false ∧ c.reduce = false
+def InScope (c : u2rs.cfg.Cfg) : Prop := c.tau.val = 0 ∧ c.cycleaf = false ∧ c.reduce = false ∧ c.lib = false
 
 /-- What `step_push` / `step_pop` need of a node in order to undo each other: a free allowed cell has
 bit 7 of `cinf` clear (part of `Rel.cinfR`), the counters are non-negative, and the options are in scope. -/

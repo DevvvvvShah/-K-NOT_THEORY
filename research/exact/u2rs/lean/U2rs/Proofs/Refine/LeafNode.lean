@@ -307,7 +307,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
   rw [push_ok_val hv]; simp
 
 theorem leaf_c {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok s') (hc : Campaign s.c) : s'.c = s.c :=
-  (leaf_restore s c hc.cycleaf (by rw [hc.tau]; rfl) hc.reduce h).c
+  (leaf_restore s c hc.lib hc.cycleaf (by rw [hc.tau]; rfl) hc.reduce h).c
 
 /-- the last letter of `w` is the only step from the head end to the tail end -/
 theorem close_letter {w : List Nat} (hS : Survive w) (hN : w.length = 48) {m d : Nat} (hm : m < 48) (hd : d < 6)

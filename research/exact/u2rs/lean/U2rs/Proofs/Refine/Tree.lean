@@ -51,7 +51,7 @@ structure TreeFacts : Prop where
     GwReach s'.gw ∧ ∀ j : Nat, j < 58 → (j : Int) ≤ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j
 
 theorem Campaign.inScope {c : u2rs.cfg.Cfg} (h : Campaign c) : InScope c :=
-  ⟨by rw [h.tau]; rfl, h.cycleaf, h.reduce⟩
+  ⟨by rw [h.tau]; rfl, h.cycleaf, h.reduce, h.lib⟩
 
 theorem NodeInv.nodeOk {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeInv w s occ st) :
     NodeOk s := NodeOk.of_rel h.inv h.rel h.cfg.inScope h.clean.2
