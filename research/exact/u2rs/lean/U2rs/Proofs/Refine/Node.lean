@@ -1,5 +1,6 @@
 import U2rs.Proofs.Refine.Step42
 import U2rs.Proofs.Face.Cyc
+import U2rs.Proofs.Red.Reducer
 
 /-! # The node invariant of the refinement and the facts it needs about the walk search
 
@@ -20,7 +21,6 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   alt : c.alt = 4#i32
   adapt : c.adapt = 1#i32
   tau : c.tau = 0#i32
-  reduce : c.reduce = false
   aot : c.aot = true
   aotc : c.aotc = false
   aotp : c.aotp = false
@@ -46,14 +46,16 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
 /-- the options of the campaign: `Opts` (what the refinement needs) with every `rcFast` addition off -/
 structure Campaign (c : u2rs.cfg.Cfg) : Prop extends Opts c where
   cycleaf : c.cycleaf = false
+  reduce : c.reduce = false
 
 /-- the hypotheses on the representative word, one per option of `rcFast` that needs one; each is asked for only when
 the option is on -/
 structure WordHyps (c : u2rs.cfg.Cfg) (w : List Nat) : Prop where
   cycleaf : c.cycleaf = true → U2rs.Face.FaceWord w
+  reduce : c.reduce = true → Lean42.Spec.IsPolygon w ∧ Lean42.Spec.Irred w
 
 theorem Campaign.wordHyps {c : u2rs.cfg.Cfg} (h : Campaign c) (w : List Nat) : WordHyps c w :=
-  ⟨fun e => absurd e (by rw [h.cycleaf]; decide)⟩
+  ⟨fun e => absurd e (by rw [h.cycleaf]; decide), fun e => absurd e (by rw [h.reduce]; decide)⟩
 
 /-- `cinf` has its 131072 entries and no scratch bits; `cobl` has its 131072 entries, all zero -/
 structure CinfClean (s : Srch) : Prop where

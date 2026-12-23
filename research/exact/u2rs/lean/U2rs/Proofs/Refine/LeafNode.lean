@@ -83,6 +83,39 @@ theorem out_loop {n : Std.I32} {a : Std.Array Std.I32 57#usize} {w1 : alloc.vec.
     dsimp only
     rw [hv, List.take_of_length_le (by scalar_tac)]
 
+/-- `leaf` copies the vertices, shifted, into the array the reducer reads -/
+theorem shift_loop {n shift : Std.I32} {a : Std.Array Std.I32 58#usize} {v0 v1 : Std.Array Std.I32 56#usize}
+    (hn : n = 48#i32) (h : u2rs.search.Search.leaf_loop4 n a v0 shift 0#usize = ok v1) :
+    ∀ j < 48, (v1.val[j]!).val = (a.val[j]!).val + shift.val := by
+  unfold u2rs.search.Search.leaf_loop4 at h
+  refine loop_ok_inv _ (fun x => x.2.val ≤ 48 ∧ ∀ j < x.2.val, (x.1.val[j]!).val = (a.val[j]!).val + shift.val)
+    (fun r => ∀ j < 48, (r.val[j]!).val = (a.val[j]!).val + shift.val) ?_ _ v1 ⟨by simp, by simp⟩ h
+  rintro ⟨v, i⟩ cf ⟨hi, hv⟩ hb
+  dsimp only at hi hv hb
+  unfold u2rs.search.Search.leaf_loop4.body at hb
+  obtain ⟨i2, h2, hb⟩ := ok_bind_inv hb
+  have v2 : i2.val = 48 := by rw [hcast_nat h2 (by rw [hn]; decide), hn]; rfl
+  by_cases hlt : i < i2
+  · rw [if_pos hlt] at hb
+    have hiv : i.val < 48 := by scalar_tac
+    obtain ⟨i3, h3, hb⟩ := ok_bind_inv hb
+    obtain ⟨i4, h4, hb⟩ := ok_bind_inv hb
+    obtain ⟨v', h6, hb⟩ := ok_bind_inv hb
+    obtain ⟨i5, h7, hb⟩ := ok_bind_inv hb
+    rw [← Aeneas.Std.Result.ok_injective hb]
+    dsimp only
+    have v7 : i5.val = i.val + 1 := uadd_inv h7 (by omega) (by simp)
+    refine ⟨by omega, fun j hj => ?_⟩
+    rw [(arr_update_inv h6).2, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega)]
+    split
+    · rename_i e
+      rw [iadd_inv h4, (arr_index_inv h3).2, e]
+    · exact hv j (by omega)
+  · rw [if_neg hlt] at hb
+    rw [← Aeneas.Std.Result.ok_injective hb]
+    have : 48 ≤ i.val := by scalar_tac
+    exact fun j hj => hv j (by omega)
+
 set_option maxHeartbeats 2000000 in
 /-- `leaf` with the last letter of `w` outputs `w` -/
 theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : L42.St} {c : Std.I32}
@@ -294,9 +327,8 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
       exact (h.good.occ _).mpr ⟨m, by omega, by omega, rfl⟩ }
   have hbt := full_ok_true hS hN hA hb
   rw [hbt] at hok
-  have hred : s.c.reduce = false := hcf.reduce
   have htau : s.c.tau = 0#i32 := hcf.tau
-  simp only [ite_true, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
+  simp only [ite_true, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
   have hfull : U2rs.Face.FullNode { s with st := { s.st with closed := i }, dirs := a2, pos := a6 } w :=
     { hn := by show s.c.n.val = w.length; rw [hcf.n, hN]; rfl
       pos := fun j hj => hA.pos j (by omega)
@@ -315,10 +347,56 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
   rw [hb1t, if_pos rfl] at hok
   all_goals
     rw [hlib] at hok
-    simp only [bind_ok, ite_true, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
+    simp only [bind_ok, ite_true, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
     obtain ⟨i4, -, hok⟩ := ok_bind_inv hok
-    obtain ⟨i5, -, hok⟩ := ok_bind_inv hok
-    obtain ⟨i6, -, hok⟩ := ok_bind_inv hok
+    by_cases hr : s.c.reduce = true
+    swap
+    rw [if_neg hr] at hok
+    swap
+    rw [if_pos hr] at hok
+    obtain ⟨i5, h5, hok⟩ := ok_bind_inv hok
+    obtain ⟨sh, hsh, hok⟩ := ok_bind_inv hok
+    obtain ⟨v1, hv1, hok⟩ := ok_bind_inv hok
+    obtain ⟨sl, hsl, hok⟩ := ok_bind_inv hok
+    obtain ⟨n6, hn6, hok⟩ := ok_bind_inv hok
+    obtain ⟨⟨rr, red'⟩, hred, hok⟩ := ok_bind_inv hok
+    have hne : rr ≠ 1#i32 := by
+      obtain ⟨hpoly, hirr⟩ := h.word.reduce hr
+      have n6v : n6.val = 48 := by rw [hcast_nat hn6 (by rw [hcf.n]; decide), hcf.n]; rfl
+      have shv : sh.val = 118784 := by
+        have a5 : i5.val = 29 := by
+          have hs : (32#i32 - 3#i32 : Result Std.I32) ⦃ r => r.val = 29 ⦄ := by step*
+          exact ok_post (P := fun r => r.val = 29) hs h5
+        have hs : i5 * 4096#i32 ⦃ r => r.val = 118784 ⦄ := by
+          step*
+        exact ok_post (P := fun r => r.val = 118784) hs hsh
+      have slv : sl.val = v1.val := by
+        have e := Aeneas.Std.Result.ok_injective hsl
+        rw [← e]; simp
+      refine U2rs.Red.reducible_representative w hpoly hirr n6 (by omega) (by omega) (by omega) sl
+        (fun j hj => ?_) s.red s.c.bfs_limit hred
+      have hj48 : j < 48 := by omega
+      rw [slv, shift_loop hcf.n hv1 j hj48, shv]
+      have e := hA.pos j (by omega)
+      change (a6.val[j]!).val = _ at e
+      rw [e]
+      unfold Pv
+      rw [U2rs.Face.pk_int (vtx_inB hS (show w.length ≤ 52 by omega) (show j ≤ w.length by omega))]
+      simp only [U2rs.Red.enc, V3.add_x, V3.add_y, V3.add_z]
+      omega
+    replace hok : (if rr = 1#i32 then _ else _) = ok s' := hok
+    rw [if_neg hne] at hok
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
+    obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
+    rw [← Aeneas.Std.Result.ok_injective hok]
+    refine ⟨w1, ?_, out_loop rfl hcf.n hN hS.1.2.1 f2 hw1⟩
+    show w1 ∈ v.val
+    rw [push_ok_val hv]; simp
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
     obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
     obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
     rw [← Aeneas.Std.Result.ok_injective hok]
@@ -327,7 +405,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
     rw [push_ok_val hv]; simp
 
 theorem leaf_c {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok s') (hc : Opts s.c) : s'.c = s.c :=
-  (leaf_restore s c (by rw [hc.tau]; rfl) hc.reduce h).c
+  (leaf_restore s c (by rw [hc.tau]; rfl) h).c
 
 /-- the last letter of `w` is the only step from the head end to the tail end -/
 theorem close_letter {w : List Nat} (hS : Survive w) (hN : w.length = 48) {m d : Nat} (hm : m < 48) (hd : d < 6)

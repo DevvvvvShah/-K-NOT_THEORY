@@ -227,7 +227,7 @@ theorem closing_restore_noprime (s s' : Srch) (hs : InScope s.c) (hp : s.c.prime
         if s1.c.prime = true then k s1 else ok s1) := by
     intro n c k y hy
     obtain ⟨a, ha, hy⟩ := bind_eq_ok hy
-    have R := leaf_restore { s with st := { s.st with nodes := n } } c hs.1 hs.2.1 ha
+    have R := leaf_restore { s with st := { s.st with nodes := n } } c hs.1 ha
     have hac : a.c = s.c := R.c
     rw [if_neg (by rw [hac, hp]; simp)] at hy
     have h' := Aeneas.Std.Result.ok_injective hy

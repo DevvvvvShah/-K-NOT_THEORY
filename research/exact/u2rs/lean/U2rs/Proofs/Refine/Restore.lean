@@ -280,7 +280,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
 def Lf (s s' : Srch) : Prop := (s'.gw, s'.collected, s'.code) = (s.gw, s.collected, s.code)
 
 theorem leaf_gw {s s' : Srch} {c : Std.I32} (hc : Opts s.c) (h : u2rs.search.Search.leaf s c = ok s') : Lf s s' :=
-  (U2rs.Main.leaf_keeps s c (by rw [hc.tau]; rfl) hc.reduce h).2
+  (U2rs.Main.leaf_keeps s c (by rw [hc.tau]; rfl) h).2
 
 theorem closing_gw {s s' : Srch} (hc : Opts s.c) (h : u2rs.search.Search.closing s = ok s') : Lf s s' := by
   let G (e : Result Srch) : Prop := ∀ y, e = ok y → Lf s y
