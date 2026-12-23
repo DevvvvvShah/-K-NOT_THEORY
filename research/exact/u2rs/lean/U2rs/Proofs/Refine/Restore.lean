@@ -16,7 +16,7 @@ open U2rs U2rs.Main
 
 /-- the fields that no test may change -/
 def Core (s s' : Srch) : Prop :=
-  (s'.c, s'.allowed, s'.occ, s'.cinf, s'.pb, s'.lb, s'.nh, s'.nt, s'.cnt, s'.fa, s'.la, s'.out, s'.zr4, s'.rayidx,
+  (s'.c, s'.allowed, s'.occ, s'.cinf, s'.cobl, s'.pb, s'.lb, s'.nh, s'.nt, s'.cnt, s'.fa, s'.la, s'.out, s'.zr4, s'.rayidx,
     s'.cdef, s'.replay_len, s'.replay, s'.collect_on, s'.split_depth, s'.collected, s'.code) =
   (s.c, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.out, s.zr4, s.rayidx,
     s.cdef, s.replay_len, s.replay, s.collect_on, s.split_depth, s.collected, s.code)
@@ -74,10 +74,10 @@ theorem tail_frame {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} 
     have k2' : Tabs s4 s5 := k2
     have np5 : ∀ j, j ≠ t.val → s5.npend.val[j]! = s4.npend.val[j]! := by
       intro j hj; rw [k3]; exact np j hj
-    have c5 : s5.c = s4.c ∧ s5.cinf = s4.cinf := by
-      unfold Core at k1'; simp only [Prod.mk.injEq] at k1'; exact ⟨k1'.1, k1'.2.2.2.1⟩
+    have c5 : s5.c = s4.c ∧ s5.cinf = s4.cinf ∧ s5.cobl = s4.cobl := by
+      unfold Core at k1'; simp only [Prod.mk.injEq] at k1'; exact ⟨k1'.1, k1'.2.2.2.1, k1'.2.2.2.2.1⟩
     have hc5 : Campaign s5.c := by rw [c5.1]; exact hc
-    have cl5 : CinfClean s5 := by unfold CinfClean; rw [c5.2]; exact hcl
+    have cl5 : CinfClean s5 := hcl.congr c5.2.1 c5.2.2
     have g5 : GwReach s5.gw := by rw [k4]; exact hg
     change (if b1 = true then _ else ok (false, s5)) = _ at h
     cases b1 with
@@ -100,7 +100,7 @@ theorem tail_frame {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} 
             change (if b2 = true then ok (false, s6) else ok (true, s6)) = _ at h
             split at h <;> (have h' := Aeneas.Std.Result.ok_injective h; rw [Prod.mk.injEq] at h'; exact h'.2)
           rw [e] at hw
-          have hf := gwalk3_frame (by exact g5) (by exact cl5) hw
+          have hf := gwalk3_frame (by exact g5) (by exact cl5.congr rfl rfl) hw
           rw [hf]; exact ⟨k1', k2', np5⟩
         · rw [if_neg hhi] at h
           have h' := Aeneas.Std.Result.ok_injective h
@@ -176,10 +176,10 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
     intro T hT a k n
     unfold Core at a
     simp only [Prod.mk.injEq] at a
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21⟩ := a
+    obtain ⟨a1, a2, a3, a4, acb, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21⟩ := a
     refine ⟨?_, a20, a21⟩
     exact {
-      c := a1, allowed := a2, occ := a3, cinf := a4, nh := a7, nt := a8, cnt := a9, fa := a10, la := a11
+      c := a1, allowed := a2, occ := a3, cinf := a4, cobl := acb, nh := a7, nt := a8, cnt := a9, fa := a10, la := a11
       replay_len := a16, replay := a17, collect_on := a18, split_depth := a19
       nobs_mono := by rw [hn]; exact k.nobs
       obs_len := k.obs_len
@@ -204,8 +204,8 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
     simp only [Prod.mk.injEq] at c0
     rw [update2_eq_pre] at hu
     obtain ⟨⟨t1, a, v, nn⟩, hpre, hu⟩ := ok_bind_inv hu
-    obtain ⟨ht1, -⟩ := pre_any (by rw [c0.2.2.2.2.2.2.1]; exact h0) (by rw [c0.2.2.2.2.2.2.2.1]; exact h1) hpre
-    rw [c0.2.2.2.2.2.2.1, c0.2.2.2.2.2.2.2.1] at ht1
+    obtain ⟨ht1, -⟩ := pre_any (by rw [c0.2.2.2.2.2.2.2.1]; exact h0) (by rw [c0.2.2.2.2.2.2.2.2.1]; exact h1) hpre
+    rw [c0.2.2.2.2.2.2.2.1, c0.2.2.2.2.2.2.2.2.1] at ht1
     have hp := pre_pend hpre
     dsimp only at hu
     have k1 : OblKeep s.nobs.val t1.val s sC := by
@@ -252,13 +252,13 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
         unfold Core at w2
         simp only [Prod.mk.injEq] at w2
         have hc2 : Campaign s2.c := by rw [w2.1]; exact hc
-        have cl2 : CinfClean s2 := by unfold CinfClean; rw [w2.2.2.2.1]; exact hcl
+        have cl2 : CinfClean s2 := hcl.congr w2.2.2.2.1 w2.2.2.2.2.1
         have g2 : GwReach s2.gw := by
           have p1 : PreKeep s0 s1 := curtain_keep (by exact rfl) h1c
           have p2 : PreKeep s0 s2 := (Pre.upd_psi_k (preKeep_cl s0) _ _ _ _ _ _ _ p1 _ h2c).2
           unfold PreKeep at p2
           simp only [Prod.mk.injEq] at p2
-          rw [p2.2.2.2.2]; exact g0
+          rw [p2.2.2.2.2.2]; exact g0
         obtain ⟨y3, h3c, hu⟩ := ok_bind_inv hu
         have e3 := ok_post (upd_crank_off s2 side sv.li t1 nn2 e hc2.crank) h3c
         subst e3
@@ -269,6 +269,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
         subst e4
         change (if true = true then _ else ok (false, s2)) = ok (b, s') at hu
         rw [if_pos rfl] at hu
+        rw [upd2Tail_off s2 side sv.li t1 nn2 r1 hc2.lib] at hu
         obtain ⟨z1, z2, z3⟩ := tail_frame hc2 cl2 g2 hu
         refine fin ht1 ((cs0.trans q2.1).trans z1) (o2.tabs z2) (fun j hj => ?_)
         rw [z3 j hj, q2.2]; show sC.npend.val[j]! = _; rw [nC]
@@ -297,9 +298,13 @@ theorem leaf_gw {s s' : Srch} {c : Std.I32} (hc : Campaign s.c) (h : u2rs.search
     rw [if_neg (by decide)] at h
     rw [← Aeneas.Std.Result.ok_injective h]; rfl
   | true =>
-    rw [if_pos rfl, if_neg (by rw [hc.cycleaf]; decide), if_neg (by rw [hc.tau]; decide)] at h
+    have hcy : s.c.cycleaf = false := hc.cycleaf
+    have hred : s.c.reduce = false := hc.reduce
+    have htau : s.c.tau = 0#i32 := hc.tau
+    simp only [ite_true, hcy, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at h
+    try rw [U2rs.Main.lib_leaf_ok_off _ (by exact hc.lib)] at h
+    try simp only [bind_ok, ite_true, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at h
     obtain ⟨_, -, h⟩ := ok_bind_inv h
-    rw [if_neg (by rw [hc.reduce]; decide)] at h
     obtain ⟨_, -, h⟩ := ok_bind_inv h
     obtain ⟨_, -, h⟩ := ok_bind_inv h
     obtain ⟨_, -, h⟩ := ok_bind_inv h
@@ -357,6 +362,8 @@ structure PreOk (s : Srch) : Prop where
   node : NodeOk s
   cfg : Campaign s.c
   gw : GwReach s.gw
+  /-- between walks `cinf` has no scratch bits and `cobl` is zero -/
+  walkClean : CinfClean s
 
 /-- what an `ok` run keeps -/
 structure Kept (s s' : Srch) : Prop where
@@ -368,7 +375,7 @@ structure Kept (s s' : Srch) : Prop where
 theorem Kept.refl {s : Srch} (h : PreOk s) : Kept s s := ⟨DfsRestore.refl s, h.gw, fun _ _ _ => rfl, Log.refl s⟩
 
 theorem Kept.pre {s s' : Srch} (h : Kept s s') (hs : PreOk s) : PreOk s' :=
-  ⟨hs.node.restore h.res, by rw [h.res.c]; exact hs.cfg, h.gw⟩
+  ⟨hs.node.restore h.res, by rw [h.res.c]; exact hs.cfg, h.gw, hs.walkClean.congr h.res.cinf h.res.cobl⟩
 
 theorem Kept.trans {a b c : Srch} (h1 : Kept a b) (h2 : Kept b c) : Kept a c :=
   ⟨h1.res.trans h2.res, h2.gw, fun j hj hle => (h2.rows j hj (by rw [h1.res.nh, h1.res.nt]; exact hle)).trans (h1.rows j hj hle),
@@ -463,13 +470,14 @@ theorem kept_sound :
           refine ⟨a1, a2, by rw [a4]; exact h0, by omega, ?_⟩
           rw [a3, a4]; show s.nh.val + (s.nt.val + 1) = _; ring
       obtain ⟨ko, kci, kh, kt, ksum⟩ := key
-      have hcl2 : CinfClean s2 := clean_push (s := s1) ⟨hN1.cinf_len, hN1.clean⟩ hnxlt kci
+      have hcl2 : CinfClean s2 := clean_push (s := s1) (hP.walkClean.congr rfl rfl) hnxlt kci
+        (by rw [show s2 = _ from P.frame])
       obtain ⟨hT, tco, tcd⟩ := tests_frame hc2 hcl2 hg2 kh kt (ksv.1.trans kn.symm) (ksv.2.2.2.1.trans kcd.symm) htests
       obtain ⟨hg3, hr3⟩ := tests_gw hc2 hcl2 hg2 kh kt htests
       have hN3 : NodeOk s3 := by
         refine ⟨by rw [hT.occ, ko, List.length_set]; exact hN.occ_len,
-          by rw [hT.cinf]; exact hcl2.1,
-          by rw [hT.allowed, ka]; exact hN.allowed_len, ?_, by rw [hT.cinf]; exact hcl2.2,
+          by rw [hT.cinf]; exact hcl2.len,
+          by rw [hT.allowed, ka]; exact hN.allowed_len, ?_, by rw [hT.cinf]; exact hcl2.bytes,
           by rw [hT.nh]; exact kh, by rw [hT.nt]; exact kt, by rw [hT.c, kc]; exact hN.scope⟩
         intro p hp h0 ha
         rw [hT.occ, ko] at h0
@@ -482,7 +490,7 @@ theorem kept_sound :
         · rw [List.getElem!_eq_getElem?_getD, List.getElem?_set_ne (fun e => hpn e.symm),
             ← List.getElem!_eq_getElem?_getD] at h0 ⊢
           exact hN.clear p hp h0 ha
-      have hP3 : PreOk s3 := ⟨hN3, by rw [hT.c]; exact hc2, hg3⟩
+      have hP3 : PreOk s3 := ⟨hN3, by rw [hT.c]; exact hc2, hg3, hcl2.congr hT.cinf hT.cobl⟩
       have hF34 : Kept s3 s4 := by
         change (if ok1 = true then _ else ok s3) = ok s4 at hrec
         split at hrec
@@ -507,7 +515,7 @@ theorem kept_sound :
       obtain ⟨g5, g6, g7⟩ := g5
       have hst : DfsRestore s s1 :=
         ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-         rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+         rfl, rfl, fun _ _ _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
          fun _ _ _ => rfl, fun _ h => h⟩
       rw [e5]
       have logs : Log s s5 := by
@@ -588,12 +596,12 @@ theorem kept_sound :
 
 /-- **the frame of the recursion, proved** -/
 theorem treeFacts : TreeFacts where
-  body := fun s side d t r s' h1 ht h2 h3 h4 h => by
-    have := kept_sound.1 s side d t r s' h1 ht ⟨h2, h3, h4⟩ h; exact ⟨this.res, this.log⟩
-  from_ := fun s side t r d s' h1 ht h2 h3 h4 h => by
-    have := kept_sound.2.2 s side t r d s' h1 ht ⟨h2, h3, h4⟩ h; exact ⟨this.res, this.log⟩
-  dfs := fun s s' h2 h3 h4 h => (kept_sound.2.1 s s' ⟨h2, h3, h4⟩ h).res
-  gw := fun s side d t r s' h1 ht h2 h3 h4 h => by
-    have := kept_sound.1 s side d t r s' h1 ht ⟨h2, h3, h4⟩ h; exact ⟨this.gw, this.rows⟩
+  body := fun s side d t r s' h1 ht h2 h3 h4 hc h => by
+    have := kept_sound.1 s side d t r s' h1 ht ⟨h2, h3, h4, hc⟩ h; exact ⟨this.res, this.log⟩
+  from_ := fun s side t r d s' h1 ht h2 h3 h4 hc h => by
+    have := kept_sound.2.2 s side t r d s' h1 ht ⟨h2, h3, h4, hc⟩ h; exact ⟨this.res, this.log⟩
+  dfs := fun s s' h2 h3 h4 hc h => (kept_sound.2.1 s s' ⟨h2, h3, h4, hc⟩ h).res
+  gw := fun s side d t r s' h1 ht h2 h3 h4 hc h => by
+    have := kept_sound.1 s side d t r s' h1 ht ⟨h2, h3, h4, hc⟩ h; exact ⟨this.gw, this.rows⟩
 
 end U2rs.Refine

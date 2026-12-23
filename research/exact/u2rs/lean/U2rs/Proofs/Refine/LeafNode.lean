@@ -294,9 +294,13 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
       exact (h.good.occ _).mpr ⟨m, by omega, by omega, rfl⟩ }
   have hbt := full_ok_true hS hN hA hb
   rw [hbt] at hok
-  rw [if_pos rfl, if_neg (by rw [hcf.cycleaf]; decide), if_neg (by rw [hcf.tau]; decide)] at hok
+  have hcy : s.c.cycleaf = false := hcf.cycleaf
+  have hred : s.c.reduce = false := hcf.reduce
+  have htau : s.c.tau = 0#i32 := hcf.tau
+  simp only [ite_true, hcy, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
+  try rw [lib_leaf_ok_off _ (by exact hcf.lib)] at hok
+  try simp only [bind_ok, ite_true, hred, htau, bne_self_eq_false, Bool.false_eq_true, ite_false] at hok
   obtain ⟨i4, -, hok⟩ := ok_bind_inv hok
-  rw [if_neg (by rw [hcf.reduce]; decide)] at hok
   obtain ⟨i5, -, hok⟩ := ok_bind_inv hok
   obtain ⟨i6, -, hok⟩ := ok_bind_inv hok
   obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok

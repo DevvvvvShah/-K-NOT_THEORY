@@ -12,14 +12,14 @@ open U2rs
 theorem nodeInv_st {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeInv w s occ st)
     (x : u2rs.search.Stats) : NodeInv w { s with st := x } occ st :=
   { good := h.good, rel := rel_congr h.rel rfl, inv := inv_congr h.inv rfl h.inv.nobs_rng
-    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, clean := h.clean, obs_len := h.obs_len
+    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, clean := h.clean.congr rfl rfl, obs_len := h.obs_len
     pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup
     ray := h.ray, gw := h.gw, wi := h.wi, ends := h.ends }
 
 theorem clean_push {s s2 : Srch} {n : Nat} (h : CinfClean s) (hn : n < 131072)
-    (e : s2.cinf.val = s.cinf.val.set n (s.cinf.val[n]! ||| 128#u8)) : CinfClean s2 := by
-  obtain ⟨h1, h2⟩ := h
-  refine ⟨by rw [e, List.length_set]; exact h1, fun p hp => ?_⟩
+    (e : s2.cinf.val = s.cinf.val.set n (s.cinf.val[n]! ||| 128#u8)) (ec : s2.cobl = s.cobl) : CinfClean s2 := by
+  obtain ⟨h1, h2, h3, h4⟩ := h
+  refine ⟨by rw [e, List.length_set]; exact h1, fun p hp => ?_, by rw [ec]; exact h3, by rw [ec]; exact h4⟩
   rw [e, gsetv _ _ _ _ (by omega)]
   split
   · exact u8_or128_low _ (h2 n hn)
@@ -171,7 +171,7 @@ theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   have hfLlen : st.fwdL.length = st.H + st.T := lside_len hI.rel 1
   have hfa1 : FaOk s2 st1 := faOk_push_head hI.fa hB hI.rel.hH (by omega) hau hd6 eH eT hfLlen (fwdL_append_hd ehd etd)
   have hcfg2 : Campaign s2.c := by rw [kc]; exact hI.cfg
-  have hcl2 : CinfClean s2 := clean_push hI.clean hnxlt (by rw [hci, hnx]; rfl)
+  have hcl2 : CinfClean s2 := clean_push hI.clean hnxlt (by rw [hci, hnx]; rfl) (by rw [show s2 = _ from P.frame])
   have hI2 : Inv s2 := inv_of_good hS hN hG hR2 (by rw [ho, List.length_set]; exact hI.inv.occ_len)
     (by rw [hci, List.length_set]; exact hI.inv.cinf_len) (by rw [ka]; exact hI.inv.allowed_len)
     (by rw [knobs]; exact hI.inv.nobs_rng)
@@ -185,7 +185,7 @@ theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   obtain ⟨f1, f2, f3, f4⟩ := upd_head W
     (sC := { s2 with gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
     hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
-    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 hcl2 kobs knobs kpend knpend kray
+    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 (hcl2.congr rfl rfl) kobs knobs kpend knpend kray
     (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hB.2.2.2.2, hau])
     (by rw [hr1, hr]) hupd
   exact ⟨f1, f2, f3, fun j hj hne => by rw [f4 j hj hne]; show wiRow s2.gw j = _; rw [kgw]⟩
@@ -335,7 +335,7 @@ theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   have hfLlen : st.fwdL.length = st.H + st.T := lside_len hI.rel 1
   have hfa1 : FaOk s2 st1 := faOk_push_tail hI.fa hB hI.rel.hT hau hd6 eH eT (fwdL_cons_td ehd etd)
   have hcfg2 : Campaign s2.c := by rw [kc]; exact hI.cfg
-  have hcl2 : CinfClean s2 := clean_push hI.clean hnxlt (by rw [hci, hnx]; rfl)
+  have hcl2 : CinfClean s2 := clean_push hI.clean hnxlt (by rw [hci, hnx]; rfl) (by rw [show s2 = _ from P.frame])
   have hI2 : Inv s2 := inv_of_good hS hN hG hR2 (by rw [ho, List.length_set]; exact hI.inv.occ_len)
     (by rw [hci, List.length_set]; exact hI.inv.cinf_len) (by rw [ka]; exact hI.inv.allowed_len)
     (by rw [knobs]; exact hI.inv.nobs_rng)
@@ -349,7 +349,7 @@ theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   obtain ⟨f1, f2, f3, f4⟩ := upd_tail W
     (sC := { s2 with gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
     hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
-    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 hcl2 kobs knobs kpend knpend kray
+    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 (hcl2.congr rfl rfl) kobs knobs kpend knpend kray
     (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hofa, hau])
     (by rw [hr1, hr]) hupd
   exact ⟨f1, f2, f3, fun j hj hne => by rw [f4 j hj hne]; show wiRow s2.gw j = _; rw [kgw]⟩

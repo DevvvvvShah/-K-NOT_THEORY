@@ -22,6 +22,8 @@ structure Ready (s : Srch) : Prop where
   occ_len : s.occ.val.length = 131072
   allowed_len : s.allowed.val.length = 131072
   cinf_len : s.cinf.val.length = 131072
+  cobl_len : s.cobl.val.length = 131072
+  cobl0 : ∀ p < 131072, s.cobl.val[p]! = 0#u16
   tables : Tables s.allowed s.cinf 131072
   /-- a used object is empty but for the origin -/
   occ : s.occ_clean = true → ∀ p < 131072, p ≠ 14368 → s.occ.val[p]! = 0#u8
@@ -97,14 +99,14 @@ theorem new_loop_spec (n : Std.Usize) (allowed cinf : alloc.vec.Vec Std.U8) (hn 
     have g0 : ∀ u : Std.I32, (u > 0#i32) ↔ u.val > 0 := by intro u; constructor <;> intro h <;> scalar_tac
     have g1 : ∀ u : Std.I32, (u = 0#i32) ↔ u.val = 0 := by intro u; constructor <;> intro h <;> scalar_tac
     have g2 : ∀ u : Std.I32, (u ≤ 27#i32) ↔ u.val ≤ 27 := by intro u; constructor <;> intro h <;> scalar_tac
-    have g3 : ∀ u : Std.I32, (u ≤ 24#i32) ↔ u.val ≤ 24 := by intro u; constructor <;> intro h <;> scalar_tac
+    have g3 : ∀ u : Std.I32, (u ≤ 26#i32) ↔ u.val ≤ 26 := by intro u; constructor <;> intro h <;> scalar_tac
     have a4 := habs bx hi4
     have elg : lg = decide (L42.cz p.val > 0 ∨ (L42.cz p.val = 0 ∧ (L42.cy p.val > 0 ∨ (L42.cy p.val = 0 ∧ L42.cx p.val > 0)))) := by
       rw [← vx, ← vy, ← vz]
       simp only [g0, g1] at hlg
       split_ifs at hlg <;> have hlg := Aeneas.Std.Result.ok_injective hlg <;> rw [← hlg] <;> symm <;>
         simp only [decide_eq_true_eq, decide_eq_false_iff_not, decide_eq_decide] <;> omega
-    have eib : ib = decide ((L42.cx p.val).natAbs ≤ 27 ∧ (L42.cy p.val).natAbs ≤ 27 ∧ L42.cz p.val ≤ 24) := by
+    have eib : ib = decide ((L42.cx p.val).natAbs ≤ 27 ∧ (L42.cy p.val).natAbs ≤ 27 ∧ L42.cz p.val ≤ 26) := by
       rw [← vx, ← vy, ← vz]
       simp only [g2, g3, a4] at hib
       have ex : |x.val| = (x.val.natAbs : Int) := Int.abs_eq_natAbs _
@@ -197,6 +199,7 @@ theorem ready_new {c : u2rs.cfg.Cfg} {s : Srch} (hc : Campaign c) (h : u2rs.sear
   obtain ⟨⟨al1, ci1⟩, hl, h⟩ := ok_bind_inv h
   obtain ⟨c1, hcl, h⟩ := ok_bind_inv h
   obtain ⟨v, hv, h⟩ := ok_bind_inv h
+  obtain ⟨vcb, hvcb, h⟩ := ok_bind_inv h
   obtain ⟨o, ho, h⟩ := ok_bind_inv h
   obtain ⟨i1, hi1, h⟩ := ok_bind_inv h
   obtain ⟨v1, hv1, h⟩ := ok_bind_inv h
@@ -233,6 +236,13 @@ theorem ready_new {c : u2rs.cfg.Cfg} {s : Srch} (hc : Campaign c) (h : u2rs.sear
     occ_len := by show v.val.length = _; rw [fe_len _ _ _ _ rfl hv, hnv]
     allowed_len := by show al1.val.length = _; omega
     cinf_len := by show ci1.val.length = _; omega
+    cobl_len := by show vcb.val.length = _; rw [fe_len _ _ _ _ rfl hvcb, hnv]
+    cobl0 := by
+      intro p hp
+      show vcb.val[p]! = _
+      have e : vcb.val = List.replicate n.val 0#u16 :=
+        (ok_post (alloc.vec.from_elem_global_spec core.clone.CloneU16 _ n rfl) hvcb).1
+      rw [e, List.getElem!_eq_getElem?_getD, List.getElem?_replicate, if_pos (by omega)]; rfl
     tables := by show Tables al1 ci1 _; rw [← hnv]; exact t3
     occ := fun h => Bool.noConfusion (show false = true from h)
     obs_len := by show v1.val.length = _; rw [fe_len _ _ _ _ (ob_clone o) hv1, hi1v]
@@ -440,9 +450,10 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
         · rw [if_neg hpo]
           cases allowedR p <;> simp }
   have hf : s'.c = s.c ∧ s'.allowed = s.allowed ∧ s'.cinf = s.cinf ∧ s'.obs = s.obs ∧ s'.pend = s.pend ∧ s'.gw = s.gw ∧
-      s'.occ = f 1#u8 ∧ s'.fa = a4 ∧ s'.la = a5 ∧ s'.nobs = 0#usize ∧ s'.npend = a ∧ s'.rayidx = (-1)#i32 := by
-    rw [← h']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩ := hf
+      s'.occ = f 1#u8 ∧ s'.fa = a4 ∧ s'.la = a5 ∧ s'.nobs = 0#usize ∧ s'.npend = a ∧ s'.rayidx = (-1)#i32 ∧
+      s'.cobl = s.cobl := by
+    rw [← h']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, fc⟩ := hf
   refine ⟨?_, by rw [← h'], by rw [← h']; rfl, by rw [← h'], by rw [← h']; exact hb, by rw [← h']⟩
   exact {
     good := hG
@@ -460,10 +471,9 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
       rw [f8]; exact ⟨(hl' A hA).2.1, fun p hp => by simp at hp⟩
     cfg := by rw [f1]; exact hr.cfg
     clean := by
-      unfold CinfClean
-      rw [f3]
-      refine ⟨hr.cinf_len, fun p hp => ?_⟩
-      rw [(hr.tables p hp).2]; split <;> decide
+      refine ⟨by rw [f3]; exact hr.cinf_len, fun p hp => ?_, by rw [fc]; exact hr.cobl_len,
+        by rw [fc]; exact hr.cobl0⟩
+      rw [f3, (hr.tables p hp).2]; split <;> decide
     obs_len := by rw [f4]; exact hr.obs_len
     pend_len := by rw [f5]; exact hr.pend_len
     nobs := by rw [f10]; decide

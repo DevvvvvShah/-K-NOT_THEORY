@@ -94,8 +94,8 @@ def IsTask (w : List Nat) (k : Nat) (v : List Std.I32) : Prop := v.length = k �
 /-! ## Between two tasks -/
 
 theorem ready_out {s : Srch} (h : Ready s) (o) : Ready { s with out := o } := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
-  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := h
+  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩
 
 /-- a run from the root leaves a state that `start` can use again -/
 theorem ready_after {w : List Nat} {s0 s' s1 s2 : Srch} (hr : Ready s0) (h0 : u2rs.search.Search.start s0 = ok s')
@@ -127,6 +127,8 @@ theorem ready_after {w : List Nat} {s0 s' s1 s2 : Srch} (hr : Ready s0) (h0 : u2
     occ_len := by rw [hR.occ]; exact hI.inv.occ_len
     allowed_len := by rw [hR.allowed, keep.1]; exact hr.allowed_len
     cinf_len := by rw [hR.cinf, keep.2.1]; exact hr.cinf_len
+    cobl_len := by rw [hR.cobl]; exact hI.clean.cobl_len
+    cobl0 := by rw [hR.cobl]; exact hI.clean.cobl0
     tables := by rw [hR.allowed, hR.cinf, keep.1, keep.2.1]; exact hr.tables
     occ := by
       intro _ p hp hne
@@ -273,7 +275,7 @@ theorem collect_path (W : WalkAlive) {w : List Nat} (hS : Lean42.Spec.Survive w)
     have hcode := child_code hS hN hI hP (by omega) hR1.2 e ht hd hpc
     obtain ⟨v, hv, hT⟩ := ih sc s4 occ1 st1 a b (by omega) (by rw [e.collect_on, hR1.1.collect_on]; exact hco) hsd'
       (by rw [e.replay_len, hR1.1.replay_len]; exact hrl) (by rw [c]; exact hcode) g
-    have hR4 := treeFacts.dfs sc s4 a.nodeOk a.cfg a.gw g
+    have hR4 := treeFacts.dfs sc s4 a.nodeOk a.cfg a.gw a.clean g
     exact ⟨v, hR2.2.collected.subset (by rw [(k' (by rw [hR4.c]; exact a.cfg)).2]; exact hv), hT⟩
 
 /-- the root is still a node when the flags of a phase are set -/
@@ -284,7 +286,7 @@ theorem NodeInv.flags {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : 
     good := h.good
     rel := rel_congr h.rel rfl
     inv := inv_congr h.inv rfl h.inv.nobs_rng
-    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, clean := h.clean, obs_len := h.obs_len
+    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, clean := h.clean.congr rfl rfl, obs_len := h.obs_len
     pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray
     gw := h.gw, wi := h.wi, ends := h.ends }
 
@@ -350,7 +352,7 @@ theorem Worker.ready {c : u2rs.cfg.Cfg} (hc : Campaign c) {w : List Nat} (hS : L
     obtain ⟨i1, -, hrun⟩ := ok_bind_inv hrun
     obtain ⟨hI, -⟩ := start_node hS hN ih hs
     have hI' := hI.flags s1.split_depth i1 v1 s1.collect_on s1.collected
-    have hK := kept_sound.2.1 _ _ ⟨hI'.nodeOk, hI'.cfg, hI'.gw⟩ hrun
+    have hK := kept_sound.2.1 _ _ ⟨hI'.nodeOk, hI'.cfg, hI'.gw, hI'.clean.congr rfl rfl⟩ hrun
     exact ready_after ih hs (by exact ⟨rfl, rfl, rfl⟩) hI' hK
 
 /-- **The campaign misses no surviving word.** `collect_prefixes 12` on a new search lists a task `v` such that every

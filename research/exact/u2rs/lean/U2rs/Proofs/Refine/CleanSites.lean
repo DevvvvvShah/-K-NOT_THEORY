@@ -109,7 +109,6 @@ theorem sites_track {cobl0 : alloc.vec.Vec Std.U16} (hlen : cobl0.val.length = 1
       obtain ⟨a60, -, hb⟩ := ok_bind_inv hb
       obtain ⟨i49, -, hb⟩ := ok_bind_inv hb
       obtain ⟨a61, -, hb⟩ := ok_bind_inv hb
-      obtain ⟨i50, -, hb⟩ := ok_bind_inv hb
       obtain ⟨i52, h52, hb⟩ := ok_bind_inv hb
       obtain ⟨⟨i53, back⟩, h53, hb⟩ := ok_bind_inv hb
       obtain ⟨i54, -, hb⟩ := ok_bind_inv hb

@@ -97,7 +97,7 @@ theorem ghInit_le {s : Srch} {v : alloc.vec.Vec Std.U64} {v1 : alloc.vec.Vec sea
     rw [Prod.mk.injEq] at h'
     rw [← h'.2]
     intro j hj
-    have e : v3.val = List.replicate i.val { ep := 0#u32, key := 0#u32, dm := 0#u32 } := by
+    have e : v3.val = List.replicate i.val { ep := 0#u32, key := 0#u64, dm := 0#u32 } := by
       exact (Refine.ok_post' (alloc.vec.from_elem_global_spec search.XE.Insts.CoreCloneClone _ i rfl) h3).1
     rw [e] at hj ⊢
     rw [List.length_replicate] at hj

@@ -251,7 +251,7 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
       intro y hy
       unfold PreKeep at hy
       simp only [Prod.mk.injEq] at hy
-      exact ⟨hy.1.trans c1, hy.2.1.trans c2, hy.2.2.1.trans c3, hy.2.2.2.1.trans c4, hy.2.2.2.2⟩
+      exact ⟨hy.1.trans c1, hy.2.1.trans c2, hy.2.2.1.trans cc, hy.2.2.2.1.trans c3, hy.2.2.2.2.1.trans c4, hy.2.2.2.2.2⟩
     unfold upd2Mid at hu
     obtain ⟨e, -, hu⟩ := ok_bind_inv hu
     obtain ⟨⟨⟨ok1, nn1⟩, s1⟩, h1c, hu⟩ := ok_bind_inv hu
@@ -262,7 +262,7 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
       rw [if_neg (by decide)] at hu
       have h' := Aeneas.Std.Result.ok_injective hu
       rw [Prod.mk.injEq] at h'
-      rw [← h'.2]; exact fin0 s1 (pk s1 k1).2.2.2.2
+      rw [← h'.2]; exact fin0 s1 (pk s1 k1).2.2.2.2.2
     | true =>
       rw [if_pos rfl] at hu
       obtain ⟨⟨⟨ok2, nn2⟩, s2⟩, h2c, hu⟩ := ok_bind_inv hu
@@ -288,6 +288,7 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
         subst e4
         change (if true = true then _ else ok (false, s2)) = ok (b, s') at hu
         rw [if_pos rfl] at hu
+        rw [upd2Tail_off s2 side sv.li t1 nn2 r1 hc2.lib] at hu
         rcases tail_any hc2 hu with hgw | ⟨s5, bb, hk5, hw⟩
         · exact fin0 s' (hgw.trans p5)
         · unfold PreKeep at hk5

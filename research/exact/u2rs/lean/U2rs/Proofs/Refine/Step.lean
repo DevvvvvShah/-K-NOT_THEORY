@@ -224,7 +224,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
   obtain ⟨l1, haok, hlow⟩ := Aot.aot_ok_true_of_aotOk s_np (occ0.set! nx true) st1 48 st1.hdE st1.tlE t nn4
     st1.pend hI_np hR_np hAP hc4.ax1d hc4.aotc (Or.inl hc4.aotp) (by show s4.hd.val = _; rw [hF.hd]; exact hhd)
     hdlt (by show s4.tl.val = _; rw [hF.tl]; exact htl) tllt haot
-  have hcl4 : CinfClean s4 := by unfold CinfClean; rw [hF.cinf]; exact hcl
+  have hcl4 : CinfClean s4 := hcl.congr hF.cinf hF.cobl
   have hgw4 : GwReach s4.gw := by rw [he]; exact GwReach.mark _ hgw
   have hwi4 : ∀ j : Nat, j < 58 → s4.gw.wi_ok.val[j]! = if j = t.val then false else s2.gw.wi_ok.val[j]! := by
     intro j hj
@@ -249,7 +249,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       la := hF.preserves_laOk hla
       fa := hF.preserves_faOk hfa
       cfg := hc4
-      clean := hcl4
+      clean := hcl4.congr rfl rfl
       obs_len := hol4, pend_len := hpl4
       nobs := hnobs
       npend := by show ((s4.npend.set t nn4).val[st1.H + st1.T]!).val ≤ _; rw [ent]; exact hnn
@@ -281,7 +281,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       surv := hS, len := hN, good := hG
       rel := rel_congr hR4 rfl
       inv := inv_congr hI4 rfl hI4.nobs_rng
-      cfg := hc4, clean := hcl4, gw := hgw4
+      cfg := hc4, clean := hcl4.congr rfl rfl, gw := hgw4
       hd := by show s4.hd.val = _; rw [hF.hd]; exact hhd
       tl := by show s4.tl.val = _; rw [hF.tl]; exact htl
       ray := by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray
@@ -292,10 +292,10 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       wi := by show s4.gw.wi_ok.val[_]! = false; rw [hwi4 _ (by omega), if_pos ht.symm]
       low := hlow }
     obtain ⟨hb, hwi⟩ := W.alive w s5 _ st1 r1 t nn4 _ s3 hAW hw
-    have hfr := W.frame s5 r1 t nn4 _ s3 hgw4 hcl4 hw
+    have hfr := W.frame s5 r1 t nn4 _ s3 hgw4 (hcl4.congr rfl rfl) hw
     have hrows := W.rows s5 r1 t nn4 _ s3 hI4.nh_rng hI4.nt_rng hw
     refine ⟨by simpa using hb, ?_, ?_, ?_⟩
-    · have hg3 : GwReach s3.gw := GwReach.walk (s := s5) hgw4 hcl4 hw
+    · have hg3 : GwReach s3.gw := GwReach.walk (s := s5) hgw4 (hcl4.congr rfl rfl) hw
       exact mk s3 hfr hg3 hwi
     · refine kp.trans ?_
       have k5 : Keep s5 s3 := by

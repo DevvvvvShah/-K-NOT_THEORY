@@ -453,7 +453,7 @@ structure Update2Frame (s s2 : Srch) (t : Nat) : Prop where
 
 theorem Update2Frame.refl (s : Srch) (t : Nat) : Update2Frame s s t :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, fun _ _ _ _ => rfl, le_refl _, rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+   rfl, rfl, fun _ _ _ _ => rfl, le_refl _, rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
 theorem Update2Frame.trans {s1 s2 s3 : Srch} {t : Nat}
     (h12 : Update2Frame s1 s2 t) (h23 : Update2Frame s2 s3 t) : Update2Frame s1 s3 t where
