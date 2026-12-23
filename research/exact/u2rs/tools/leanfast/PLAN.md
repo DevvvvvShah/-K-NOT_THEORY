@@ -1,6 +1,10 @@
 # lf.py improvements: plan and tests
 
-Status: planned, not implemented. Start after item C lands.
+Status: **changes 0 to 6 are implemented** in `lf.py`; `test_lf.py` passes 13/13 (the old tool passed 5 of 12 and the
+new `stop` test was not run on it). Both holes below were reproduced by T5 and T6 before being fixed. A third was found:
+`sweep` skipped an up-to-date file that contained `sorry`.
+**Still open:** T11 on the real tree (serial against `-j 3`, with times). Until then keep `-j` and `--cache` opt-in.
+T9 samples process counts on files that check in under a second, so it is a weak test of the slot limit.
 
 ## The one rule
 `lf.py` may be slow, noisy or wrong in the direction "not OK". It must **never report OK, or skip a file, when a real

@@ -18,6 +18,7 @@ A check is OK only if lean exits 0, the marker after the declaration was reached
 Every other end (ERROR SORRY MEMORY TIMEOUT CRASH) prints the reason and exits 1.
 OK still trusts the earlier declarations and the imports: finish a file with `verify`.
 """
+import tempfile
 import atexit, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, time
 try:
     import fcntl
@@ -176,6 +177,70 @@ def chunks(text):
 
 def imports(rel): return [m.replace('.', '/') + '.lean' for m in re.findall(r'^(?:public )?(?:meta )?import (?:all )?(U2rs\S*)', (R/rel).read_text(encoding='utf-8'), re.M)]
 
+# ---------------------------------------------------------------- freshness
+# A built .olean counts only if Lake, which compares content hashes, agrees it is up to date. File times do not
+# count: an .olean copied from another worktree can be newer than a source it was not built from.
+def mod_of(rel): return rel[:-5].replace('/', '.')
+
+def closure(rels):
+    """the U2rs files `rels` and everything they import, dependencies first"""
+    order, seen = [], set()
+    def visit(rel):
+        if rel in seen or not (R/rel).exists(): return
+        seen.add(rel)
+        for d in imports(rel): visit(d)
+        order.append(rel)
+    for r in rels: visit(r)
+    return order
+
+def digest(paths):
+    h = hashlib.md5()
+    for f in paths:
+        h.update(str(f).encode())
+        try: h.update(f.read_bytes())
+        except OSError: h.update(b'?')
+    return h.hexdigest()
+
+def project_files():
+    """what every module may depend on besides the U2rs proofs: build configuration and other libraries"""
+    out = [R/n for n in ('lean-toolchain', 'lakefile.lean', 'lakefile.toml', 'lake-manifest.json')]
+    out += [f for f in sorted(R.rglob('*.lean')) if '.lake' not in f.parts and 'Proofs' not in f.relative_to(R).as_posix()]
+    l44 = R.parents[1]/'lean44/ci'
+    if (l44.parent/'L42').is_dir():
+        out += sorted((l44.parent/'L42').rglob('*.lean'))
+    return [f for f in out if f.exists()]
+
+_stale = {}          # rel -> bool, for this process
+if os.environ.get('LF_STALE'):        # a child of `sweep`: use the parent's answer (the parent reports later edits)
+    try: _stale.update(json.loads(pathlib.Path(os.environ['LF_STALE']).read_text(encoding='utf-8')))
+    except (OSError, ValueError): pass
+def stale(rels):
+    """the files among closure(rels) that are not up to date, or import one that is not"""
+    mods = closure(rels)
+    if any(m not in _stale for m in mods):
+        def stamp(m):
+            t = built(m).with_suffix('.trace')
+            return f'{built(m).stat().st_mtime_ns}:{t.stat().st_mtime_ns}' if built(m).exists() and t.exists() else 'unbuilt'
+        key = digest(project_files() + [R/m for m in mods]) + hashlib.md5('|'.join(map(stamp, mods)).encode()).hexdigest()
+        memo = work()/'stale.json'
+        try: table = json.loads(memo.read_text(encoding='utf-8'))
+        except (OSError, ValueError): table = {}
+        bad = table.get(key)
+        if bad is None:
+            r = subprocess.run([bin_exe('lake'), 'build', '--no-build'] + [mod_of(m) for m in mods], cwd=R, capture_output=True, text=True)
+            if r.returncode == 0: bad = []
+            else:
+                named = set(re.findall(r'^- (\S+)$', r.stdout + r.stderr, re.M))
+                bad = [m for m in mods if mod_of(m) in named]
+                # a failure we cannot attribute to one of our files: trust nothing
+                if not bad or any(n.startswith('U2rs') and n not in {mod_of(m) for m in mods} for n in named): bad = mods
+            table = dict(list(table.items())[-200:]); table[key] = bad
+            tmp = work()/f'stale{os.getpid()}.json'; tmp.write_text(json.dumps(table), encoding='utf-8'); os.replace(tmp, memo)
+        bad = set(bad)
+        for m in mods:                                 # dependencies come first
+            _stale[m] = m in bad or any(_stale.get(d, True) for d in imports(m))
+    return {m for m in mods if _stale[m]}
+
 # ---------------------------------------------------------------- stubs
 def link(rel):
     for f in built(rel).parent.glob(built(rel).stem + '.*'):
@@ -193,14 +258,18 @@ def ready_all(rels):
     """`ready` under a lock: several checks may run in one worktree, but only one of them builds stubs."""
     with open(work()/'stublock', 'a') as f:
         if fcntl: fcntl.flock(f, fcntl.LOCK_EX)
+        stale(rels)
         for r in rels: ready(r)
 
 def ready(rel):
     """Make the import `rel` available in the overlay: the real olean if it is newer than its source, else a stub."""
     if rel in _key: return _key[rel]
+    stale([rel])        # one Lake query for the whole import tree
     deps = [ready(d) for d in imports(rel)]
     src = R/rel; b = built(rel); o = ov()/(rel[:-5] + '.olean'); kf = ov()/(rel[:-5] + '.key')
-    if 'Proofs' not in rel or b.exists() and b.stat().st_mtime >= src.stat().st_mtime and not any(d.startswith('stub') for d in deps):
+    old = rel in stale([rel])
+    if old and 'Proofs' not in rel: sys.exit(f'{rel} is not built or out of date: run  lake build {mod_of(rel)}  first')
+    if not old and not any(d.startswith('stub') for d in deps):
         if not b.exists(): sys.exit(f'{b} missing: build it with lake first')
         k = f'real {b.stat().st_mtime_ns}'
         if not (kf.exists() and kf.read_text(encoding='utf-8') == k and o.exists()): link(rel); kf.write_text(k, encoding='utf-8')
@@ -235,6 +304,32 @@ def reset():
 def init():
     for d in ('ov', 'src'): (work()/d).mkdir(parents=True, exist_ok=True)
 
+# ---------------------------------------------------------------- peaks, unlock, pass cache
+HEAVY = 2000        # MB: a file that needed more than this last time runs alone
+def record_peak(rel, mb):
+    d = work()/'peaks'; d.mkdir(parents=True, exist_ok=True)
+    (d/hashlib.md5(rel.encode()).hexdigest()).write_text(str(mb), encoding='utf-8')
+def last_peak(rel):
+    try: return int((work()/'peaks'/hashlib.md5(rel.encode()).hexdigest()).read_text(encoding='utf-8'))
+    except (OSError, ValueError): return 0
+
+def unlock():
+    for f in _held: f.close()
+    _held.clear()
+
+# `stop` (skip the rest of a proof) is also a common variable name, so it counts only where a tactic can stand.
+# The other words count anywhere: a false alarm is harmless, a miss is not.
+CHEAT = re.compile(r'\b(?:sorry|sorryAx|admit)\b|(?:^|\bby\b|\bdo\b|=>|<;>|;|·|\||\()[ \t]*stop\b(?![ \t]*[:⟩,)=])', re.M)
+def cheats(text): return bool(CHEAT.search(re.sub(r'/-.*?-/|--[^\n]*', '', text, flags=re.S)))
+
+def has_sorry(rel):
+    return cheats((R/rel).read_text(encoding='utf-8'))
+
+def pass_key(rel, base):
+    """everything a pass depends on: project configuration and other libraries, this tool, and the FULL text of the
+    file and of every transitive import (a change low down rechecks everything above it)"""
+    return base + digest([pathlib.Path(__file__)] + [R/m for m in closure([rel])])
+
 # ---------------------------------------------------------------- check
 def attempt(rel, name, body=None, mem=None, tmo=None):
     """dict(status, errs, secs, peak, junk); body replaces the text of the declaration"""
@@ -255,7 +350,7 @@ def attempt(rel, name, body=None, mem=None, tmo=None):
         if errs: st = 'ERROR'
         elif rc or not any(m['data'].strip() == DONE for m in msgs): st = 'CRASH'      # never a pass without the marker
         # the declaration's own text: lean's warning also fires for sorries inherited from stubbed statements
-        elif re.search(r'\b(sorry|sorryAx|admit|stop)\b', re.sub(r'/-.*?-/|--[^\n]*', '', body or cs[k][2], flags=re.S)): st = 'SORRY'
+        elif cheats(body or cs[k][2]): st = 'SORRY'
         else: st = 'OK'
     E = [(m['pos']['line'] + off if m['pos']['line'] >= first else f"PREFIX {m['pos']['line']}", m['pos']['column'], m['data']) for m in errs]
     return dict(status=st, errs=E, secs=s, peak=peak, junk=junk, rc=rc)
@@ -277,15 +372,19 @@ def check_file(rel, full=False, max_errs=25):
     ready_all(imports(rel))
     src = (R/rel).read_text(encoding='utf-8')
     src_lines = src.splitlines()
-    f = work()/'src'/rel
+    # not work/src: stubs are written there, and checks may now run beside them
+    root = work()/'check'/str(os.getpid())
+    f = root/rel
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(src + f'\n#print "{DONE}"\n', encoding='utf-8', newline='\n')
-    st, rc, msgs, junk, s, peak = lean(['-R', str(work()/'src'), str(f)], MEM, TMO)
+    _tmp.append(f)
+    st, rc, msgs, junk, s, peak = lean(['-R', str(root), str(f)], MEM, TMO)
+    record_peak(rel, peak)
     errs = [m for m in msgs if m['severity'] == 'error']
     if not st:
         if errs: st = 'ERROR'
         elif rc or not any(m['data'].strip() == DONE for m in msgs): st = 'CRASH'
-        elif re.search(r'\b(sorry|sorryAx|admit|stop)\b', re.sub(r'/-.*?-/|--[^\n]*', '', src, flags=re.S)): st = 'SORRY'
+        elif cheats(src): st = 'SORRY'
         else: st = 'OK'
     print(f"{st:8}{rel}  {len(errs)} errors  {s:.1f}s  {peak} MB", flush=True)
     if st in ('CRASH', 'MEMORY', 'TIMEOUT'):
@@ -389,44 +488,100 @@ def health():
     return not orphans
 
 # ---------------------------------------------------------------- sweep
-def sweep(roots, full=False, max_errs=25):
-    """Every error in the tree in one pass.  Files are taken in dependency order; a file that is stale is
-    checked in full, then stubbed (every `by` proof becomes sorry) so that the files importing it are still
-    checked.  Only an error that survives stubbing (a broken statement or definition) hides its importers."""
-    order, seen = [], set()
-    def visit(rel):
-        if rel in seen or 'Proofs' not in rel or not (R/rel).exists(): return
-        seen.add(rel)
-        for d in imports(rel): visit(d)
-        order.append(rel)
-    for r in roots or [f.relative_to(R).as_posix() for f in sorted((R/'U2rs/Proofs').rglob('*.lean'))]: visit(r)
-    failed, blocked, checked = [], {}, 0
+def sweep(roots, full=False, max_errs=25, jobs=1, cache=False, everything=False):
+    """Every error in the tree in one pass.  Files are taken in dependency order; a file that is not up to date is
+    stubbed (every `by` proof becomes sorry) so that the files importing it can be checked, and checked in full,
+    `jobs` at a time.  Only an error that survives stubbing (a broken statement or definition) hides its importers.
+    `cache`: do not recheck a file that passed with exactly the same inputs.  `everything`: recheck current files too."""
+    t0 = time.time()
+    files = [f.relative_to(R).as_posix() for f in sorted((R/'U2rs/Proofs').rglob('*.lean'))]
+    order = [m for m in closure(roots or files) if 'Proofs' in m]
+    old = stale(order)
+    base = digest(project_files()) if cache else ''
+    pf = work()/'passed.json'
+    try: passed = json.loads(pf.read_text(encoding='utf-8'))
+    except (OSError, ValueError): passed = {}
+    if not isinstance(passed, dict): passed = {}
+    before = digest([R/m for m in closure(order)])
+    failed, blocked, todo, cached = [], {}, [], 0
+    # phase 1: stubs, serial
     for rel in order:
         cause = next((blocked[d] for d in imports(rel) if d in blocked), None)
         if cause: blocked[rel] = cause; continue
         try:
             ready_all(imports(rel))
-            b = built(rel)
-            fresh = b.exists() and b.stat().st_mtime >= (R/rel).stat().st_mtime and not any(_key.get(d, '').startswith('stub') for d in imports(rel))
-            if fresh: continue
-            checked += 1
-            if not check_file(rel, full, max_errs): failed.append(rel)
-            ready_all([rel])
+            need = everything or rel in old or has_sorry(rel) or any(_key.get(d, '').startswith('stub') for d in imports(rel))
         except SystemExit as e:
             if isinstance(e.code, str): print(f'-- {rel}: {e.code}')
+            blocked[rel] = rel; failed.append(rel); continue
+        if not need: continue
+        if cache and passed.get(rel) == pass_key(rel, base): cached += 1; print(f'CACHED  {rel}', flush=True)
+        else: todo.append(rel)
+        try: ready_all([rel])
+        except SystemExit as e:          # its statements do not elaborate: check it anyway, hide its importers
+            if isinstance(e.code, str): print(f'-- {rel}: {e.code}')
             blocked[rel] = rel
-            if rel not in failed: failed.append(rel)
+            if rel not in todo: todo.append(rel)
+    unlock()                             # the parent must not hold a slot while its children wait for one
+
+    # phase 2: checks, each in its own process (the slot list is per process, so threads would share one slot)
+    snap = work()/f'snapshot{os.getpid()}.json'; _tmp.append(snap)
+    snap.write_text(json.dumps(_stale), encoding='utf-8')
+    child_env = dict(os.environ, LF_STALE=str(snap))
+    def start(rel):
+        cmd = [sys.executable, str(pathlib.Path(__file__).resolve()), 'file', rel, '--root', str(R), '--mem', str(MEM), '--timeout', str(TMO), '--max', str(max_errs)] + (['-g'] if full else [])
+        log = tempfile.TemporaryFile(mode='w+b')
+        return subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=child_env), log
+    def finish(rel, proc, log):
+        log.seek(0); out = log.read().decode('utf-8', 'replace'); log.close()
+        res = re.search(r'^(OK|ERROR|SORRY|CRASH|MEMORY|TIMEOUT)\s+' + re.escape(rel) + r'\s', out, re.M)
+        status = res[1] if res else 'CRASH'               # no result line: not a pass
+        if proc.returncode != 0 and status == 'OK': status = 'CRASH'
+        return status, out
+    light = [r for r in todo if last_peak(r) <= HEAVY] if jobs > 1 else []
+    alone = [r for r in todo if r not in light]
+    results, running, done, retried = {}, {}, 0, set()
+    try:
+        while light or alone or running:
+            while light and len(running) < jobs: r = light.pop(0); running[r] = start(r)
+            if not light and not running and alone: r = alone.pop(0); running[r] = start(r)
+            for rel, (proc, log) in list(running.items()):
+                if proc.poll() is None: continue
+                del running[rel]
+                status, out = finish(rel, proc, log)
+                if status in ('CRASH', 'MEMORY', 'TIMEOUT') and rel not in retried:
+                    retried.add(rel); alone.append(rel); print(f'RETRY   {rel} ({status}), alone', flush=True); continue
+                done += 1; results[rel] = status
+                lines = [l for l in out.splitlines() if not l.startswith(('stub ', 'waiting for a lean slot'))]
+                if not any(l.startswith(status) for l in lines): lines.insert(0, f'{status:8}{rel}  no result from the check')
+                print(f'[{done}/{len(todo)} {time.time()-t0:.0f}s] ' + '\n'.join(lines), flush=True)
+            time.sleep(.1)
+    finally:
+        for proc, log in running.values(): proc.terminate()
+    for rel in todo:
+        if results.get(rel) != 'OK' and rel not in failed: failed.append(rel)
+    changed = digest([R/m for m in closure(order)]) != before
+    if cache and not changed:
+        for rel in todo:
+            if results.get(rel) == 'OK': passed[rel] = pass_key(rel, base)
+        for rel in failed: passed.pop(rel, None)
+        tmp = work()/f'passed{os.getpid()}.json'; tmp.write_text(json.dumps(passed), encoding='utf-8'); os.replace(tmp, pf)
+
     causes = sorted(set(blocked.values()))
-    print(f'\nSWEEP: {len(order)} modules, {checked} checked, {len(failed)} with problems, {len(blocked) - len(causes)} not checked')
+    print(f'\nSWEEP: {len(order)} modules, {len(todo)} checked, {cached} cached, {len(failed)} with problems, {len(blocked) - len(causes)} not checked, {time.time()-t0:.0f}s')
     for f in failed: print(('  STATEMENT/DEFINITION ERROR (blocks its importers) ' if f in causes else '  proof errors ') + f)
     for f, c in blocked.items():
         if f != c: print(f'  not checked {f}  (blocked by {c})')
-    return not failed
+    if changed: print('  SOURCES CHANGED DURING THE SWEEP: run it again')
+    return not failed and not blocked and not changed
 
 # ---------------------------------------------------------------- verify
 def verify(rels, one=False):
     """one: build one module at a time in one slot, next to the checks of other agents"""
     ok = True
+    for rel in rels:
+        old = [m for m in stale([rel]) if m != rel]
+        if old: print(f'note: {len(old)} imports of {rel} are out of date; verify builds them first, which can take long', flush=True)
     lock(exclusive=not one)
     for rel in rels:
         mod = rel[:-5].replace('/', '.')
@@ -459,11 +614,12 @@ def main():
         nonlocal a
         if n in a: i = a.index(n); v = f(a[i + 1]); a = a[:i] + a[i + 2:]; return v
     MEM = opt('--mem', int) or (1500 if a[:1] == ['isolate'] else MEM); TMO = opt('--timeout', int) or TMO; R = opt('--root', pathlib.Path) or R; d = opt('-d', int) or 99; at = opt('--from', int); max_errs = opt('--max', int) or 25
+    jobs = opt('-j', int) or 1; cache = '--cache' in a; everything = '--all' in a; a = [x for x in a if x not in ('--cache', '--all')]
     if not a or a[0] not in ('ls', 'file', 'check', 'checkall', 'isolate', 'verify', 'reset', 'health', 'sweep'): print(__doc__); return 2
     if a[0] == 'health': return 0 if health() else 1
     init(); op = a[0]
     if op == 'reset': return 0 if reset() else 1
-    if op == 'sweep': return 0 if sweep([rel_of(f) for f in a[1:]], full, max_errs) else 1
+    if op == 'sweep': return 0 if sweep([rel_of(f) for f in a[1:]], full, max_errs, jobs, cache, everything) else 1
     if op == 'verify': return 0 if verify([rel_of(f) for f in a[1:] if f != '--one'], '--one' in a) else 1
     rel = rel_of(a[1])
     if op == 'file': return 0 if check_file(rel, full, max_errs) else 1

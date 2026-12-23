@@ -82,6 +82,11 @@ Proved and on `claude/issues`:
 Not required: composite knots, rule proofs for N below 36, proving overflow impossible, finishing a search campaign or
 its certificate, merging into chai314. Never weaken a theorem to make it compile; report a counterexample instead.
 
+## Keeping agents and tools in order (coordinator, from time to time)
+- Agents iterate with `tools/leanfast/lf.py` (`check`, `sweep -j 3`), never on `verify` or `lake build`; no fixed sleeps.
+- Each agent has its item's lemma plan; correct the plan and this file when the code proves them wrong.
+- After changing `lf.py` run `test_lf.py`.
+
 ## Open items
 Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 
@@ -123,6 +128,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- leanfast: content-based freshness, `sweep -j`, `--cache`, `test_lf.py` (13 tests).
 - Tau phase 2 landed (`Tau/Plane.lean`); full build and bridge pass. Item C claimed.
 - Neon (chai314) added lemma plans for B to G in `plan/lemmas/`; names and sites spot-checked, not compiled.
 - Any even N (6 to 50) verified by a second build (u2rs, bridge, axioms) and on `claude/issues`.
