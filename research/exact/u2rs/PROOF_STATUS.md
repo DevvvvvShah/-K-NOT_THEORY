@@ -35,8 +35,9 @@ theorem is in progress (plan/02_prime.md, 03_tau.md).  The range driver's permut
 
 ## Not covered by any theorem, by design or not yet started
 - Termination of the Rust run.
-- The deployed binaries: the theorems are about the translation of this branch's source. a5a24329 differs
-  (no -selfc, a debug histogram, search box z <= 24 instead of 26); 3a41c4b4 is an older kernel.
+- The deployed binaries: the theorems are about the translation of this branch's source, which is that of
+  a5a24329 (`src/`; the Rust and L42 cell boxes are equal). That a binary was compiled from it is not proved.
+  3a41c4b4 is an older kernel.
 - Integer overflow: a release build wraps silently; a theorem about returning runs applies to a binary only with
   `overflow-checks = true`.
 - Lower bounds need every even length below the bound.

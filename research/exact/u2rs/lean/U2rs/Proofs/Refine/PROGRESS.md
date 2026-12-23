@@ -5,6 +5,7 @@ Hypotheses: `Opts c` (Refine/Node.lean), `WordHyps c w`, `Survive w`, `(w.length
 Every length from 6 to 50, with `Opts.walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (see ../../../../PROOF_STATUS.md).
 The old `campaign_misses_nothing_final` (`Campaign c`, everything off) is now a corollary.
 Axioms: propext, Classical.choice, Quot.sound.
+Source: `u2rs/src` of `a5a24329`; the Rust cell box equals `L42.allowedB`.
 
 ## Covered
 | option | word hypothesis (`WordHyps`) | from `AllRules w` |

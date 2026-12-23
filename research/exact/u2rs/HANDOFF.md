@@ -109,6 +109,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item C (unbuilt): `PROOF_STATUS.md`, `plan/SPEC.md`, `Refine/PROGRESS.md` name `a5a24329` as the source. Sweep still running; no proof errors listed so far.
 - Item C step 3 (unbuilt): proofs edited for `selfc` removal, `Stats.kh`, the unified box (`geo_core`, `box_arith`, `allowedB_of_R` gone) and partial `gw_dominate`; the two unused `gw_dominate` totality statements are removed. Sweep running.
 - Item C step 2: `src/` is now `a5a24329` and `Types`/`Funs` are regenerated (`check_generated.sh` passes, no `selfc`, `U2rs.Funs` builds). Words and node counts at N=28 and 30 rcFast equal the old binary. Proofs not yet repaired.
 - Item C step 1: L42 cell box is now (27, 27, 24). The L42 tree is unchanged for N <= 50; finished `check42` runs are evidence for the old box only. `ci` build of `L42.SP.Main L42.Final` passes; U2rs not yet repaired, `L42.MathPath` not yet checked.
