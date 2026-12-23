@@ -235,13 +235,13 @@ theorem psi_add_spec {s : Srch} (hI : Inv s) (occ : Array Bool) (nx : Nat) (pend
           ok ((true, nn1), { self2 with nobs := i1, pend := v })
         else ok ((true, nn), self2)
     else ok ((true, nn), s) : Result ((Bool × Std.Usize) × Srch)) (fun p =>
-      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1) := by
+      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ∧ p.1.2.val ≤ max nn.val 224) := by
   rcases hq2 with ⟨hcs, hq⟩ | ⟨x, hcs, hq⟩
   · have hn : ¬ q2 ≥ 0#i32 := by scalar_tac
     rw [if_neg hn]
     subst hcs
     have hP : P1 = pend0 := by simpa [L42.addCorner] using hadd.symm
-    exact PSpec.ok ⟨rfl, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl)⟩
+    exact PSpec.ok ⟨rfl, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl), le_max_left _ _⟩
   · have hx := hcsr x hcs
     have hp : q2 ≥ 0#i32 := by scalar_tac
     rw [if_pos hp]
@@ -264,7 +264,7 @@ theorem psi_add_spec {s : Srch} (hI : Inv s) (occ : Array Bool) (nx : Nat) (pend
       have hn1 : ¬ r = (-1)#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
       have hn0 : ¬ r = 0#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
       simp only [hn1, hn0, ite_false]
-      exact PSpec.ok ⟨by simp, AddPost_none s v' t nn P1 hl' hfr'⟩
+      exact PSpec.ok ⟨by simp, AddPost_none s v' t nn P1 hl' hfr', le_max_left _ _⟩
     · -- `x` is free and not allowed (in Rust's wider box): then L42 does not accept the step
       exfalso
       have h1 : L42.occ' occ nx x = false := by
@@ -297,9 +297,9 @@ theorem psi_add_spec {s : Srch} (hI : Inv s) (occ : Array Bool) (nx : Nat) (pend
       simp only [alloc.vec.Vec.index_mut_slice_index]
       refine PSpec.mono hb ?_
       intro q hq
-      obtain ⟨hb, hnn', hnobs', hs2, hpl, hpo, hpn⟩ := hq
+      obtain ⟨hb, hnn', hnobs', hs2, hpl, hpo, hpn, hn224⟩ := hq
       have e : q.2.obs = v' := by rw [hs2]
-      refine ⟨hb, ?_, ?_, ?_, Or.inr ⟨hnn', hnobs', hpl, hpo, hpn, ?_⟩⟩
+      refine ⟨hb, ⟨?_, ?_, ?_, Or.inr ⟨hnn', hnobs', hpl, hpo, hpn, ?_⟩⟩, le_max_of_le_right (by omega)⟩
       · rw [e]; exact hs2
       · rw [e]; exact hl'
       · intro o h1 h2 hne
@@ -331,7 +331,7 @@ theorem upd_psi_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
     (hadd : L42.addCorner occ nx
       (if st.H ≥ 1 then L42.cornerSite (st.hd.headD 0) d (st.hp.getD 1 0) nx else none) pend0 = some P1) :
     PSpec (u2rs.search.Search.upd_psi s 0#i32 li nxr t nn e) (fun p =>
-      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1) := by
+      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ∧ p.1.2.val ≤ max nn.val 224) := by
   unfold u2rs.search.Search.upd_psi
   rw [if_pos rfl]
   by_cases hH : 1 ≤ st.H
@@ -419,7 +419,7 @@ theorem upd_psi_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool) (n
     (hadd : L42.addCorner occ nx
       (if st.T ≥ 1 then L42.cornerSite d (st.td.headD 0) nx (st.tp.getD 1 0) else none) pend0 = some P1) :
     PSpec (u2rs.search.Search.upd_psi s 1#i32 li nxr t nn e) (fun p =>
-      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1) := by
+      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ∧ p.1.2.val ≤ max nn.val 224) := by
   unfold u2rs.search.Search.upd_psi
   rw [if_neg (by decide)]
   by_cases hT : 1 ≤ st.T

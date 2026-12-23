@@ -164,7 +164,7 @@ theorem add_block_p (s1 : Srch) (t nn : Std.Usize) (ht : t.val < s1.pend.val.len
       p.1.1 = true ∧ p.1.2.val = nn.val + 1 ∧ p.2.nobs.val = s1.nobs.val + 1 ∧
       p.2 = { s1 with nobs := p.2.nobs, pend := p.2.pend } ∧ p.2.pend.val.length = s1.pend.val.length ∧
       (∀ j k, (j ≠ t.val ∨ k ≠ nn.val) → pent p.2.pend j k = pent s1.pend j k) ∧
-      pent p.2.pend t.val nn.val = s1.nobs.val) := by
+      pent p.2.pend t.val nn.val = s1.nobs.val ∧ nn.val < 224) := by
   intro r e
   have hnn : nn.val < 224 := by
     have e' := e
@@ -175,7 +175,8 @@ theorem add_block_p (s1 : Srch) (t nn : Std.Usize) (ht : t.val < s1.pend.val.len
     obtain ⟨a1, h, -⟩ := U2rs.ok_bind_inv e'
     have := array_update_inv h
     simpa using this
-  exact PSpec.of_spec (add_block_spec s1 t nn ht hnn hnobs) r e
+  have h := PSpec.of_spec (add_block_spec s1 t nn ht hnn hnobs) r e
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2, hnn⟩
 
 /-- a `curtain2` that returns wrote a slot that exists -/
 theorem curtain2_lt {s : Srch} {j i back : Std.I32} {oi : Std.Usize} {x : Std.I32 × Srch}
@@ -207,7 +208,7 @@ theorem upd_curtain_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
     (hlen : s.obs.val.length ≤ 224) (ht : t.val < s.pend.val.length)
     (hadd : L42.addCurtain occ nx d false st.backL st.backV pend0 = some P1) :
     PSpec (u2rs.search.Search.upd_curtain s 0#i32 li ofa ola t nn e) (fun p =>
-      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1) := by
+      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ∧ p.1.2.val ≤ max nn.val 224) := by
   unfold u2rs.search.Search.upd_curtain
   rw [if_pos rfl]
   refine PSpec.bind_spec NONE_spec ?_
@@ -228,7 +229,7 @@ theorem upd_curtain_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
           exact absurd hax0 (hnone p0 (by omega))
       rw [hn] at hadd
       simpa using hadd.symm
-    exact PSpec.ok ⟨by simp, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl)⟩
+    exact PSpec.ok ⟨by simp, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl), le_max_left _ _⟩
   · have hc : (ola != nv) = true := by
       have : ola ≠ nv := fun h => by have := congrArg IScalar.val h; omega
       simpa using this
@@ -309,7 +310,7 @@ theorem upd_curtain_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
         have hn1 : ¬ r = (-1)#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
         have hn0 : ¬ r = 0#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
         simp only [hn1, hn0, ite_false]
-        exact PSpec.ok ⟨by simp, hP ▸ AddPost_none s v' t nn pend0 hl' hfr'⟩
+        exact PSpec.ok ⟨by simp, hP ▸ AddPost_none s v' t nn pend0 hl' hfr', le_max_left _ _⟩
       · rw [hco] at hadd
         rcases l with _ | ⟨x, xs⟩
         · simp at hadd
@@ -320,7 +321,7 @@ theorem upd_curtain_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
             have hn1 : ¬ r = (-1)#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
             have hn0 : ¬ r = 0#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
             simp only [hn1, hn0, ite_false]
-            exact PSpec.ok ⟨by simp, AddPost_none s v' t nn P1 hl' hfr'⟩
+            exact PSpec.ok ⟨by simp, AddPost_none s v' t nn P1 hl' hfr', le_max_left _ _⟩
           · obtain ⟨hr01, hr0c, hcnt, hmk, hsok, hwin2⟩ := hC
             -- each L42 site is a Rust site
             have hsub : ∀ y ∈ x :: xs, ∃ u < (v'.val[s.nobs.val]'hh).cnt.val,
@@ -350,9 +351,9 @@ theorem upd_curtain_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
             simp only [alloc.vec.Vec.index_mut_slice_index]
             refine PSpec.mono hb ?_
             intro q hq
-            obtain ⟨hb, hnn', hnobs', hs2, hpl, hpo, hpn⟩ := hq
+            obtain ⟨hb, hnn', hnobs', hs2, hpl, hpo, hpn, hn224⟩ := hq
             have e : q.2.obs = v' := by rw [hs2]
-            refine ⟨hb, ?_, ?_, ?_, Or.inr ⟨hnn', hnobs', hpl, hpo, hpn, ?_⟩⟩
+            refine ⟨hb, ⟨?_, ?_, ?_, Or.inr ⟨hnn', hnobs', hpl, hpo, hpn, ?_⟩⟩, le_max_of_le_right (by omega)⟩
             · rw [e]; exact hs2
             · rw [e]; exact hl'
             · intro o h1 h2 hne
@@ -374,7 +375,7 @@ theorem upd_curtain_head {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
         have : (st.backL[p]! == L42.rv d) = false := by simpa using ha
         simp only [this, Bool.false_eq_true, ite_false] at hadd
         simpa using hadd.symm
-      exact PSpec.ok ⟨by simp, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl)⟩
+      exact PSpec.ok ⟨by simp, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl), le_max_left _ _⟩
 
 /-- `upd_curtain` on the tail side (`side = 1`), after the push of the letter `d` (stored at index `li = -(T + 1)`)
 at the new vertex `nx`. It mirrors `upd_curtain_head`: the word is read forwards (`fwdL`, `fwdV`), the earlier
@@ -400,7 +401,7 @@ theorem upd_curtain_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
     (hlen : s.obs.val.length ≤ 224) (ht : t.val < s.pend.val.length)
     (hadd : L42.addCurtain occ nx d true st.fwdL st.fwdV pend0 = some P1) :
     PSpec (u2rs.search.Search.upd_curtain s 1#i32 li ofa ola t nn e) (fun p =>
-      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1) := by
+      p.1.1 = true ∧ AddPost s p.2 t nn p.1.2 P1 ∧ p.1.2.val ≤ max nn.val 224) := by
   unfold u2rs.search.Search.upd_curtain
   rw [if_neg (by decide)]
   refine PSpec.bind_spec NONE_spec ?_
@@ -421,7 +422,7 @@ theorem upd_curtain_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
           exact absurd hax0 (hnone p0 (by omega))
       rw [hn] at hadd
       simpa using hadd.symm
-    exact PSpec.ok ⟨by simp, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl)⟩
+    exact PSpec.ok ⟨by simp, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl), le_max_left _ _⟩
   · have hc : (ofa != nv) = true := by
       have : ofa ≠ nv := fun h => by have := congrArg IScalar.val h; omega
       simpa using this
@@ -502,7 +503,7 @@ theorem upd_curtain_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
         have hn1 : ¬ r = (-1)#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
         have hn0 : ¬ r = 0#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
         simp only [hn1, hn0, ite_false]
-        exact PSpec.ok ⟨by simp, hP ▸ AddPost_none s v' t nn pend0 hl' hfr'⟩
+        exact PSpec.ok ⟨by simp, hP ▸ AddPost_none s v' t nn pend0 hl' hfr', le_max_left _ _⟩
       · rw [hco] at hadd
         rcases l with _ | ⟨x, xs⟩
         · simp at hadd
@@ -513,7 +514,7 @@ theorem upd_curtain_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
             have hn1 : ¬ r = (-1)#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
             have hn0 : ¬ r = 0#i32 := fun h => by have := congrArg IScalar.val h; simp at this; omega
             simp only [hn1, hn0, ite_false]
-            exact PSpec.ok ⟨by simp, AddPost_none s v' t nn P1 hl' hfr'⟩
+            exact PSpec.ok ⟨by simp, AddPost_none s v' t nn P1 hl' hfr', le_max_left _ _⟩
           · obtain ⟨hr01, hr0c, hcnt, hmk, hsok, hwin2⟩ := hC
             -- each L42 site is a Rust site
             have hsub : ∀ y ∈ x :: xs, ∃ u < (v'.val[s.nobs.val]'hh).cnt.val,
@@ -543,9 +544,9 @@ theorem upd_curtain_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
             simp only [alloc.vec.Vec.index_mut_slice_index]
             refine PSpec.mono hb ?_
             intro q hq
-            obtain ⟨hb, hnn', hnobs', hs2, hpl, hpo, hpn⟩ := hq
+            obtain ⟨hb, hnn', hnobs', hs2, hpl, hpo, hpn, hn224⟩ := hq
             have e : q.2.obs = v' := by rw [hs2]
-            refine ⟨hb, ?_, ?_, ?_, Or.inr ⟨hnn', hnobs', hpl, hpo, hpn, ?_⟩⟩
+            refine ⟨hb, ⟨?_, ?_, ?_, Or.inr ⟨hnn', hnobs', hpl, hpo, hpn, ?_⟩⟩, le_max_of_le_right (by omega)⟩
             · rw [e]; exact hs2
             · rw [e]; exact hl'
             · intro o h1 h2 hne
@@ -567,6 +568,6 @@ theorem upd_curtain_tail {s : Srch} (hI : Inv s) (st : L42.St) (occ : Array Bool
         have : (st.fwdL[p]! == L42.rv d) = false := by simpa using ha
         simp only [this, Bool.false_eq_true, ite_false] at hadd
         simpa using hadd.symm
-      exact PSpec.ok ⟨by simp, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl)⟩
+      exact PSpec.ok ⟨by simp, AddPost_none s s.obs t nn P1 rfl (fun _ _ _ _ => rfl), le_max_left _ _⟩
 
 end U2rs

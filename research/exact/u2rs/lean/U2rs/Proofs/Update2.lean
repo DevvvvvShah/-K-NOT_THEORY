@@ -632,11 +632,11 @@ theorem addCorner_sub {occ : _root_.Array Bool} {nx : Nat} {cs : Option Nat}
       · cases h
 
 theorem AddPost.inv {s s' : Srch} {t nn nn' : Std.Usize} {P1 : List (List Nat)}
-    (hI : Inv s) (hAdd : AddPost s s' t nn nn' P1) (hnobs : s.nobs.val + 1 ≤ 224) :
+    (hI : Inv s) (hAdd : AddPost s s' t nn nn' P1) (hlen : s'.obs.val.length ≤ 224) :
     Inv s' := by
   obtain ⟨hs', -, -, hcase⟩ := hAdd
   have hnobs' : s'.nobs.val ≤ 224 := by
-    rcases hcase with ⟨-, he, -⟩ | ⟨-, he, -⟩
+    rcases hcase with ⟨-, he, -⟩ | ⟨-, hinc, -, -, -, h, -⟩
     · rw [he]; exact hI.nobs_rng
     · omega
   exact
