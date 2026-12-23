@@ -4,14 +4,17 @@ Target: the Aeneas output of the kernel never cuts the representative that `L42/
 provides (branch `claude/proof-rcfast`, merged into `claude/issues`). **Not reached.** The maths is proved for
 prime knots; nothing yet shows the program computes it.
 
-## Builds (checked 2026-12-23)
-`lake build U2rs` succeeds. `Refine.campaign_misses_nothing` holds for the default options at N = 48 (axioms:
-propext, Classical.choice, Quot.sound), assuming `WalkFinish`. `Campaign` pins `-lib` off, `-gwk 6`, `-gwsel 0`,
-`-selfc` off. `Proofs/Lib` proves the `-lib` node and leaf rules (`upd_lib_spec`, `lib_leaf_ok_spec`), not yet
-connected to the top theorem (needs `224 ≤ obs.length` and `LibLeaf` from the leaf construction).
+## Proved (checked 2026-12-23)
+`Refine.campaign_misses_nothing_final` and `search_misses_nothing_final` (Proofs/WalkFinish/GapWalk.lean), axioms
+propext, Classical.choice, Quot.sound, no assumption about the walk search. For the options pinned by `Campaign`
+(N = 48, default cap and selection, none of rcFast's additions): some task listed by `collect_prefixes 12` outputs
+`w`, for every `Survive`, `TauOK` word of length 48, in every run that returns. Termination is not proved.
+
+Proved at node/leaf level, not yet wired to the top: -lib, -face, -crank, -cycleaf, -prime, -stair, -plane4,
+-tau 1, -tauz, -tauax.
 
 ## Never proved, on any kernel
-- `WalkFinish` (the walk search terminates successfully).
+- Termination of the Rust run (the theorems are about runs that return).
 - Every option `rcFast` adds to the default: prime, stair, aotc, aotp, face, plane4, crank, cycleaf, tau 1, tauz,
   tauax, ax1d, hk/hkw, pre1, tour, reduce (the BFS reducer), lib (node and leaf), gwk 7 / gwsel 2 (`gw_select`),
   walk_hi = N/2+6, N other than 48.

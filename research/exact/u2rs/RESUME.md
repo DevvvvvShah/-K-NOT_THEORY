@@ -6,12 +6,12 @@ All work is on `srinjoysom11/-K-NOT_THEORY`. Start from `claude/issues` (= `clau
 ## Branches still being worked (each has a PROGRESS.md in its proof folder once it has one)
 | branch | task | folder |
 |---|---|---|
-| claude/uproof-walkfinish | discharge `TableHyps` (last step to remove `WalkFinish`) | Proofs/WalkFinish |
 | claude/uproof-travel | -aotc -aotp -pre1 -ax1d -tour -hk code proofs | Proofs/Travel |
 | claude/uproof-red | -gwsel/-gwk selection, then the -reduce leaf reducer | Proofs/Select, Proofs/Red |
 Merge each into `claude/ship-fast` after `lake build` and `#print axioms` on its top theorems.
 
 ## Merged and checked
+WalkFinish is discharged: `campaign_misses_nothing_final` (default options).
 -lib, -face, -crank, -cycleaf, -prime, -stair, -plane4, -tau 1, -tauz, -tauax (node/leaf level lemmas).
 
 ## Then: wiring (not started)
