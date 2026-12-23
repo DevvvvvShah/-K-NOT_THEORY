@@ -339,7 +339,7 @@ end
 /-! ## 6. The test at w's node -/
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
 include hS hN
 
 theorem planeDebt_le (hpl : PlaneOK w) {A : Nat} (hA : A < 3) {co : Nat → Int}

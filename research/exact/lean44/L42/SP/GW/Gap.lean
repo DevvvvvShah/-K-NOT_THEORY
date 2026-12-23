@@ -41,7 +41,7 @@ theorem chosen_mem {occ : Array Bool} {s : St} {R i : Nat} (hi : i < gK occ s R)
   · exact List.mem_mergeSort.1 h
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
   {occ : Array Bool} {s : St} (hG : Good w occ s)
 include hS hN hG
 
@@ -117,7 +117,7 @@ theorem ent_last (R : Nat) :
       simp only [Option.getD_none]; omega
   · exact src_gap hS hN hG (by omega) (by omega)
 
-theorem d3_self {p : Nat} (hp : p < 4096 * 28) : d3 (ux p) (uy p) (uz p) (ux p) (uy p) (uz p) = 0 :=
+theorem d3_self {p : Nat} (hp : p < 4096 * 29) : d3 (ux p) (uy p) (uz p) (ux p) (uy p) (uz p) = 0 :=
   UInt32.toNat_inj.1 (by rw [d3_toNat hp hp, mdist_self]; rfl)
 
 /-- the cell two letters before the end of the gap is a cell of `gE2` -/
@@ -233,7 +233,7 @@ def L1 (w : List Nat) (s : St) (u : Nat) : Nat := if u = 0 then s.backL.headD 7 
 def L2 (w : List Nat) (s : St) (u : Nat) : Nat := if u = 0 then s.backL.getD 1 7 else L1 w s (u - 1)
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
   {occ : Array Bool} {s : St} (hG : Good w occ s)
 include hS hN hG
 
@@ -466,7 +466,7 @@ theorem gwOk_true (lim : Nat) : (gwOk occ s (w.length - s.H - s.T) lim).1 = true
 end
 
 /-- the premise of `search_complete` holds for every `Survive` word of at most 50 letters -/
-theorem gwSound {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50) (lim : Nat) : GwSound lim w :=
+theorem gwSound {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) (lim : Nat) : GwSound lim w :=
   fun _ _ hG => gwOk_true hS hN hG lim
 
 end L42.SP

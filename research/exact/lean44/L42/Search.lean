@@ -74,12 +74,12 @@ theorem mv_5 (p : Nat) : mv p 5 = p - 4096 := by simp [mv]
   absd (a % 64) (b % 64) + absd ((a / 64) % 64) ((b / 64) % 64) + absd (a / 4096) (b / 4096)
 
 /-- the points a vertex other than the origin may occupy: greater than the origin in (z, y, x) order and
-    inside the box |x|, |y| <= 24, z <= 24 (every vertex of a polygon of length <= 50 through the origin
+    inside the box |x|, |y| <= 25, z <= 25 (every vertex of a polygon of length <= 52 through the origin
     lies in it) -/
 def allowedB (p : Nat) : Bool :=
   decide (p < NS) &&
   (decide (cz p > 0) || (decide (cz p = 0) && (decide (cy p > 0) || (decide (cy p = 0) && decide (cx p > 0))))) &&
-  decide ((cx p).natAbs ≤ 24) && decide ((cy p).natAbs ≤ 24) && decide (cz p ≤ 24)
+  decide ((cx p).natAbs ≤ 25) && decide ((cy p).natAbs ≤ 25) && decide (cz p ≤ 25)
 
 def allowedTab : Array Bool := Array.ofFn (n := NS) fun i => allowedB i.val
 
@@ -440,8 +440,8 @@ def tauCmp (N : Nat) (hw tr : List Nat) : Nat :=
   else if Lean42.Spec.leadE hw = 0 then cmp0 N hw tr N 0
   else cmpK N (Lean42.Spec.leadE hw) hw tr (N - Lean42.Spec.leadE hw) 0
 
-/-- the cells of the ray y = z = 0, k < x <= 24 -/
-def raySites (k : Nat) : Ob := ((List.range 24).filter fun x => k < x + 1).map fun x => ORG + x + 1
+/-- the cells of the ray y = z = 0, k < x <= 25 -/
+def raySites (k : Nat) : Ob := ((List.range 25).filter fun x => k < x + 1).map fun x => ORG + x + 1
 
 /-- DMON8 after a step that placed nx (`occ` without nx): the new tau state and the obligations -/
 def tauStep (occ : Array Bool) (N : Nat) (s1 : St) (nx : Nat) (p : List Ob) : Nat × List Ob :=

@@ -131,7 +131,7 @@ theorem psiW_flip (f : V3 → Int) (hf : f = (fun v => v.y) ∨ f = (fun v => v.
       · exact ⟨m, hm, by rw [g' _ (by omega), if_neg h]; exact em⟩
   have hsum := sumI_change w.length (fun j => f (vtx w j)) (fun j => f (vtx (swapAt w i) j)) i hi
     (fun j hj hji => by show f (vtx (swapAt w i) j) = f (vtx w j); rw [g' j hj, if_neg hji])
-  dsimp only at hsum
+  try dsimp only at hsum
   rw [g' i hi, if_pos rfl] at hsum
   have hge : ∀ (m : Nat) (g : Nat → Int) (c : Int), (∀ j, j < m → c ≤ g j) → (m : Int) * c ≤ sumI m g := by
     intro m g c h
@@ -315,8 +315,8 @@ theorem libEntry_sound (T : List Nat → Prop) (hT : KnotClass T) (a : List Nat)
           refine (mem_verts_iff _ _).2 ⟨m, by simpa using hm, ?_⟩
           rw [vtx_swapAt v i hi1 hiv m hm, if_neg hmi]; exact em
         · exact Or.inr h
-    · have := hsum (fun v => v.z); unfold zsum at hz ⊢; dsimp only at hfz this hz ⊢; omega
-    · have := hsum (fun v => v.y); unfold ysum at hy ⊢; dsimp only at hfy this hy ⊢; omega
+    · have := hsum (fun v => v.z); unfold zsum at hz ⊢; try dsimp only at hfz this hz ⊢; omega
+    · have := hsum (fun v => v.y); unfold ysum at hy ⊢; try dsimp only at hfy this hy ⊢; omega
     · intro A
       rw [← happ, countAxis_swapAt A (v ++ r) i hi1 hiu]; exact hcnt A
 

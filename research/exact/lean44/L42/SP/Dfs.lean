@@ -195,7 +195,7 @@ def GwSound (lim : Nat) (w : List Nat) : Prop :=
   ∀ occ s, Good w occ s → (gwOk occ s (w.length - s.H - s.T) lim).1 = true
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
 include hS hN
 
 /-! ## The leaf -/

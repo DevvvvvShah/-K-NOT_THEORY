@@ -15,7 +15,7 @@ open Lean42.Spec L42
 /-! ## Cells -/
 
 def Box (p : Nat) : Prop :=
-  8 ≤ p % 64 ∧ p % 64 ≤ 56 ∧ 8 ≤ p / 64 % 64 ∧ p / 64 % 64 ≤ 56 ∧ 3 ≤ p / 4096 ∧ p / 4096 ≤ 27
+  7 ≤ p % 64 ∧ p % 64 ≤ 57 ∧ 7 ≤ p / 64 % 64 ∧ p / 64 % 64 ≤ 57 ∧ 3 ≤ p / 4096 ∧ p / 4096 ≤ 28
 
 theorem allowed_box {p : Nat} (h : allowed p = true) : Box p := by
   have hp : p < NS := by
@@ -33,7 +33,7 @@ theorem allowed_box {p : Nat} (h : allowed p = true) : Box p := by
 
 theorem box_ORG : Box ORG := by unfold Box ORG; decide
 
-theorem box_lt {p : Nat} (h : Box p) : p < 4096 * 28 := by unfold Box at h; omega
+theorem box_lt {p : Nat} (h : Box p) : p < 4096 * 29 := by unfold Box at h; omega
 
 theorem mdist_eq (p q : Nat) :
     mdist p q = absd (p % 64) (q % 64) + absd (p / 64 % 64) (q / 64 % 64) + absd (p / 4096) (q / 4096) := rfl
@@ -101,7 +101,7 @@ theorem ux_toNat (p : Nat) : (ux p).toNat = p % 64 := by
 theorem uy_toNat (p : Nat) : (uy p).toNat = p / 64 % 64 := by
   unfold uy; rw [Nat.toUInt32, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
 
-theorem uz_toNat {p : Nat} (h : p < 4096 * 28) : (uz p).toNat = p / 4096 := by
+theorem uz_toNat {p : Nat} (h : p < 4096 * 29) : (uz p).toNat = p / 4096 := by
   unfold uz; rw [Nat.toUInt32, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
 
 theorem ad_toNat (a b : UInt32) : (ad a b).toNat = absd a.toNat b.toNat := by
@@ -116,7 +116,7 @@ theorem ad_toNat (a b : UInt32) : (ad a b).toNat = absd a.toNat b.toNat := by
 theorem absd_le (a b : Nat) : absd a b ≤ max a b := by unfold absd; split <;> omega
 
 /-- `d3` of two cells (coordinates < 64) is their `mdist` -/
-theorem d3_toNat {p q : Nat} (hp : p < 4096 * 28) (hq : q < 4096 * 28) :
+theorem d3_toNat {p q : Nat} (hp : p < 4096 * 29) (hq : q < 4096 * 29) :
     (d3 (ux p) (uy p) (uz p) (ux q) (uy q) (uz q)).toNat = mdist p q := by
   unfold d3
   have e1 := ad_toNat (ux p) (ux q)

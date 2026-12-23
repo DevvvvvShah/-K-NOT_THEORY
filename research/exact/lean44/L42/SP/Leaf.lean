@@ -41,7 +41,7 @@ theorem firstFrom_spec (p : Nat → Bool) : ∀ (fuel t : Nat),
 theorem getD_mod {w : List Nat} {i : Nat} (h : i < w.length) : w.getD (i % w.length) 0 = dir w i := by
   rw [Nat.mod_eq_of_lt h]; rfl
 
-theorem leafOk_true {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50) (occ : Array Bool)
+theorem leafOk_true {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) (occ : Array Bool)
     (hocc : ∀ v, InB v → (occAt occ (pk v) = true ↔ v ∈ vset w)) (pos : Array Nat)
     (hpos : ∀ i, i < w.length → pos.getD i 0 = pk (vtx w i)) :
     leafOk occ w pos = true := by
