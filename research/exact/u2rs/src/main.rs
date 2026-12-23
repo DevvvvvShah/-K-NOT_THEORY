@@ -4,7 +4,7 @@
 
 mod driver;
 
-use u2rs::cfg::Cfg;
+use u2rs::cfg::{Cfg, GWKMAX};
 
 fn arg_i(args: &Vec<String>, i: &mut usize) -> Result<i64, String> {
     *i += 1;
@@ -41,6 +41,7 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
             // later options override. rcAotp and rcPlaneAotp have no u2rs counterpart.
             "--preset" => {
                 let mut full = false;
+                let mut fast = false;
                 i += 1;
                 if i >= args.len() {
                     return Err("missing option value".to_string());
@@ -51,7 +52,13 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
                     // every prune of the C++ production runs, plus the composed-move library (-lib). Soundness:
                     // -prime/-stair/-plane4/-aotp assume the knot is prime (Lemma 3, PlaneHyp); see speedup/README.md.
                     "rcFull" => full = true,
-                    other => return Err(format!("unknown --preset {:?} (rcMain, rcPlane or rcFull)", other)),
+                    // rcFull plus a stronger walk: keep up to 7 obligations, chosen spread out (-gwsel 2), and run
+                    // the walk up to r1 = N/2 + 6. Same relaxation, only stronger (research/exact/optim/LOG.md).
+                    "rcFast" => {
+                        full = true;
+                        fast = true;
+                    }
+                    other => return Err(format!("unknown --preset {:?} (rcMain, rcPlane, rcFull or rcFast)", other)),
                 }
                 c.mstonly = true;
                 c.reduce = false;
@@ -71,6 +78,11 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
                 c.walk = true;
                 c.walk_lo = 8;
                 c.walk_hi = c.n / 2 + 2;
+                if fast {
+                    c.walk_hi = c.n / 2 + 6;
+                    c.gwk = 7;
+                    c.gwsel = 2;
+                }
                 gwv = 1;
                 walkc = 2;
                 w3ent = 2;
@@ -187,12 +199,14 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
             "-walkc" => walkc = arg_i(args, &mut i)?,
             "-gwv" => gwv = arg_i(args, &mut i)?,
             "-gwlim" => c.gwlim = arg_i(args, &mut i)? as u64,
+            "-gwk" => c.gwk = arg_i(args, &mut i)? as usize,
+            "-gwsel" => c.gwsel = arg_i(args, &mut i)? as i32,
             _ => return Err(format!("unknown option {} (u2rs: option not supported, see README)", a)),
         }
         i += 1;
     }
-    if c.n < 4 || c.n > 50 || (c.n & 1) != 0 {
-        return Err("N must be even, 4..50".to_string());
+    if c.n < 4 || c.n > 52 || (c.n & 1) != 0 {
+        return Err("N must be even, 4..52".to_string());
     }
     if !c.mstonly {
         return Err("u2rs requires -mstonly".to_string());
@@ -208,6 +222,12 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
     }
     if !c.walk && (c.w3inc != 0) {
         // C++ prints the w3inc line whenever W3INC is set; keep that behaviour
+    }
+    if c.gwk < 1 || c.gwk > GWKMAX {
+        return Err(format!("-gwk K needs 1 <= K <= {}", GWKMAX));
+    }
+    if c.gwsel < 0 || c.gwsel > 3 {
+        return Err("-gwsel M needs 0 <= M <= 3".to_string());
     }
     if c.hkk > 8 {
         return Err("-hk K needs K <= 8".to_string());

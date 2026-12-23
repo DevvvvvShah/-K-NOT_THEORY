@@ -118,7 +118,7 @@ pub const XN: usize = MAXN + 2;
 #[derive(Clone, Copy)]
 pub struct XE {
     pub ep: u32,
-    pub key: u32,
+    pub key: u64,
     pub dm: u32,
 }
 
@@ -127,6 +127,8 @@ pub struct Search {
     pub allowed: Vec<u8>,
     pub occ: Vec<u8>,
     pub cinf: Vec<u8>,
+    /// Per cell: the GW3 obligations (bit j) that the cell covers (set by gw_sites, cleared by gwalk3).
+    pub cobl: Vec<u16>,
     pub pb: [i32; 2 * MAXN + 10],
     pub lb: [i32; 2 * MAXN + 10],
     pub nh: i32, // H: head steps
@@ -231,7 +233,7 @@ impl Search {
             let y = cy(p as i32);
             let z = cz(p as i32);
             let lexgt = z > 0 || (z == 0 && (y > 0 || (y == 0 && x > 0)));
-            let inbox = x.abs() <= 27 && y.abs() <= 27 && z <= 24;
+            let inbox = x.abs() <= 27 && y.abs() <= 27 && z <= 26;
             allowed[p] = if lexgt && inbox { 1 } else { 0 };
             cinf[p] = if allowed[p] != 0 { 0 } else { 0x80 };
             p += 1;
@@ -241,6 +243,7 @@ impl Search {
             allowed,
             occ: vec![0u8; NS],
             cinf,
+            cobl: vec![0u16; NS],
             pb: [0; 2 * MAXN + 10],
             lb: [0; 2 * MAXN + 10],
             nh: 0,
