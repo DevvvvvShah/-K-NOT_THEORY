@@ -29,13 +29,15 @@ def WcTableOk (s : Srch) : Prop :=
   ∀ q < 3,
     ((s.gw.wc_l.val[q]!).val[0]!).val = 100 ∧
     ((s.gw.wc_h.val[q]!).val[0]!).val = -100 ∧
-    ∀ rem ≤ s.gw.w_full.val, rem ≠ 0 →
+    (∀ rem ≤ s.gw.w_full.val, rem ≠ 0 →
       (∃ o < s.gw.w_k.val, rem.testBit o = true ∧
         ∀ i < s.gw.w_m.val, (s.gw.w_ob.val[o]!).bv.getLsbD i = true →
           axCoord q (s.gw.w_cell.val[i]!).val.toNat ≤ ((s.gw.wc_l.val[q]!).val[rem]!).val) ∧
       (∃ o < s.gw.w_k.val, rem.testBit o = true ∧
         ∀ i < s.gw.w_m.val, (s.gw.w_ob.val[o]!).bv.getLsbD i = true →
-          ((s.gw.wc_h.val[q]!).val[rem]!).val ≤ axCoord q (s.gw.w_cell.val[i]!).val.toNat)
+          ((s.gw.wc_h.val[q]!).val[rem]!).val ≤ axCoord q (s.gw.w_cell.val[i]!).val.toNat)) ∧
+    (∀ rem ≤ s.gw.w_full.val, ((s.gw.wc_l.val[q]!).val[rem]!).val ≤ 100 ∧
+      -100 ≤ ((s.gw.wc_h.val[q]!).val[rem]!).val)
 
 /-- Box-per-obligation invariant established by `wc_prep_loop0` (`wc_bmn` / `wc_bmx`). -/
 def WcBoxOk (s : Srch) : Prop :=
