@@ -199,7 +199,7 @@ def packNoNcl (s : Srch) :=
 /-- State of the relaxed walk search `w3_dfsc`. -/
 structure DfsState where
   q : Nat       -- cell index (< 131072)
-  mask : Nat    -- covered obligations mask (< 64)
+  mask : Nat    -- covered obligations mask (< 1024)
   l1 : Nat      -- last letter (< 6, or 7 at root when nh = 0)
   l2 : Nat      -- letter two back (< 6, or 7 when depth ≤ 1 and no head letter)
   ax : Nat      -- x-steps taken in gap (< 32)
@@ -297,12 +297,13 @@ structure DfsEnv where
   w3_t1 : Int
   l1_root : Nat
   cinf : Nat → Nat
+  cov : Nat → Nat
   H : Nat → Nat → Int
   wcPass : Nat → Nat → Nat → Nat → Nat → Prop
-  hfull_lt : w_full < 64
+  hfull_lt : w_full < 1024
   hwr_le : w_r ≤ 31
   hH_nonneg : ∀ r m, 0 ≤ H r m
-  hcinf_low64 : ∀ p < 131072, (cinf p &&& 128) = 0 → cinf p < 64
+  hcov_lt : ∀ p < 131072, cov p < 1024
   hnb_in_range : ∀ p < 131072, (p = hd ∨ (cinf p &&& 128) = 0) →
     ∀ k < 6, 0 ≤ (p : Int) + stepDelta k ∧ (p : Int) + stepDelta k < 131072
   hwc_mono : ∀ r m ax1 ay1 az1 ax2 ay2 az2,
@@ -328,7 +329,7 @@ def dfsStepDir (env : DfsEnv) (P Y : DfsState) (k : Nat) : Prop :=
   Y.q = ((P.q : Int) + stepDelta k).toNat ∧
   Y.q ≠ env.tl ∧
   (env.cinf Y.q &&& 128) = 0 ∧
-  Y.mask = (P.mask ||| env.cinf Y.q) ∧
+  Y.mask = (P.mask ||| env.cov Y.q) ∧
   Y.l1 = k ∧ Y.l2 = P.l1 ∧
   Y.ax = P.ax + (if k / 2 = 0 then 1 else 0) ∧
   Y.ay = P.ay + (if k / 2 = 1 then 1 else 0) ∧

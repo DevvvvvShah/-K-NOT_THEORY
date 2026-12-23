@@ -41,9 +41,9 @@ theorem w_brow_gct (s s' : Srch) (rem : Std.Usize)
     (hok : u2rs.gw3.Search.w_brow s rem = ok s') : s'.gw.gct = s.gw.gct := by
   unfold u2rs.gw3.Search.w_brow at hok
   obtain ⟨t, ht, hok⟩ := bind_eq_ok hok
-  have hg : t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.gw.gct := by
+  have hg : t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.gw.gct := by
     unfold u2rs.gw3.Search.w_brow_loop at ht
-    refine loop_ok_inv _ (fun _ => True) (fun t => t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.gw.gct) ?_ _ _ trivial ht
+    refine loop_ok_inv _ (fun _ => True) (fun t => t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.gw.gct) ?_ _ _ trivial ht
     intro x cf _ hbody
     cases cf with
     | cont _ => trivial
@@ -99,9 +99,9 @@ theorem w_hc_gct (s : Srch) (r : Std.I32) (m2 : Std.U32) (h : Std.I32) (s' : Src
   unfold u2rs.gw3.Search.w_hc at hok
   iterate 8 obtain ⟨_, _, hok⟩ := bind_eq_ok hok
   obtain ⟨t, ht, hok⟩ := bind_eq_ok hok
-  have hg : t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.gw.gct := by
+  have hg : t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.gw.gct := by
     unfold u2rs.gw3.Search.w_hc_loop at ht
-    refine loop_ok_inv _ (fun _ => True) (fun t => t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.gw.gct) ?_ _ _ trivial ht
+    refine loop_ok_inv _ (fun _ => True) (fun t => t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = s.gw.gct) ?_ _ _ trivial ht
     intro x cf _ hbody
     cases cf with
     | cont _ => trivial
@@ -124,6 +124,7 @@ theorem w_hc_gct (s : Srch) (r : Std.I32) (m2 : Std.U32) (h : Std.I32) (s' : Src
 structure EnvMatch (env : DfsEnv) (s : Srch) : Prop where
   hhd : s.hd.val = (env.hd : Int)
   htl : s.tl.val = (env.tl : Int)
+  hselfc : s.c.selfc = false
   hfull : s.gw.w_full.val = env.w_full
   hwr : s.gw.w_r.val = (env.w_r : Int)
   ht0 : s.gw.w3_t0.val = env.w3_t0
@@ -132,12 +133,14 @@ structure EnvMatch (env : DfsEnv) (s : Srch) : Prop where
   ht1_rng : env.w3_t1 < 6
   hcinf_len : s.cinf.val.length = 131072
   hcinf_eq : ∀ p < 131072, (s.cinf.val[p]!).val = env.cinf p
-  hhc : ∀ s1 r m2 h s2, DfsFrame s s1 → 0 ≤ r.val → r.val < 131072 → m2.val < 64 →
+  hcobl_len : s.cobl.val.length = 131072
+  hcobl_eq : ∀ p < 131072, (s.cobl.val[p]!).val = env.cov p
+  hhc : ∀ s1 r m2 h s2, DfsFrame s s1 → 0 ≤ r.val → r.val < 131072 → m2.val < 1024 →
     u2rs.gw3.Search.w_hc s1 r m2 = ok (h, s2) →
     DfsFrame s1 s2 ∧
     ∀ d : Nat, ((d : Int) + 1 + h.val ≤ (env.w_r : Int) ↔
       (d : Int) + 1 + env.H r.val.toNat m2.val ≤ (env.w_r : Int))
-  hwc : ∀ s1 r m2 a2 d1 b, DfsFrame s s1 → 0 ≤ r.val → r.val < 131072 → m2.val < 64 →
+  hwc : ∀ s1 r m2 a2 d1 b, DfsFrame s s1 → 0 ≤ r.val → r.val < 131072 → m2.val < 1024 →
     u2rs.gw3.Search.wc_pass s1 r m2 a2 d1 = ok b →
     (b = true ↔ env.wcPass r.val.toNat m2.val (a2.val % 32) ((a2.val / 32) % 32) ((a2.val / 1024) % 32))
 
@@ -145,6 +148,7 @@ theorem EnvMatch.of_frame {env : DfsEnv} {s s1 : Srch} (hE : EnvMatch env s) (hF
     EnvMatch env s1 where
   hhd := by rw [hF]; exact hE.hhd
   htl := by rw [hF]; exact hE.htl
+  hselfc := by rw [hF]; exact hE.hselfc
   hfull := by rw [hF]; exact hE.hfull
   hwr := by rw [hF]; exact hE.hwr
   ht0 := by rw [hF]; exact hE.ht0
@@ -153,6 +157,8 @@ theorem EnvMatch.of_frame {env : DfsEnv} {s s1 : Srch} (hE : EnvMatch env s) (hF
   ht1_rng := hE.ht1_rng
   hcinf_len := by rw [hF]; exact hE.hcinf_len
   hcinf_eq := by rw [hF]; exact hE.hcinf_eq
+  hcobl_len := by rw [hF]; exact hE.hcobl_len
+  hcobl_eq := by rw [hF]; exact hE.hcobl_eq
   hhc := fun s2 r m2 h s3 hF12 => hE.hhc s2 r m2 h s3 (hF.trans hF12)
   hwc := fun s2 r m2 a2 d1 b hF12 => hE.hwc s2 r m2 a2 d1 b (hF.trans hF12)
 
@@ -344,10 +350,17 @@ private theorem uadd_ok {ty} {x y z : UScalar ty} (h : x + y = ok z) : z.val = x
 private theorem umul_ok {ty} {x y z : UScalar ty} (h : x * y = ok z) : z.val = x.val * y.val := by
   have := UScalar.mul_equiv x y
   change UScalar.mul x y = ok z at h; rw [h] at this; exact this.2.1
-private theorem u32_shl6_ok {x y : Std.U32} (h : x <<< 6#i32 = ok y) :
-    y.val = (x.val * 2 ^ 6) % 2 ^ 32 := by
-  have hs : x <<< 6#i32 ⦃ y => y.val = (x.val * 2 ^ 6) % 2 ^ 32 ⦄ := by
-    step; simp [*, Nat.shiftLeft_eq, U32.size, U32.numBits]
+private theorem i32_hcast_u64_val (x : Std.I32) (h0 : 0 ≤ x.val) :
+    (IScalar.hcast UScalarTy.U64 x).val = x.val.toNat := by
+  rw [IScalar.hcast_val_eq]
+  norm_num [UScalarTy.numBits]
+  rw [Int.emod_eq_of_lt h0 (by have := IScalar.hBounds x; simp [IScalarTy.numBits] at this; omega)]
+
+private theorem u64_shl10_ok {x y : Std.U64} (h : x <<< u2rs.cfg.GWKMAX = ok y) :
+    y.val = (x.val * 2 ^ 10) % 2 ^ 64 := by
+  have hs : x <<< u2rs.cfg.GWKMAX ⦃ y => y.val = (x.val * 2 ^ 10) % 2 ^ 64 ⦄ := by
+    unfold u2rs.cfg.GWKMAX
+    step; simp [*, Nat.shiftLeft_eq, U64.size, U64.numBits]
   exact (ok_of_spec hs h :)
 
 /-- The insertion of the new child `Y` at its sorted position (memo-miss arm of `w3_dfsc_loop0`). -/
@@ -598,11 +611,21 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
           have hr_rng : 0 ≤ r.val ∧ r.val < 131072 := by rw [hrv]; exact hnb
           by_cases htl_eq : r = sc.tl
           · simp only [htl_eq, ite_true] at hbody
-            obtain ⟨⟨a1, i4, fnd1⟩, hcl, hbody⟩ := bind_eq_ok hbody
+            obtain ⟨⟨c1, a1, i4, fnd1⟩, hcl, hbody⟩ := bind_eq_ok hbody
+            have hc1 : c1 = sc.c := by
+              have h := hcl
+              simp only [lift, bind_ok, hEc.hselfc, Bool.false_eq_true, ite_false] at h
+              repeat' first
+                | (obtain ⟨_, _, h⟩ := bind_eq_ok h)
+                | split at h
+              all_goals first
+                | (replace h := Aeneas.Std.Result.ok_injective h; exact (congrArg Prod.fst h).symm)
+                | (simp at h; done)
+            subst hc1
             obtain ⟨k1, hk1, hbody⟩ := bind_eq_ok hbody
             first | (okinj hbody) | (have h' := ok.injEq.mp hbody; subst h')
             have hk1v : k1.val = k.val + 1 := (iadd_ok hk1 :)
-            have hF_tl : DfsFrame sc { sc with gw := { sc.gw with wpc := a1, w_fl := i4 } } := rfl
+            have hF_tl : DfsFrame sc { sc with c := sc.c, gw := { sc.gw with wpc := a1, w_fl := i4 } } := rfl
             cases fnd1 with
             | true => exact ⟨by show 0 ≤ k1.val; omega, by show k1.val ≤ 6; omega, by show cc.val ≤ k1.val.toNat; omega, hF.trans hF_tl, fun h => by cases h⟩
             | false =>
@@ -624,12 +647,16 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                 obtain ⟨blk, hblk, hcl⟩ := bind_eq_ok hcl
                 cases blk with
                 | false =>
-                  simp only [Bool.false_eq_true, ite_false] at hcl
-                  obtain ⟨_, _, hcl⟩ := bind_eq_ok hcl
-                  obtain ⟨_, _, hcl⟩ := bind_eq_ok hcl
-                  obtain ⟨_, _, hcl⟩ := bind_eq_ok hcl
-                  simp only [ok.injEq, Prod.mk.injEq] at hcl
-                  exact absurd hcl.2.2 (by decide)
+                  simp only [Bool.false_eq_true, ite_false, hEc.hselfc, lift, bind_ok] at hcl
+                  obtain ⟨⟨_, _, _⟩, htup, hcl⟩ := bind_eq_ok hcl
+                  obtain ⟨_, _, htup⟩ := bind_eq_ok htup
+                  obtain ⟨_, _, htup⟩ := bind_eq_ok htup
+                  obtain ⟨_, _, htup⟩ := bind_eq_ok htup
+                  simp only [ok.injEq, Prod.mk.injEq] at htup
+                  obtain ⟨_, _, rfl⟩ := htup
+                  replace hcl := Aeneas.Std.Result.ok_injective hcl
+                  simp only [Prod.mk.injEq] at hcl
+                  exact absurd hcl.2.2.2 (by decide)
                 | true =>
                   apply hnblk
                   by_cases ht0 : sc.gw.w3_t0 >= 0#i32
@@ -690,15 +717,26 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
             · simp only [hfr, ite_true] at hbody
               have hci_fr : (env.cinf r.val.toNat &&& 128) = 0 := by
                 rw [← hci_val, ← u8_and_128_eq_zero_iff]; exact hfr
-              have hci_lt64 : env.cinf r.val.toNat < 64 := env.hcinf_low64 r.val.toNat (by omega) hci_fr
-              let m2_u : Std.U32 := mask ||| UScalar.cast .U32 ci
-              have hm2_v : m2_u.val = P.mask ||| env.cinf r.val.toNat := by
-                change (mask ||| UScalar.cast .U32 ci).bv.toNat = _
+              obtain ⟨cb, hcb, hbody⟩ := bind_eq_ok hbody
+              try simp only [lift, bind_ok] at hbody
+              have hcb_val : cb.val = env.cov r.val.toNat := by
+                have hcl := hEc.hcobl_len
+                have hs : alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U16) sc.cobl
+                    (IScalar.hcast .Usize r) ⦃ y => y = sc.cobl.val[(IScalar.hcast .Usize r).val]'(by omega) ⦄ := by
+                  step; all_goals (try simp only [alloc.vec.Vec.length]); all_goals omega
+                rw [ok_of_spec hs hcb, ← gb _ _ (by omega), hru_v, hEc.hcobl_eq r.val.toNat (by omega)]
+              have hcov_lt : env.cov r.val.toNat < 1024 := env.hcov_lt r.val.toNat (by omega)
+              let m2_u : Std.U32 := mask ||| UScalar.cast .U32 cb
+              have hm2_v : m2_u.val = P.mask ||| env.cov r.val.toNat := by
+                change (mask ||| UScalar.cast .U32 cb).bv.toNat = _
                 rw [UScalar.bv_or, BitVec.toNat_or]
-                change mask.val ||| (UScalar.cast .U32 ci).val = _
-                rw [u8_cast_u32_val, hPm, hci_val]
-              have hm2_lt64 : m2_u.val < 64 := by
-                rw [hm2_v]; exact Nat.or_lt_two_pow (by have := hV.hmask; omega : P.mask < 2 ^ 10) (by omega)
+                change mask.val ||| (UScalar.cast .U32 cb).val = _
+                have hc : (UScalar.cast UScalarTy.U32 cb).val = cb.val := by
+                  rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
+                  exact Nat.mod_eq_of_lt (by have := cb.hBounds; simp [UScalarTy.numBits] at this; omega)
+                rw [hc, hPm, hcb_val]
+              have hm2_lt64 : m2_u.val < 1024 := by
+                rw [hm2_v]; exact Nat.or_lt_two_pow (n := 10) hV.hmask hcov_lt
               obtain ⟨⟨h, sc1⟩, hhc_call, hbody⟩ := bind_eq_ok hbody
               obtain ⟨i8, hi8, hbody⟩ := bind_eq_ok hbody
               obtain ⟨i9, hi9, hbody⟩ := bind_eq_ok hbody
@@ -717,7 +755,8 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                   have : i8 + h = ok w := hw; rw [this] at hi9; replace hi9 := Aeneas.Std.Result.ok_injective hi9; subst hi9; rw [hwv, hdi8]
                 · have : i8 + h = fail .integerOverflow := StdSpecs.tryMk_overflow hb; rw [this] at hi9; simp at hi9
               by_cases hH_ok : i9 <= sc1.gw.w_r
-              · simp only [hH_ok, ite_true] at hbody
+              · have hsc1c : sc1.c.selfc = false := by rw [hF_hc]; exact hEc.hselfc
+                simp only [hH_ok, ite_true, hsc1c, Bool.false_eq_true, ite_false] at hbody
                 have hH_le : (P.depth : Int) + 1 + env.H r.val.toNat m2_u.val ≤ (env.w_r : Int) := by
                   rw [← hhc_iff P.depth, ← hi9v]
                   have : i9.val ≤ sc1.gw.w_r.val := by scalar_tac
@@ -822,36 +861,39 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                     have hlk' : lk.val = i15.val + k.val :=
                       (iadd_ok hlk :)
                     rw [hlk', hi15v, hl11v]; split <;> omega
-                  have hkey_v : (i21 ||| m2_u).val = Y.memoKey := by
-                    have hi16v : (IScalar.hcast UScalarTy.U32 r).val = r.val.toNat := i32_hcast_u32_val r hr_rng.1
+                  have hkey_v : (i21 ||| UScalar.cast .U64 m2_u).val = Y.memoKey := by
+                    have hi16v : (IScalar.hcast UScalarTy.U64 r).val = r.val.toNat := i32_hcast_u64_val r hr_rng.1
                     have hi17v : i17.val = r.val.toNat * 37 := by
                       rw [umul_ok hi17, hi16v]; rfl
-                    have hi18v : (IScalar.hcast UScalarTy.U32 lk).val = (if P.l1 < 6 then P.l1 else 0) * 6 + k.val.toNat := by
-                      rw [i32_hcast_u32_val lk (by rw [hlkv]; omega), hlkv]; omega
+                    have hi18v : (IScalar.hcast UScalarTy.U64 lk).val = (if P.l1 < 6 then P.l1 else 0) * 6 + k.val.toNat := by
+                      rw [i32_hcast_u64_val lk (by rw [hlkv]; omega), hlkv]; omega
                     have hi19v : i19.val = r.val.toNat * 37 + ((if P.l1 < 6 then P.l1 else 0) * 6 + k.val.toNat) := by
                       rw [uadd_ok hi19, hi17v, hi18v]
                     have hi20v : i20.val = r.val.toNat * 37 + ((if P.l1 < 6 then P.l1 else 0) * 6 + k.val.toNat) + 1 := by
                       rw [uadd_ok hi20, hi19v]; rfl
-                    have hi21v : i21.val = i20.val * 64 := by
-                      have h' := u32_shl6_ok hi21
-                      have hlt32 : i20.val * 64 < 2 ^ 32 := by
+                    have hm64 : (UScalar.cast UScalarTy.U64 m2_u).val = m2_u.val := by
+                      rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
+                      exact Nat.mod_eq_of_lt (by omega)
+                    have hi21v : i21.val = i20.val * 1024 := by
+                      have h' := u64_shl10_ok hi21
+                      have hlt64 : i20.val * 1024 < 2 ^ 64 := by
                         have hl6 : (if P.l1 < 6 then P.l1 else 0) < 6 := by
                           split
                           · assumption
                           · decide
                         rw [hi20v]; generalize (if P.l1 < 6 then P.l1 else 0) = z at hl6 ⊢
                         clear * - hl6 hr_rng hk0 hk_lt; omega
-                      rw [show (2 ^ 6 : Nat) = 64 by norm_num, Nat.mod_eq_of_lt hlt32] at h'
+                      rw [show (2 ^ 10 : Nat) = 1024 by norm_num, Nat.mod_eq_of_lt hlt64] at h'
                       exact h'
-                    show (i21 ||| m2_u).bv.toNat = Y.memoKey
+                    show (i21 ||| UScalar.cast .U64 m2_u).bv.toNat = Y.memoKey
                     rw [UScalar.bv_or, BitVec.toNat_or]
+                    show i21.val ||| (UScalar.cast .U64 m2_u).val = Y.memoKey
                     have hor_add : i21.val ||| m2_u.val = i21.val + m2_u.val := by
                       rw [hi21v, Nat.mul_comm]
-                      exact (Nat.two_pow_add_eq_or_of_lt (i := 6) hm2_lt64 i20.val).symm
-                    show i21.val ||| m2_u.val = Y.memoKey
-                    rw [hor_add, hi21v, hi20v]; rfl
+                      exact (Nat.two_pow_add_eq_or_of_lt (i := 10) hm2_lt64 i20.val).symm
+                    rw [hm64, hor_add, hi21v, hi20v]; rfl
                   obtain ⟨hsc2_eq, hmemo_f, hmemo_t⟩ := w3c_memo_spec env hCle
-                    (childrenFrom nb' nm' kd' na' P.l1 cc.val 0 ++ P :: B) sc1 (i21 ||| m2_u) a2 Y
+                    (childrenFrom nb' nm' kd' na' P.l1 cc.val 0 ++ P :: B) sc1 (i21 ||| UScalar.cast .U64 m2_u) a2 Y
                     hY_valid hkey_v ha2_v hMc1 hmemo
                   have hF_m : DfsFrame sc1 sc2 := by unfold DfsFrame; rw [hsc2_eq]
                   cases bmemo with
