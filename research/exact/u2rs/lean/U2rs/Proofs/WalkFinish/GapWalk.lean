@@ -65,9 +65,7 @@ theorem tableHyps : TableHyps := by
           rw [T4.cinf]; exact hA.clean.len
       obtain ⟨fr, hBv⟩ := w_prep_bv_ok s4' hsites' hp
       have T1 : GapT w st s kk.val self1 := by
-        have e : self1 = { s4' with gw := { s4'.gw with w_nv := self1.gw.w_nv, w_x := self1.gw.w_x, w_y := self1.gw.w_y,
-          w_z := self1.gw.w_z, w_f := self1.gw.w_f, w_d := self1.gw.w_d, w_bv := self1.gw.w_bv,
-          w_brok := self1.gw.w_brok } } := fr
+        have e := fr
         have co := hBv.hcoords
         refine ⟨by rw [e]; exact T4.hd, by rw [e]; exact T4.tl, hkk6, by rw [e]; exact T4.hm, by rw [e]; exact T4.hk,
           by rw [e]; exact T4.hfull, by rw [e]; exact T4.hr, by rw [e]; exact T4.htx, by rw [e]; exact T4.hty,
@@ -296,7 +294,19 @@ theorem tableHyps : TableHyps := by
               by_contra h4; exact hna ((hrel.alw _ hp).1 h4)
             exact (hrel.cinfR p hp).2 (Or.inr h3) h
           rw [hd k hk]
-          exact WalkTablesPrep.allowedR_nb_in_range (c := p) halw k hk
+          have nb : ∀ j < 6, WalkTablesPrep.stepDelta j = - WalkTablesPrep.stepDelta k →
+              0 ≤ (p : Int) + WalkTablesPrep.stepDelta k ∧ (p : Int) + WalkTablesPrep.stepDelta k < 131072 := by
+            intro j hj e
+            have h := WalkTablesPrep.allowedR_nb_in_range (c := p) halw j hj
+            rw [e] at h
+            omega
+          rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with rfl | rfl | rfl | rfl | rfl | rfl
+          · exact nb 1 (by omega) (by decide)
+          · exact nb 0 (by omega) (by decide)
+          · exact nb 3 (by omega) (by decide)
+          · exact nb 2 (by omega) (by decide)
+          · exact nb 5 (by omega) (by decide)
+          · exact nb 4 (by omega) (by decide)
       hwc_mono := by
         rintro q mk ax1 ay1 az1 ax2 ay2 az2 hx hy hz ⟨j, a, b, c, d, e, f⟩
         exact ⟨j, a, b, c, by omega, by omega, by omega⟩ }
@@ -338,7 +348,9 @@ theorem tableHyps : TableHyps := by
       have a := WalkGap.gap_step1_l2_ok hS hN' hG hrel' (by omega)
       rw [hrH1] at a
       exact nat_ne _ _ a
-    have l2e : (P j).l2 = gapK w st (j - 2) := by show (if j = 0 then _ else _) = _; rw [if_neg h0, if_neg h1]
+    have l2e : (P j).l2 = gapK w st (j - 2) := by
+      change (if j = 0 then H2 else if j = 1 then H1 else gapK w st (j - 2)) = _
+      rw [if_neg h0, if_neg h1]
     rw [l2e]
     have := WalkGap.gap_interior_noU2 hS hN' hG (u := j - 2) (by omega)
     rwa [show j - 2 + 2 = j by omega] at this
@@ -361,10 +373,11 @@ theorem tableHyps : TableHyps := by
     have sd := stepd j hjR
     have hbound := hlt (j + 1) (by omega)
     have l1n : (P (j + 1)).l1 = gapK w st j := by
-      show (if j + 1 = 0 then _ else _) = _
+      change (if j + 1 = 0 then H1 else gapK w st (j + 1 - 1)) = gapK w st j
       rw [if_neg (by omega), show j + 1 - 1 = j by omega]
     have l2n : (P (j + 1)).l2 = (P j).l1 := by
-      show (if j + 1 = 0 then _ else if j + 1 = 1 then _ else _) = (if j = 0 then _ else _)
+      change (if j + 1 = 0 then H2 else if j + 1 = 1 then H1 else gapK w st (j + 1 - 2)) =
+        (if j = 0 then H1 else gapK w st (j - 1))
       rw [if_neg (by omega)]
       by_cases h : j = 0
       · rw [if_pos (by omega), if_pos h]
@@ -409,7 +422,7 @@ theorem tableHyps : TableHyps := by
     dsimp only at nb
     rw [← hRdef, if_pos (by omega)] at nb
     have l1e : (P (R - 1)).l1 = gapK w st (R - 2) := by
-      show (if R - 1 = 0 then _ else _) = _
+      change (if R - 1 = 0 then H1 else gapK w st (R - 1 - 1)) = _
       rw [if_neg (by omega), show R - 1 - 1 = R - 2 by omega]
     rw [l1e]
     exact nb

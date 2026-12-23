@@ -45,3 +45,6 @@ import U2rs.Proofs.WalkFinish.Lens
 import U2rs.Proofs.WalkFinish.WitInv
 import U2rs.Proofs.WalkFinish.Finish2
 import U2rs.Proofs.WalkFinish.Cells
+import U2rs.Proofs.WalkFinish.GapSite
+import U2rs.Proofs.WalkFinish.TablesProof
+import U2rs.Proofs.WalkFinish.GapWalk
