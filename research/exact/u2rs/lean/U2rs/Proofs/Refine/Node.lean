@@ -21,7 +21,8 @@ open U2rs
 /-- what the refinement needs of the options.  Fields not listed here are free: the theorems hold for every value.
 Options of `--preset rcFast` that are still pinned off here are not covered (see `Refine/PROGRESS.md`). -/
 structure Opts (c : u2rs.cfg.Cfg) : Prop where
-  n : c.n = 48#i32
+  /-- the length (`Rel.hN` ties it to the length of the word); 6 is what the reducer proof needs -/
+  n : 6 ≤ c.n.val ∧ c.n.val ≤ 50
   alt : c.alt = 4#i32
   adapt : c.adapt = 1#i32
   tau : c.tau = 0#i32
@@ -38,10 +39,13 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   walk : c.walk = true
   walk_lo : c.walk_lo = 8#i32
   walk_hi : c.walk_hi.val ≤ 31
+  /-- the walk search never runs before the first tail letter is placed (it would at depth 1 if `walk_hi = n - 1`) -/
+  walk_hi_n : c.walk_hi.val + 2 ≤ c.n.val ∨ c.walk_hi.val < 8
   gwlim : c.gwlim = 100000#u64
 
 /-- the options of the campaign: `Opts` (what the refinement needs) with every `rcFast` addition off -/
 structure Campaign (c : u2rs.cfg.Cfg) : Prop extends Opts c where
+  n48 : c.n = 48#i32
   cycleaf : c.cycleaf = false
   face : c.face = false
   reduce : c.reduce = false
@@ -102,9 +106,9 @@ def WiOk (w : List Nat) (H t : Nat) (g : u2rs.gw3.Gw) : Prop :=
 structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (r1 : Std.I32)
     (li nn : Std.Usize) : Prop where
   surv : Lean42.Spec.Survive w
-  len : w.length = 48
+  len : w.length ≤ 50
   good : L42.SP.Good w occ st
-  rel : Rel s occ st 48
+  rel : Rel s occ st w.length
   inv : Inv s
   cfg : Opts s.c
   clean : CinfClean s
@@ -113,7 +117,7 @@ structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.S
   tl : s.tl.val = (st.tlE : Int)
   ray : s.rayidx.val = -1
   hli : li.val = st.H + st.T
-  hr1 : r1.val = (48 - st.H - st.T : Int)
+  hr1 : r1.val = (w.length - st.H - st.T : Int)
   range : 8 ≤ r1.val ∧ r1.val ≤ 31
   ends : 1 ≤ st.H ∧ 1 ≤ st.T
   pend : Aot.PendRel s li nn st.pend
@@ -145,7 +149,7 @@ def WalkAlive : Prop :=
 /-- The node invariant. -/
 structure NodeInv (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.St) : Prop where
   good : L42.SP.Good w occ st
-  rel : Rel s occ st 48
+  rel : Rel s occ st w.length
   inv : Inv s
   tinv : L42.TreeL42.TInv st
   oinv : U2rsLeaf.OInv occ st

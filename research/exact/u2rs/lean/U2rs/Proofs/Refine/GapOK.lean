@@ -68,7 +68,7 @@ theorem gapOK {s : Srch} {w : List Nat} {H T : Nat} {li np : Std.Usize} {P : Lis
 
 /-- the node of a representative word as the Travel lemmas see it -/
 theorem tnode_of {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {w : List Nat} (hS : Survive w)
-    (hN : w.length = 48) (hR : Rel s occ st 48) (hG : L42.SP.Good w occ st) (hhd : s.hd.val = (st.hdE : Int))
+    (hN : w.length ≤ 50) (hR : Rel s occ st w.length) (hG : L42.SP.Good w occ st) (hhd : s.hd.val = (st.hdE : Int))
     (htl : s.tl.val = (st.tlE : Int)) : TNode s w st.H st.T := by
   have hhdv : st.hdE = Pv w st.H := by
     unfold L42.St.hdE; rw [hG.hp]; simp [L42.SP.hpW, List.range_succ]
@@ -76,7 +76,7 @@ theorem tnode_of {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {w : List Na
     unfold L42.St.tlE; rw [hG.tp]; simp [L42.SP.tpW, List.range_succ_eq_map]
   exact
     { surv := hS, len50 := by omega, gap := hG.gap
-      hn := by rw [hN]; exact hR.hN
+      hn := hR.hN
       hhd := by rw [hhd, hhdv]
       htl := by rw [htl, htlv]
       hcnt := by

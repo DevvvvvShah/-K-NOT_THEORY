@@ -274,7 +274,7 @@ theorem coord_Pv {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {i j : N
 open L42.SP Lean42.Spec in
 /-- `Inv` follows from `Good`, `Rel` and the table sizes: the positions are vertices of the word -/
 theorem inv_of_good {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (hS : Survive w)
-    (hN : w.length = 48) (hG : Good w occ st) (hR : Rel s occ st 48)
+    (hN : w.length ≤ 50) (hG : Good w occ st) (hR : Rel s occ st w.length)
     (l1 : s.occ.val.length = 131072) (l2 : s.cinf.val.length = 131072) (l3 : s.allowed.val.length = 131072)
     (hnobs : s.nobs.val ≤ 224) : Inv s := by
   have hN' : w.length ≤ 52 := by omega
@@ -309,7 +309,7 @@ theorem inv_of_good {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L4
     occ_len := l1
     cinf_len := l2
     allowed_len := l3
-    n_rng := by rw [hR.hN]; omega
+    n_rng := by rw [hR.hN]; have := hS.1.1; omega
     nh_rng := by omega
     nt_rng := by omega
     nht_rng := by rw [hR.hN]; omega
