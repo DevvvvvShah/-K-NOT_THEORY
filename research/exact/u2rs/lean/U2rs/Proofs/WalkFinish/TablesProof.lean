@@ -46,7 +46,7 @@ def covAt (w : List Nat) (st : L42.St) (x : Srch) (t : Nat) : Nat := (x.cobl.val
 
 section
 variable {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St}
-  (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hG : L42.SP.Good w occ st) (hrel : Rel s occ st 48)
+  (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hG : L42.SP.Good w occ st) (hrel : Rel s occ st w.length)
   (hH1 : 1 ≤ st.H) (hT1 : 1 ≤ st.T)
 include hS hN hG
 
@@ -90,7 +90,7 @@ theorem wh_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hdp : x.gw.w_hdp = 
     h.val ≤ ((gapLen w st - a : Nat) : Int) := by
   have hN' : w.length ≤ 52 := by omega
   have hgap := hG.gap
-  have hlen : st.H + st.T + gapLen w st = 48 := by unfold gapLen; omega
+  have hlen : st.H + st.T + gapLen w st = w.length := by unfold gapLen; omega
   have hlt : ∀ t ≤ gapLen w st, gapV w st t < 131072 := fun t ht => WalkGap.gapV_lt hS hN' hG ht
   have hd0 : gapV w st 0 = st.hdE := WalkGap.gapV_zero hS hN' hG
   have hde : gapV w st (gapLen w st) = st.tlE := WalkGap.gapV_end hS hN' hG
@@ -225,13 +225,13 @@ theorem wc_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hcfg : Opts s.c)
     (hok : u2rs.gw3.Search.wc_pass x r m2 a2 d1 = ok b) : b = true := by
   have hN' : w.length ≤ 52 := by omega
   have hgap := hG.gap
-  have hlen : st.H + st.T + gapLen w st = 48 := by unfold gapLen; omega
+  have hlen : st.H + st.T + gapLen w st = w.length := by unfold gapLen; omega
   have hlt : ∀ t ≤ gapLen w st, gapV w st t < 131072 := fun t ht => WalkGap.gapV_lt hS hN' hG ht
   have hde : gapV w st (gapLen w st) = st.tlE := WalkGap.gapV_end hS hN' hG
   have hfullv : x.gw.w_full.val = 2 ^ kk - 1 := T.hfull
   have hkk6 := T.hkk
   have hpow : 2 ^ kk ≤ 1024 := le_trans (Nat.pow_le_pow_right (by omega) hkk6) (by omega)
-  have hrel48 : Rel s occ st w.length := by rw [hN]; exact hrel
+  have hrel48 : Rel s occ st w.length := hrel
   have hcnt : WalkGap.CntEq w st := WalkGap.cntEq_of_eq hG.c
   have hAot : WalkGap.AotLow w s := hlow
   set rem := U2rs.WalkHK.rest x.gw.w_full.val m2.val with hrem
@@ -363,8 +363,7 @@ theorem wc_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hcfg : Opts s.c)
     have p1 := p 1
     have p2 := p 2
     omega
-  · rw [T.c, hcfg.n]
-    have : (48#i32 : Std.I32).val = 48 := rfl
+  · rw [T.c, hrel.hN]
     omega
 
 end

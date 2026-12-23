@@ -79,7 +79,7 @@ theorem used_loop_eq : u2rs.gw3.Search.gwalk3_body_loop1 = u2rs.gw3.Search.gwalk
 
 theorem gapLen_range {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {r1 : Std.I32} {li nn : Std.Usize}
     (hA : AtWalk w s occ st r1 li nn) :
-    r1.val = (gapLen w st : Int) ∧ 8 ≤ gapLen w st ∧ gapLen w st ≤ 31 ∧ st.H + st.T + gapLen w st = 48 := by
+    r1.val = (gapLen w st : Int) ∧ 8 ≤ gapLen w st ∧ gapLen w st ≤ 31 ∧ st.H + st.T + gapLen w st = w.length := by
   have h1 := hA.hr1
   have h2 := hA.range
   have h3 := hA.len
@@ -103,7 +103,7 @@ theorem gapT_atSites {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L
   have hN : w.length ≤ 52 := by have := hA.len; omega
   have hG := hA.good
   have hrel := hA.rel
-  have hrel' : Rel s occ st w.length := by rw [hA.len]; exact hrel
+  have hrel' : Rel s occ st w.length := hrel
   have hP := hA.pend
   have hhd := hA.hd
   have htl := hA.tl

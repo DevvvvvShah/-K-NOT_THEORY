@@ -232,12 +232,13 @@ theorem walkFinish_of_tables (F : FinishHyps) : WalkFinish := by
            exact ⟨decide_eq_false hv0, fun h => hoff _ o5 h⟩)
         | (simp at hok; done)
 
-/-- The campaign misses no surviving word of length 48, given the table facts `FinishHyps`. -/
+/-- The campaign misses no surviving word of length `n` (6 to 50), given the table facts `FinishHyps`. -/
 theorem campaign_misses_nothing_of_tables (F : FinishHyps) {c : u2rs.cfg.Cfg} (hc : Opts c) {s0 s_col : Srch}
-    (h0 : u2rs.search.Search.new c = ok s0) (hcol : u2rs.search.Search.collect_prefixes s0 12#i32 = ok s_col)
-    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length = 48) (hτ : Lean42.Spec.TauOK w)
+    (h0 : u2rs.search.Search.new c = ok s0) {split : Std.I32} (hs1 : 1 ≤ split.val) (hs2 : split.val + 1 ≤ c.n.val)
+    (hcol : u2rs.search.Search.collect_prefixes s0 split = ok s_col)
+    {w : List Nat} (hS : Lean42.Spec.Survive w) (hNc : (w.length : Int) = c.n.val) (hτ : Lean42.Spec.TauOK w)
     (hW : WordHyps c w) : ∃ v ∈ s_col.collected.val, ∀ s_w pre s_run, Worker c s_w → pre.val = v.val →
       u2rs.search.Search.run_prefix s_w pre = ok s_run → wordInOut w s_run :=
-  campaign_misses_nothing (walkFinish_of_tables F) hc h0 hcol hS hN hτ hW
+  campaign_misses_nothing (walkFinish_of_tables F) hc h0 hs1 hs2 hcol hS hNc hτ hW
 
 end U2rs.Refine
