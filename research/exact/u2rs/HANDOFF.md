@@ -27,6 +27,12 @@ Tick each box in a PR comment as it is done.
 Do **not** run `vol-build` to re-pin these campaigns: they pin the released `a5a24329` binaries on purpose.
 (`check_merge_safety.py` passes and suggests it because `lean44` changed.)
 
+**The account is on Cloudflare's Free plan.**  Limits per invocation, read on 24 Dec 2026 from Cloudflare's D1 and
+Workers limits pages: 50 external subrequests, 1,000 D1 queries (a `batch()` counts as one), 10 ms CPU.  A pass that
+starts 5 runs was measured at up to 83 D1 queries and 23 fetches plus about 3 per fork with `min_commit` (about 38),
+so fetches would pass 50 at roughly 9 forks.  CPU time is not measured: after deploying, check the Worker's logs for
+"exceeded CPU" or "Too many subrequests".
+
 ## What the additions are
 | Part | What changes |
 |---|---|
