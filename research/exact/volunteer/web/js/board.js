@@ -359,17 +359,36 @@ function drawBoard() {
   $('live-note').textContent = t.paused ? 'The hand-out is paused by the maintainers' : `Hand-out every ${t.every_min || 15} min · refreshes every 15 s`;
   $('t-forks').textContent = t.active_forks;
 
+  const activeCamp = control.campaign || control.info?.id || '';
   if (rangeMode) {
     $('t-parts-label').textContent = 'VMs active';
-    $('h-done-label').textContent = 'Tasks recorded';
+    $('h-done-label').textContent = activeCamp ? `Tasks recorded · ${activeCamp}` : 'Tasks recorded';
     $('col-progress-h').textContent = 'Sprint telemetry (20 VMs)';
     const activeVms = live.reduce((s, { tel }) => s + Math.max(0, tel.vmsTotal - tel.vmsDone), 0);
     $('t-parts').textContent = activeVms ? `${activeVms}` : '0';
   } else {
     $('t-parts-label').textContent = 'Parts running';
-    $('h-done-label').textContent = 'Work units recorded';
+    $('h-done-label').textContent = activeCamp ? `Work units · ${activeCamp}` : 'Work units recorded';
     $('col-progress-h').textContent = 'Parts (time checks)';
     $('t-parts').textContent = t.parts_running;
+  }
+
+  const qStrip = $('queue-strip');
+  if (qStrip) {
+    const qItems = Array.isArray(control.queue) && control.queue.length
+      ? control.queue
+      : (activeCamp ? [{ id: activeCamp, state: 'active' }] : []);
+    if (qItems.length) {
+      qStrip.hidden = false;
+      const mark = st => (st === 'done' ? '✓ ' : st === 'active' ? '● ' : st === 'running' ? '◐ ' : '');
+      const title = st => (st === 'done' ? 'Verified complete' : st === 'active' ? 'Active campaign (head of queue)' : st === 'running' ? 'In-flight runs finishing' : 'Queued next');
+      qStrip.replaceChildren(
+        el('li', { class: 'q-label' }, 'Queue'),
+        ...qItems.map(q => el('li', { 'data-state': q.state, title: `${q.id}: ${title(q.state)}` }, `${mark(q.state)}${q.id}`)),
+      );
+    } else {
+      qStrip.hidden = true;
+    }
   }
 
   const liveNodes = control.assignments.reduce((s, a) => {

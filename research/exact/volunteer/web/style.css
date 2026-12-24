@@ -95,6 +95,14 @@ img, canvas { display: block; }
 .race h1 { font: 700 clamp(36px, 4.8vw, 58px)/.95 var(--cond); letter-spacing: -.015em; }
 .race-sum { color: var(--on-asphalt-2); max-width: 64ch; font-size: 15px; }
 
+.queue-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 16px 0 -8px; }
+.queue-strip[hidden] { display: none; }
+.queue-strip li { display: inline-flex; align-items: center; gap: 5px; font: 700 12px/1 var(--cond); letter-spacing: .04em; text-transform: uppercase; padding: 4px 8px; border-radius: 3px; border: 1px solid var(--asphalt-line); color: var(--on-asphalt-2); background: var(--asphalt-2); }
+.queue-strip li[data-state="done"] { color: #7cd992; border-color: rgba(124, 217, 146, 0.35); background: rgba(47, 166, 106, 0.12); }
+.queue-strip li[data-state="active"] { color: var(--paint-ink); background: var(--paint); border-color: var(--paint); }
+.queue-strip li[data-state="running"] { color: var(--on-asphalt); border-color: rgba(244, 196, 0, 0.45); background: rgba(244, 196, 0, 0.12); }
+.queue-strip .q-label { border: none; background: transparent; padding: 4px 4px 4px 0; color: var(--on-asphalt-2); font-weight: 400; }
+
 .course { position: relative; margin: 24px 0 10px; min-height: 196px; border-radius: 4px; background: var(--asphalt-2); border: 1px solid var(--asphalt-line); overflow: hidden; }
 #track-canvas { width: 100%; display: block; }
 .road { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--asphalt-line); }

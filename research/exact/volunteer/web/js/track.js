@@ -229,7 +229,7 @@ export class RaceTrack {
         const sw = document.createElement('i');
         sw.style.background = best.color;
         const nm = document.createElement('strong');
-        nm.textContent = a.owner;
+        nm.textContent = a.campaign ? `${a.owner} · ${a.campaign}` : a.owner;
         const st = document.createElement('span');
         st.textContent = stageLabel;
         head.append(sw, nm, st);
@@ -496,7 +496,7 @@ export class RaceTrack {
         : (r.tel.stage >= 0 ? TRACK_GATES[r.tel.stage].label : r.a.state);
 
       const speedText = r.tel.mnodesPerSec > 0 ? ` · ${Math.round(r.tel.mnodesPerSec * 1000)}K/s` : '';
-      const labelMain = r.a.owner;
+      const labelMain = r.a.campaign ? `${r.a.owner} · ${r.a.campaign}` : r.a.owner;
       const labelSub = `${pctText}${speedText}`;
 
       ctx.font = '700 13px "Barlow Condensed", sans-serif';
