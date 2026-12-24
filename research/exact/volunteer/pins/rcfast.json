@@ -56,22 +56,22 @@
  "by_n": {
   "54": {
    "u2rs": {
-    "url": null,
-    "sha256": null
+    "url": "https://github.com/chai314/-K-NOT_THEORY/releases/download/u2rs-05956741d8dd/u2rs-05956741d8dd",
+    "sha256": "c9c668e4a5e6717f80212552cf1f5ffba68999a5ed9ad1801b881f0e7974f524"
    },
    "check42": {
-    "url": null,
-    "sha256": null
+    "url": "https://github.com/chai314/-K-NOT_THEORY/releases/download/check42-05956741d8dd/check42-05956741d8dd",
+    "sha256": "c2a838b79580ac6821b8c625f1b0f7fab7abd78e966bd789e9b9efccf2142a59"
    }
   },
   "56": {
    "u2rs": {
-    "url": null,
-    "sha256": null
+    "url": "https://github.com/chai314/-K-NOT_THEORY/releases/download/u2rs-05956741d8dd/u2rs-05956741d8dd",
+    "sha256": "c9c668e4a5e6717f80212552cf1f5ffba68999a5ed9ad1801b881f0e7974f524"
    },
    "check42": {
-    "url": null,
-    "sha256": null
+    "url": "https://github.com/chai314/-K-NOT_THEORY/releases/download/check42-05956741d8dd/check42-05956741d8dd",
+    "sha256": "c2a838b79580ac6821b8c625f1b0f7fab7abd78e966bd789e9b9efccf2142a59"
    }
   }
  }
