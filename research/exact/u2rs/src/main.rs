@@ -211,8 +211,8 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
         }
         i += 1;
     }
-    if c.n < 4 || c.n > 54 || (c.n & 1) != 0 {
-        return Err("N must be even, 4..54".to_string());
+    if c.n < 4 || c.n > 56 || (c.n & 1) != 0 {
+        return Err("N must be even, 4..56".to_string());
     }
     // counts of 32 or more do not fit the 5-bit fields of the walk
     if c.walk && c.walk_hi > 32 {
