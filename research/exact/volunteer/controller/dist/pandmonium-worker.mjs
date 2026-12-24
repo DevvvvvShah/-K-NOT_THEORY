@@ -2073,7 +2073,7 @@ async function claim(request, env, ctx) {
 
     // what the lane gives back: only tasks of its own last answer
     let undone = nonce && Array.isArray(b.undone) ? parseRanges(b.undone.slice(0, 256)) : [];
-    if (undone.length && subtractRanges(undone, last?.answer?.ranges || []).length) undone = [];
+    if (undone.length && (subtractRanges(undone, last?.answer?.ranges || []).length || subtractRanges(undone, me.given).length)) undone = [];
     let ivs = me.ivs, cursor = me.cursor;
     if (undone.length) {
       const given = subtractRanges(me.given, undone);
