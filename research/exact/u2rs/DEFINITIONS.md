@@ -58,3 +58,17 @@ An equivalence that is too **weak** makes `KnotType` miss polygons of the knot, 
 
 Also worth one sentence in the paper: the bound is for the knot **and its mirror image** (same stick number on the
 lattice), and it assumes checked arithmetic (`overflow-checks = true`) for a binary.
+
+## References for the paper
+"Checked" means a web search on 2026-12-24 found a source for the attribution.  None was checked against the book or
+paper itself: **verify numbers and page references before citing.**
+
+| Used for | Reference | Status |
+|---|---|---|
+| `DeltaMove`, `Equiv` | G. Burde, H. Zieschang, *Knots*, 2nd ed., de Gruyter 2003: Definitions 1.6, 1.7 | definition numbers checked (cited in lecture notes) |
+| Δ-equivalence = isotopy | the same, Proposition 1.10 | **number not confirmed** |
+| primeness (`PlanePrime`) | W. B. R. Lickorish, *An Introduction to Knot Theory*, GTM 175, Springer 1997, ch. 2 | book confirmed; chapter not checked |
+| colouring invariant (`colour_invariant`) | R. H. Crowell, R. H. Fox, *Introduction to Knot Theory*, 1963 (Fox colourings); D. Joyce, *J. Pure Appl. Algebra* 23 (1982) 37-65 and S. V. Matveev, *Mat. Sb.* 119 (1982) (quandles) | **from memory, not confirmed** |
+| trefoil: 24 steps, minimal | Y. Diao, *J. Knot Theory Ramifications* 2 (1993) 413-425 | result checked; volume and pages from memory |
+| known lattice step numbers and bounds | R. Scharein et al., *J. Phys. A* 42 (2009) 475006; OEIS A366190 | checked (4_1 = 30, 5_1 = 34 from secondary sources) |
+| the Rust-to-Lean translation | S. Ho, J. Protzenko, *Aeneas: Rust verification by functional translation*, ICFP 2022 | from memory |
