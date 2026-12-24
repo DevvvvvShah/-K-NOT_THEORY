@@ -21,7 +21,8 @@ Show in Lean that the Aeneas translation of the Rust search `research/exact/u2rs
 all tasks return and report no word for a prime knot at length N, the knot has no lattice polygon of that length
 (and a reported word is a witness). Target: commit `a5a24329`, `--preset rcFast -range LO HI -perm affine-phi-v1`,
 with `gwk`, `split` and even `36 <= N <= 52` generic (lengths below 36 need no rule proofs; a lower bound still needs
-finished runs for every even length below it, with any options the theorem allows). **Not reached yet: there is no end-to-end theorem for `rcFast`.**
+finished runs for every even length below it, with any options the theorem allows). The theorems now cover `rcFast`
+up to N=52 (below); item G, checking the final statement against "Definition of done", is what is left.
 
 ## Read these, in this order
 1. [`CLAUDE.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/CLAUDE.md): rules and how to check Lean.
@@ -59,7 +60,7 @@ No `sorry`, `axiom` or `native_decide`. `#print axioms` must show only `propext`
 
 ## Status
 Proved and on `claude/issues`:
-- [x] `campaign_misses_nothing_opts`, **every even N from 6 to 50, every `rcFast` rule on** (`opts_any_n`): `tau = 1`,
+- [x] `campaign_misses_nothing_opts`, **every even N from 6 to 52, every `rcFast` rule on** (`opts_any_n`): `tau = 1`,
       `-tauz`, `-tauax`, `-prime`, `-stair`, `-plane4` and the rest; `gwk <= 10`, walk <= 32 steps.
 - [x] Lower bound from finished searches: `lower_bound_of_finished` (same `Opts` limits).
 - [x] Prime phases 1-3 (`Plane/Undo.lean`, `Plane/NodeInv.lean`: `planeAt_step`).
@@ -97,8 +98,8 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 | D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | done |
 | F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | done |
 | E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | done |
-| F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | done: `claude/uproof-fd` |
-| G. final theorem, certificates | [`G_top_bridge_certs.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/G_top_bridge_certs.md) | `07_top.md` | `Refine/Kernel.lean`, `bridge` | E, F-D | free |
+| F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | done |
+| G. final theorem, certificates | [`G_top_bridge_certs.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/G_top_bridge_certs.md) | `07_top.md` | `Refine/Kernel.lean`, `bridge` | E, F-D | taken (coordinator) |
 
 Rules that hold across items:
 - `IsTask` and `PathNode` must not depend on the configuration `c` (ranges from different calls are joined).
@@ -128,7 +129,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
-- Item F-D done on `claude/uproof-fd`: even N <= 52 (`Opts.n`), `t.L <= 54`. `lean44/ci`, `lake build U2rs` and bridge `lake build` pass; `#print axioms` on the top, bridge and `lean44` lower-bound theorems shows the three standard ones (`MathPath/NoPrime.lean` is in no bridge glob: checked by compiling it directly). Not yet merged into `claude/issues`.
+- Item F-D done on `claude/uproof-fd`: even N <= 52 (`Opts.n`), `t.L <= 54`. `lean44/ci`, `lake build U2rs` and bridge `lake build` pass; `#print axioms` on the top, bridge and `lean44` lower-bound theorems shows the three standard ones (`MathPath/NoPrime.lean` is in no bridge glob: checked by compiling it directly). Then rebuilt and rechecked by the coordinator and merged into `claude/issues`.
 - F-D (unbuilt): `lean44/ci` build and `lf.py sweep` (151 modules, no problems) pass; `lake build`, bridge and axiom check next.
 - F-D (unbuilt), `claude/uproof-fd`: length bounds raised 50 -> 52 in the u2rs proofs and bridge, `t.L <= 54` in `lean44`. Sweep next.
 - E verified and on `claude/issues`: the top theorem has every `rcFast` rule on. F-D claimed: it touches most files,
