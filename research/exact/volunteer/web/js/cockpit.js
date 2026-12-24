@@ -5,21 +5,26 @@ import { NAVY, PAPAYA, SKY, WHITE, FONT, clamp, mod, reduced, label, size, width
 import { POINTS, SAMPLES, BOX, HALF } from './track.js';
 
 export class Glass {
-  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.hits = []; }
-  begin() { const [W, H, d] = size(this.cv); this.W = W; this.H = H; this.g.setTransform(d, 0, 0, d, 0, 0); this.g.clearRect(0, 0, W, H); this.hits = []; }
+  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.hits = []; this.lifts = new Map(); this.at = 0; }
+  begin() { const [W, H, d] = size(this.cv, true); this.W = W; this.H = H; this.g.setTransform(d, 0, 0, d, 0, 0); this.g.clearRect(0, 0, W, H); this.hits = []; }
 
-  /** cars: [{id, owner, color, x, y, size, metres}], x and y on screen above the car. */
+  /** A plate hangs over its car. When plates meet, one makes room by gliding up, and glides back later: it never jumps.
+   *  cars: [{id, owner, color, x, y, size, metres}], x and y on screen above the car. */
   plates(cars, focus) {
-    const g = this.g, { W, H } = this, small = W < 600, h = small ? 26 : 30, px = small ? 13 : 15, taken = [];
+    const g = this.g, { W, H } = this, small = W < 600, h = small ? 26 : 30, px = small ? 13 : 15, taken = [], now = performance.now(), ease = reduced() ? 1 : 1 - Math.exp(-Math.min(100, now - this.at) / 160), lifts = new Map();
+    this.at = now;
     for (const c of cars) {
       this.hits.push([c.id, c.x, c.y + c.size * .6, Math.max(26, c.size)]);
       const name = small && c.owner.length > 11 ? c.owner.slice(0, 10) + '…' : c.owner, text = c.metres ? `${name}  ${c.metres} m` : name, w = widthOf(g, text, 700) * px + 36;
-      const x = clamp(c.x - w / 2, 8, W - w - 8); let y = clamp(c.y - h - 6, 8, H - h - 8);
+      const x = clamp(c.x - w / 2, 8, W - w - 8), home = clamp(c.y - h - 6, 8, H - h - 8); let y = home;
       for (let i = 0; i < 12; i++) { const o = taken.find(q => x < q[0] + q[2] + 4 && x + w + 4 > q[0] && Math.abs(y - q[1]) < h + 3); if (!o) break; y = o[1] - h - 4; }
-      taken.push([x, y, w]); const on = c.id === focus;
+      taken.push([x, y, w]);
+      const was = this.lifts.get(c.id) ?? y - home, lift = was + (y - home - was) * ease, on = c.id === focus;
+      lifts.set(c.id, lift); y = home + lift;
       g.fillStyle = on ? NAVY : WHITE; g.fillRect(x, y, w, h); g.fillStyle = c.color; g.fillRect(x + 8, y + h / 2 - 5, 10, 10);
       g.fillStyle = on ? WHITE : NAVY; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 ${px}px ${FONT}`; g.fillText(text, x + 25, y + h / 2 + 1);
     }
+    this.lifts = lifts;
   }
   carAt(x, y) { return this.hits.find(h => Math.hypot(h[1] - x, h[2] - y) < h[3])?.[0] || null; }
 

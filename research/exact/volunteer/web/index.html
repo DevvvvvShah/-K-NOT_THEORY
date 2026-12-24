@@ -27,8 +27,6 @@
     <section class="hero" aria-labelledby="race-h">
       <div class="lead">
         <h1 id="race-h">Forks on track</h1>
-        <p id="race-sum">Volunteers' GitHub Actions runs check every closed lattice path of one length, to prove how many unit
-          steps a knot needs. The track is the whole search. Each car is one run.</p>
       </div>
 
       <div class="circuit" id="circuit">
@@ -37,12 +35,10 @@
         <div class="hud"><div class="camps" id="camps" role="group" aria-label="Campaign shown" hidden></div><h2 id="hud-h">Loading the campaign</h2><p id="hud-p"></p></div>
         <div class="map-foot">
           <p class="subtitle" id="subtitle"></p>
-          <div class="shots" id="shots" role="group" aria-label="Camera">
-            <button type="button" class="btn quiet" data-shot="live" aria-pressed="true">Live</button>
-            <button type="button" class="btn quiet" data-shot="wide" aria-pressed="false">Wide</button>
-            <button type="button" class="btn quiet" data-shot="chase" aria-pressed="false">Chase</button>
-            <button type="button" class="btn quiet" data-shot="onboard" aria-pressed="false">Onboard</button>
-            <button type="button" class="btn quiet icon" id="pause" data-paused="0" aria-label="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-pause" d="M4 2h3v12H4zM9 2h3v12H9z"/><path class="i-play" d="M4 2l10 6-10 6z"/></svg></button>
+          <div class="view" id="view" role="group" aria-label="Picture">
+            <button type="button" class="btn quiet" data-quality="sd" aria-pressed="false" aria-label="Standard definition">SD</button>
+            <button type="button" class="btn quiet" data-quality="hd" aria-pressed="true" aria-label="High definition">HD</button>
+            <button type="button" class="btn quiet icon" id="full" aria-label="Full screen" aria-pressed="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
           </div>
           <ul class="legend"><li><i class="k-done"></i>Verified</li><li><i class="k-live"></i>Reported by a run</li><li><i class="k-open"></i>Open</li><li id="k-disp" hidden><i class="k-disp"></i>Disputed</li></ul>
         </div>

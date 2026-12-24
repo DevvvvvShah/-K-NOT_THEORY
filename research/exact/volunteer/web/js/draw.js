@@ -16,15 +16,19 @@ export function rgb(hex) {
 }
 export const blend = (a, b, t) => { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(mix(v, y[i], t)).toString(16).padStart(2, '0')).join(''); };
 
-// Resolution gives way before smoothness: when frames run long for a while, draw fewer pixels.
-let scale = 1, slow = 0;
+// HD draws every pixel of the screen, SD about a third of them. Until the visitor chooses, a device that cannot keep up
+// in HD is moved to SD.
+let quality = 'hd', chosen = false, slow = 0, tell = () => {};
+export function setQuality(q, byVisitor = true) { quality = q === 'sd' ? 'sd' : 'hd'; chosen ||= byVisitor; slow = 0; tell(quality); }
+export function onQuality(f) { tell = f; }
 export function pace(ms) {
-  slow = clamp(slow + (ms > 24 ? 1 : -.35), 0, 40);
-  if (slow >= 40 && scale > .5) { scale = Math.max(.5, scale - .2); slow = 0; }
+  if (chosen || quality === 'sd') return;
+  slow = clamp(slow + (ms > 24 ? 1 : -.35), 0, 60);
+  if (slow >= 60) setQuality('sd', false);
 }
-/** Match a canvas's backing store to its element. Returns [width, height, pixel ratio] in CSS pixels. */
-export function size(canvas) {
-  const d = Math.min(window.devicePixelRatio || 1, 2) * scale, W = canvas.clientWidth, H = canvas.clientHeight;
+/** Match a canvas's backing store to its element. `words`: keep text sharp in SD too. Returns [width, height, pixel ratio]. */
+export function size(canvas, words = false) {
+  const full = Math.min(window.devicePixelRatio || 1, 2), d = quality === 'hd' ? full : words ? Math.min(full, 1) : .6, W = canvas.clientWidth, H = canvas.clientHeight;
   const w = Math.max(1, Math.round(W * d)), h = Math.max(1, Math.round(H * d));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   return [W, H, d];

@@ -1,5 +1,5 @@
 // The broadcast: picks shots, goes from car to car, sits down in the cockpit and gets out again, and runs the subtitles.
-// One camera does it all and never cuts. The visitor can ask for a shot or a car, and hand back with "Live".
+// One camera does it all and never cuts. The visitor can follow one car, and let it go again.
 
 import { clamp, mix, mod, loop, pace, reduced } from './draw.js';
 import { LENGTH, BOX, Race, at, beside, bend, slope, turn } from './track.js';
@@ -12,14 +12,15 @@ import { FANS, STUNTS, nearest } from './shenanigans.js';
 const LENGTHS = { wide: 7500, chase: 7500, heli: 6500, duel: 7000, onboard: 15000 };
 const EYE = 3.4, METRES = .4;
 const STUNT_S = { spin: 1.15, wheelie: 1.9, hop: 1.05 };
+const ROUND = ['chase', 'onboard', 'heli'];         // shots of a car the visitor follows
 const ease = u => { const e = u * u * (3 - 2 * u); return e * e * (3 - 2 * e); };
 
 export class Director {
-  /** ui: { stage, scene, glass, caption, foot, subtitle, onShot(shot, mode), onCar(id) }; talk(): the commentators. */
+  /** ui: { stage, scene, glass, caption, foot, subtitle, onShot(shot), onCar(id) }; talk(): the commentators. */
   constructor(ui, talk) {
     this.ui = ui; this.talk = talk;
     this.race = new Race(); this.paint = new Paint(); this.scene = new Scene(ui.scene); this.glass = new Glass(ui.glass);
-    this.mode = 'live'; this.lock = null; this.paused = false; this.clock = 0; this.turn = 0; this.shot = { kind: 'wide' }; this.until = LENGTHS.wide;
+    this.lock = null; this.clock = 0; this.turn = 0; this.shot = { kind: 'wide' }; this.until = LENGTHS.wide;
     this.cam = null; this.move = null; this.shotAt = 0; this.seat = 0; this.steer = 0; this.debris = []; this.spawn = 0; this.count = 0;
     this.said = []; this.queue = []; this.lineUntil = 900; this.voice = 0;
     this.told = new Map(); this.stuntAt = 9000; this.rainAt = 26000;
@@ -27,29 +28,20 @@ export class Director {
     new ResizeObserver(() => this.wake()).observe(ui.stage);
     document.fonts?.ready.then(() => this.wake());
     ui.scene.addEventListener('webglcontextrestored', () => this.wake());
-    setInterval(() => { if (reduced() && !this.paused && document.visibilityState !== 'hidden') { this.clock += 1000; this._speak(); } }, 1000);
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener('change', () => { this.move = null; this.debris = []; this.live(); });
+    setInterval(() => { if (reduced() && document.visibilityState !== 'hidden') { this.clock += 1000; this._speak(); } }, 1000);
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener('change', () => { this.move = null; this.debris = []; this._next(); });
     this._bind();
   }
 
   setRuns(cars) {
     this.race.set(cars);
     if (this.lock && !this.race.get(this.lock)) this.lock = null;
-    if (this.shot.car && !this.race.get(this.shot.car)) this.live();
+    if (this.shot.car && !this.race.get(this.shot.car)) this._next();
     this.wake();
   }
 
-  // ---- what the visitor can ask for
-  live() { this.mode = 'live'; this._next(); }
-  /** Stay with one car (null: all cars again). */
-  follow(id) { this.lock = id; this.mode = 'live'; this.turn = 0; this._next(); }
-  ask(mode) {
-    if (mode === 'live') { this.live(); return; }
-    this.mode = mode;
-    const car = this.lock || this.shot.car || this._pick()?.id;
-    this._go(mode === 'wide' || !car || !this.scene.ok ? { kind: 'wide' } : { kind: mode, car });
-  }
-  pause(on = !this.paused) { this.paused = on; this.wake(); return on; }
+  /** Stay with one car, from a given shot (null: all cars again). */
+  follow(id, first = 'chase') { this.lock = id; this.turn = id ? Math.max(0, ROUND.indexOf(first)) : 0; this._next(); }
 
   // ---- shots
   /** The car that has waited longest for the camera. */
@@ -57,7 +49,7 @@ export class Director {
   _next() {
     const n = this.turn++, lock = this.lock && this.race.get(this.lock);
     if (!this.race.cars.length || !this.scene.ok || (reduced() && !lock)) { this._go({ kind: 'wide' }); return; }
-    if (lock) { this._go({ kind: reduced() ? 'heli' : ['chase', 'onboard', 'heli'][n % 3], car: lock.id }); return; }
+    if (lock) { this._go({ kind: reduced() ? 'heli' : ROUND[n % 3], car: lock.id }); return; }
     // wide, chase a car, ride with it, then a duel if two cars are close, and on to the next car
     const step = n % 4, battle = this.race.battle(), fresh = kind => { const c = this._pick(); c.seen = this.clock + 1; this.star = c.id; this._go({ kind, car: c.id }); };
     if (step === 0 && n) this._go({ kind: 'wide' });
@@ -70,7 +62,7 @@ export class Director {
     this.shot = shot; this.until = this.clock + (LENGTHS[shot.kind] || 1e12); this.head = undefined; this.shotAt = this.clock;
     this.move = this.cam && ms && !reduced() ? { from: this.cam, seat: this.seat, t0: performance.now(), ms } : null;
     this._intro(shot, this.race.get(shot.car));
-    this.ui.onShot(shot, this.mode); this.wake();
+    this.ui.onShot(shot); this.wake();
   }
   _aspect() { const e = this.ui.stage; return [Math.max(1, e.clientWidth), Math.max(1, e.clientHeight)]; }
   /** The camera a shot wants right now. */
@@ -178,12 +170,10 @@ export class Director {
   _frame(t, dt) {
     pace(dt * 1000);
     const still = reduced();
-    if (!this.paused) {
-      this.clock += dt * 1000;
-      if (!still) { this.race.step(dt); this._air(dt); this._antics(); this._speak(); }
-      if (this.mode === 'live' && !still && this.clock > this.until) this._next();
-    }
-    this.paint.step(dt); this._camera(t, this.paused ? 0 : dt);
+    this.clock += dt * 1000;
+    if (!still) { this.race.step(dt); this._air(dt); this._antics(); this._speak(); }
+    if (!still && this.clock > this.until) this._next();
+    this.paint.step(dt); this._camera(t, dt);
     const S = this.scene, inside = this.shot.kind === 'onboard' && this.seat > .5 || (this.move && this.seat > .5), me = this.race.get(this.shot.car);
     this.glass.begin();
     const placed = this.race.cars.map(c => { const [x, y, h, z] = this.race.place(c); return { id: c.id, owner: c.owner, color: c.color, x, y, z, h, s: c.s, side: c.side, tilt: c.racing ? Math.atan(slope(c.s)) : 0, k: 1, wake: c.racing && !still }; });
@@ -200,7 +190,7 @@ export class Director {
       this.glass.plates(plates, me?.id);
       if (me) this.glass.cockpit(me, ease(this.seat), this.steer, this.clock);
     } else this.glass.plates(this.glass.flat(this.paint, placed), me?.id);
-    window.__show = { mode: this.mode, kind: this.shot.kind, car: this.shot.car || null, inside: this.seat >= 1, laps: this.race.cars.map(x => x.laps + mod(x.s, LENGTH) / LENGTH), cam: this.cam, moving: !!this.move, paused: this.paused, webgl: S.ok };
+    window.__show = { kind: this.shot.kind, car: this.shot.car || null, inside: this.seat >= 1, laps: this.race.cars.map(x => x.laps + mod(x.s, LENGTH) / LENGTH), cam: this.cam, moving: !!this.move, webgl: S.ok };
     return !still || !!this.move || this.paint.sweep < 1;
   }
 

@@ -6,7 +6,7 @@ import {
   LIVE, STAGES, DOING, assignColors, forkColor, pl, bigWords, secsSince, clock, formatRanges,
   isRangeMode, isRangeAssignment, mergeIntervals, complementIntervals, telemetryOf,
 } from './telemetry.js';
-import { carSvg } from './draw.js';
+import { carSvg, setQuality, onQuality } from './draw.js';
 import { Director } from './director.js';
 import { boards, commentary } from './talk.js';
 
@@ -61,9 +61,8 @@ const machines = runs => (rangeMode() ? runs.reduce((s, { tel }) => s + (tel.sta
 let facts = { camp: '', unit: 'task', total: 0, verified: 0, vms: 0, nodes: 0, queue: [], cars: [], radio: [] };
 const show = new Director({
   stage: $('circuit'), scene: $('scene'), glass: $('glass'), caption: document.querySelector('.hud'), foot: document.querySelector('.map-foot'), subtitle: $('subtitle'),
-  onShot(next, mode) {
+  onShot(next) {
     shot = next;
-    for (const b of $('shots').querySelectorAll('[data-shot]')) b.setAttribute('aria-pressed', String(b.dataset.shot === mode));
     const run = next.car && next.kind !== 'duel' && liveRuns().find(r => r.a.id === next.car);
     if (run && campOf(run.a) !== campShown && ledgers.get(campOf(run.a))) { campShown = campOf(run.a); drawTrack(); }
     drawHud(); drawCamps();
@@ -72,11 +71,15 @@ const show = new Director({
   onCar(id) { follow(id); },
 }, () => commentary(facts));
 
-$('shots').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.shot) { if (b.dataset.shot === 'live' && selected) { selected = null; show.follow(null); drawBoard(); } else show.ask(b.dataset.shot); }
-  else { const on = show.pause(); b.setAttribute('aria-label', on ? 'Play' : 'Pause'); b.dataset.paused = on ? '1' : '0'; }
+onQuality(q => { for (const b of $('view').querySelectorAll('[data-quality]')) b.setAttribute('aria-pressed', String(b.dataset.quality === q)); show.wake(); });
+try { const q = localStorage.getItem('pandmonium-quality'); if (q) setQuality(q); } catch { /* private window */ }
+$('view').addEventListener('click', e => {
+  const q = e.target.closest('[data-quality]')?.dataset.quality;
+  if (q) { setQuality(q); try { localStorage.setItem('pandmonium-quality', q); } catch { /* private window */ } }
+  else if (e.target.closest('#full')) (document.fullscreenElement ? document.exitFullscreen() : $('circuit').requestFullscreen()).catch(() => {});
 });
+$('full').hidden = !document.fullscreenEnabled;
+document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; $('full').setAttribute('aria-pressed', String(on)); $('full').setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen'); });
 function follow(id) { selected = selected === id ? null : id; show.follow(selected); drawBoard(); }
 
 function drawCamps() {
@@ -142,7 +145,7 @@ const pair = (dt, dd, attrs = {}) => el('div', { class: attrs.wide ? 'wide' : un
 
 function row({ a, tel }, pos) {
   const open = a.id === selected, ride = el('button', { type: 'button', class: 'btn ride' }, 'Ride onboard');
-  ride.onclick = () => { show.lock = a.id; show.ask('onboard'); if (window.innerWidth <= 900) $('circuit').scrollIntoView({ block: 'start' }); };
+  ride.onclick = () => { show.follow(a.id, 'onboard'); if (window.innerWidth <= 900) $('circuit').scrollIntoView({ block: 'start' }); };
   const top = el('button', { type: 'button', class: 'run-top', 'aria-expanded': String(open) },
     el('span', { class: 'pos' }, String(pos)), el('span', { class: 'livery' }),
     el('span', {}, el('b', {}, a.owner, isMine(a) ? el('span', { class: 'you-mark' }, 'You') : ''), el('span', { class: 'what' }, `${campOf(a)}, ${(tel.stage >= 0 ? DOING[tel.stage] : a.state).toLowerCase()}`)),
@@ -168,7 +171,7 @@ function drawBoard() {
     for (const x of ['t-forks', 't-parts', 't-nodes']) setText(x, '–');
     return;
   }
-  const runs = liveRuns(), t = control.totals || {}, range = rangeMode(), i = control.info;
+  const runs = liveRuns(), t = control.totals || {}, range = rangeMode();
   if (selected && !runs.some(r => r.a.id === selected)) selected = null;
   const f = document.activeElement?.closest?.('#board .run'), focus = f && [f.dataset.assignment, document.activeElement.classList.contains('ride') ? '.ride' : document.activeElement.tagName === 'A' ? 'a' : '.run-top'];
   box.replaceChildren(...runs.map((r, k) => row(r, k + 1)));
@@ -176,7 +179,6 @@ function drawBoard() {
   if (!runs.length) box.append(el('li', { class: 'note', id: 'board-msg' }, t.active_forks ? `No fork is computing at this moment. Work is handed out every ${t.every_min || 15} minutes.` : 'No fork has joined yet. Be the first: follow the three steps below.'));
 
   setText('race-h', runs.length ? `${pl(runs.length, 'car')} on track` : 'The track is clear');
-  if (i?.N) setText('race-sum', `Volunteers' GitHub Actions runs check every closed lattice path of one length, now ${i.N} steps, to prove how many a knot needs. The track is the whole search. Each car is one run.`);
   setText('live-note', t.paused ? 'The hand-out is paused by the maintainers.' : 'The percentage is what each run has reported of its own slice. Lap pace follows its measured node rate.');
   setText('t-forks', String(t.active_forks ?? 0));
   setText('t-parts-label', range ? 'VMs computing' : 'Parts running'); setText('t-parts', String(machines(runs)));

@@ -77,7 +77,6 @@ p { text-wrap: pretty; }
 .lead, .drivers { background: var(--white); padding-inline: clamp(20px, 2.4vw, 36px); }
 .lead { grid-area: lead; padding-top: clamp(24px, 3vw, 44px); }
 .lead h1 { font-size: clamp(2.375rem, 4.1vw, 4.125rem); line-height: .98; letter-spacing: -.04em; font-weight: 850; }
-.lead p { margin-top: 16px; color: var(--soft); max-width: 52ch; }
 .drivers { grid-area: drivers; margin-top: -1px; padding-block: 23px 32px; }
 
 .run { border-top: 2px solid var(--navy); }
@@ -124,12 +123,10 @@ p { text-wrap: pretty; }
 .subtitle { flex: 0 0 100%; min-height: 3.6em; display: flex; align-items: flex-end; justify-content: center; text-align: center; font-size: clamp(1.0625rem, 1.55vw, 1.375rem); font-weight: 650; line-height: 1.4; }
 .subtitle > span { max-width: 40ch; padding: 6px 16px 8px; background: var(--navy); color: var(--white); text-wrap: balance; }
 .subtitle[data-voice="b"] > span { color: var(--yellow); }
-.shots { display: flex; gap: 2px; padding: 4px; background: var(--navy); pointer-events: auto; }
-.shots .btn[aria-pressed="true"] { background: var(--papaya); color: var(--navy); }
-.shots :focus-visible { outline-color: var(--navy); outline-offset: -6px; }
-.shots svg { fill: currentColor; stroke: none; }
-.shots .i-play, .shots [data-paused="1"] .i-pause { display: none; }
-.shots [data-paused="1"] .i-play { display: inline; }
+.view { display: flex; gap: 2px; padding: 4px; background: var(--navy); pointer-events: auto; }
+.view .btn[aria-pressed="true"] { background: var(--papaya); color: var(--navy); }
+.view :focus-visible { outline-color: var(--navy); outline-offset: -6px; }
+.circuit:fullscreen { width: 100vw; height: 100vh; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 8px 12px; background: var(--sky); font-size: 0.875rem; font-weight: 550; }
 .legend li { display: flex; align-items: center; gap: 7px; }
 .legend i { width: 20px; height: 12px; background: var(--open); border: 2px solid var(--navy); }
@@ -170,9 +167,6 @@ footer { background: var(--navy); color: var(--white); padding: 22px var(--pad);
   .hud { padding: 14px 20px 12px; }
   .map-foot { left: 10px; right: 10px; bottom: 10px; gap: 8px; }
   .subtitle { font-size: 1rem; }
-  .shots { width: 100%; }
-  .shots .btn { flex: 1 1 auto; min-width: 0; padding: 8px 3px; font-size: 0.8125rem; }
-  .shots .btn.icon { flex: 0 0 44px; }
   .legend { gap: 2px 14px; font-size: 0.8125rem; padding: 5px 8px; }
   .run-top { grid-template-columns: 1.2rem 44px minmax(0, 1fr) auto; gap: 10px; }
   .run-top svg { width: 44px; }
