@@ -2117,6 +2117,22 @@ test('POST /claim: built advertises claim_v1; dynamic claims partition multi-int
   assert.equal((await claimReq(await oidc({ repository: 'bob/-K-NOT_THEORY', workflow_ref: 'bob/-K-NOT_THEORY/.github/workflows/vol-run.yml@refs/heads/main' }), { assignment: a.id, want: 10 })).status, 403);
 });
 
+test('POST /claim: the first claims of a run are 10k between its 20 VMs, the run itself is not capped', async () => {
+  gh.campaign.mode = 'range';
+  gh.campaign.total_tasks = 300000;
+  gh.status.remaining = [[0, 300000]];
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  const a = all('SELECT * FROM assignments')[0];
+  const size = JSON.parse(a.wus).reduce((n, t) => n + Number(t.split(':')[1]) - Number(t.split(':')[0]), 0);
+  assert.equal(size, 300000);
+  const r = await worker.fetch(new Request('https://c.example/claim', {
+    method: 'POST', headers: { Authorization: `Bearer ${await oidc()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assignment: a.id, want: 0 }),
+  }), env);
+  assert.equal((await r.json()).tasks, 500);
+});
+
 test('POST /claim rejects non-range (WU) assignment with 400', async () => {
   await addFork(7, 'alice/-K-NOT_THEORY');
   await schedule(env, {});

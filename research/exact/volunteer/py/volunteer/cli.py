@@ -81,7 +81,12 @@ def cmd_campaign_pin(a: argparse.Namespace) -> int:
     made, kept = [], []
     for key, cid in sorted(pin["campaigns"].items(), key=lambda kv: int(kv[0])):
         N = int(key)
-        c = camp.new(cid, N, pin["P"], pin["wu_size"], a.targets, a.repo, runner=dict(pin["runner"]),
+        runner = dict(pin["runner"])
+        if a.min_commit:
+            runner["min_commit"] = a.min_commit   # forks need the vol-run.yml that passes -split
+        if key in pin.get("split", {}):
+            runner["split"] = pin["split"][key]
+        c = camp.new(cid, N, pin["P"], pin["wu_size"], a.targets, a.repo, runner=runner,
                      mode="range", total_tasks=pin["total_tasks"][key])
         if not camp.expected_targets(c):
             continue
@@ -91,8 +96,8 @@ def cmd_campaign_pin(a: argparse.Namespace) -> int:
             continue
         old = camp.load(out)
         same = ((old.N, old.P, old.mode, old.total_tasks) == (N, c.P, "range", c.total_tasks)
-                and all((old.runner or {}).get(k) == pin["runner"][k]
-                        for k in ("source_commit", "preset", "perm", "u2rs", "check42")))
+                and all((old.runner or {}).get(k) == runner.get(k)
+                        for k in ("source_commit", "preset", "perm", "split", "u2rs", "check42")))
         if not same:
             print(f"error: {cid} exists and does not match the pin; give it another name in the pin file",
                   file=sys.stderr)
@@ -263,6 +268,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("campaign-pin", help="make the campaigns of a pin file")
     s.add_argument("--pin", required=True)
+    s.add_argument("--min-commit", help="runner.min_commit of the campaigns made (default: the pin's)")
     s.add_argument("--targets", default=str(TARGETS_LEAN))
     s.add_argument("--repo", required=True)
     s.add_argument("--out", required=True)

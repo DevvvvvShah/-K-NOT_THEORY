@@ -10,6 +10,7 @@ import { drainCollectQueue, schedule } from './scheduler.mjs';
 
 const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
 const CLAIM_CAS_RETRIES = 16;
+const FIRST_CLAIM_TASKS = 10000;
 
 const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
 const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(x)) : 0);
@@ -49,7 +50,9 @@ export async function claim(request, env) {
   const doneNodes = int0(b.done_nodes);
   const doneSecs = int0(b.done_secs);
   const want = int0(b.want);
-  const defaultChunk = Math.max(1, Math.ceil(total / 160));
+  // A VM's first claim has no `want` yet (no speed measured): the 20 VMs of a run get at most FIRST_CLAIM_TASKS
+  // between them, and later claims are sized from the measured speed.
+  const defaultChunk = Math.max(1, Math.min(Math.ceil(total / 160), FIRST_CLAIM_TASKS / 20));
   const maxClaim = Math.max(1, Math.ceil(total / 10));
   const reqTasks = want > 0 ? Math.max(1, Math.min(want, maxClaim)) : defaultChunk;
 

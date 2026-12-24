@@ -89,6 +89,7 @@ jobs:
               assert os.path.exists(pin), f"no pin file {cid}"
               res = subprocess.run([sys.executable, "-I", f"{W}/code/{V}/py/vol_cli.py", "campaign-pin", "--pin", pin,
                                     "--repo", os.environ["REPO"], "--out", camp_dir,
+                                    "--min-commit", os.environ["GITHUB_SHA"],
                                     "--targets", f"{W}/code/research/exact/lean44/L42/Targets.lean"],
                                    check=True, capture_output=True, text=True)
               out_ = json.loads(res.stdout)

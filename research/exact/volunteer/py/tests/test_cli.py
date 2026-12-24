@@ -43,6 +43,9 @@ class TestCli(TempDirCase):
         self.assertEqual({c.runner["u2rs"]["sha256"] for c in made}, {made[0].runner["u2rs"]["sha256"]})
         self.assertEqual([c.N for c in made], list(range(36, 51, 2)))
         self.assertTrue(all(c.P == 1 and c.mode == "range" and c.runner["preset"] == "rcFast" for c in made))
+        # up to N = 46 the split is 10, about 22k tasks; above it the preset's 12
+        self.assertEqual({c.N: c.runner.get("split") for c in made},
+                         {36: None, 38: None, 40: 10, 42: 10, 44: 10, 46: 10, 48: None, 50: None})
         # a second run changes nothing
         self.assertEqual(json.loads(run_cli(*args)[1])["made"], [])
         # a campaign on another binary is refused, and nothing else is written

@@ -6,6 +6,8 @@ const ALPHA_RATE = 0.35;
 const ALPHA_VAR = 0.25;
 const ALPHA_EFF = 0.30;
 const SAFETY_Z = 1.0;
+// What a run without history may take beyond its fair share of all forks. The run is not capped at this: it gets at
+// least its fair share, hands it out by claims (callbacks.mjs caps the first ones), and returns what it has not done.
 const DEFAULT_BOOTSTRAP_CAP = 10000;
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -101,15 +103,18 @@ export function budgetForkSlices(idleForks, camp, remLen, statusTotals, opts = {
     return { repo: f.repo, maxJobs, cap5h, steady };
   });
 
-  // Fallback on very first sprint of brand-new campaign: proportional to idle max_jobs, capped so a lone idle fork cannot hijack a huge pool
+  // Fallback on very first sprint of brand-new campaign: proportional to max_jobs. A lone idle fork gets its share among
+  // all active forks, and no more than bootstrapCap beyond that
   if (caps.every(c => c.cap5h == null)) {
     const sumJobs = caps.reduce((s, c) => s + c.maxJobs, 0);
+    const allJobs = Math.max(sumJobs, allForks.reduce((s, f) => s + clamp(f.max_jobs ?? 20, 1, 20), 0));
     let left = remLen;
     const out = new Map();
     for (const c of caps) {
       if (left <= 0) { out.set(c.repo, 0); continue; }
       const share = Math.ceil((remLen * c.maxJobs) / Math.max(1, sumJobs));
-      const want = Math.min(bootstrapCap, Math.max(c.maxJobs, share));
+      const fair = Math.ceil((remLen * c.maxJobs) / Math.max(1, allJobs));
+      const want = Math.max(c.maxJobs, fair, Math.min(bootstrapCap, share));
       const alloc = Math.min(left, Math.max(1, want));
       out.set(c.repo, alloc);
       left -= alloc;
@@ -131,7 +136,7 @@ export function budgetForkSlices(idleForks, camp, remLen, statusTotals, opts = {
         ? left
         : Math.ceil(remLen * ((c.cap5h ?? 0) / Math.max(1, totalCap5h)));
     } else {
-      want = c.steady ?? Math.min(bootstrapCap, Math.ceil(remLen / Math.max(allForks.length, caps.length)));
+      want = c.steady ?? Math.ceil(remLen / Math.max(allForks.length, caps.length));
     }
     const alloc = Math.min(left, Math.max(1, want));
     budgets.set(c.repo, alloc);
