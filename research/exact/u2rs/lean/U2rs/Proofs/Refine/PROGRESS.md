@@ -12,12 +12,13 @@ Source: `u2rs/src` of `a5a24329`; the Rust cell box equals `L42.allowedB`.
 |---|---|---|
 | -cycleaf | `FaceWord w` | CrankOK, FaceArcG clause, Survive |
 | -reduce (any -bfs) | `IsPolygon w`, `Irred w` | yes |
-| -face, only without -prime | `FaceWord w` | as above |
+| -face | `FaceWord w` | as above |
 | -gwk K <= 10, any -gwsel | none | |
 | -walk 8 hi, hi <= 31 (rcFull N48: 26; rcFast N50: 31; bound of `WalkDfs.gwalk3_not_dead`) | none | |
 | -tour, -hk K <= 8, -hkw | none | |
 | -pre1, -ax1d | none | |
-| -aotc, -aotp, only without -prime | none | no-ops there: `cdef` stays 0 and -aotp needs prime |
+| -aotc, -aotp | none | |
+| -prime, together with -stair and -plane4 = -prime | `Plane.PrimeWord w` (Survive, PlaneOK, OuterRulesP, Plane4OK) | yes (bridge/Join.lean) |
 
 `Opts` with all of these on is met by `campaign_options_fast` (Refine/Top.lean).
 `FaceArcG`, `CrankOK` in Proofs/Face/Base.lean are copies of the MathPath definitions; no Lean theorem links them to
@@ -42,9 +43,14 @@ How it works (for the options still to come, e.g. tau, which also adds obligatio
   `upd_head/tail`, `tests_head/tail` conclude `∃ st1x` with the same `H`, `T`.
 - `OblKeep.crank_obl`, `lib_obl`: frames of both from any state (for Restore); `PreGen` now covers both.
 
-## Not covered: still pinned off, so the theorem does NOT cover the rcFast preset
-prime, stair, plane4, face together with prime (the preset), tau 1 (tauz, tauax), aotc and aotp together with
-prime, N = 52.
+## Not covered: the theorem does NOT yet cover the rcFast preset
+tau 1 (tauz, tauax) and N = 52.  `Opts` also asks `stair` with `prime`, and `plane4 = prime`.
+
+## -prime, -stair, -plane4 (claude/uproof-d)
+`Refine/Node.lean` has `NodeCore` (the invariant but for the six plane fields) and `NodeInv extends NodeCore` with
+`plane : Plane.PlaneAt w s H T`.  `step_prime_in` and `plane_step` leave a `NodeCore` (`nodeCore_planeOnly`);
+`planeAt_step` gives the invariant after the push, `planeAt_face` after the face test, `closing_step` that `closing`
+goes on to `leaf`.  `Opts` with these on is met by `opts_prime_any_n` (Refine/Top.lean).
 
 ## N = 50 (claude/uproof-wire3)
 Done: the word hypotheses `LibWord`, `FaceWord`, `Travel.TNode` and the Tau lemmas allow length <= 50 (before,
@@ -52,23 +58,7 @@ Done: the word hypotheses `LibWord`, `FaceWord`, `Travel.TNode` and the Tau lemm
 Done (claude/uproof-anyN): Refine, WalkFinish and bridge use `w.length` everywhere; `opts_any_n` and five examples
 (Refine/Top.lean) show `Opts` is satisfiable.
 
-## Next concrete lemma for prime (claude/uproof-wire3)
-Done: `Plane.closing_step` (Proofs/Plane/Closing.lean): at the node of `w` with one letter missing, `plane_step` with the
-closing letter leaves `cdef` zero and `plane_undo` gives the state back (hypotheses `Book`, `Rep`, chain of `w`).
-Next, in order:
-1. `closing` with prime: lift `closing_step` + `leaf` (leaf keeps crs, cmn, cmx, cdef) to `ClosingFinds` in
-   Refine/LeafNode.lean.
-2. `Main.DfsRestore` lacks crs, cmn, cmx, badl, runm: add them (with prime on they are restored by `step_prime_out`
-   via `RestoresS`), which needs `Book` in the invariant of `Refine.kept_sound`.
-3. `NodeInv`: replace `cdef0` by `prime = true → Book ∧ StairB ∧ StairW ∧ Reach` (else `cdef0`); add `zr4 = 0` while tau
-   is off.  `WordHyps.prime`: `IsPolygon`, `PlaneOK`, `OuterRulesP`, `Plane4OK`, all z >= 0.
-4. body_head/body_tail: `prime_sound_stair` in place of `prime_in_off`; tests: `face_sound` in place of `face_frame`.
-
-## What blocks each
-- aotc, aotp with prime: `cdef <= gq` (from `owed_spec`) must replace `NodeInv.cdef0`, and `PlaneState` must be
-  derived (`planeState_of_rules`).  `PreOK`, `MultiOK` are done (Refine/GapOK.lean: `ObWF.mask` gives `c1`, `cm`).
-- prime, stair, plane4: `step_prime_in/out`, `step_face` with the `cdef` recount (Proofs/Plane `Book`), and `closing`
-  must be threaded through Body, Restore, LeafNode.  prime needs a prime knot (`PlanePrime`).
+## What blocks tau
 - tau: new obligations (add them to `Q` in `upd2Rest`) and the ray index `rayidx`, pinned to -1 in `NodeInv`.
 
 ## How -tour was wired

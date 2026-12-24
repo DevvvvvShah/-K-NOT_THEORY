@@ -24,7 +24,14 @@ theorem gwalk3_of_body {R : Srch → Prop} (hR : Cl R) (self : Srch) (r1 : Std.I
   unfold gw3.Search.gwalk3
   frm R (first
     | (refine G.bind hb (fun _ _ => ?_))
-    | (refine G.bind (gw3_Search_gwalk3_loop_k hR _ _ (by (kk; done))) (fun _ _ => ?_)))
+    | (refine G.bind (gw3_Search_gwalk3_loop_k hR _ _ (by exact And.right ‹Kp.K R (_ : Bool × Srch)›)) (fun _ _ => ?_)))
+  -- `Node` brings more of the generated `frm`/`kk` macros into scope, and the `kk` picked here need not be that of
+  -- `Rows`: close what is left by hand
+  all_goals
+    refine G.ok ⟨trivial, ?_⟩
+    apply hR
+    · assumption
+    · rfl
 
 end U2rs.Rows
 

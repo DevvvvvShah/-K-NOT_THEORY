@@ -15,7 +15,8 @@ open U2rs U2rs.Refine
 theorem wordHyps_of_allRules (c : u2rs.cfg.Cfg) {w : List Nat} (h : AllRules w) (h8 : c.lib = true → 8 ≤ w.length)
     (hl : w.length ≤ 50) (hk : ∃ T : List Nat → Prop, KnotClass T ∧ T w) : WordHyps c w :=
   ⟨fun _ => faceWord_of_allRules h hl, fun _ => ⟨h.1, h.2.1.2.1⟩, fun _ => faceWord_of_allRules h hl,
-    fun _ => faceWord_of_allRules h hl, fun e => ⟨h.2.1.1.1, hk, h.2.1.2.1, h8 e, hl⟩⟩
+    fun _ => faceWord_of_allRules h hl, fun e => ⟨h.2.1.1.1, hk, h.2.1.2.1, h8 e, hl⟩,
+    fun _ => ⟨h.2.1.1.1, planeOK_of_allRules h, outerRulesP_of_allRules h, plane4OK_of_allRules h⟩⟩
 
 /-- a word with all rules, of length `n` (6 to 50), is output by some task of the campaign (any split from 1 to `n - 1`) -/
 theorem campaign_finds_allRules {c : u2rs.cfg.Cfg} (hc : Opts c) {s0 s_col : Srch}
