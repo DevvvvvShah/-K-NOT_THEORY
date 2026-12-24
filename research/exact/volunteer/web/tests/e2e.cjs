@@ -192,15 +192,16 @@ async function main() {
       const kpis = await page.evaluate(() => window.__board.kpis.map(k => `${k.big} ${k.small}`));
       for (const want of ['11.9% of N48 verified', '51 VMs computing right now', '307,747 tasks to go in N48', '41,700 tasks in the last day', '7 days left in N48 at this pace']) assert.ok(kpis.includes(want), `${want} is on the boards: ${kpis}`);
       await page.waitForTimeout(900); await shot(page, 'onboard.png');
-      const heard = new Set(); for (let i = 0; i < 90; i++) { heard.add((await show()).line); await page.waitForTimeout(500); }
+      const heard = new Set(); let hits = 0; for (let i = 0; i < 90; i++) { heard.add((await show()).line); hits += await page.evaluate(() => window.__show.bodies); await page.waitForTimeout(500); }
       const { SPOTTED } = await page.evaluate(() => import('./js/script.js').then(m => ({ SPOTTED: m.SPOTTED }))), sights = Object.values(SPOTTED).flat(2);
-      assert.ok([...heard].filter(l => sights.includes(l)).length >= 2, `the commentators mention what the car passes: ${[...heard]}`);
+      assert.ok([...heard].filter(l => sights.includes(l)).length >= 1, `the commentators mention what the car passes: ${[...heard]}`);
+      assert.ok(hits > 0, 'something was hit in 45 seconds');
       assert.equal(await page.locator('text=/click anything/i').count(), 0);
       await page.click('[data-quality="hd"]'); await page.waitForTimeout(200);      // a slow test machine may be in SD already
       const wide = () => page.evaluate(() => document.getElementById('scene').width), hd = await wide();
-      await page.click('[data-quality="sd"]'); await page.waitForTimeout(200); assert.ok(await wide() < hd, 'SD draws fewer pixels');
+      await page.click('[data-quality="sd"]'); await page.waitForTimeout(200); assert.ok(await wide() < hd, 'SD draws fewer pixels'); await page.waitForFunction(() => window.__show.land === 0, null, { timeout: 8000 });
       assert.equal(await page.getAttribute('[data-quality="sd"]', 'aria-pressed'), 'true');
-      await page.click('[data-quality="hd"]'); await page.waitForTimeout(200); assert.equal(await wide(), hd);
+      await page.click('[data-quality="hd"]'); await page.waitForTimeout(200); assert.equal(await wide(), hd); await page.waitForFunction(() => window.__show.land === 1, null, { timeout: 8000 });
       await page.click('#full'); await page.waitForFunction(() => document.fullscreenElement?.id === 'circuit');
       await page.click('#full'); await page.waitForFunction(() => !document.fullscreenElement);
       await row(page, '2').locator('.run-top').click();

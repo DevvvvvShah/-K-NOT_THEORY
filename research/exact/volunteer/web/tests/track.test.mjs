@@ -3,14 +3,18 @@
 // (A reduced alternating diagram with three crossings is the trefoil.) The lattice trefoil of the balloon is checked too.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { POINTS, SAMPLES, LENGTH, HALF, KERB, Race } from '../js/track.js';
+import { POINTS, SAMPLES, LENGTH, HALF, KERB, Race, beside } from '../js/track.js';
 import { TREFOIL } from '../js/knot.js';
 import { BOARDS, SIGNS, GANTRIES } from '../js/scenery.js';
 import { TOYS, SLOTS, FANS, STAGE, POSTERS, recast } from '../js/shenanigans.js';
 import { ACTS } from '../js/acts.js';
 import { MOODS, TURNS } from '../js/moods.js';
-import { SPOTTED, SCENES, DUELS, WEATHER, SAGAS, BETS } from '../js/script.js';
+import { SPOTTED, SCENES, DUELS, WEATHER, SAGAS, BETS, SMASH } from '../js/script.js';
 import { commentary } from '../js/talk.js';
+import { Crash, CAR, boxOf, floorAt } from '../js/crash.js';
+import { STRAYS } from '../js/strays.js';
+import { cow } from '../js/shapes.js';
+import { RIVER, LAKES, TREES, shore } from '../js/scenery.js';
 
 function crossings() {
   const out = [];
@@ -76,4 +80,33 @@ test('every cutscene has dialogue, a camera and a stage, from start to end', () 
     }
     assert.ok(most > 0 || act.pose || id === 'photo', id);
   }
+});
+const finite = o => o.every(q => typeof q !== 'number' || Number.isFinite(q));
+test('what is hit flies, lands on the ground and goes back to its place', () => {
+  const K = new Crash(), hit = { grip: 1 }, home = [40, 0, 0, 1.2, 1], box = boxOf(cow); K.world([]); let far = 0, high = 0, bumped = false;
+  for (let i = 0; i < 60 * 9; i++) {
+    const x = Math.min(400, -60 + i * 2.2), car = { id: 'a', x, y: 900, z: 0, h: 0, tilt: 0, roll: 0, s: 0, racing: true };
+    K.step(1 / 60, [{ key: 'car:a', kind: 'car', x, y: 900, z: 0, h: 0, box: CAR, ref: hit, color: '#ff0000' }, { key: 'cow', kind: 'thing', x: home[0], y: 900, z: 0, h: home[3], box, ref: {} }]);
+    const at = K.thing('cow', [home[0], 900, 0, 1.2, 1]); assert.ok(finite(at)); far = Math.max(far, Math.hypot(at[0] - 40, at[1] - 900)); high = Math.max(high, at[2]); K.car(car); assert.ok(finite(Object.values(car))); bumped ||= Math.hypot(car.x - x, car.z) > 1;
+  }
+  assert.ok(far > 20 && high > 4, `${far} ${high}`); assert.ok(bumped, 'the car feels it'); assert.deepEqual(K.thing('cow', [40, 900, 0, 1.2, 1]), [40, 900, 0, 1.2, 1]); assert.equal(K.cars.size, 0); assert.equal(K.bits.length, 0);
+});
+test('a bridge breaks under something large, cars jump the hole, and it mends', () => {
+  const i0 = POINTS.findIndex(p => p[2] > 19.9), segs = Array.from({ length: 24 }, (_, k) => { const p = POINTS[i0 + k]; return { kind: 'bridge', id: i0 + k, s: (i0 + k) / SAMPLES * LENGTH, parts: [{ c: [p[0], p[1], p[2] - 1], h: 0, box: { l: 3, w: 18, hz: 1.4 }, spans: [] }] }; }), K = new Crash(); K.world(segs);
+  const c = segs[12].parts[0].c; let holes = 0, leap = 0;
+  for (let i = 0; i < 60 * 16; i++) { K.step(1 / 60, i < 200 ? [{ key: 'big', kind: 'thing', big: true, x: c[0] - 60 + i * .6, y: c[1], z: 0, h: 0, box: { l: 14, w: 14, z0: 0, z1: 90 }, ref: {} }] : []); holes = Math.max(holes, K.wrecks.size); leap = Math.max(leap, K.leap(segs[12].s)?.[0] || 0); for (const g of segs) if (g.parts[0].body) assert.ok(finite(g.parts[0].body.p)); }
+  assert.ok(holes > 4, String(holes)); assert.ok(leap > 5); assert.equal(K.wrecks.size, 0); assert.equal(K.leap(segs[12].s), null); assert.ok(segs.every(g => !g.parts[0].body)); assert.ok(floorAt(c[0], c[1], 21) > 19);
+});
+test('every obstacle has its lines, and a car goes through it', () => {
+  for (const id of Object.keys(STRAYS)) {
+    for (const when of ['ahead', 'hit']) for (const f of SMASH[id][when]) good(f('a', 'b'));
+    const K = new Crash(), s0 = 1500, lot = STRAYS[id](s0, 0); K.world([]); assert.ok(lot.length && lot.every(o => o.loose && finite(o.at))); let struck = 0;
+    for (let i = 0; i < 90; i++) { const [x, y, h, z] = beside(s0 - 120 + i * 3, 0); K.step(1 / 60, [{ key: 'car:a', kind: 'car', x, y, z, h, box: CAR, ref: {}, color: '#ff0000' }, ...lot.map((o, n) => { const b = boxOf(o.mesh), k = o.at[4] ?? 1; return { key: 's' + n, kind: 'thing', loose: true, pile: o.pile, brittle: o.brittle, x: o.at[0], y: o.at[1], z: o.at[2], h: o.at[3], box: { l: b.l * k, w: b.w * k, z0: b.z0 * k, z1: b.z1 * k }, ref: o }; })]); struck = Math.max(struck, K.bodies.size + K.gone.size); }
+    assert.ok(struck >= Math.min(3, lot.filter(o => o.pile || o.brittle).length || 3), `${id}: ${struck}`);
+  }
+  for (const f of SMASH.cars.hit) { good(f('a', 'b')); good(f('a', 'a')); }
+});
+test('the river runs only under raised road, and no tree stands in the water', () => {
+  for (const p of POINTS) if (p[2] < 6) assert.ok(shore(p[0], p[1]) > HALF + KERB, `wet road at ${p}`);
+  for (const t of TREES) assert.ok(shore(t.x, t.y) > t.r); assert.ok(RIVER.length > 50 && LAKES.length > 3);
 });

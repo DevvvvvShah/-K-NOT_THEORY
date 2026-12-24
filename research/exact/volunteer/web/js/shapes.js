@@ -65,3 +65,8 @@ export function siren(m) { bx(m, 0, 0, 0, .8, 1.4, 1.4, 'navy'); bl(m, 0, 0, 1.6
 export function discoBall(m) { const n = 12; for (let j = 0; j < 8; j++) for (let i = 0; i < n; i++) { const p = (a, b) => [Math.cos(a / n * TAU) * Math.cos((b / 8 - .5) * PI) * 9, Math.sin(a / n * TAU) * Math.cos((b / 8 - .5) * PI) * 9, Math.sin((b / 8 - .5) * PI) * 9]; m.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), c(['white', 'grey', 'water', 'pink', 'yellow'][(i * 3 + j * 2) % 5])); } bx(m, 0, 0, 9, 90, .2, .2, 'navy'); }
 export const signPost = m => { bx(m, .5, 0, -5, 5, .3, .4, 'navy'); bx(m, .35, 0, 4, 10.6, .12, 6.6, 'navy'); };
 export { bx, bl };
+/** Loose bits, white where they take the colour of what broke (alpha 128: see scene.js). */
+export const chip = m => m.box([0, 0, 0], 0, 1, 1, -1, 1, [255, 255, 255], null, 128);
+export const wing = m => m.box([0, 0, 0], 0, .6, 3, -.17, .17, [255, 255, 255], null, 128);
+export const wheel = m => m.wheel([0, 0, 0], 0, 1.3, .7, c('black'));
+export const crate = m => { bx(m, 0, 0, 0, 4.2, 2.1, 2.1, 'dough'); for (const z of [0, 3.6]) bx(m, 0, 0, z, z + .7, 2.25, 2.25, 'brown'); };

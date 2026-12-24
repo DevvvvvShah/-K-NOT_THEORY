@@ -1,6 +1,10 @@
 // Everything the two commentators have learned by heart. Al opens (white), Polly answers (yellow); together they are a
 // polynomial. A line is a string; an exchange is an array that they say in turn, Al first. No figure about the search
 // belongs here: those come from talk.js, which reads the controller and the ledger. Lines stay under 135 characters.
+//
+// To change the jokes, edit the text between the quotes, or add lines; keep the quotes and the commas. ${n.star} (or ${n},
+// ${a}, ${b}) becomes a driver's name; a text that contains one stands between `backticks`. "Name: [ ['Al', 'Polly', 'Al'] ]" is
+// one exchange; several in a list take turns. The length of a cutscene follows its lines. Check: node --test web/tests/track.test.mjs
 
 /** What they say when the car goes past something, by toy or sign. */
 export const SPOTTED = {
@@ -79,8 +83,8 @@ export const SCENES = {
     ['Nessie has left the lake!', 'That is not a lake animal. Look at that span.', 'Does it count as an obstacle?', 'It counts as a closed curve if it ever bites its tail.', 'It is going round again!', 'Do not bite, do not bite, do not bite.', 'It did not bite.', 'An open question, then. Drive on.'],
   ],
   colossus: () => [
-    ['Did you feel that?', 'My tea felt that.', 'There is a penguin. It is as tall as a cathedral.', 'Ah. The maintainer.', 'Should somebody say something?', 'Be polite. Attach a minimal example.', 'It stepped right over the bridge!', 'Of course. It merged from above.', 'It is not even looking at us.', 'It will get back to us in six to eight weeks.'],
-    ['Big foot. Very big foot.', 'Everybody stay calm and backwards compatible.', 'What does it want?', 'It wants us to use the newest version. They all do.', 'The cars are driving between its feet!', 'A lower bound on the penguin has been established.', 'And off it goes, over the hills.', 'Good night, sweet kernel.'],
+    ['Did you feel that?', 'My tea felt that.', 'There is a penguin. It is as tall as a cathedral.', 'Ah. The maintainer.', 'Should somebody say something?', 'Be polite. Attach a minimal example.', 'It walked right through the bridge!', 'That is what we call a breaking change.', 'It is not even looking at us.', 'It will get back to us in six to eight weeks.'],
+    ['Big foot. Very big foot.', 'Everybody stay calm and backwards compatible.', 'What does it want?', 'It wants us to use the newest version. They all do.', 'The cars are driving between its feet!', 'A lower bound on the penguin has been established.', 'It is taking the bridge with it!', 'Do not worry. The bridge is under version control.', 'And off it goes, over the hills.', 'Good night, sweet kernel.'],
   ],
   doughnut: n => [
     ['Falling object! Falling object!', 'Round, pink, glazed. It is a doughnut, Al.', 'It is standing on the track!', 'Genus one. There is exactly one way through.', `${n.star} is going for the hole!`, 'Through the hole! That is a longitude and a snack.', 'Everybody through!', 'Now we are all linked with a doughnut. Legally, too.', 'Who is going to clean this up?', 'I brought a mug. It is the same thing.'],
@@ -186,6 +190,21 @@ const STUNT = {
   cubes: () => ['It is raining lattice cubes!', 'Cube shower over the circuit. Unit volume, light winds.', 'Somebody has dropped the lattice.'],
 };
 export const stunt = (kind, n) => STUNT[kind](n);
+
+/** Things on the road. ahead: when they come in sight; hit: when a car goes through them. n = the car's owner, m = the other's. */
+export const SMASH = {
+  crates: { ahead: [n => `Somebody has stacked boxes on the racing line. ${n}!`, () => 'Delivery! Who ordered ten crates, to the middle of the road?'], hit: [n => [`${n} has opened all of them at once!`, 'Unboxing video, two seconds long.'], () => ['And the stack is gone.', 'Stack overflow. Classic.']] },
+  glass: { ahead: [() => 'Two penguins are carrying a very large window. No. No, no, no.', () => 'Oh, that is a pane of glass. This has never once ended well.'], hit: [() => ['There goes the window!', 'It is now a very detailed window.'], n => [`${n} went straight through the glass!`, 'They were so close to the other side. They always are.']] },
+  fruit: { ahead: [n => `A fruit stall! ${n}, mind the fruit stall!`, () => 'There is a cow selling oranges on the racing line. I have questions.'], hit: [() => ['MY ORANGES!', 'Sphere packing, Al. And now sphere unpacking.'], () => ['Fruit everywhere!', 'Compare apples and oranges. Quickly, before they roll away.']] },
+  pins: { ahead: [n => `Ten pins ahead. ${n} is lining up.`, () => 'Someone has mistaken the road for a bowling alley.'], hit: [n => [`STRIKE for ${n}!`, 'Ten down, none to go. Proof by exhaustion.'], () => ['All ten!', 'It helps when the ball has an engine.']] },
+  penguinpins: { ahead: [() => 'Those are not pins. Those are penguins, standing like pins.', () => 'Ten penguins in a triangle. I do not think they know what this is.'], hit: [() => ['They are flying!', 'Penguins cannot fly, Al. They are being very quickly informed.'], () => ['Strike!', 'They are getting up again. They want another go!']] },
+  cones: { ahead: [() => 'Roadworks. Nine cones, no road worker.', n => `Cones ahead. ${n} may go around. ${n} will not go around.`], hit: [() => ['One, two, three, all of them.', 'Conic sections. Lots of sections.'], n => [`${n} has collected the cones.`, 'The lane is open. All of the lanes are open.']] },
+  bales: { ahead: [() => 'Hay bales! And a penguin on top, enjoying the view.', () => 'There is a haystack on the track. Nobody mention needles.'], hit: [() => ['Straight through the hay!', 'They found the needle.'], n => [`${n} is now mostly hay.`, 'The cow on the gantry is watching with great interest.']] },
+  cake: { ahead: [() => 'A cake. A three-storey cake. In the braking zone.', n => `Is it somebody's birthday? ${n}, do NOT stop for cake.`], hit: [() => ['THE CAKE!', 'It is a layered architecture, Al. It was a layered architecture.'], n => [`${n} had a slice.`, 'A slice of the cake or a slice of the search?', 'Yes.']] },
+  cards: { ahead: [() => 'Careful. Someone has spent all day on that house of cards.', () => 'A house of cards on a race track. That is my kind of confidence.'], hit: [() => ['It is down!', 'One missing lemma, and the whole thing goes.'], () => ['There goes the house of cards.', 'It was not checked in Lean.']] },
+  piano: { ahead: [() => 'Two penguins are moving a piano. Across a race track.', n => `Piano! ${n}, that is a grand piano!`], hit: [() => ['What key was that?', 'All of them.'], n => [`${n} hit the piano!`, 'B flat. Very flat.']] },
+  cars: { hit: [(n, m) => (n === m ? `${n} has bumped into ${n}. They will have to exchange insurance with the mirror.` : [`Contact! ${n} and ${m}!`, 'A merge conflict. A physical one.']), (n, m) => (n === m ? [`${n} against ${n}. Contact!`, 'Self-intersection! That is not allowed!'] : [`${m} has lost a wing!`, `${n} has lost a wing too. They could share.`]), () => ['They touched!', 'No path may visit the same point twice. We are very strict about that.']] },
+};
 
 /** Bets on a real overtake: open, won, lost. k = sandwiches Al owes Polly after this one (negative: Polly owes Al). */
 export const BETS = {

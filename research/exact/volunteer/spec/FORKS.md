@@ -319,7 +319,11 @@ node rate of its run (softened, so that a lap takes 11 to 20 s), and the page sa
      is far away. A new toy needs an entry in `SPOTTED` (`js/script.js`). Models are in `js/shapes.js`.
    - `js/acts.js`: cutscenes, dealt from a shuffled deck about every half minute. Each has a cast, a choreography, a camera,
      and dialogue in `SCENES` (`js/script.js`) that sets its length. The tests play every one from start to end.
-   - `js/moods.js`: weather and light. The view from far above always stays the same.
+   - `js/moods.js`: weather and light. In HD the land changes with it, from above too (`js/terrain.js`: fields, lakes, a river
+     that passes only under raised road). In SD the view from far above stays plain.
+   - `js/crash.js`: collisions. Cars, the cast of a cutscene and loose things (`js/strays.js`) are solid; trees, boards,
+     gantries, signs and bridges break into their parts and mend after about ten seconds. The race is not disturbed: a car
+     that is hit returns to its place on the track, and cars jump over a hole in a bridge.
    **Subtitles**: two commentators, Al (white) and Polly (yellow). `js/script.js` holds what they know by heart, with stories in
    instalments (the place is remembered in the browser) and bets on real overtakes. `js/talk.js` holds the lines with live
    figures; whatever they state about the search comes from `/status` and the ledger.

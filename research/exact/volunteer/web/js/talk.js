@@ -3,7 +3,7 @@
 // overtakes are a show, and their pace is the measured node rate. A line is a string, an exchange an array.
 
 import { big, bigWords, pl } from './telemetry.js';
-import { SPOTTED, SCENES, DUELS, WEATHER, BETS, BANTER, QUIPS, stunt } from './script.js';
+import { SPOTTED, SCENES, DUELS, WEATHER, BETS, BANTER, QUIPS, SMASH, stunt } from './script.js';
 
 const nf = n => Math.round(n).toLocaleString('en');
 const span = h => (h < 1 ? 'under an hour' : h < 48 ? pl(Math.round(h), 'hour') : pl(Math.round(h / 24), 'day'));
@@ -62,6 +62,8 @@ export function commentary(f) {
     pass: (a, b) => (a.owner === b.owner ? `${a.owner} overtakes ${b.owner}. Yes, itself. We checked.` : pick(`${a.owner} goes past ${b.owner}! ${nf(a.rate)} thousand nodes a second will do that.`, `And ${b.owner} has to let ${a.owner} through.`, `${a.owner} takes the place from ${b.owner} on pure node rate.`, `${b.owner} looks left, and ${a.owner} is already on the right.`, `Clean move from ${a.owner}. No crossing changes.`, `${a.owner} was behind ${b.owner}. Was.`, `Goodbye ${b.owner}, says ${a.owner}, politely, at speed.`,
       [`${a.owner} is through on ${b.owner}!`, 'Did you see the little wave?', 'That was the rear wing.', 'It was a wave to me.'], `${a.owner} past ${b.owner}! Somebody update the partial order!`)),
     stunt: (kind, c) => pick(...stunt(kind, c?.owner)),
+    /** Something on the road: when it comes in sight ('ahead') and when it is hit ('hit'). */
+    smash: (id, c, when, other) => (SMASH[id]?.[when] ? pick(...SMASH[id][when].map(f => f(c?.owner, other?.owner))) : null),
     spotted: id => (SPOTTED[id] ? pick(...SPOTTED[id]) : null),
     /** Something to say when nothing happens: a figure, a quip or an exchange. */
     chat() {

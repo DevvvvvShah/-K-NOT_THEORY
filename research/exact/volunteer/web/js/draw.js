@@ -20,6 +20,7 @@ export const blend = (a, b, t) => { const x = rgb(a), y = rgb(b); return '#' + x
 // in HD is moved to SD.
 let quality = 'hd', chosen = false, slow = 0, tell = () => {};
 export function setQuality(q, byVisitor = true) { quality = q === 'sd' ? 'sd' : 'hd'; chosen ||= byVisitor; slow = 0; tell(quality); }
+export const hd = () => quality === 'hd';
 export function onQuality(f) { tell = f; }
 export function pace(ms) {
   if (chosen || quality === 'sd') return;
