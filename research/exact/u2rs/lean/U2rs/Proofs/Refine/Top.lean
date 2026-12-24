@@ -288,7 +288,8 @@ theorem NodeInv.flags {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : 
     good := h.good
     rel := rel_congr h.rel rfl
     inv := inv_congr h.inv rfl h.inv.nobs_rng
-    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, wsl := h.wsl, cdef0 := h.cdef0, clean := h.clean.congr rfl rfl, obs_len := h.obs_len
+    tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, wsl := h.wsl,
+    plane := U2rs.Plane.planeAt_congr h.plane rfl rfl h.rel.hH h.rel.hT (by have := h.rel.hHT; omega) (fun _ _ _ => rfl), clean := h.clean.congr rfl rfl, obs_len := h.obs_len
     pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray
     gw := h.gw, wi := h.wi, ends := h.ends }
 
@@ -400,7 +401,7 @@ theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
       gwlim := 100000#u64 } := by
   unfold u2rs.cfg.Cfg.new at h
   rw [← Aeneas.Std.Result.ok_injective h]
-  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   constructor <;> first
     | rfl
     | (intro h; rw [show (false = true) = False by simp] at h; exact h.elim)
@@ -431,6 +432,7 @@ theorem opts_any_n {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) (n hi : Std.
   constructor <;> first
     | rfl
     | (intro _; show (5 : Int) ≤ 8; decide)
+    | (intro h; exact Bool.noConfusion h)
     | exact hn
     | exact hh
     | exact hw
@@ -454,5 +456,17 @@ example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 8#i32
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
 example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 6#i32 5#i32 9#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
+
+/-- `Opts` also with `-prime -stair -plane4` on top of `-face -aotc -aotp` and the rest of `optsCfg`: every flag of
+`--preset rcFast` but `-tau` -/
+theorem opts_prime_any_n {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) (n hi : Std.I32) (gk : Std.Usize)
+    (hn : 6 ≤ n.val ∧ n.val ≤ 50) (hh : hi.val ≤ 31) (hw : hi.val + 2 ≤ n.val ∨ hi.val < 8) (hg : gk.val ≤ 10) :
+    Opts { optsCfg c n hi gk with prime := true, stair := true, plane4 := true } :=
+  have o := opts_any_n h n hi gk hn hh hw hg
+  { o with stair := fun _ => rfl, plane4 := rfl }
+
+example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
+    Opts { optsCfg c 48#i32 31#i32 8#usize with prime := true, stair := true, plane4 := true } :=
+  opts_prime_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
 
 end U2rs.Refine

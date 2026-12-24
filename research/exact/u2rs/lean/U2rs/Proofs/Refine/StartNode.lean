@@ -417,6 +417,7 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
     NodeInv w s' ((_root_.Array.replicate L42.NS false).set! L42.ORG true)
       ⟨0, 0, [L42.ORG], [], [L42.ORG], [], ⟨0, 0, 0⟩, [], 0⟩ ∧
     s'.collect_on = false ∧ s'.replay_len.val = 0 ∧ s'.out = s.out ∧ s'.occ_clean = true ∧ s'.collected = s.collected := by
+  have h0 := h
   unfold u2rs.search.Search.start at h
   obtain ⟨⟨v, b⟩, hv, h⟩ := ok_bind_inv h
   obtain ⟨a, ha, h⟩ := ok_bind_inv h
@@ -513,10 +514,11 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
       rw [f8]; exact ⟨(hl' A hA).2.1, fun p hp => by simp at hp⟩
     cfg := by rw [f1]; exact hr.cfg
     wsl := by rw [show s'.ws = s.ws by rw [← h']]; exact hr.wsl
-    cdef0 := by
-      intro q hq
-      rw [show s'.cdef = a9 by rw [← h']]
-      exact le_of_eq (start_loop_cdef hl q hq)
+    plane := by
+      refine ⟨fun _ q hq => ?_, fun hp => ?_⟩
+      · rw [show s'.cdef = a9 by rw [← h']]
+        exact le_of_eq (start_loop_cdef hl q hq)
+      · exact U2rs.Plane.planeInv_root (hw.prime (by rwa [f1] at hp)) h0 hRel.hH hRel.hT (by rw [← h']; exact epb)
     word := by rw [f1]; exact hw
     clean := by
       refine ⟨by rw [f3]; exact hr.cinf_len, fun p hp => ?_, by rw [fc]; exact hr.cobl_len,

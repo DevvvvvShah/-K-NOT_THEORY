@@ -12,7 +12,7 @@ open U2rs U2rs.Main
 
 /-- the placed letters and vertices, read from the Rust arrays -/
 theorem node_reads {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St}
-    (h : NodeInv w s occ st) :
+    (h : NodeCore w s occ st) :
     (∀ j < st.H, (s.lb.val[60 + j]!).val = (Lean42.Spec.dir w j : Int)) ∧
     (∀ k < st.T, (s.lb.val[60 - st.T + k]!).val = (Lean42.Spec.dir w (w.length - st.T + k) : Int)) ∧
     (∀ j ≤ st.H, (s.pb.val[60 + j]!).val = (Pv w j : Int)) ∧
@@ -113,7 +113,7 @@ theorem shift_loop {N : Nat} {n shift : Std.I32} {a : Std.Array Std.I32 58#usize
 set_option maxHeartbeats 2000000 in
 /-- `leaf` with the last letter of `w` outputs `w` -/
 theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : L42.St} {c : Std.I32}
-    (hS : Survive w) (hN : w.length ≤ 50) (h : NodeInv w s occ st) (hlen : st.H + st.T + 1 = w.length)
+    (hS : Survive w) (hN : w.length ≤ 50) (h : NodeCore w s occ st) (hlen : st.H + st.T + 1 = w.length)
     (hc : c.val = (Lean42.Spec.dir w st.H : Int)) (hok : u2rs.search.Search.leaf s c = ok s') : wordInOut w s' := by
   obtain ⟨rl1, rl2, rp1, rp2⟩ := node_reads h
   have hcf := h.cfg
@@ -553,12 +553,66 @@ theorem closing_finds {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50) : C
   rw [if_neg (rej i6 i7 i8 1 (by omega) (by omega) hi7 hi8 b1),
     if_neg (show ¬ s.nt = 0#i32 from fun hc0 => by rw [hc0] at hT; omega)] at hok
   obtain ⟨i9, -, hok⟩ := ok_bind_inv hok
-  rw [if_neg (by rw [hcf.prime]; decide)] at hok
-  obtain ⟨s1, hs1, hok⟩ := ok_bind_inv hok
-  have hf := leaf_finds hS hN (nodeInv_st h _) hlen hcv hs1
-  have hc1 := leaf_c hs1 (nodeInv_st h _).cfg
-  rw [if_neg (by rw [hc1]; show ¬ s.c.prime = true; rw [hcf.prime]; decide)] at hok
-  rw [← Aeneas.Std.Result.ok_injective hok]
-  exact hf
+  by_cases hpr : s.c.prime = true
+  swap
+  · rw [if_neg hpr] at hok
+    obtain ⟨s1, hs1, hok⟩ := ok_bind_inv hok
+    have hf := leaf_finds hS hN (nodeCore_st h.toNodeCore _) hlen hcv hs1
+    have hc1 := leaf_c hs1 (nodeInv_st h _).cfg
+    rw [if_neg (by rw [hc1]; exact hpr)] at hok
+    rw [← Aeneas.Std.Result.ok_injective hok]
+    exact hf
+  rw [if_pos hpr] at hok
+  obtain ⟨i10, hi10, hok⟩ := ok_bind_inv hok
+  obtain ⟨i11, hi11, hok⟩ := ok_bind_inv hok
+  obtain ⟨⟨saved, s1⟩, hps, hok⟩ := ok_bind_inv hok
+  have hcv6 : 0 ≤ c.val ∧ c.val < 6 := by omega
+  have hau : i11.val = c.val.toNat / 2 := by
+    have e : IScalar.hcast .Usize i10 = i11 := Aeneas.Std.Result.ok_injective hi11
+    rw [← e, au_eq hcv6 hi10]; rfl
+  have hI' := nodeInv_st h { s.st with nodes := i9 }
+  have hB := (hI'.plane.2 hpr).book
+  have hHT := h.rel.hHT
+  have cell := U2rs.Plane.vtx_cell hS hN' (m := st.H) (by omega)
+  have hhpn : hp.val.toNat = Pv w st.H := by omega
+  have S := U2rs.Plane.closing_step { s with st := { s.st with nodes := i9 } } (st.H + st.T) hB (by omega) w
+    (hI'.plane.2 hpr).rep st.H st.T hlen rfl
+    (fun a ha => U2rs.Plane.chain_of_rel hI'.rel hG hS hN' ha) i11 c hp (by rw [hcv]) hau (by omega)
+    (fun b hb => by rw [hhpn]; exact (cell.2.2 b hb).1)
+  rw [hps, WP.spec_ok] at S
+  obtain ⟨hsum, -⟩ := S
+  dsimp only at hsum hok
+  obtain ⟨i12, h12, hok⟩ := ok_bind_inv hok
+  obtain ⟨i13, h13, hok⟩ := ok_bind_inv hok
+  obtain ⟨i14, h14, hok⟩ := ok_bind_inv hok
+  obtain ⟨i15, h15, hok⟩ := ok_bind_inv hok
+  obtain ⟨i16, h16, hok⟩ := ok_bind_inv hok
+  have e16 : i16.val = 0 := by
+    have v0 : (0#usize : Std.Usize).val = 0 := rfl
+    have v1 : (1#usize : Std.Usize).val = 1 := rfl
+    have v2 : (2#usize : Std.Usize).val = 2 := rfl
+    rw [iadd_inv h16, iadd_inv h14, (arr_index_inv h12).2, (arr_index_inv h13).2, (arr_index_inv h15).2, v0, v1, v2]
+    exact hsum
+  rw [if_neg (show ¬ i16 > 0#i32 from fun hgt => by
+    have : (0#i32 : Std.I32).val < i16.val := hgt
+    have o : (0#i32 : Std.I32).val = 0 := rfl
+    omega)] at hok
+  have po : U2rs.Plane.PlaneOnly { s with st := { s.st with nodes := i9 } } s1 := by
+    obtain ⟨-, -, -, -, -, v, lo, hi, de, -, e⟩ := U2rs.Plane.plane_step_inv (smn := saved.1) (smx := saved.2.1)
+      (sdef := saved.2.2.1) (pl := saved.2.2.2) hps
+    rw [e]; rfl
+  obtain ⟨s2, hs2, hok⟩ := ok_bind_inv hok
+  have hf := leaf_finds hS hN (nodeCore_planeOnly hI'.toNodeCore po) hlen hcv hs2
+  have hc2 := leaf_c hs2 (nodeCore_planeOnly hI'.toNodeCore po).cfg
+  have hc1 : s1.c = s.c := by
+    have e := po
+    unfold U2rs.Plane.PlaneOnly at e
+    rw [e]
+  rw [if_pos (by rw [hc2, hc1]; exact hpr)] at hok
+  obtain ⟨i17, -, hok⟩ := ok_bind_inv hok
+  have pf := U2rs.Plane.plane_undo_frame hok
+  unfold U2rs.Plane.PlaneOnly at pf
+  unfold wordInOut at hf ⊢
+  rw [pf]; exact hf
 
 end U2rs.Refine

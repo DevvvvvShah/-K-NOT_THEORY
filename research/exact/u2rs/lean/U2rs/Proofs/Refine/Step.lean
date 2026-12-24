@@ -126,50 +126,28 @@ theorem w3inc_ok {s : Srch} {side d t nx : Std.I32} {n T : Nat} {b : Bool} {s' :
   · obtain ⟨e1, e2⟩ := fin h
     subst e2; exact ⟨e1.symm, triv⟩
 
-/-- `step_face` without `-prime` and `-plane4`, from any state: only `nlo`, `nhi` change -/
-theorem face_frame {s : Srch} {side r : Std.I32} {x} (hp : s.c.prime = false) (h4 : s.c.plane4 = false)
-    (h : u2rs.search.Search.step_face s side r = ok x) : ∃ nlo nhi, x.2 = { s with nlo := nlo, nhi := nhi } := by
-  by_cases hf : s.c.face = true
-  swap
-  · rw [face_off (by simpa using hf) h4 h]; exact ⟨s.nlo, s.nhi, rfl⟩
-  unfold u2rs.search.Search.step_face at h
-  simp only [hf, ite_true] at h
-  obtain ⟨kn, -, h⟩ := ok_bind_inv h
-  obtain ⟨dir, -, h⟩ := ok_bind_inv h
-  obtain ⟨⟨⟨o2, ch⟩, s1⟩, hfc, h⟩ := ok_bind_inv h
-  have hH : U2rs.FaceW.H s s1 := (U2rs.FaceW.face_check_k (U2rs.FaceW.cl_H s) s kn dir (U2rs.FaceW.H.refl s) _ hfc).2
-  have e1 : s1 = { s with nlo := s1.nlo, nhi := s1.nhi } := by
-    unfold U2rs.FaceW.H at hH
-    simp only [Prod.mk.injEq] at hH
-    cases s; cases s1; simp_all
-  have hp1 : s1.c.prime = false := by rw [e1]; exact hp
-  have : x.2 = s1 := by
-    change (if o2 = true then (if ch = true then (if s1.c.prime = true then _ else ok ((o2, ch), s1))
-      else ok ((o2, ch), s1)) else ok ((o2, ch), s1)) = ok x at h
-    rw [if_neg (show ¬ s1.c.prime = true by rw [hp1]; decide)] at h
-    cases o2 <;> cases ch <;> exact (congrArg Prod.snd (Aeneas.Std.Result.ok_injective h)).symm
-  exact ⟨s1.nlo, s1.nhi, this.trans e1⟩
-
 /-- `step_tests` of the campaign: the face test accepts, `pre1` are off, `step_w3inc` accepts, and the rest is `update2` -/
-theorem tests_inv {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave} {n T : Nat}
+theorem tests_inv {Q : Srch → Prop} (hQ : ∀ y g z, Q y → Q { y with gw := g, st := z }) {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave} {n T : Nat}
     {b fchg : Bool} {s' : Srch} (hc : Opts s.c) (ht : t.val = (T : Int))
     (hd : d.val = (n : Int)) (hT : T < 58)
     (hw : side = 0#i32 → s.gw.wi_ok.val[T]! = true → (s.gw.wi_dead.val[T]!).val.testBit n = false)
-    (hface : ∀ x, u2rs.search.Search.step_face s side r = ok x → x.1.1 = true)
-    (hpre : ∀ s1 : Srch, s1 = { s with nlo := s1.nlo, nhi := s1.nhi, gw := s1.gw, st := s1.st } →
+    (hface : ∀ x, u2rs.search.Search.step_face s side r = ok x → x.1.1 = true ∧ Q x.2)
+    (hpre : ∀ s1 : Srch, s1 = { s with nlo := s1.nlo, nhi := s1.nhi, cdef := s1.cdef, gw := s1.gw, st := s1.st } → Q s1 →
       ∀ i n b1, i.val = T → n = s1.npend.val[i.val]! → u2rs.search.Search.pre1_ok s1 i n = ok b1 → b1 = true)
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
-    ∃ nlo nhi q o l u x, ∃ r1 : Std.I32, r1.val = r.val - 1 ∧
+    ∃ nlo nhi cdef q o l u x, ∃ r1 : Std.I32, r1.val = r.val - 1 ∧ Q { s with nlo := nlo, nhi := nhi, cdef := cdef } ∧
       u2rs.search.Search.update2 { s with
-        nlo := nlo, nhi := nhi, gw := { s.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x }
+        nlo := nlo, nhi := nhi, cdef := cdef, gw := { s.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x }
         side sv.li nx sv.ofa sv.ola r1 = ok (b, s') := by
   unfold u2rs.search.Search.step_tests at h
   obtain ⟨x0, hx0, h⟩ := ok_bind_inv h
   have hacc := hface x0 hx0
-  obtain ⟨nlo, nhi, hfr⟩ := face_frame hc.prime hc.plane4 hx0
+  obtain ⟨nlo, nhi, cdef, hfr, -⟩ := U2rs.Plane.face_frame_any hx0
   obtain ⟨⟨o0, ch⟩, s0⟩ := x0
+  obtain ⟨hacc, hq⟩ := hacc
   change o0 = true at hacc
   change s0 = _ at hfr
+  change Q s0 at hq
   subst hacc hfr
   dsimp only at h
   obtain ⟨x1, hx1, h⟩ := ok_bind_inv h
@@ -199,7 +177,7 @@ theorem tests_inv {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
           have e12 : j2 = j1 := by
             rw [← Aeneas.Std.Result.ok_injective hj2, ← Aeneas.Std.Result.ok_injective hj1]
           have e3 : j3 = _ := (arr_index_inv hj3).2
-          have hb1t := hpre _ (by rfl) j1 j3 b1 e1 (by rw [e3, e12]) hb1
+          have hb1t := hpre _ (by rfl) (hQ _ _ _ hq) j1 j3 b1 e1 (by rw [e3, e12]) hb1
           rw [hb1t, if_pos rfl] at hx4
           exact (Aeneas.Std.Result.ok_injective hx4).symm
         · exact (Aeneas.Std.Result.ok_injective hx4).symm
@@ -216,7 +194,7 @@ theorem tests_inv {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSav
   have := Aeneas.Std.Result.ok_injective h
   simp only [Prod.mk.injEq] at this
   obtain ⟨⟨rfl, -⟩, rfl⟩ := this
-  exact ⟨nlo, nhi, q, o, l, u, _, r1, isub_inv hr1, hu⟩
+  exact ⟨nlo, nhi, cdef, q, o, l, u, _, r1, isub_inv hr1, hq, hu⟩
 
 theorem pendRel_mono {obs pend} {t nn : Nat} {P P' : List (List Nat)} (h : PendRel obs pend t nn P)
     (hs : ∀ ob ∈ P, ob ∈ P') : PendRel obs pend t nn P' := by
@@ -235,7 +213,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     (hol : s2.obs.val.length = 224) (hpl : s2.pend.val.length = 58)
     (hhd : s2.hd.val = (st1.hdE : Int)) (htl : s2.tl.val = (st1.tlE : Int)) (hray : s2.rayidx.val = -1)
     (hgw : GwReach s2.gw) (hends : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T)
-    (ht : t.val = st1.H + st1.T) (hge : st1.H + st1.T + 1 ≤ w.length) (h1le : 1 ≤ st1.H + st1.T) (hws2 : s2.ws.val.length = 58) (hcd2 : ∀ q < 3, (s2.cdef.val[q]!).val ≤ 0)
+    (ht : t.val = st1.H + st1.T) (hge : st1.H + st1.T + 1 ≤ w.length) (h1le : 1 ≤ st1.H + st1.T) (hws2 : s2.ws.val.length = 58) (hpl2 : U2rs.Plane.PlaneAt w s2 st1.H st1.T)
     (hI4 : Inv s4) (hF : Update2Frame s2 s4 t.val) (hPR : PendRel s4.obs s4.pend t.val nn4.val P2)
     (hLt : PendLtNobs s4.pend t.val nn4.val s4.nobs.val) (hnn : nn4.val ≤ 224)
     (hnobs : s4.nobs.val ≤ 224)
@@ -265,6 +243,9 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     have e := hR4.tlE_eq
     rw [hR4.hT, show (60 + -(st1.T : Int)).toNat = 60 - st1.T by omega, e] at this
     omega
+  have hHT50 := hR2.hHT
+  have hPl4 : U2rs.Plane.PlaneAt w s4 st1.H st1.T :=
+    U2rs.Plane.planeAt_congr hpl2 (by rw [hF.c]) (by rw [he]) hR2.hH hR2.hT (by omega) (fun _ _ _ => by rw [he])
   let s_np : Srch := { s4 with npend := s4.npend.set t nn4 }
   have hR_np : Rel s_np (occ0.set! nx true) st1 w.length := rel_congr hR4 rfl
   have hI_np : Inv s_np := inv_congr hI4 rfl hI4.nobs_rng
@@ -280,16 +261,18 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     intro ob hob
     obtain ⟨x, hx, p, hp1, hp2, hxp⟩ := hG.pend ob hob
     exact ⟨x, hx, p, by omega, by omega, hxp⟩
-  have hcd4 : ∀ q < 3, (s4.cdef.val[q]!).val ≤ 0 := by rw [hF.cdef]; exact hcd2
+  have hPl_np : U2rs.Plane.PlaneAt w s_np st1.H st1.T :=
+    U2rs.Plane.planeAt_congr hPl4 rfl rfl hR4.hH hR4.hT (by omega) (fun _ _ _ => rfl)
+  have hch_np : ∀ a, a < 3 → U2rs.Plane.chainS s_np a = U2rs.Plane.chainOf w a st1.H st1.T :=
+    fun a ha => U2rs.Plane.chain_of_rel hR_np hG hS (by omega) ha
   obtain ⟨hpre, hmul⟩ := gapOK (li := t) (np := nn4) (P := st1.pend) hN_np
     (by show t.val < s4.pend.val.length; omega) (by omega) hPR1 hgap_closed
     (by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray)
   have hcdef : s_np.c.aotc = true → ∀ q < 3, (s_np.cdef.val[q]!).val ≤ U2rs.Travel.gq w st1.H st1.T q :=
-    fun _ q hq => le_trans (hcd4 q hq) (gq_nonneg _ _ _ _)
+    fun _ => U2rs.Plane.planeAt_cdef hPl_np (by omega) hch_np
   have hplane : s_np.c.aotp = true → s_np.c.prime = true → ∀ q < 3, U2rs.Travel.PlaneState s_np w st1.H st1.T q := by
-    intro _ h
-    change s4.c.prime = true at h
-    rw [hc4.prime] at h; exact absurd h (by decide)
+    intro _ h q hq
+    exact U2rs.Plane.planeState_of_inv (hPl_np.2 h) (by omega) hch_np hq
   obtain ⟨⟨b0, sa⟩, hrun, hb0, d, l1, hsa, hl1⟩ := wp_spec_to_exists
     (U2rs.Travel.aot_ok_full_spec hN_np t nn4 hpre hmul hcdef hplane)
   change b0 = true at hb0
@@ -329,7 +312,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       word := by show WordHyps s4.c w; rw [hF.c]; exact hwd
       clean := hcl4.congr rfl rfl
       obs_len := hol4, pend_len := hpl4, wsl := hwsv
-      cdef0 := by show ∀ q < 3, (s4.cdef.val[q]!).val ≤ 0; rw [hF.cdef]; exact hcd2
+      plane := U2rs.Plane.planeAt_congr hPl4 rfl rfl hR4.hH hR4.hT (by omega) (fun _ _ _ => rfl)
       nobs := hnobs
       npend := by show ((s4.npend.set t nn4).val[st1.H + st1.T]!).val ≤ _; rw [ent]; exact hnn
       pend := by

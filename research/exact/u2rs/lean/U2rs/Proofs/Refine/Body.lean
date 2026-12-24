@@ -71,22 +71,6 @@ theorem pop_out {s4 s5 : Srch} {side nx : Std.I32} {au : Std.Usize} {sv : u2rs.s
       try (obtain ⟨_, -, h⟩ := ok_bind_inv h)
       try (have h' := Aeneas.Std.Result.ok_injective h; subst h'; exact ⟨rfl, rfl, rfl⟩)))
 
-theorem prime_in_off {s : Srch} {side d from_p r : Std.I32} {au : Std.Usize}
-    {pv : u2rs.search.PrimeSave} {s1 : Srch} (hp : s.c.prime = false)
-    (h : u2rs.search.Search.step_prime_in s side d au from_p r = ok (pv, s1)) : pv.ok = true ∧ s1 = s := by
-  unfold u2rs.search.Search.step_prime_in at h
-  simp only [hp, Bool.false_eq_true, ite_false, ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  exact ⟨rfl, rfl⟩
-
-theorem prime_out_out {s s' : Srch} {side : Std.I32} {au : Std.Usize} {pv : u2rs.search.PrimeSave}
-    (hp : s.c.prime = false) (h : u2rs.search.Search.step_prime_out s side au pv = ok s') : s' = s := by
-  unfold u2rs.search.Search.step_prime_out at h
-  simp only [hp, Bool.false_eq_true, ite_false, bind_ok] at h
-  replace h : (if s.c.prime = true then _ else ok s) = ok s' := h
-  rw [if_neg (by simp [hp])] at h
-  exact (Aeneas.Std.Result.ok_injective h).symm
-
 /-- the fields of the child state that the search above it reads -/
 structure ChildOf (s sc : Srch) (t d : Std.I32) : Prop where
   replay_len : sc.replay_len = s.replay_len
@@ -106,14 +90,16 @@ theorem childOf {s s2 sc : Srch} {side d t : Std.I32} (P : PushFrame s s2) (X : 
   exact ⟨k3.trans kl, k4.trans kr, k5.trans kc, k6.trans ks, k7.trans kd, k2.trans ko, k8.trans X.code⟩
 
 /-- the results after the undo steps are those of the subtree -/
-theorem body_rest {s4 s_out s5 : Srch} {side : Std.I32} (hc : Opts s4.c)
+theorem body_rest {s4 s_out s5 : Srch} {side : Std.I32}
     (hpop : ∃ au nx sv fchg, u2rs.search.Search.step_pop s4 side au nx sv fchg = ok s5)
     (hout : ∃ au pv, u2rs.search.Search.step_prime_out s5 side au pv = ok s_out) :
     s_out.out = s4.out ∧ s_out.collected = s4.collected := by
   obtain ⟨au, nx, sv, fchg, hpop⟩ := hpop
   obtain ⟨au', pv, hout⟩ := hout
   obtain ⟨a, b, c⟩ := pop_out hpop
-  rw [prime_out_out (by rw [c]; exact hc.prime) hout]; exact ⟨a, b⟩
+  have po := U2rs.Plane.prime_out_frame hout
+  unfold U2rs.Plane.PlaneOnly at po
+  exact ⟨by rw [po]; exact a, by rw [po]; exact b⟩
 
 /-- the arithmetic of the new vertex -/
 theorem nx_eq {d from_p i1 nx : Std.I32} {i0 : Std.Usize} {p : Nat}
@@ -202,11 +188,30 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   obtain ⟨i2, hi2, hok⟩ := ok_bind_inv hok
   obtain ⟨au, hau, hok⟩ := ok_bind_inv hok
   obtain ⟨⟨pv, s1⟩, hpin, hok⟩ := ok_bind_inv hok
-  obtain ⟨hpv, hs1⟩ := prime_in_off hI.cfg.prime hpin
+  have hpin' := hpin
+  have hauN : au.val = d.val.toNat / 2 := by rw [← show IScalar.hcast .Usize i2 = au from Aeneas.Std.Result.ok_injective hau, au_eq hdr hi2]; rfl
+  have hnxd : nx.val = from_p.val + Geometry.delta d.val.toNat := by
+    have e0 : IScalar.hcast .Usize d = i0 := Aeneas.Std.Result.ok_injective hi0
+    subst e0
+    have hv : (IScalar.hcast UScalarTy.Usize d).val = d.val.toNat := by
+      have hs : lift (IScalar.hcast UScalarTy.Usize d) ⦃ r => r.val = d.val.toNat ⦄ := by step*
+      rw [lift] at hs; simpa [WP.spec_ok] using hs
+    have e1 := ok_post (Geometry.delta_spec (IScalar.hcast UScalarTy.Usize d) (by omega)) hi1
+    rw [hv] at e1
+    rw [iadd_inv hnx, e1]
+  have hP := fun x sv s2 => U2rs.Plane.planeAt_step (t := t) (sv := sv) (s2 := s2) (H := st1.H) (T := st1.T) hN x
+    hI.word.prime hI.cfg.stair hI.rel hI.good hI.inv.occ_len hI.inv.cinf_len hI.plane hge hdr hauN hr
+    (Or.inl ⟨rfl, e1H, e1T, hdn.symm⟩) hfrom hnxd hpin'
+  have a3 : Std.Array Std.I32 3#usize := Std.Array.repeat 3#usize 0#i32
+  have hP0 := hP s.st ⟨0#i32, 0#i32, 0#usize, 0#i32, a3, a3, a3, 0#i32, 0#i32⟩ s
+  have hpv := hP0.1
+  have po := hP0.2.1
   change (if pv.ok = true then _ else ok s1) = ok s_out at hok
-  rw [if_pos hpv, hs1] at hok
+  rw [if_pos hpv] at hok
   obtain ⟨x, -, hok⟩ := ok_bind_inv hok
   obtain ⟨⟨sv, s2⟩, hpush, hok⟩ := ok_bind_inv hok
+  have hPA := (hP x sv s2).2.2 hpush
+  have hI1 : NodeCore w { s1 with st := x } occ st := nodeCore_st (nodeCore_planeOnly hI.toNodeCore po) x
   obtain ⟨⟨⟨b, fchg⟩, sc⟩, htests, hok⟩ := ok_bind_inv hok
   obtain ⟨s4, hrec, hok⟩ := ok_bind_inv hok
   obtain ⟨s5, hpop, hok⟩ := ok_bind_inv hok
@@ -219,12 +224,14 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   have hnxv := nx_eq hdr hfv (hdE_ge hI).1 hi0 hi1 hnx
   have hauv : au.val = ax (Lean42.Spec.dir w st.H) := by rw [← hau', au_eq hdr hi2, hdn]
   rw [hdn] at hnxv
-  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_head W hS hN (nodeInv_st hI x) hge hd hauv hnxv ht hr hends hst hG1 hpush htests
-  have P := push_inv _ 0#i32 d t nx au (nodeInv_st hI x).inv.occ_len (nodeInv_st hI x).inv.cinf_len hpush
+  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_head W hS hN hI1 hge hd hauv hnxv ht hr hends hst hG1 hpush hPA htests
+  have P := push_inv _ 0#i32 d t nx au hI1.inv.occ_len hI1.inv.cinf_len hpush
   have X := push_extra _ 0#i32 d t nx au hpush
   have hch : ChildOf s sc t d := by
     have := childOf P.frame X hK
-    exact ⟨this.1, this.2, this.3, this.4, this.5, this.6, this.7⟩
+    unfold U2rs.Plane.PlaneOnly at po
+    exact ⟨this.1.trans (by rw [po]), this.2.trans (by rw [po]), this.3.trans (by rw [po]), this.4.trans (by rw [po]),
+      this.5.trans (by rw [po]), this.6.trans (by rw [po]), this.7.trans (by rw [po])⟩
   refine ⟨sc, s4, s5, _, st1x, hNI, hxH.trans e1H, hxT.trans e1T, hch, ?_, ⟨au, nx, sv, fchg, hpop⟩, ⟨au, pv, hok⟩⟩
   change (if b = true then _ else _) = _ at hrec
   rw [if_pos hb] at hrec
@@ -291,11 +298,30 @@ theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   obtain ⟨i2, hi2, hok⟩ := ok_bind_inv hok
   obtain ⟨au, hau, hok⟩ := ok_bind_inv hok
   obtain ⟨⟨pv, s1⟩, hpin, hok⟩ := ok_bind_inv hok
-  obtain ⟨hpv, hs1⟩ := prime_in_off hI.cfg.prime hpin
+  have hpin' := hpin
+  have hauN : au.val = d.val.toNat / 2 := by rw [← show IScalar.hcast .Usize i2 = au from Aeneas.Std.Result.ok_injective hau, au_eq hdr hi2]; rfl
+  have hnxd : nx.val = from_p.val + Geometry.delta d.val.toNat := by
+    have e0 : IScalar.hcast .Usize d = i0 := Aeneas.Std.Result.ok_injective hi0
+    subst e0
+    have hv : (IScalar.hcast UScalarTy.Usize d).val = d.val.toNat := by
+      have hs : lift (IScalar.hcast UScalarTy.Usize d) ⦃ r => r.val = d.val.toNat ⦄ := by step*
+      rw [lift] at hs; simpa [WP.spec_ok] using hs
+    have e1 := ok_post (Geometry.delta_spec (IScalar.hcast UScalarTy.Usize d) (by omega)) hi1
+    rw [hv] at e1
+    rw [iadd_inv hnx, e1]
+  have hP := fun x sv s2 => U2rs.Plane.planeAt_step (t := t) (sv := sv) (s2 := s2) (H := st1.H) (T := st1.T) hN x
+    hI.word.prime hI.cfg.stair hI.rel hI.good hI.inv.occ_len hI.inv.cinf_len hI.plane hge hdr hauN hr
+    (Or.inr ⟨rfl, e1H, e1T, by rw [hdn]; exact (rv_rv _).symm⟩) hfrom hnxd hpin'
+  have a3 : Std.Array Std.I32 3#usize := Std.Array.repeat 3#usize 0#i32
+  have hP0 := hP s.st ⟨0#i32, 0#i32, 0#usize, 0#i32, a3, a3, a3, 0#i32, 0#i32⟩ s
+  have hpv := hP0.1
+  have po := hP0.2.1
   change (if pv.ok = true then _ else ok s1) = ok s_out at hok
-  rw [if_pos hpv, hs1] at hok
+  rw [if_pos hpv] at hok
   obtain ⟨x, -, hok⟩ := ok_bind_inv hok
   obtain ⟨⟨sv, s2⟩, hpush, hok⟩ := ok_bind_inv hok
+  have hPA := (hP x sv s2).2.2 hpush
+  have hI1 : NodeCore w { s1 with st := x } occ st := nodeCore_st (nodeCore_planeOnly hI.toNodeCore po) x
   obtain ⟨⟨⟨b, fchg⟩, sc⟩, htests, hok⟩ := ok_bind_inv hok
   obtain ⟨s4, hrec, hok⟩ := ok_bind_inv hok
   obtain ⟨s5, hpop, hok⟩ := ok_bind_inv hok
@@ -310,12 +336,14 @@ theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   have hdx : (d ^^^ 1#i32).val = (Lean42.Spec.dir w (w.length - st.T - 1) : Int) := by
     rw [xor1_rv d hdr.1 (by omega), hdn, rv_rv]
   rw [hdn] at hnxv
-  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_tail W hS hN (nodeInv_st hI x) hge hdx he6 hdr.1 hauv hnxv ht hr hends hst hG1 hpush htests
-  have P := push_inv _ 1#i32 d t nx au (nodeInv_st hI x).inv.occ_len (nodeInv_st hI x).inv.cinf_len hpush
+  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_tail W hS hN hI1 hge hdx he6 hdr.1 hauv hnxv ht hr hends hst hG1 hpush hPA htests
+  have P := push_inv _ 1#i32 d t nx au hI1.inv.occ_len hI1.inv.cinf_len hpush
   have X := push_extra _ 1#i32 d t nx au hpush
   have hch : ChildOf s sc t d := by
     have := childOf P.frame X hK
-    exact ⟨this.1, this.2, this.3, this.4, this.5, this.6, this.7⟩
+    unfold U2rs.Plane.PlaneOnly at po
+    exact ⟨this.1.trans (by rw [po]), this.2.trans (by rw [po]), this.3.trans (by rw [po]), this.4.trans (by rw [po]),
+      this.5.trans (by rw [po]), this.6.trans (by rw [po]), this.7.trans (by rw [po])⟩
   refine ⟨sc, s4, s5, _, st1x, hNI, hxH.trans e1H, hxT.trans e1T, hch, ?_, ⟨au, nx, sv, fchg, hpop⟩, ⟨au, pv, hok⟩⟩
   change (if b = true then _ else _) = _ at hrec
   rw [if_pos hb] at hrec

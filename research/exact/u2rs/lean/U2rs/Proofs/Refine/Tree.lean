@@ -47,6 +47,8 @@ structure TreeFacts : Prop where
   from_ : ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c →
     GwReach s.gw → CinfClean s → u2rs.search.Search.dfs_from s side t r d = ok s' → DfsRestore s s' ∧ Log s s'
   dfs : ∀ s s', NodeOk s → Opts s.c → GwReach s.gw → CinfClean s → u2rs.search.Search.dfs s = ok s' → DfsRestore s s'
+  plane : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c →
+    GwReach s.gw → CinfClean s → u2rs.search.Search.step_body s side d t r = ok s' → U2rs.Plane.PlaneKeep s s'
   gw : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c → GwReach s.gw → CinfClean s →
     u2rs.search.Search.step_body s side d t r = ok s' →
     GwReach s'.gw ∧ ∀ j : Nat, j < 58 → (j : Int) ≤ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j
@@ -59,7 +61,7 @@ theorem NodeInv.nodeOk {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st :
 
 /-- a node stays a node of `w` when a sibling subtree has run -/
 theorem NodeInv.restore {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeInv w s occ st)
-    (hR : DfsRestore s s') (hg : GwReach s'.gw)
+    (hR : DfsRestore s s') (hPK : U2rs.Plane.PlaneKeep s s') (hg : GwReach s'.gw)
     (hr : ∀ j : Nat, j < 58 → (j : Int) ≤ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j)
     (hws : s'.ws.val.length = s.ws.val.length) : NodeInv w s' occ st := by
   have hH := h.rel.hH
@@ -77,7 +79,9 @@ theorem NodeInv.restore {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {
     good := h.good
     word := by rw [hR.c]; exact h.word
     wsl := by rw [hws]; exact h.wsl
-    cdef0 := by rw [hR.cdef]; exact h.cdef0
+    plane := U2rs.Plane.planeAt_congr h.plane (by rw [hR.c])
+      (by rw [hR.c, hR.zr4, hR.nh, hR.nt, hPK.crs, hPK.cmn, hPK.cmx, hR.cdef, hR.nlo, hR.nhi, hPK.badl, hPK.runm])
+      hH hT (by omega) hR.pb_old
     rel := hR.preserves_rel h.rel
     inv := {
       occ_len := by rw [hR.occ]; exact h.inv.occ_len
@@ -344,7 +348,8 @@ theorem from_visit (T : TreeFacts) {w : List Nat} {occ : _root_.Array Bool} {st 
           intro x hx
           have hR := T.body s side d0 t r x hside htn hI.nodeOk hI.cfg hI.gw hI.clean hx
           obtain ⟨g1, g2⟩ := T.gw s side d0 t r x hside htn hI.nodeOk hI.cfg hI.gw hI.clean hx
-          exact ⟨hR, hI.restore hR.1 g1 g2 (U2rs.Ws.step_body_len hx)⟩
+          have gp := T.plane s side d0 t r x hside htn hI.nodeOk hI.cfg hI.gw hI.clean hx
+          exact ⟨hR, hI.restore hR.1 gp g1 g2 (U2rs.Ws.step_body_len hx)⟩
         by_cases hlt : t < s.replay_len
         · rw [if_pos hlt] at hs1
           obtain ⟨i, -, hs1⟩ := ok_bind_inv hs1
@@ -396,7 +401,7 @@ theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Sp
       apply IScalar.eq_of_val_eq
       rw [show t.val.toNat = st.H + st.T by omega, hrep occ st hP hge (by omega), hdt]) hfrom
   obtain ⟨sc, s4, s5, occ1, st1, a, b, c, e, f, g, k⟩ := node_step W hS hN hτ hIp hP hge rfl hdt ht hr hb
-  exact ⟨s_pre, s_post, sc, s4, occ1, st1, t, dt, ht, hdt, hR1, a, b, c, e, f, fun hc => body_rest hc g k, hR2⟩
+  exact ⟨s_pre, s_post, sc, s4, occ1, st1, t, dt, ht, hdt, hR1, a, b, c, e, f, fun _ => body_rest g k, hR2⟩
 
 /-- **The Rust search outputs `w`** from any node of the path of `w`. -/
 theorem dfs_finds (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50)

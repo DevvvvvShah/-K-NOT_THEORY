@@ -636,6 +636,7 @@ theorem treeFacts : TreeFacts where
   from_ := fun s side t r d s' h1 ht h2 h3 h4 hc h => by
     have := kept_sound.2.2 s side t r d s' h1 ht ⟨h2, h3, h4, hc⟩ h; exact ⟨this.res, this.log⟩
   dfs := fun s s' h2 h3 h4 hc h => (kept_sound.2.1 s s' ⟨h2, h3, h4, hc⟩ h).res
+  plane := fun s side d t r s' h1 ht h2 h3 h4 hc h => (kept_sound.1 s side d t r s' h1 ht ⟨h2, h3, h4, hc⟩ h).plane
   gw := fun s side d t r s' h1 ht h2 h3 h4 hc h => by
     have := kept_sound.1 s side d t r s' h1 ht ⟨h2, h3, h4, hc⟩ h; exact ⟨this.gw, this.rows⟩
 

@@ -5,6 +5,7 @@ import U2rs.Proofs.WalkGap
 import U2rs.Proofs.Face.Cyc
 import U2rs.Proofs.Face.FaceCheck
 import U2rs.Proofs.Red.Reducer
+import U2rs.Proofs.Plane.NodeInv
 
 /-! # The node invariant of the refinement and the facts it needs about the walk search
 
@@ -27,8 +28,9 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   adapt : c.adapt = 1#i32
   tau : c.tau = 0#i32
   aot : c.aot = true
-  prime : c.prime = false
-  plane4 : c.plane4 = false
+  /-- `-prime` is covered together with `-stair` and `-plane4` -/
+  stair : c.prime = true → c.stair = true
+  plane4 : c.plane4 = c.prime
   /-- `-gwk K` at most `GWKMAX = 10`; any `-gwsel` -/
   gwk : c.gwk.val ≤ 10
   /-- `-hk K` with `K <= 8` when `-tour` is on (`main.rs` rejects a larger one) -/
@@ -44,6 +46,7 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
 /-- the options of the campaign: `Opts` (what the refinement needs) with every `rcFast` addition off -/
 structure Campaign (c : u2rs.cfg.Cfg) : Prop extends Opts c where
   n48 : c.n = 48#i32
+  prime : c.prime = false
   cycleaf : c.cycleaf = false
   face : c.face = false
   reduce : c.reduce = false
@@ -66,11 +69,12 @@ structure WordHyps (c : u2rs.cfg.Cfg) (w : List Nat) : Prop where
   face : c.face = true → U2rs.Face.FaceWord w
   crank : c.crank = true → U2rs.Face.FaceWord w
   lib : c.lib = true → U2rs.Lib.LibWord w
+  prime : c.prime = true → U2rs.Plane.PrimeWord w
 
 theorem Campaign.wordHyps {c : u2rs.cfg.Cfg} (h : Campaign c) (w : List Nat) : WordHyps c w :=
   ⟨fun e => absurd e (by rw [h.cycleaf]; decide), fun e => absurd e (by rw [h.reduce]; decide),
     fun e => absurd e (by rw [h.face]; decide), fun e => absurd e (by rw [h.crank]; decide),
-    fun e => absurd e (by rw [h.lib]; decide)⟩
+    fun e => absurd e (by rw [h.lib]; decide), fun e => absurd e (by rw [h.prime]; decide)⟩
 
 /-- `cinf` has its 131072 entries and no scratch bits; `cobl` has its 131072 entries, all zero -/
 structure CinfClean (s : Srch) : Prop where
@@ -144,8 +148,8 @@ def WalkAlive : Prop :=
   ∀ w s occ st r1 li nn b s', AtWalk w s occ st r1 li nn →
     u2rs.gw3.Search.gwalk3 s r1 li nn = ok (b, s') → b = false ∧ WiOk w st.H (st.H + st.T) s'.gw
 
-/-- The node invariant. -/
-structure NodeInv (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.St) : Prop where
+/-- The node invariant but for the plane fields: `step_prime_in` and `plane_step` leave a state that satisfies this. -/
+structure NodeCore (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.St) : Prop where
   good : L42.SP.Good w occ st
   rel : Rel s occ st w.length
   inv : Inv s
@@ -159,8 +163,6 @@ structure NodeInv (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.
   obs_len : s.obs.val.length = 224
   /-- the witness rows of `-hkw` -/
   wsl : s.ws.val.length = 58
-  /-- the crossing count of `-aotc` stays 0 without `-prime` -/
-  cdef0 : ∀ q < 3, (s.cdef.val[q]!).val ≤ 0
   pend_len : s.pend.val.length = 58
   /-- the obligation table and a row of the pending table do not overflow (a run that returns) -/
   nobs : s.nobs.val ≤ 224
@@ -173,6 +175,12 @@ structure NodeInv (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.
   wi : WiOk w st.H (st.H + st.T) s.gw
   /-- the first four letters go to the head and the tail in turn -/
   ends : 2 ≤ st.H + st.T → 1 ≤ st.H ∧ 1 ≤ st.T
+
+/-- The node invariant. -/
+structure NodeInv (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.St) : Prop
+    extends NodeCore w s occ st where
+  /-- `cdef` is 0 without `-prime`; with it the plane bookkeeping is true of `w` -/
+  plane : U2rs.Plane.PlaneAt w s st.H st.T
 
 /-! ## Congruence: `Rel` and `Inv` read only some fields -/
 
