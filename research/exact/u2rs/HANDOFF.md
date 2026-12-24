@@ -60,8 +60,8 @@ No `sorry`, `axiom` or `native_decide`. `#print axioms` must show only `propext`
 ## Status
 Proved and on `claude/issues`:
 - [x] `campaign_misses_nothing_opts`, **every even N from 6 to 50**: `-lib`, `-crank`, `-cycleaf`, `-reduce`, `-tour`,
-      `-hk <= 8`, `-pre1`, `-ax1d`, any `-gwsel`, `gwk <= 10`, walk <= 31 steps, `-face`/`-aotc`/`-aotp` with
-      `-prime` off. `Opts` still forces `prime = false`, `plane4 = false`, `tau = 0`, `selfc = false`.
+      `-hk <= 8`, `-pre1`, `-ax1d`, any `-gwsel`, `gwk <= 10`, walk <= 32 steps, `-face`/`-aotc`/`-aotp`, and
+      `-prime` together with `-stair` and `-plane4` (`opts_prime_any_n`). `Opts` still forces `tau = 0`.
 - [x] Lower bound from finished searches: `lower_bound_of_finished` (same `Opts` limits).
 - [x] Prime phases 1-3 (`Plane/Undo.lean`, `Plane/NodeInv.lean`: `planeAt_step`).
 - [x] Tau phases 1 and 2 (`Tau/{Frame,Node,Ray,Plane}.lean`: `gapOK_ray`, `zrHyp_of_inv`, `inv_of_zrHyp_tauPut`).
@@ -95,9 +95,9 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 | A. any even N <= 50 | - | `01_any_N.md` | `Refine`, `WalkFinish`, `bridge` | - | done |
 | B. tau phase 2 | [`B_tau_plane.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/B_tau_plane.md) | `03_tau.md` s.4 | new `Proofs/Tau/Plane.lean` | - | done |
 | C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | done |
-| D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | done on `claude/uproof-d` (F-A merged in) |
-| F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | done on `claude/uproof-fa`, merged into `claude/uproof-d` |
-| E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | free |
+| D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | done |
+| F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | done |
+| E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | **taken**: `claude/uproof-e` |
 | F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | free |
 | G. final theorem, certificates | [`G_top_bridge_certs.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/G_top_bridge_certs.md) | `07_top.md` | `Refine/Kernel.lean`, `bridge` | E, F-D | free |
 
@@ -129,6 +129,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- D and F-A verified together and on `claude/issues`: prime rules allowed, walk_hi <= 32. E claimed.
 - Item D done on `claude/uproof-d`, with F-A merged: the top theorem allows `-prime -stair -plane4` with `-face -aotc -aotp` (`opts_prime_any_n`); `lake build U2rs`, bridge `lake build` and the three standard axioms pass on the combined tree. Tau is what is left of rcFast; N stays <= 50.
 - Item D (unbuilt): F-A merged into `claude/uproof-d`; `WalkStages` repaired (the new `Node` import made the generated `frm` macros clash) and `WordHyps.prime` filled in `Bridge/Join`. Combined build next.
 - Item D (unbuilt): `Proofs/Refine` wired for `-prime -stair -plane4` (`NodeCore` + `PlaneAt`); edited files pass `lf.py`. Full builds, bridge and axiom check pending.
