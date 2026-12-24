@@ -59,9 +59,8 @@ No `sorry`, `axiom` or `native_decide`. `#print axioms` must show only `propext`
 
 ## Status
 Proved and on `claude/issues`:
-- [x] `campaign_misses_nothing_opts`, **every even N from 6 to 50**: `-lib`, `-crank`, `-cycleaf`, `-reduce`, `-tour`,
-      `-hk <= 8`, `-pre1`, `-ax1d`, any `-gwsel`, `gwk <= 10`, walk <= 32 steps, `-face`/`-aotc`/`-aotp`, and
-      `-prime` together with `-stair` and `-plane4` (`opts_prime_any_n`). `Opts` still forces `tau = 0`.
+- [x] `campaign_misses_nothing_opts`, **every even N from 6 to 50, every `rcFast` rule on** (`opts_any_n`): `tau = 1`,
+      `-tauz`, `-tauax`, `-prime`, `-stair`, `-plane4` and the rest; `gwk <= 10`, walk <= 32 steps.
 - [x] Lower bound from finished searches: `lower_bound_of_finished` (same `Opts` limits).
 - [x] Prime phases 1-3 (`Plane/Undo.lean`, `Plane/NodeInv.lean`: `planeAt_step`).
 - [x] Tau phases 1 and 2 (`Tau/{Frame,Node,Ray,Plane}.lean`: `gapOK_ray`, `zrHyp_of_inv`, `inv_of_zrHyp_tauPut`).
@@ -97,8 +96,8 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 | C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | done |
 | D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | done |
 | F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | done |
-| E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | done on `claude/uproof-e` (not yet merged into `claude/issues`) |
-| F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | free |
+| E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | done |
+| F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | **taken**: `claude/uproof-fd` |
 | G. final theorem, certificates | [`G_top_bridge_certs.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/G_top_bridge_certs.md) | `07_top.md` | `Refine/Kernel.lean`, `bridge` | E, F-D | free |
 
 Rules that hold across items:
@@ -129,6 +128,8 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- E verified and on `claude/issues`: the top theorem has every `rcFast` rule on. F-D claimed: it touches most files,
+  please leave proof files alone until it lands.
 - Item E done on `claude/uproof-e`: `Opts` requires tau = 1, tauz, tauax, prime, stair, plane4 (`opts_any_n` meets it with every `rcFast` flag); `lake build U2rs`, bridge `lake build` and the three standard axioms pass. Runs with tau = 0 or without -prime are no longer covered. N stays <= 50 until F-D.
 - Item E phase 4 (unbuilt): `Opts` has tau = 1, tauz, tauax, prime, stair, plane4; `Refine/Upd2Tau.lean` and `Refine/OblBase.lean` are new (import cycle otherwise). Sweep running.
 - Item E phase 3, `claude/uproof-e` (with `claude/issues` cbe9f7b3 merged): restore side takes `-tau` 0 or 1 (`TstOk` in the node invariant, `tst` rows kept, `InScope` empty); `lake build U2rs`, bridge `lake build` pass.
