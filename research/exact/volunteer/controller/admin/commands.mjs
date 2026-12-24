@@ -67,6 +67,15 @@ export async function command(env, who, body) {
         }
         out.campaign = s.campaign;
       }
+      if ('queue' in s) {
+        const ids = String(s.queue).split(',').map(x => x.trim()).filter(Boolean);
+        if (ids.length > 20 || !ids.every(x => CAMPAIGN_ID_RE.test(x))) return { error: 'queue: up to 20 campaign ids, comma separated' };
+        for (const id of ids) {
+          try { const c = await getJson(campaignUrls(env, { campaign: id }).campaignUrl, env); if (!c.runner) return { error: `campaign ${id} has no runner block` }; }
+          catch { return { error: `campaign ${id} is not on vol/ledger` }; }
+        }
+        out.queue = ids.join(',');
+      }
       for (const [k, v] of Object.entries(out)) await setSetting(env, k, v);
       await say(`settings ${JSON.stringify(out)}`);
       return { ok: true };
@@ -204,6 +213,7 @@ export async function command(env, who, body) {
       if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > HARD_MAX_PARTS_PER_RUN) return { error: `assignment_wus must be 1..${HARD_MAX_PARTS_PER_RUN}` };
       if (wu_size * assignment_wus > HARD_MAX_PARTS_PER_RUN) return { error: `wu_size * assignment_wus must be <= ${HARD_MAX_PARTS_PER_RUN} (vol-run limit)` };
       await setSetting(env, 'campaign', id);
+      await setSetting(env, 'queue', '');   // "start this search" means this one, not the queue
       await setSetting(env, 'paused', '');
       let existing = null;
       if (!forceRebuild) {

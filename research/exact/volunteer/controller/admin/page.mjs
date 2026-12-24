@@ -287,6 +287,7 @@ tbody tr:hover{background:var(--sub)}
           <div class="subhead" style="margin-top:0">Scheduler tuning</div>
           <div class="stack">
             <label>Active campaign<select id="campaign"></select></label>
+            <label title="Campaign ids, comma separated, shortest length first. When set, each pass serves the first one with open tasks and overrides the active campaign. Empty: off.">Campaign queue<input id="queue" type="text" placeholder="off"></label>
             <div class="fields">
               <label>Interval (min)<input id="interval_min" type="number" min="5" max="1440"></label>
               <label title="Dynamic auto-sizing target per run (default 300 min = 5h soft timeout; 0 = manual fixed WUs)">Target run (min)<input id="target_run_minutes" type="number" min="0" max="300" placeholder="300"></label>
@@ -645,6 +646,7 @@ async function refresh(fresh) {
       $('assignment_wus').value = st.assignment_wus || '';
       $('deadline_hours').value = st.deadline_hours || '';
       $('paused').value = st.paused || '';
+      $('queue').value = st.queue || '';
       loadCampaigns(st.campaign);
     }
     const sz = s.sizing;
@@ -1047,6 +1049,7 @@ $('save').onclick = () => cmd({ cmd: 'settings', settings: {
   interval_min: Number($('interval_min').value),
   target_run_minutes: $('target_run_minutes').value === '' ? '' : Number($('target_run_minutes').value),
   max_parts_per_run: $('max_parts_per_run').value === '' ? '' : Number($('max_parts_per_run').value),
+  queue: $('queue').value.trim(),
   assignment_wus: $('assignment_wus').value === '' ? '' : Number($('assignment_wus').value),
   deadline_hours: $('deadline_hours').value === '' ? '' : Number($('deadline_hours').value),
   paused: $('paused').value === '1',

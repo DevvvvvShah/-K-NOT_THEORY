@@ -186,6 +186,26 @@ export async function prune(env) {
   return { skipped: false };
 }
 
+/** The first campaign of the queue (settings.queue) that still has tasks nobody holds, or null. */
+export async function nextInQueue(env, set) {
+  for (const id of String(set.queue || '').split(',').filter(Boolean)) {
+    let st;
+    try { st = await getJson(campaignUrls(env, { campaign: id }).statusUrl, env); }
+    catch (e) { await log(env, 'error', `scheduler: queued campaign ${id}: ${e.message}`); continue; }
+    if (st.mode !== 'range') {
+      if ((st.need0 || []).length) return id;
+      continue;
+    }
+    const held = [];
+    for (const row of await rows(env, `SELECT wus FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, id)) {
+      try { held.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
+    }
+    try { held.push(...parseRanges(JSON.parse(set[`accepted_ranges:${id}`] || '[]'))); } catch { /* ignore */ }
+    if (subtractRanges(st.remaining || [], held).length) return id;
+  }
+  return null;
+}
+
 export async function schedule(env, opts = {}) {
   const set = await getSettings(env);
   const t = now(env);
@@ -196,6 +216,17 @@ export async function schedule(env, opts = {}) {
     if (Number.isFinite(last) && t - last < every * 60 * 1000 - 30 * 1000) return { assigned: 0, skipped: 'interval' };
   }
   try { await setSetting(env, 'last_pass', `${iso(t)} ${opts.cron ? 'cron' : 'manual'}`); } catch { /* old database */ }
+  // With a queue, each pass serves the first campaign that has open tasks, so no fork waits for the last
+  // runs of a shorter length, and tasks of a failed run are picked up again.  With nothing open anywhere the
+  // pass goes on with the current campaign, which still expires and collects the live runs.
+  if (!opts.campaign && !opts.dry && set.queue) {
+    const next = await nextInQueue(env, set);
+    if (next && next !== set.campaign) {
+      await setSetting(env, 'campaign', next);
+      await log(env, 'campaign', `queue: now serving ${next}`);
+      set.campaign = next;
+    }
+  }
   const { campaignUrl, statusUrl } = campaignUrls(env, opts.campaign ? { campaign: opts.campaign } : set);
   let c, st;
   try { [c, st] = await Promise.all([getJson(campaignUrl, env), getJson(statusUrl, env)]); }

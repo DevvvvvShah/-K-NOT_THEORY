@@ -146,6 +146,10 @@ def _validate_runner(r: object, repo: str = "") -> None:
             _need(isinstance(b["url"], str) and b["url"].startswith(prefix)
                   and RELEASE_TAIL_RE.match(b["url"][len(prefix):]) is not None,
                   f"runner.{key}.url must be a release asset of {repo}: {prefix}<tag>/<file>")
+    if "split" in r:
+        v = r["split"]
+        _need(isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 21, "runner.split must be in 1..21")
+        _need(bool(r.get("preset")), "runner.split needs runner.preset")
     if "perm" in r:
         _need(r["perm"] in ("identity", "affine-phi-v1"),
               "runner.perm must be 'identity' or 'affine-phi-v1'")

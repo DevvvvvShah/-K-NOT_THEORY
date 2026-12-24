@@ -76,7 +76,8 @@ test('budgetForkSlices handles cold-start, heterogeneity, hw projection, and end
     'N48', 300000, { done: 0, total_nodes: 0 },
     { allForks: [{ repo: 'newbie', max_jobs: 20 }, { repo: 'busy1', max_jobs: 20 }, { repo: 'busy2', max_jobs: 20 }] },
   );
-  assert.ok(loneCold.get('newbie') <= 10000, `expected <= 10000, got ${loneCold.get('newbie')}`);
+  // its share among all active forks, with no 10k cap on the run: claims hand it out, and the first ones are capped
+  assert.equal(loneCold.get('newbie'), 100000);
 
   const loneWithFleetPrior = budgetForkSlices(
     [{ repo: 'newbie', max_jobs: 20 }],

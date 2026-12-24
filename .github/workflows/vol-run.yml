@@ -50,6 +50,7 @@ jobs:
       total_tasks: ${{ steps.camp.outputs.total_tasks }}
       perm: ${{ steps.camp.outputs.perm }}
       preset: ${{ steps.camp.outputs.preset }}
+      split: ${{ steps.camp.outputs.split }}
       claim_mode: ${{ steps.built_notify.outputs.claim_mode }}
     steps:
       # Inputs are text from the caller. They are checked here and reach the shell only through env.
@@ -192,6 +193,9 @@ jobs:
           preset = str(r.get("preset") or "")
           assert preset in ("", "rcMain", "rcPlane", "rcFull", "rcFast"), "bad runner.preset"
           print("preset=" + preset)
+          split = r.get("split")
+          assert split is None or (type(split) is int and 1 <= split <= 21 and preset), "bad runner.split"
+          print("split=" + ("" if split is None else str(split)))
           print("N=%d" % N)
           print("P=%d" % P)
           print("M=%d" % M)
@@ -325,6 +329,7 @@ jobs:
           TOTAL_TASKS: ${{ needs.build.outputs.total_tasks }}
           PERM: ${{ needs.build.outputs.perm }}
           PRESET: ${{ needs.build.outputs.preset }}
+          SPLIT: ${{ needs.build.outputs.split }}
           CLAIM_MODE: ${{ needs.build.outputs.claim_mode }}
           SKIP_STARTED: ${{ needs.build.outputs.skip_started }}
           PARTS: ${{ join(matrix.bin, ' ') }}
@@ -493,6 +498,7 @@ jobs:
                 rm -rf "$d"; mkdir -p "$d"
                 if [ -n "${PRESET:-}" ]; then
                   uargs=("$N" --preset "$PRESET" -threads "$cores" -perm "$perm_mode" -range "$cur_lo" "$hi_t" -max-secs "$chunk_lim")
+                  if [ -n "${SPLIT:-}" ]; then uargs+=(-split "$SPLIT"); fi   # after --preset, which sets its own
                 else
                   uargs=("$N" -mstonly -noreduce -notour -tau 0 -threads "$cores" -perm "$perm_mode" -aot -aotm -alt 4 -adapt 1 -split "$split" -walk 8 "$hi" -gwv 1 -walkc 2 -w3ent 2 -w3nb 4 -w3inc 2 -gwlim 100000 -range "$cur_lo" "$hi_t" -max-secs "$chunk_lim")
                   if [ "$P" = 1 ]; then uargs+=(-prime); fi

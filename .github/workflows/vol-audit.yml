@@ -119,6 +119,9 @@ jobs:
                       perm = r.get("perm") or "identity"
                       t0 = time.monotonic()
                       cmd = [ubin, str(N), "--preset", preset, "-threads", "4", "-perm", perm, "-range", str(lo), str(hi)]
+                      split = (c.get("runner") or {}).get("split")
+                      if split is not None:
+                          cmd += ["-split", str(int(split))]
                       proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
                       if proc.returncode != 0:
                           print(f"range audit ERROR {cid} [{lo},{hi}): u2rs exit={proc.returncode}\n{proc.stderr}", file=sys.stderr)

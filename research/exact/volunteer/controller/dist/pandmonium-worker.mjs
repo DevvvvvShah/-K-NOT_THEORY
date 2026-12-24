@@ -974,6 +974,8 @@ const ALPHA_RATE = 0.35;
 const ALPHA_VAR = 0.25;
 const ALPHA_EFF = 0.30;
 const SAFETY_Z = 1.0;
+// What a run without history may take beyond its fair share of all forks. The run is not capped at this: it gets at
+// least its fair share, hands it out by claims (callbacks.mjs caps the first ones), and returns what it has not done.
 const DEFAULT_BOOTSTRAP_CAP = 10000;
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -1069,15 +1071,18 @@ function budgetForkSlices(idleForks, camp, remLen, statusTotals, opts = {}) {
     return { repo: f.repo, maxJobs, cap5h, steady };
   });
 
-  // Fallback on very first sprint of brand-new campaign: proportional to idle max_jobs, capped so a lone idle fork cannot hijack a huge pool
+  // Fallback on very first sprint of brand-new campaign: proportional to max_jobs. A lone idle fork gets its share among
+  // all active forks, and no more than bootstrapCap beyond that
   if (caps.every(c => c.cap5h == null)) {
     const sumJobs = caps.reduce((s, c) => s + c.maxJobs, 0);
+    const allJobs = Math.max(sumJobs, allForks.reduce((s, f) => s + clamp(f.max_jobs ?? 20, 1, 20), 0));
     let left = remLen;
     const out = new Map();
     for (const c of caps) {
       if (left <= 0) { out.set(c.repo, 0); continue; }
       const share = Math.ceil((remLen * c.maxJobs) / Math.max(1, sumJobs));
-      const want = Math.min(bootstrapCap, Math.max(c.maxJobs, share));
+      const fair = Math.ceil((remLen * c.maxJobs) / Math.max(1, allJobs));
+      const want = Math.max(c.maxJobs, fair, Math.min(bootstrapCap, share));
       const alloc = Math.min(left, Math.max(1, want));
       out.set(c.repo, alloc);
       left -= alloc;
@@ -1099,7 +1104,7 @@ function budgetForkSlices(idleForks, camp, remLen, statusTotals, opts = {}) {
         ? left
         : Math.ceil(remLen * ((c.cap5h ?? 0) / Math.max(1, totalCap5h)));
     } else {
-      want = c.steady ?? Math.min(bootstrapCap, Math.ceil(remLen / Math.max(allForks.length, caps.length)));
+      want = c.steady ?? Math.ceil(remLen / Math.max(allForks.length, caps.length));
     }
     const alloc = Math.min(left, Math.max(1, want));
     budgets.set(c.repo, alloc);
@@ -1334,6 +1339,26 @@ async function prune(env) {
   return { skipped: false };
 }
 
+/** The first campaign of the queue (settings.queue) that still has tasks nobody holds, or null. */
+async function nextInQueue(env, set) {
+  for (const id of String(set.queue || '').split(',').filter(Boolean)) {
+    let st;
+    try { st = await getJson(campaignUrls(env, { campaign: id }).statusUrl, env); }
+    catch (e) { await log(env, 'error', `scheduler: queued campaign ${id}: ${e.message}`); continue; }
+    if (st.mode !== 'range') {
+      if ((st.need0 || []).length) return id;
+      continue;
+    }
+    const held = [];
+    for (const row of await rows(env, `SELECT wus FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, id)) {
+      try { held.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
+    }
+    try { held.push(...parseRanges(JSON.parse(set[`accepted_ranges:${id}`] || '[]'))); } catch { /* ignore */ }
+    if (subtractRanges(st.remaining || [], held).length) return id;
+  }
+  return null;
+}
+
 async function schedule(env, opts = {}) {
   const set = await getSettings(env);
   const t = now(env);
@@ -1344,6 +1369,17 @@ async function schedule(env, opts = {}) {
     if (Number.isFinite(last) && t - last < every * 60 * 1000 - 30 * 1000) return { assigned: 0, skipped: 'interval' };
   }
   try { await setSetting(env, 'last_pass', `${iso(t)} ${opts.cron ? 'cron' : 'manual'}`); } catch { /* old database */ }
+  // With a queue, each pass serves the first campaign that has open tasks, so no fork waits for the last
+  // runs of a shorter length, and tasks of a failed run are picked up again.  With nothing open anywhere the
+  // pass goes on with the current campaign, which still expires and collects the live runs.
+  if (!opts.campaign && !opts.dry && set.queue) {
+    const next = await nextInQueue(env, set);
+    if (next && next !== set.campaign) {
+      await setSetting(env, 'campaign', next);
+      await log(env, 'campaign', `queue: now serving ${next}`);
+      set.campaign = next;
+    }
+  }
   const { campaignUrl, statusUrl } = campaignUrls(env, opts.campaign ? { campaign: opts.campaign } : set);
   let c, st;
   try { [c, st] = await Promise.all([getJson(campaignUrl, env), getJson(statusUrl, env)]); }
@@ -1657,7 +1693,7 @@ async function schedule(env, opts = {}) {
     if (leaseKey && leaseVal) await releaseLease(env, leaseKey, leaseVal);
   }
 }
-return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, PENDING_SETTLE_MS: PENDING_SETTLE_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, schedule: schedule };
+return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, PENDING_SETTLE_MS: PENDING_SETTLE_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, nextInQueue: nextInQueue, schedule: schedule };
 })();
 // --- handlers/webhooks.mjs ---
 const __m_handlers_webhooks = (() => {
@@ -1872,6 +1908,7 @@ const schedule = __m_handlers_scheduler.schedule;
 
 const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
 const CLAIM_CAS_RETRIES = 16;
+const FIRST_CLAIM_TASKS = 10000;
 
 const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
 const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(x)) : 0);
@@ -1911,7 +1948,9 @@ async function claim(request, env) {
   const doneNodes = int0(b.done_nodes);
   const doneSecs = int0(b.done_secs);
   const want = int0(b.want);
-  const defaultChunk = Math.max(1, Math.ceil(total / 160));
+  // A VM's first claim has no `want` yet (no speed measured): the 20 VMs of a run get at most FIRST_CLAIM_TASKS
+  // between them, and later claims are sized from the measured speed.
+  const defaultChunk = Math.max(1, Math.min(Math.ceil(total / 160), FIRST_CLAIM_TASKS / 20));
   const maxClaim = Math.max(1, Math.ceil(total / 10));
   const reqTasks = want > 0 ? Math.max(1, Math.min(want, maxClaim)) : defaultChunk;
 
@@ -2879,6 +2918,15 @@ async function command(env, who, body) {
         }
         out.campaign = s.campaign;
       }
+      if ('queue' in s) {
+        const ids = String(s.queue).split(',').map(x => x.trim()).filter(Boolean);
+        if (ids.length > 20 || !ids.every(x => CAMPAIGN_ID_RE.test(x))) return { error: 'queue: up to 20 campaign ids, comma separated' };
+        for (const id of ids) {
+          try { const c = await getJson(campaignUrls(env, { campaign: id }).campaignUrl, env); if (!c.runner) return { error: `campaign ${id} has no runner block` }; }
+          catch { return { error: `campaign ${id} is not on vol/ledger` }; }
+        }
+        out.queue = ids.join(',');
+      }
       for (const [k, v] of Object.entries(out)) await setSetting(env, k, v);
       await say(`settings ${JSON.stringify(out)}`);
       return { ok: true };
@@ -3016,6 +3064,7 @@ async function command(env, who, body) {
       if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > HARD_MAX_PARTS_PER_RUN) return { error: `assignment_wus must be 1..${HARD_MAX_PARTS_PER_RUN}` };
       if (wu_size * assignment_wus > HARD_MAX_PARTS_PER_RUN) return { error: `wu_size * assignment_wus must be <= ${HARD_MAX_PARTS_PER_RUN} (vol-run limit)` };
       await setSetting(env, 'campaign', id);
+      await setSetting(env, 'queue', '');   // "start this search" means this one, not the queue
       await setSetting(env, 'paused', '');
       let existing = null;
       if (!forceRebuild) {
@@ -3373,6 +3422,7 @@ tbody tr:hover{background:var(--sub)}
           <div class="subhead" style="margin-top:0">Scheduler tuning</div>
           <div class="stack">
             <label>Active campaign<select id="campaign"></select></label>
+            <label title="Campaign ids, comma separated, shortest length first. When set, each pass serves the first one with open tasks and overrides the active campaign. Empty: off.">Campaign queue<input id="queue" type="text" placeholder="off"></label>
             <div class="fields">
               <label>Interval (min)<input id="interval_min" type="number" min="5" max="1440"></label>
               <label title="Dynamic auto-sizing target per run (default 300 min = 5h soft timeout; 0 = manual fixed WUs)">Target run (min)<input id="target_run_minutes" type="number" min="0" max="300" placeholder="300"></label>
@@ -3731,6 +3781,7 @@ async function refresh(fresh) {
       $('assignment_wus').value = st.assignment_wus || '';
       $('deadline_hours').value = st.deadline_hours || '';
       $('paused').value = st.paused || '';
+      $('queue').value = st.queue || '';
       loadCampaigns(st.campaign);
     }
     const sz = s.sizing;
@@ -4133,6 +4184,7 @@ $('save').onclick = () => cmd({ cmd: 'settings', settings: {
   interval_min: Number($('interval_min').value),
   target_run_minutes: $('target_run_minutes').value === '' ? '' : Number($('target_run_minutes').value),
   max_parts_per_run: $('max_parts_per_run').value === '' ? '' : Number($('max_parts_per_run').value),
+  queue: $('queue').value.trim(),
   assignment_wus: $('assignment_wus').value === '' ? '' : Number($('assignment_wus').value),
   deadline_hours: $('deadline_hours').value === '' ? '' : Number($('deadline_hours').value),
   paused: $('paused').value === '1',

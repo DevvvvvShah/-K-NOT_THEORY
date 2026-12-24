@@ -274,6 +274,30 @@ test('two cron runs at the same time give disjoint work units', async () => {
   assert.equal(all('SELECT * FROM live_wus').length, wus.length);
 });
 
+test('queue: each pass serves the first campaign with open tasks', async () => {
+  const at = id => ({ c: env.CAMPAIGN_URL.replace('/x/campaigns/C/', `/x/campaigns/${id}/`), s: env.STATUS_URL.replace('/x/ledger/C/', `/x/ledger/${id}/`) });
+  env.CAMPAIGN_URL = 'https://raw.example/x/campaigns/C/campaign.json';
+  env.STATUS_URL = 'https://raw.example/x/ledger/C/status.json';
+  const left = { A: [], B: [[0, 100]], D: [[0, 100]] };
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    for (const id of Object.keys(left)) {
+      if (String(url) === at(id).c) return new Response(JSON.stringify({ ...CAMPAIGN, id, mode: 'range', total_tasks: 100 }));
+      if (String(url) === at(id).s) return new Response(JSON.stringify({ campaign: id, mode: 'range', total_tasks: 100, remaining: left[id], need0: [] }));
+    }
+    return inner(url, init);
+  };
+  env.DB.raw.prepare(`INSERT INTO settings (k, v) VALUES ('queue', 'A,B,D'), ('campaign', 'A')`).run();
+  await addFork(1, 'u1/-K-NOT_THEORY');
+  await schedule(env);
+  assert.deepEqual(all('SELECT campaign FROM assignments'), [{ campaign: 'B' }]);   // A is finished
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'campaign'`)[0].v, 'B');
+  // every task of B is now held by the first fork, so a second fork gets the next length
+  await addFork(2, 'u2/-K-NOT_THEORY');
+  await schedule(env);
+  assert.deepEqual(all('SELECT campaign FROM assignments ORDER BY campaign'), [{ campaign: 'B' }, { campaign: 'D' }]);
+});
+
 // A fake D1 whose reads give way to other tasks, so that two passes read the same state before either writes.
 function interleave() {
   const slow = () => new Promise(r => setImmediate(r));
@@ -2159,6 +2183,22 @@ test('POST /claim: built advertises claim_v1; dynamic claims partition multi-int
   assert.equal((await claimReq(tok, { assignment: a.id, want: 10 })).status, 409);
   env.DB.raw.exec(`UPDATE assignments SET state = 'running' WHERE id = '${a.id}'`);
   assert.equal((await claimReq(await oidc({ repository: 'bob/-K-NOT_THEORY', workflow_ref: 'bob/-K-NOT_THEORY/.github/workflows/vol-run.yml@refs/heads/main' }), { assignment: a.id, want: 10 })).status, 403);
+});
+
+test('POST /claim: the first claims of a run are 10k between its 20 VMs, the run itself is not capped', async () => {
+  gh.campaign.mode = 'range';
+  gh.campaign.total_tasks = 300000;
+  gh.status.remaining = [[0, 300000]];
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  const a = all('SELECT * FROM assignments')[0];
+  const size = JSON.parse(a.wus).reduce((n, t) => n + Number(t.split(':')[1]) - Number(t.split(':')[0]), 0);
+  assert.equal(size, 300000);
+  const r = await worker.fetch(new Request('https://c.example/claim', {
+    method: 'POST', headers: { Authorization: `Bearer ${await oidc()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assignment: a.id, want: 0 }),
+  }), env);
+  assert.equal((await r.json()).tasks, 500);
 });
 
 test('POST /claim rejects non-range (WU) assignment with 400', async () => {
