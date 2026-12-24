@@ -41,6 +41,8 @@ Workers limits pages: 50 external subrequests, 1,000 D1 queries (a `batch()` cou
 (`controller/infra/net.mjs`).  What does not fit is done by the next invocation, for example the webhook of the run just
 started, so there is no new setting or cron trigger.  With 12 forks the worst pass in the tests made at most 46 requests
 (the build before: 167).  CPU time is not measured: after deploying, check the Worker's logs for "exceeded CPU".
+**Watch the daily D1 writes** (dashboard, D1, Metrics): 12 forks through the whole queue were simulated at 89,000 changed
+rows in 9 hours, index rows not counted.  Beyond 100,000 D1 refuses everything until 00:00 UTC.
 
 ## What the additions are
 | Part | What changes |
