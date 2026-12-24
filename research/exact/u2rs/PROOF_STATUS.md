@@ -38,7 +38,27 @@ The tau rule is wired into the top theorem: the node invariant carries `Tau.RayO
 `Tau.tau_leaf_cut_spec`.  The range driver's permutation and claiming protocol are proved (Proofs/Driver.lean,
 Protocol.lean).
 
-## Not covered by any theorem, by design or not yet started
+## The final statement, and what stays trusted
+`U2rsBridge.lower_bound_of_campaigns (t : Target) (w0)`: if `w0` is a polygon (`IsPolygon w0`), its knot type is prime
+for planes (`PlanePrime (wpoly w0)`), the reference passes the quandle check (`RefOK t w0`), `t.qs` is not empty,
+`t.L <= 54`, and every even `n` from 8 to below `t.L` has a finished range campaign (`FinishedRange n t`, with a
+non-empty task list), then every polygon word of that knot type has length at least `t.L`.  Only the campaigns,
+`PlanePrime` and the reference check are assumptions about the world.  `PlanePrime` is not proved for any knot.
+
+Trusted, not proved:
+- **No overflow.** The theorems speak of runs that return; a release build wraps silently, so this applies to a binary
+  only with `overflow-checks = true`.
+- **Charon and Aeneas**: that `Types.lean` and `Funs.lean` mean what the Rust source means.
+- **The external models** in `lean/U2rs/FunsExternal.lean`: hand-written definitions of `abs`, `count_ones`,
+  `trailing_zeros`, the bounds-check panic and `Vec::clear`.  (`FunsExternal_Template.lean` declares them as `axiom`;
+  it is generated, and nothing imports it.)
+- **The driver's threads and task packing** (`driver.rs`, `main.rs`): the range permutation and claiming protocol are
+  proved, the threading and the command line are not.
+- **The binary matches the source** (`a5a24329`).
+- **The run ledger**: that each call recorded as finished did run, with those options and that output
+  (`RangeCall.tasks`, `RangeCall.ran`).
+- The Lean kernel, and that the definitions in `lean44` (polygon word, knot type) say what is meant.
+
 - Termination of the Rust run.
 - The deployed binaries: the theorems are about the translation of this branch's source, which is that of
   a5a24329 (`src/`; the Rust and L42 cell boxes are equal). That a binary was compiled from it is not proved.
