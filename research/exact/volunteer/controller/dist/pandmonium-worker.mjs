@@ -2481,9 +2481,20 @@ async function status(env) {
   } catch { /* the page shows progress from its own copy of status.json */ }
   const info = await campaignInfo(env, set);
   const live = out.filter(a => LIVE.includes(a.state));
+  const liveCamps = new Set(live.map(a => a.campaign).filter(Boolean));
+  const queueIds = String(set.queue || '').split(',').map(x => x.trim()).filter(Boolean);
+  const activeIdx = queueIds.indexOf(campaign);
+  const queue = queueIds.map((id, idx) => {
+    let state = 'queued';
+    if (id === campaign) state = 'active';
+    else if (liveCamps.has(id)) state = 'running';
+    else if ((activeIdx > -1 && idx < activeIdx) || set[`done_alerted:${id}`]) state = 'done';
+    return { id, state };
+  });
   const count = st => out.reduce((n, a) => n + Object.values(a.parts).filter(p => p.state === st).length, 0);
   return {
     campaign,
+    queue,
     info,
     forks: forks.map(f => ({ owner: f.owner, repo: f.repo, state: f.state, need: needOf(f) })),
     assignments: out,
