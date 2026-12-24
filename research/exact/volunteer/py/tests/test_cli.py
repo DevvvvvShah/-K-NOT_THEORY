@@ -44,7 +44,7 @@ class TestCli(TempDirCase):
         self.assertEqual(code, 0, err)
         res = json.loads(stdout)
         # the targets of length 54 give N = 52 something to search
-        want = ["N36-rc", "N38-rc", "N40-rc", "N42-rc", "N44-rc", "N46-rc", "N48-rc", "N50-prime", "N52-rc"]
+        want = ["N36-rc", "N38-rc", "N40-rc", "N42-rc", "N44-rc", "N46-rc", "N48-rc", "N50-rc", "N52-rc"]
         self.assertEqual(res["queue"], ",".join(want))
         made = [camp.load(out / cid / "campaign.json") for cid in want]
         self.assertEqual({c.runner["u2rs"]["sha256"] for c in made}, {made[0].runner["u2rs"]["sha256"]})
