@@ -1,6 +1,7 @@
 # Raising the length limit
 
-The theorems cover search lengths `N <= 52` (target lengths `L <= 54`).  `N` is even.
+The theorems cover search lengths `N <= 54` (target lengths `L <= 56`).  Raised from 52 by setting `maxN`, capping
+`rcFast`'s `walk_hi` at 32 in `main.rs`, and two proof fixes; the rows below were written at 52.  `N` is even.
 
 ## The one place
 `research/exact/lean44/L42/Limits.lean`, `def maxN : Nat := 52`.  Proofs write `maxN%`, `maxL%` (`maxN + 2`),
