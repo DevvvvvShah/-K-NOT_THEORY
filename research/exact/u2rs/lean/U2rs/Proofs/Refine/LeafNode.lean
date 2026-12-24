@@ -357,70 +357,71 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
   rw [hb1t, if_pos rfl] at hok
   all_goals
     rw [hlib] at hok
-    simp only [bind_ok, ite_true, htau] at hok
-    by_cases htl : s.c.tauleaf = true
+    -- the two copies of the output code (with and without `-tauleaf`) are the same
+    have e4 : @u2rs.search.Search.leaf_loop4 = @u2rs.search.Search.leaf_loop7 := rfl
+    have e5 : @u2rs.search.Search.leaf_loop5 = @u2rs.search.Search.leaf_loop8 := rfl
+    have e6 : @u2rs.search.Search.leaf_loop6 = @u2rs.search.Search.leaf_loop9 := rfl
+    have e13 : @u2rs.search.Search.leaf_loop13 = @u2rs.search.Search.leaf_loop16 := rfl
+    have e14 : @u2rs.search.Search.leaf_loop14 = @u2rs.search.Search.leaf_loop17 := rfl
+    have e15 : @u2rs.search.Search.leaf_loop15 = @u2rs.search.Search.leaf_loop18 := rfl
+    simp only [bind_ok, ite_true, htau, htcut, Bool.false_eq_true, ite_false, ← e4, ← e5, ← e6, ← e13, ← e14, ← e15,
+      ite_self] at hok
+    obtain ⟨i4, -, hok⟩ := ok_bind_inv hok
+    by_cases hr : s.c.reduce = true
     swap
-    rw [if_neg htl] at hok
+    rw [if_neg hr] at hok
     swap
-    rw [if_pos htl, htcut] at hok
-    simp only [bind_ok, Bool.false_eq_true, ite_false] at hok
-    all_goals
-      obtain ⟨i4, -, hok⟩ := ok_bind_inv hok
-      by_cases hr : s.c.reduce = true
-      swap
-      rw [if_neg hr] at hok
-      swap
-      rw [if_pos hr] at hok
-      obtain ⟨i5, h5, hok⟩ := ok_bind_inv hok
-      obtain ⟨sh, hsh, hok⟩ := ok_bind_inv hok
-      obtain ⟨v1, hv1, hok⟩ := ok_bind_inv hok
-      obtain ⟨sl, hsl, hok⟩ := ok_bind_inv hok
-      obtain ⟨n6, hn6, hok⟩ := ok_bind_inv hok
-      obtain ⟨⟨rr, red'⟩, hred, hok⟩ := ok_bind_inv hok
-      have hne : rr ≠ 1#i32 := by
-        obtain ⟨hpoly, hirr⟩ := h.word.reduce hr
-        have n6v : n6.val = w.length := by rw [hcast_nat hn6 (by omega)]; omega
-        have h6 := hcf.n.1
-        have shv : sh.val = 118784 := by
-          have a5 : i5.val = 29 := by
-            have hs : (32#i32 - 3#i32 : Result Std.I32) ⦃ r => r.val = 29 ⦄ := by step*
-            exact ok_post (P := fun r => r.val = 29) hs h5
-          have hs : i5 * 4096#i32 ⦃ r => r.val = 118784 ⦄ := by
-            step*
-          exact ok_post (P := fun r => r.val = 118784) hs hsh
-        have slv : sl.val = v1.val := by
-          have e := Aeneas.Std.Result.ok_injective hsl
-          rw [← e]; simp
-        refine U2rs.Red.reducible_representative w hpoly hirr n6 (by omega) (by omega) (by omega) sl
-          (fun j hj => ?_) s.red s.c.bfs_limit hred
-        have hj48 : j < w.length := by omega
-        rw [slv, shift_loop hcn hN hv1 j hj48, shv]
-        have e := hA.pos j (by omega)
-        change (a6.val[j]!).val = _ at e
-        rw [e]
-        unfold Pv
-        rw [U2rs.Face.pk_int (vtx_inB hS (show w.length ≤ 52 by omega) (show j ≤ w.length by omega))]
-        simp only [U2rs.Red.enc, V3.add_x, V3.add_y, V3.add_z]
-        omega
-      replace hok : (if rr = 1#i32 then _ else _) = ok s' := hok
-      rw [if_neg hne] at hok
-      obtain ⟨_, -, hok⟩ := ok_bind_inv hok
-      obtain ⟨_, -, hok⟩ := ok_bind_inv hok
-      obtain ⟨_, -, hok⟩ := ok_bind_inv hok
-      obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
-      obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
-      rw [← Aeneas.Std.Result.ok_injective hok]
-      refine ⟨w1, ?_, out_loop rfl hcn hN hS.1.2.1 f2 hw1⟩
-      show w1 ∈ v.val
-      rw [push_ok_val hv]; simp
-      obtain ⟨_, -, hok⟩ := ok_bind_inv hok
-      obtain ⟨_, -, hok⟩ := ok_bind_inv hok
-      obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
-      obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
-      rw [← Aeneas.Std.Result.ok_injective hok]
-      refine ⟨w1, ?_, out_loop rfl hcn hN hS.1.2.1 f2 hw1⟩
-      show w1 ∈ v.val
-      rw [push_ok_val hv]; simp
+    rw [if_pos hr] at hok
+    obtain ⟨i5, h5, hok⟩ := ok_bind_inv hok
+    obtain ⟨sh, hsh, hok⟩ := ok_bind_inv hok
+    obtain ⟨v1, hv1, hok⟩ := ok_bind_inv hok
+    obtain ⟨sl, hsl, hok⟩ := ok_bind_inv hok
+    obtain ⟨n6, hn6, hok⟩ := ok_bind_inv hok
+    obtain ⟨⟨rr, red'⟩, hred, hok⟩ := ok_bind_inv hok
+    have hne : rr ≠ 1#i32 := by
+      obtain ⟨hpoly, hirr⟩ := h.word.reduce hr
+      have n6v : n6.val = w.length := by rw [hcast_nat hn6 (by omega)]; omega
+      have h6 := hcf.n.1
+      have shv : sh.val = 118784 := by
+        have a5 : i5.val = 29 := by
+          have hs : (32#i32 - 3#i32 : Result Std.I32) ⦃ r => r.val = 29 ⦄ := by step*
+          exact ok_post (P := fun r => r.val = 29) hs h5
+        have hs : i5 * 4096#i32 ⦃ r => r.val = 118784 ⦄ := by
+          step*
+        exact ok_post (P := fun r => r.val = 118784) hs hsh
+      have slv : sl.val = v1.val := by
+        have e := Aeneas.Std.Result.ok_injective hsl
+        rw [← e]; simp
+      refine U2rs.Red.reducible_representative w hpoly hirr n6 (by omega) (by omega) (by omega) sl
+        (fun j hj => ?_) s.red s.c.bfs_limit hred
+      have hj48 : j < w.length := by omega
+      rw [slv, shift_loop hcn hN hv1 j hj48, shv]
+      have e := hA.pos j (by omega)
+      change (a6.val[j]!).val = _ at e
+      rw [e]
+      unfold Pv
+      rw [U2rs.Face.pk_int (vtx_inB hS (show w.length ≤ 52 by omega) (show j ≤ w.length by omega))]
+      simp only [U2rs.Red.enc, V3.add_x, V3.add_y, V3.add_z]
+      omega
+    replace hok : (if rr = 1#i32 then _ else _) = ok s' := hok
+    rw [if_neg hne] at hok
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
+    obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
+    rw [← Aeneas.Std.Result.ok_injective hok]
+    refine ⟨w1, ?_, out_loop rfl hcn hN hS.1.2.1 f2 hw1⟩
+    show w1 ∈ v.val
+    rw [push_ok_val hv]; simp
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨_, -, hok⟩ := ok_bind_inv hok
+    obtain ⟨w1, hw1, hok⟩ := ok_bind_inv hok
+    obtain ⟨v, hv, hok⟩ := ok_bind_inv hok
+    rw [← Aeneas.Std.Result.ok_injective hok]
+    refine ⟨w1, ?_, out_loop rfl hcn hN hS.1.2.1 f2 hw1⟩
+    show w1 ∈ v.val
+    rw [push_ok_val hv]; simp
 
 theorem leaf_c {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok s') (hc : Opts s.c) : s'.c = s.c :=
   (U2rs.Plane.leaf_keeps_any s c h).1.c

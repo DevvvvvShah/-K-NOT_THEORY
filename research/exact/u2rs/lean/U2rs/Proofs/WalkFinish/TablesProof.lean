@@ -4,7 +4,7 @@ import U2rs.Proofs.WalkDfs.WcProof
 
 /-! # `TableHyps`: the bounds and the relaxed system along the gap of a surviving word
 
-With it `campaign_misses_nothing_final` has no assumption about the walk search. -/
+With it `campaign_misses_nothing_opts` has no assumption about the walk search. -/
 
 set_option maxRecDepth 20000
 

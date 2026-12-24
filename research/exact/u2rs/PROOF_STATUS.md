@@ -10,10 +10,12 @@ This file is the single source of truth. Update it in place; do not append new "
 | `U2rsBridge.lower_bound_of_finished` | bridge/Bridge/Bound.lean | a finished campaign (`Finished c split t`) at every even n from 6 to below `t.L` gives the bound `t.L` |
 | `U2rsBridge.lower_bound_of_campaigns` | bridge/Bridge/Campaign.lean | the range-campaign form; conditional on `FinishedRange.kernel` (`KernelFinds`), not yet derived from `Opts` (plan/07_top.md) |
 
-`Opts` covers: -lib, -crank, -cycleaf, -reduce, -face, -aotc, -aotp, -prime (together with -stair and -plane4; with
--prime off, -plane4 is off too), 1 <= gwk <= 10 (no lower bound is asked), any -gwsel, walk_hi <= 32, -tour
-(-hk <= 8, -hkw), -pre1, -ax1d.  `Opts` still requires tau OFF, so it is not the rcFast preset.  With -prime the word
-hypothesis `WordHyps.prime` (`Plane.PrimeWord`) is asked; the bridge derives it from `AllRules`.
+`Opts` has every rule of `--preset rcFast` on or free: it requires `tau = 1`, `tauz`, `tauax`, `prime`, `stair` and
+`plane4`, and leaves free -lib, -crank, -cycleaf, -reduce, -face, -aotc, -aotp, 1 <= gwk <= 10 (no lower bound is
+asked), any -gwsel, walk_hi <= 32, -tour (-hk <= 8, -hkw), -pre1, -ax1d.  Runs with `tau = 0` or without -prime are
+no longer covered by the top theorem.  `Refine.opts_any_n` (Refine/Top.lean) shows that `Opts` is satisfiable with
+every flag of the preset on, with examples at N = 36, 48, 50 and 52 flags (the length in the last is 50).  With -prime
+the word hypothesis `WordHyps.prime` (`Plane.PrimeWord`) is asked; the bridge derives it from `AllRules`.
 
 Lengths and `walk_hi`: `Opts` asks 6 <= n <= 50 and `walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (the walk must
 not run before the first tail letter is placed).  With rcFast (`walk_hi = n/2 + 6`):
@@ -27,12 +29,13 @@ not run before the first tail letter is placed).  With rcFast (`walk_hi = n/2 + 
 ## What the live campaigns need (chai314/main, vol/ledger) and is still missing
 | Campaign | Flags | Missing |
 |---|---|---|
-| N48-prime (rcFull, commit 3a41c4b4) | prime, stair, plane4, tau 1, tauz, tauax, face/aotc/aotp with prime | tau (tau 1, tauz, tauax) |
-| N50-prime (rcFast, commit a5a24329) | the same, plus gwsel 2, gwk 8, walk_hi 31, N = 50 | tau (prime, stair, plane4, N = 50 and walk_hi 31 are covered) |
+| N48-prime (rcFull, commit 3a41c4b4) | prime, stair, plane4, tau 1, tauz, tauax, face/aotc/aotp | no option; the binary is an older kernel (below) |
+| N50-prime (rcFast, commit a5a24329) | the same, plus gwsel 2, gwk 8, walk_hi 31, N = 50 | no option (N = 50 and walk_hi 31 are covered) |
 
--prime, -stair and -plane4 are wired into the top theorem.  The per-function lemmas for tau exist (Proofs/Tau);
-wiring them in is what is left (plan/03_tau.md).  The range driver's permutation and claiming protocol are proved
-(Proofs/Driver.lean, Protocol.lean).
+The tau rule is wired into the top theorem: the node invariant carries `Tau.RayOk` (the ray obligation) and
+`Tau.TstAt` (`zr4` is set only when the tau state is decided), `update2` is `Refine/Upd2Tau.lean`, and the leaf uses
+`Tau.tau_leaf_cut_spec`.  The range driver's permutation and claiming protocol are proved (Proofs/Driver.lean,
+Protocol.lean).
 
 ## Not covered by any theorem, by design or not yet started
 - Termination of the Rust run.
