@@ -27,7 +27,7 @@ function matchCiWorkflow(path) {
 export async function fetchCiRuns(env) {
   try {
     const tok = await ownToken(env);
-    const r = await gh('GET', `/repos/${env.REPO}/actions/runs?per_page=15`, tok);
+    const r = await gh(env, 'GET', `/repos/${env.REPO}/actions/runs?per_page=15`, tok);
     if (r.status !== 200 || !Array.isArray(r.data?.workflow_runs)) return [];
     const matched = [];
     for (const run of r.data.workflow_runs) {
@@ -54,7 +54,7 @@ export async function fetchCiRuns(env) {
       if (item.status === 'completed' || inspected >= 3) continue;
       inspected++;
       try {
-        const jr = await gh('GET', `/repos/${env.REPO}/actions/runs/${item.id}/jobs?per_page=10`, tok);
+        const jr = await gh(env, 'GET', `/repos/${env.REPO}/actions/runs/${item.id}/jobs?per_page=10`, tok);
         if (jr.status === 200 && Array.isArray(jr.data?.jobs) && jr.data.jobs.length) {
           const job = jr.data.jobs.find(j => j.status === 'in_progress') || jr.data.jobs[0];
           item.job_name = job.name || null;
@@ -240,7 +240,7 @@ export async function state(env) {
       const iid = forkIdMap.get(String(a.repo).toLowerCase());
       if (!iid) continue;
       try {
-        const jr = await gh('GET', `/repos/${a.repo}/actions/runs/${a.run_id}/jobs?per_page=30`, await installationToken(env, iid));
+        const jr = await gh(env, 'GET', `/repos/${a.repo}/actions/runs/${a.run_id}/jobs?per_page=30`, await installationToken(env, iid));
         if (jr.status === 200 && Array.isArray(jr.data?.jobs)) {
           const jobs = { queued: 0, in_progress: 0, completed: 0 };
           for (const j of jr.data.jobs) {
@@ -275,7 +275,7 @@ export async function state(env) {
 
 export async function campaigns(env) {
   const tok = await ownToken(env);
-  const r = await gh('GET', `/repos/${env.REPO}/contents/research/exact/volunteer/campaigns?ref=vol/ledger`, tok);
+  const r = await gh(env, 'GET', `/repos/${env.REPO}/contents/research/exact/volunteer/campaigns?ref=vol/ledger`, tok);
   if (r.status !== 200 || !Array.isArray(r.data)) return { error: `GitHub answered ${r.status}` };
   const out = [];
   for (const d of r.data.filter(x => x.type === 'dir' && CAMPAIGN_ID_RE.test(x.name))) {

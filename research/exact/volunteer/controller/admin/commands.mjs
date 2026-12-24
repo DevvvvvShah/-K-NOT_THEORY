@@ -10,13 +10,14 @@ import {
 import {
   appJwt, checkFork, collectInputs, forkCurrent, getJson, gh, installationToken, ownToken, syncFork,
 } from '../infra/github.mjs';
+import { fetchesLeft } from '../infra/net.mjs';
 import { schedule } from '../handlers/scheduler.mjs';
 
 export const DRYRUN_CAMPAIGN = 'DRYRUN-N24';
 
 async function mainSha(env) {
   try {
-    const r = await gh('GET', `/repos/${env.REPO}/commits/main`, await ownToken(env));
+    const r = await gh(env, 'GET', `/repos/${env.REPO}/commits/main`, await ownToken(env));
     return r.status === 200 && /^[0-9a-f]{40}$/.test(r.data?.sha || '') ? r.data.sha : null;
   } catch { return null; }
 }
@@ -113,7 +114,7 @@ export async function command(env, who, body) {
       } else if (body.action === 'check') {
         const c = await checkFork(env, f.installation_id, f.repo);
         if (!c.ok) return { ok: false, detail: c.why };
-        const w = await gh('GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await installationToken(env, f.installation_id));
+        const w = await gh(env, 'GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await installationToken(env, f.installation_id));
         let minCommit = null;
         try { minCommit = (await getJson(campaignUrls(env, await getSettings(env)).campaignUrl, env)).runner?.min_commit; } catch { /* not checked */ }
         const full = await one(env, 'SELECT installation_id, repo, default_branch FROM forks WHERE installation_id = ?', f.installation_id);
@@ -148,14 +149,14 @@ export async function command(env, who, body) {
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (body.action === 'cancel') {
         if (!LIVE.includes(a.state)) return { error: `the assignment is ${a.state}` };
-        if (a.run_id && f) { try { await gh('POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id)); } catch { /* gone */ } }
+        if (a.run_id && f) { try { await gh(env, 'POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id)); } catch { /* gone */ } }
         await finish(env, a.id, 'failed', { reason: 'cancelled by the operator' });
         await say(`cancelled assignment ${a.id.slice(0, 8)} of ${a.repo}`);
         return { ok: true };
       }
       if (body.action === 'recollect') {
         if (!a.run_id) return { error: 'the assignment has no run yet' };
-        const r = await gh('POST', `/repos/${env.REPO}/actions/workflows/vol-collect.yml/dispatches`, await ownToken(env),
+        const r = await gh(env, 'POST', `/repos/${env.REPO}/actions/workflows/vol-collect.yml/dispatches`, await ownToken(env),
           { ref: 'main', inputs: collectInputs(a, a.run_id) });
         await say(`collect again: assignment ${a.id.slice(0, 8)} of ${a.repo}: status ${r.status}`);
         return r.status === 204 ? { ok: true } : { error: `GitHub answered ${r.status}` };
@@ -169,7 +170,7 @@ export async function command(env, who, body) {
     }
     case 'redeliver': {
       if (!/^\d{1,20}$/.test(String(body.id || ''))) return { error: 'bad delivery id' };
-      const r = await gh('POST', `/app/hook/deliveries/${body.id}/attempts`, await appJwt(env));
+      const r = await gh(env, 'POST', `/app/hook/deliveries/${body.id}/attempts`, await appJwt(env));
       await say(`redelivered webhook ${body.id}: status ${r.status}`);
       return r.status === 202 ? { ok: true, detail: 'GitHub is sending it again' } : { error: `GitHub answered ${r.status}` };
     }
@@ -190,7 +191,7 @@ export async function command(env, who, body) {
       }
       const text = JSON.stringify(spec);
       if (text.length > 3000) return { error: 'spec too long' };
-      const r = await gh('POST', `/repos/${env.REPO}/actions/workflows/vol-campaign.yml/dispatches`, await ownToken(env), { ref: 'main', inputs: { spec: text } });
+      const r = await gh(env, 'POST', `/repos/${env.REPO}/actions/workflows/vol-campaign.yml/dispatches`, await ownToken(env), { ref: 'main', inputs: { spec: text } });
       if (r.status === 204) {
         await setSetting(env, 'pending_ci', JSON.stringify({ workflow: 'vol-campaign', campaign: spec.id, at: iso(now(env)) }));
       }
@@ -219,7 +220,7 @@ export async function command(env, who, body) {
       if (!forceRebuild) {
         try {
           const tok = await ownToken(env);
-          const cr = await gh('GET', `/repos/${env.REPO}/contents/research/exact/volunteer/campaigns/${encodeURIComponent(id)}/campaign.json?ref=vol/ledger`, tok);
+          const cr = await gh(env, 'GET', `/repos/${env.REPO}/contents/research/exact/volunteer/campaigns/${encodeURIComponent(id)}/campaign.json?ref=vol/ledger`, tok);
           if (cr.status === 200 && cr.data?.content) {
             existing = JSON.parse(atob(String(cr.data.content).replace(/\s+/g, '')));
           }
@@ -240,7 +241,7 @@ export async function command(env, who, body) {
         };
       }
       const create_spec = JSON.stringify({ id, N, P, wu_size, assignment_wus, mode: body.mode === 'wu' ? 'wu' : 'range' });
-      const r = await gh('POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await ownToken(env),
+      const r = await gh(env, 'POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await ownToken(env),
         { ref: 'main', inputs: { source_commit: '', pin_campaigns: '', create_spec } });
       if (r.status === 204) {
         await setSetting(env, 'pending_ci', JSON.stringify({ workflow: 'vol-build', campaign: id, at: iso(now(env)) }));
@@ -255,17 +256,19 @@ export async function command(env, who, body) {
       const live = await rows(env, `SELECT id, repo, run_id, state FROM assignments WHERE state IN (${LIVE_SQL})`);
       let cancelled = 0;
       for (const a of live) {
+        if (a.run_id && fetchesLeft(env) < 2) break;      // the others stay live, so that a second press cancels them
         if (a.run_id) {
           try {
             const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
-            if (f) await gh('POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id));
+            if (f) await gh(env, 'POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id));
           } catch { /* dead/deleted fork must not block cancelling the rest */ }
         }
         await finish(env, a.id, 'failed', { reason: 'cancelled by operator (cancel all)' });
         cancelled++;
       }
-      await say(`cancel-all: paused scheduler and cancelled ${cancelled} active assignment(s)`);
-      return { ok: true, cancelled, detail: `Paused scheduler and cancelled ${cancelled} active assignment(s).` };
+      const rest = live.length - cancelled;
+      await say(`cancel-all: paused scheduler and cancelled ${cancelled} active assignment(s)${rest ? `, ${rest} left` : ''}`);
+      return { ok: true, cancelled, detail: `Paused scheduler and cancelled ${cancelled} active assignment(s).${rest ? ` ${rest} are left: press the button again.` : ''}` };
     }
     case 'dryrun': {
       if (!REPO_RE.test(body.repo || '')) return { error: 'bad repository' };

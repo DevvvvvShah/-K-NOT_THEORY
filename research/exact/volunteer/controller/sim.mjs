@@ -8,6 +8,7 @@
 // and its collection take the times in T; the check42 pass and the upload of artifacts take none.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 
 const SCHEMA = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
@@ -74,6 +75,20 @@ export function fakeD1(slow = null) {
   };
 }
 
+/** The Worker with its outgoing requests counted per invocation, waitUntil included: {worker, max: {path: most}}. */
+export function counted(worker) {
+  const als = new AsyncLocalStorage(), max = {};
+  const run = (name, f) => als.run({ name, n: 0 }, f);
+  return {
+    max,
+    count() { const s = als.getStore(); if (s) { s.n++; max[s.name] = Math.max(max[s.name] || 0, s.n); } },
+    worker: {
+      fetch: (req, env, ctx) => run(new URL(req.url).pathname, () => worker.fetch(req, env, ctx)),
+      scheduled: (e, env, ctx) => run('cron', () => worker.scheduled(e, env, ctx)),
+    },
+  };
+}
+
 const len = ivs => ivs.reduce((s, [a, b]) => s + b - a, 0);
 const toIv = tok => tok.split(':').map(Number);
 
@@ -82,7 +97,8 @@ const toIv = tok => tok.split(':').map(Number);
  * join in seconds).  model: 'lanes' (this vol-run.yml) or 'vm' (one 4-thread search per VM, the former one).
  * faults: {lost: chance that the answer of a claim is lost, die: chance per chunk that the VM dies}.
  */
-export async function simulate(worker, { campaigns, forks, model = 'lanes', seed = 1, faults = {}, concurrent = false, maxHours = 400 }) {
+export async function simulate(plainWorker, { campaigns, forks, model = 'lanes', seed = 1, faults = {}, concurrent = false, maxHours = 400 }) {
+  const { worker, count, max } = counted(plainWorker);
   const { jwks, pem } = await testKeys();
   const rand = rng(seed);
   const normal = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
@@ -132,7 +148,7 @@ export async function simulate(worker, { campaigns, forks, model = 'lanes', seed
   const stat = { claims: 0, chunks: 0, refused: 0, busy: 0, waste: 0, runs: 0, errors: [] };
 
   // --- GitHub
-  const fk = forks.map((f, i) => ({ speed: 1, join: 0, ...f, id: i + 2, repo: `u${i + 1}/-K-NOT_THEORY`, free: SLOTS, queue: [] }));
+  const fk = forks.map((f, i) => ({ speed: 1, join: 0, ...f, id: i + 2, repo: `u${i + 1}/-K-NOT_THEORY`, free: SLOTS, queue: [], firstRun: null }));
   const byRepo = new Map(fk.map(f => [f.repo, f]));
   const slot = (f, job) => { f.queue.push(job); pump(f); };
   const pump = f => { while (f.free > 0 && f.queue.length) { f.free--; const j = f.queue.shift(); at(nowS(), j); } };
@@ -152,11 +168,14 @@ export async function simulate(worker, { campaigns, forks, model = 'lanes', seed
   const oldFetch = globalThis.fetch;
   const reply = (o, s = 200) => new Response(o === null ? null : JSON.stringify(o), { status: s });
   globalThis.fetch = async (url, init = {}) => {
+    count();
     const u = String(url);
     let m;
+    if ((m = /\/repos\/([^/]+\/[^/]+)\/compare\/([^.]+)\.\.\./.exec(u))) return reply({ status: m[2] === 'main' ? 'identical' : byRepo.get(m[1]).synced ? 'ahead' : 'behind' });
+    if ((m = /\/repos\/([^/]+\/[^/]+)\/merge-upstream$/.exec(u))) { byRepo.get(m[1]).synced = true; return reply({}); }
     if ((m = /\/campaigns\/([^/]+)\/campaign\.json$/.exec(u))) {
       const c = camp.get(m[1]);
-      return reply({ id: c.id, N: 50, P: 1, M: 16384, wu_size: 4, mode: 'range', total_tasks: c.tasks, open: true, targets: [], runner: { max_jobs: 20, assignment_wus: 8, deadline_hours: 6 } });
+      return reply({ id: c.id, N: 50, P: 1, M: 16384, wu_size: 4, mode: 'range', total_tasks: c.tasks, open: true, targets: [], runner: { min_commit: 'b'.repeat(40), max_jobs: 20, assignment_wus: 8, deadline_hours: 6 } });
     }
     if ((m = /\/ledger\/([^/]+)\/status\.json$/.exec(u))) {
       const c = camp.get(m[1]);
@@ -195,6 +214,7 @@ export async function simulate(worker, { campaigns, forks, model = 'lanes', seed
     const run = { id: ++runNo, f, asg: inp.assignment, c: camp.get(inp.campaign), ranges: [], over: false, left: 0, tel: { tasks: 0, core_s: 0 } };
     runs.set(run.id, run);
     stat.runs++;
+    f.firstRun ??= nowS();
     const ev = action => ({ action, repository: { full_name: f.repo }, workflow_run: { id: run.id, path: '.github/workflows/vol-run.yml', display_title: `knot ${run.asg}`, conclusion: action === 'completed' ? 'success' : null } });
     run.end = () => slot(f, () => at(nowS() + T.result, async () => { run.over = true; release(f); await hook('workflow_run', ev('completed')); }));
     at(nowS() + T.webhook, () => hook('workflow_run', ev('requested')));
@@ -361,7 +381,7 @@ export async function simulate(worker, { campaigns, forks, model = 'lanes', seed
   const start = Math.min(...fk.map(f => f.join));
   const coreH = fk.reduce((s, f) => s + Math.max(0, end - f.join), 0) * SLOTS * CORES / 3600;
   return {
-    hours: (end - start) / 3600, use: stat.busy / 3600 / coreH, wasteH: stat.waste / 3600, ...stat, queries: env.DB.queries,
+    hours: (end - start) / 3600, use: stat.busy / 3600 / coreH, wasteH: stat.waste / 3600, ...stat, queries: env.DB.queries, maxFetches: max, allServedS: Math.max(...fk.map(f => (f.firstRun ?? Infinity) - f.join)),
     finished: Object.fromEntries(all.map(c => [c.id, c.finishedAt === null ? null : c.finishedAt / 3600])),
     computed: Object.fromEntries(all.map(c => [c.id, c.computedAt === null ? null : c.computedAt / 3600])), env,
   };
@@ -378,6 +398,7 @@ export const SCENARIOS = {
   'N36 alone, 5 equal forks': { campaigns: PINNED.slice(0, 1), forks: five },
   'N36..N46 queue, 5 equal forks': { campaigns: PINNED.slice(0, 6), forks: five },
   'N36..N50 queue, 5 equal forks': { campaigns: PINNED, forks: five },
+  'N36..N50 queue, 12 equal forks': { campaigns: PINNED, forks: Array.from({ length: 12 }, () => ({ speed: 1 })) },
   'N48, speeds 1 1 .5 .25, one joins after 1 h': { campaigns: PINNED.slice(6, 7), forks: [{ speed: 1 }, { speed: 1 }, { speed: 0.5 }, { speed: 0.25 }, { speed: 1, join: 3600 }] },
 };
 
@@ -391,7 +412,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${fs.realpathSync(pro
     for (const seed of [1, 2, 3]) {
       mod.resetCaches();
       const r = await simulate(mod.default, { ...sc, model, seed });
-      console.log(`${name} | seed ${seed} | ${r.hours.toFixed(2)} h | cores busy ${(100 * r.use).toFixed(1)}% | run twice ${r.wasteH.toFixed(1)} core-h | ${r.runs} runs, ${r.chunks} chunks, ${r.claims} claims, ${r.queries} D1 | refused ${r.refused}${r.errors.length ? ` | ERRORS ${r.errors.length}: ${r.errors[0].slice(0, 200)}` : ''}`);
+      console.log(`${name} | seed ${seed} | ${r.hours.toFixed(2)} h | cores busy ${(100 * r.use).toFixed(1)}% | run twice ${r.wasteH.toFixed(1)} core-h | ${r.runs} runs, ${r.chunks} chunks, ${r.claims} claims, ${r.queries} D1 | requests of one invocation at most ${JSON.stringify(r.maxFetches)}, all forks served after ${Math.round(r.allServedS)} s | refused ${r.refused}${r.errors.length ? ` | ERRORS ${r.errors.length}: ${r.errors[0].slice(0, 200)}` : ''}`);
       if (process.env.V) console.log('   ', JSON.stringify(r.computed), JSON.stringify(r.finished));
     }
   }

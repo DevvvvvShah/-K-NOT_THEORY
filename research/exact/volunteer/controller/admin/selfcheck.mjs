@@ -28,7 +28,7 @@ export async function selfCheck(env, origin) {
 
   let app = null;
   try {
-    const r = await gh('GET', '/app', await appJwt(env));
+    const r = await gh(env, 'GET', '/app', await appJwt(env));
     if (r.status === 200) app = r.data;
     add(1, 'App key and App ID', r.status === 200, r.status === 200 ? `signed in as the App "${app.name}" (slug ${app.slug})` : `GitHub answered ${r.status}`,
       'APP_ID must be the App ID on the App page, and APP_PRIVATE_KEY the whole .pem file of a key of that App.');
@@ -44,14 +44,14 @@ export async function selfCheck(env, origin) {
     add(1, 'App events', lackE.length === 0, lackE.length ? `not subscribed: ${lackE.join(', ')}` : 'workflow_run',
       'App settings > Permissions & events > Subscribe to events: tick Workflow run (leave Workflow job unticked to save D1/Worker quota).');
     try {
-      const r = await gh('GET', '/app/hook/config', await appJwt(env));
+      const r = await gh(env, 'GET', '/app/hook/config', await appJwt(env));
       const want = `${String(env.CONTROLLER_URL).replace(/\/$/, '')}/webhook`;
       const ok = r.status === 200 && r.data?.url === want && r.data?.content_type === 'json' && !!r.data?.secret;
       add(1, 'Webhook settings', ok, r.status === 200 ? `URL ${r.data.url || '(none)'}, content type ${r.data.content_type}, secret ${r.data.secret ? 'set' : 'not set'}` : `GitHub answered ${r.status}`,
         `App settings > General > Webhook: Active, URL ${want}, secret = the WEBHOOK_SECRET of the Worker.`);
     } catch (e) { add(1, 'Webhook settings', null, String(e.message).slice(0, 120)); }
     try {
-      const r = await gh('GET', '/app/hook/deliveries?per_page=10', await appJwt(env));
+      const r = await gh(env, 'GET', '/app/hook/deliveries?per_page=10', await appJwt(env));
       const ds = r.status === 200 && Array.isArray(r.data) ? r.data : [];
       const last = ds[0];
       const ok = !last ? null : last.status_code >= 200 && last.status_code < 300;
@@ -63,11 +63,11 @@ export async function selfCheck(env, origin) {
   try { own = await ownToken(env); add(1, `App installed on ${env.REPO}`, true, 'an installation token was issued'); }
   catch (e) { add(1, `App installed on ${env.REPO}`, false, String(e.message).slice(0, 120), `Install the App on ${env.REPO} (App page > Install App), "Only select repositories".`); }
   if (own) {
-    const r = await gh('GET', `/repos/${env.REPO}/actions/workflows/vol-collect.yml`, own);
+    const r = await gh(env, 'GET', `/repos/${env.REPO}/actions/workflows/vol-collect.yml`, own);
     add(3, 'vol-collect.yml on main', r.status === 200 && r.data?.state === 'active', r.status === 200 ? `state ${r.data.state}` : `GitHub answered ${r.status}`,
       'The workflow must be on main and enabled (Actions tab).');
     for (const v of ['VOL_APP_ID', 'VOL_CONTROLLER_URL']) {
-      const x = await gh('GET', `/repos/${env.REPO}/actions/variables/${v}`, own);
+      const x = await gh(env, 'GET', `/repos/${env.REPO}/actions/variables/${v}`, own);
       if (x.status === 200) {
         const want = v === 'VOL_APP_ID' ? String(env.APP_ID) : String(env.CONTROLLER_URL).replace(/\/$/, '');
         add(3, `Repository variable ${v}`, String(x.data.value).replace(/\/$/, '') === want, `value ${x.data.value}`, `Set it to ${want}.`);

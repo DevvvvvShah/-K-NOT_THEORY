@@ -6,6 +6,7 @@
 
 import { CORS, json } from './lib/util.mjs';
 import { ensureIndexes, resetDbCaches } from './infra/db.mjs';
+import { newInvocation } from './infra/net.mjs';
 import { resetGithubCaches } from './infra/github.mjs';
 import { resetAuthCaches } from './infra/auth.mjs';
 import { prune, schedule } from './handlers/scheduler.mjs';
@@ -33,7 +34,8 @@ export function resetCaches() {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, bindings, ctx) {
+    const env = newInvocation(bindings);
     const { pathname } = new URL(request.url);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -48,7 +50,7 @@ export default {
       if (b && request.method === 'GET') return await badge(env, b[1]);
       if (request.method !== 'POST') return json({ error: 'not found' }, 404);
       if (pathname === '/webhook') { await ensureIndexes(env); return await webhook(request, env, ctx); }
-      if (pathname === '/progress') { await ensureIndexes(env); return await progress(request, env); }
+      if (pathname === '/progress') { await ensureIndexes(env); return await progress(request, env, ctx); }
       if (pathname === '/claim') { await ensureIndexes(env); return await claim(request, env, ctx); }
       if (pathname === '/collected') { await ensureIndexes(env); return await collected(request, env, ctx); }
       return json({ error: 'not found' }, 404);
@@ -57,7 +59,8 @@ export default {
       return json({ error: 'internal error' }, 500);
     }
   },
-  async scheduled(_event, env, ctx) {
+  async scheduled(_event, bindings, ctx) {
+    const env = newInvocation(bindings);
     ctx.waitUntil((async () => {
       await ensureIndexes(env);
       try { await prune(env); } catch (e) { console.error('prune failed:', e && e.message); }

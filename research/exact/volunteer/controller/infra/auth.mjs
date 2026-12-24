@@ -1,6 +1,7 @@
 // Webhook HMAC, GitHub OIDC, Cloudflare Access JWT, and ADMIN_TOKEN auth (Layer 2).
 
 import { b64urlToBytes, dec, enc, hexToBytes, now, readCookie, sha256Hex, timingSafeEq } from '../lib/util.mjs';
+import { request } from './net.mjs';
 
 export const OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
 export const JWKS_URL = `${OIDC_ISSUER}/.well-known/jwks`;
@@ -30,7 +31,7 @@ async function jwks(env, force) {
   if (!force && jwksCache.keys && t - jwksCache.t < JWKS_TTL_MS) return jwksCache.keys;
   if (force && jwksCache.keys && t - jwksCache.tried < JWKS_FORCE_GAP_MS) return jwksCache.keys;
   jwksCache.tried = t;
-  const r = await fetch(JWKS_URL, { headers: { 'User-Agent': 'pandmonium-controller' } });
+  const r = await request(env, JWKS_URL, { headers: { 'User-Agent': 'pandmonium-controller' } });
   if (!r.ok) throw new Error(`jwks status ${r.status}`);
   jwksCache = { t, tried: t, keys: (await r.json()).keys || [] };
   return jwksCache.keys;
@@ -67,7 +68,7 @@ async function teamKeys(env, force) {
   if (!force && same && t - accessKeys.t < JWKS_TTL_MS) return accessKeys.keys;
   if (force && same && t - accessKeys.tried < JWKS_FORCE_GAP_MS) return accessKeys.keys;
   accessKeys = { ...accessKeys, tried: t };
-  const r = await fetch(`https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`);
+  const r = await request(env, `https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`);
   if (!r.ok) throw new Error(`access certs: status ${r.status}`);
   accessKeys = { team, t, tried: t, keys: (await r.json()).keys || [] };
   return accessKeys.keys;

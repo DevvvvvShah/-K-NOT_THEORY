@@ -8,7 +8,7 @@ import { ACTIVE, CLAIMABLE, CLAIMABLE_SQL, LIVE, alert, casSetting, exec, finish
 import { WORKFLOW_PATH } from '../infra/github.mjs';
 import { verifyOidc } from '../infra/auth.mjs';
 import { freeNow, moveStatements, snapshot } from './pool.mjs';
-import { retryCollect, drainCollectQueue, schedule } from './scheduler.mjs';
+import { continuePass, drainCollectQueue, retryCollect, schedule } from './scheduler.mjs';
 
 const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
 const CLAIM_TRIES = 12;
@@ -86,6 +86,7 @@ export async function claim(request, env, ctx) {
     const me = snap.live.find(r => r.id === a.id);
     if (!me || !CLAIMABLE.includes(me.state)) return json({ error: 'assignment is not live' }, 409);
     if ((Number(me.requests) || 0) >= MAX_REQUESTS_PER_ASSIGNMENT) return json({ error: 'rate limit' }, 429);
+    if (snap.passNoted && !attempt) await continuePass(env, ctx, true);
     let last = null;
     try { last = nonce && snap.lane ? JSON.parse(snap.lane) : null; } catch { last = null; }
     if (last?.nonce === nonce && nonce) return json(last.answer);
@@ -179,7 +180,7 @@ export async function claim(request, env, ctx) {
   return json({ error: 'contended, retry' }, 503, { 'Retry-After': '1' });
 }
 
-export async function progress(request, env) {
+export async function progress(request, env, ctx) {
   const auth = await verifyVmRequest(request, env, LIVE);
   if (auth.err) return auth.err;
   const { a, b, runId } = auth;
@@ -190,6 +191,7 @@ export async function progress(request, env) {
   const R = b.R;
   if (b.event === 'built') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
+    await continuePass(env, ctx);
     return json({ ok: true, claim_v1: true });
   } else if (b.event === 'vm_done') {
     await exec(env, `UPDATE assignments SET

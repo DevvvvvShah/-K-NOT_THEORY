@@ -3,6 +3,7 @@
 import { REPO_RE, bytesToB64url, enc, iso, now } from '../lib/util.mjs';
 import { collectable } from '../lib/alloc.mjs';
 import { exec, log, one } from './db.mjs';
+import { request } from './net.mjs';
 
 export const API = 'https://api.github.com';
 export const WORKFLOW_PATH = '.github/workflows/vol-run.yml';
@@ -55,8 +56,8 @@ export async function appJwt(env) {
   return `${head}.${body}.${bytesToB64url(new Uint8Array(sig))}`;
 }
 
-export async function gh(method, path, token, body) {
-  const r = await fetch(API + path, {
+export async function gh(env, method, path, token, body) {
+  const r = await request(env, API + path, {
     method,
     headers: {
       Accept: 'application/vnd.github+json',
@@ -86,7 +87,7 @@ export async function gh(method, path, token, body) {
 export async function installationToken(env, id) {
   const hit = tokenCache.get(id);
   if (hit && hit.exp - TOKEN_MARGIN_MS > now(env)) return hit.token;
-  const r = await gh('POST', `/app/installations/${id}/access_tokens`, await appJwt(env));
+  const r = await gh(env, 'POST', `/app/installations/${id}/access_tokens`, await appJwt(env));
   if (r.status !== 201 || !r.data?.token) throw new Error(`installation token for ${id}: status ${r.status}`);
   tokenCache.set(id, { token: r.data.token, exp: Date.parse(r.data.expires_at) });
   return r.data.token;
@@ -94,7 +95,7 @@ export async function installationToken(env, id) {
 
 export async function ownToken(env) {
   if (ownInstallation === null) {
-    const r = await gh('GET', `/repos/${env.REPO}/installation`, await appJwt(env));
+    const r = await gh(env, 'GET', `/repos/${env.REPO}/installation`, await appJwt(env));
     if (r.status !== 200 || !r.data?.id) throw new Error(`the App is not installed on ${env.REPO}: status ${r.status}`);
     ownInstallation = r.data.id;
   }
@@ -108,7 +109,7 @@ export async function getJson(url, env) {
       const [, owner, repo, ref, path] = m;
       try {
         const tok = await ownToken(env);
-        const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, {
+        const r = await request(env, `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, {
           headers: {
             Authorization: `Bearer ${tok}`,
             Accept: 'application/vnd.github.raw+json',
@@ -120,14 +121,14 @@ export async function getJson(url, env) {
       } catch { /* fall back to raw.githubusercontent.com */ }
     }
   }
-  const r = await fetch(url, { headers: { 'User-Agent': 'pandmonium-controller' } });
+  const r = await request(env, url, { headers: { 'User-Agent': 'pandmonium-controller' } });
   if (!r.ok) throw new Error(`${url}: status ${r.status}`);
   return r.json();
 }
 
 export async function checkFork(env, installationId, fullName) {
   if (!REPO_RE.test(fullName || '')) return { ok: false, why: 'bad repository name' };
-  const r = await gh('GET', `/repos/${fullName}`, await installationToken(env, installationId));
+  const r = await gh(env, 'GET', `/repos/${fullName}`, await installationToken(env, installationId));
   if (r.status !== 200 || !r.data) return { ok: false, why: `cannot read it (status ${r.status})` };
   const d = r.data;
   const isMainRepo = String(d.full_name).toLowerCase() === String(env.REPO).toLowerCase();
@@ -145,12 +146,12 @@ export async function forkCurrent(env, f, minCommit) {
   if (!/^[0-9a-f]{40}$/.test(minCommit || '')) return true;
   try {
     const branch = encodeURIComponent(f.default_branch || 'main');
-    const r = await gh('GET', `/repos/${f.repo}/compare/${minCommit}...${branch}`, await installationToken(env, f.installation_id));
+    const r = await gh(env, 'GET', `/repos/${f.repo}/compare/${minCommit}...${branch}`, await installationToken(env, f.installation_id));
     if (r.status !== 200) return null;
     if (!(r.data?.status === 'ahead' || r.data?.status === 'identical')) return false;
     if (String(f.repo).toLowerCase() === String(env.REPO).toLowerCase()) return true;
     const owner = f.repo.split('/')[0];
-    const m = await gh('GET', `/repos/${env.REPO}/compare/main...${encodeURIComponent(owner)}:${branch}`, await ownToken(env));
+    const m = await gh(env, 'GET', `/repos/${env.REPO}/compare/main...${encodeURIComponent(owner)}:${branch}`, await ownToken(env));
     if (m.status !== 200) return true;
     return m.data?.status === 'behind' || m.data?.status === 'identical' ? true : 'own';
   } catch { return null; }
@@ -158,7 +159,7 @@ export async function forkCurrent(env, f, minCommit) {
 
 export async function ownerPaused(env, f) {
   try {
-    const r = await gh('GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await installationToken(env, f.installation_id));
+    const r = await gh(env, 'GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await installationToken(env, f.installation_id));
     if (r.status !== 200) return null;
     return r.data?.state === 'disabled_manually';
   } catch { return null; }
@@ -169,7 +170,7 @@ export async function syncFork(env, f) {
     return { ok: true, skipped: true };
   }
   try {
-    const r = await gh('POST', `/repos/${f.repo}/merge-upstream`, await installationToken(env, f.installation_id),
+    const r = await gh(env, 'POST', `/repos/${f.repo}/merge-upstream`, await installationToken(env, f.installation_id),
       { branch: f.default_branch || 'main' });
     return { ok: r.status === 200, status: r.status, message: String(r.data?.message || '') };
   } catch (e) {
@@ -181,7 +182,7 @@ export async function cancelRun(env, a) {
   if (!a.run_id) return;
   try {
     const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
-    if (f) await gh('POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id));
+    if (f) await gh(env, 'POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id));
   } catch { /* run may be gone already */ }
 }
 
@@ -191,12 +192,12 @@ export async function ensureOwnFork(env) {
     const existing = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', env.REPO);
     if (existing) return;
     if (ownInstallation === null) {
-      const ir = await gh('GET', `/repos/${env.REPO}/installation`, await appJwt(env));
+      const ir = await gh(env, 'GET', `/repos/${env.REPO}/installation`, await appJwt(env));
       if (ir.status !== 200 || !ir.data?.id) return;
       ownInstallation = ir.data.id;
     }
     const tok = await installationToken(env, ownInstallation);
-    const rr = await gh('GET', `/repos/${env.REPO}`, tok);
+    const rr = await gh(env, 'GET', `/repos/${env.REPO}`, tok);
     if (rr.status !== 200 || !rr.data?.full_name || rr.data.private !== false) return;
     const t = iso(now(env));
     const repo = rr.data.full_name;
@@ -218,7 +219,7 @@ export function collectInputs(a, runId) {
 
 export async function dispatchCollect(env, a, runId) {
   try {
-    const r = await gh('POST', `/repos/${env.REPO}/actions/workflows/vol-collect.yml/dispatches`, await ownToken(env),
+    const r = await gh(env, 'POST', `/repos/${env.REPO}/actions/workflows/vol-collect.yml/dispatches`, await ownToken(env),
       { ref: 'main', inputs: collectInputs(a, runId) });
     return r.status;
   } catch { return 0; }

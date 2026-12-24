@@ -91,7 +91,7 @@ export async function admin(request, env) {
     if (route === 'check') return json({ checks: await selfCheck(env, url.origin) }, 200, ADMIN_HEADERS);
     if (route === 'campaigns') return json(await campaigns(env), 200, ADMIN_HEADERS);
     if (route === 'deliveries') {
-      const r = await gh('GET', '/app/hook/deliveries?per_page=50', await appJwt(env));
+      const r = await gh(env, 'GET', '/app/hook/deliveries?per_page=50', await appJwt(env));
       if (r.status !== 200 || !Array.isArray(r.data)) return json({ error: `GitHub answered ${r.status}` }, 200, ADMIN_HEADERS);
       return json({ deliveries: r.data.map(d => ({ id: d.id, at: d.delivered_at, event: d.event, action: d.action, code: d.status_code, redelivery: d.redelivery })) }, 200, ADMIN_HEADERS);
     }

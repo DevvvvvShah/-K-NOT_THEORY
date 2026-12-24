@@ -36,10 +36,11 @@ list and checker, and words are not kept, so **for the 54-step bounds length 50 
 `N50-rc`); its own 52-step bounds are unaffected.
 
 **The account is on Cloudflare's Free plan.**  Limits per invocation, read on 24 Dec 2026 from Cloudflare's D1 and
-Workers limits pages: 50 external subrequests, 1,000 D1 queries (a `batch()` counts as one), 10 ms CPU.  A pass that
-starts 5 runs was measured at up to 83 D1 queries and 23 fetches plus about 3 per fork with `min_commit` (about 38),
-so fetches would pass 50 at roughly 9 forks.  CPU time is not measured: after deploying, check the Worker's logs for
-"exceeded CPU" or "Too many subrequests".
+Workers limits pages: 50 external subrequests, 1,000 D1 queries (a `batch()` counts as one), 10 ms CPU.  Per day:
+100,000 requests, 5 million D1 rows read, 100,000 written.  The Worker counts its external requests and stops at 46
+(`controller/infra/net.mjs`).  What does not fit is done by the next invocation, for example the webhook of the run just
+started, so there is no new setting or cron trigger.  With 12 forks the worst pass in the tests made at most 46 requests
+(the build before: 167).  CPU time is not measured: after deploying, check the Worker's logs for "exceeded CPU".
 
 ## What the additions are
 | Part | What changes |

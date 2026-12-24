@@ -1,6 +1,7 @@
 // D1 database helpers, settings, event logging, alerts, and assignment completion (Layer 2).
 
 import { CAMPAIGN_ID_RE, iso, now } from '../lib/util.mjs';
+import { request } from './net.mjs';
 
 // draining: nothing is left to claim, the last tasks of the run are ending.  The fork can already get its next run.
 export const ACTIVE = ['dispatched', 'running'];
@@ -147,7 +148,7 @@ export async function alert(env, kind, detail, force = false) {
     return false;
   }
   const text = `PanDMONium ${kind}: ${String(detail).slice(0, 300)}` + (held ? ` (and ${held} more ${kind} since the last alert)` : '');
-  const r = await fetch(env.ALERT_WEBHOOK, {
+  const r = await request(env, env.ALERT_WEBHOOK, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content: text, text }),

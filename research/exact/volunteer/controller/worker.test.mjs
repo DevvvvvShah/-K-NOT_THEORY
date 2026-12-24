@@ -2418,3 +2418,142 @@ test('range mode: concurrent schedule() passes never double-assign ranges and /c
   const fks = all('SELECT repo, ewma_tasks_ch, ewma_samples FROM forks ORDER BY repo');
   assert.ok(fks.every(f => f.ewma_samples === 1 && f.ewma_tasks_ch > 0), `EWMA not updated from telemetry: ${JSON.stringify(fks)}`);
 });
+
+// --- Cloudflare's Free plan: 50 outgoing requests per invocation --------------------------------------------------
+
+const FREE_PLAN_REQUESTS = 50;
+
+test('request limit: 12 forks, a queue of nine campaigns, every fork behind: no invocation needs more than 50', async () => {
+  const { simulate } = await import('./sim.mjs');
+  const campaigns = Array.from({ length: 9 }, (_, i) => ({ id: `Q${i}`, tasks: 1500, mean: 5 + 10 * i }));
+  for (const [seed, concurrent] of [[1, false], [2, true]]) {
+    resetCaches();
+    const r = await simulate(worker, { campaigns, forks: Array.from({ length: 12 }, () => ({ speed: 1 })), seed, concurrent });
+    assert.deepEqual(r.errors, []);
+    assert.ok(Object.values(r.finished).every(x => x !== null), 'not finished');
+    assert.equal(r.refused, 0);
+    for (const [name, n] of Object.entries(r.maxFetches)) assert.ok(n <= FREE_PLAN_REQUESTS, `${name}: ${n} requests`);
+    assert.ok(r.allServedS < 120, `the last fork got its first run after ${r.allServedS} s`);
+  }
+});
+
+/** 12 idle forks that are behind, and everything else that a pass may have to do at the same time. */
+async function worstCase() {
+  const { counted } = await import('./sim.mjs');
+  const c = counted(worker);
+  gh.campaign.runner.min_commit = 'b'.repeat(40);
+  rangeCampaign(100000);
+  env.CAMPAIGN_URL = 'https://raw.example/x/campaigns/C/campaign.json';
+  env.STATUS_URL = 'https://raw.example/x/ledger/C/status.json';
+  env.ALERT_WEBHOOK = 'https://discord.example/hook';
+  const ins = env.DB.raw.prepare(`INSERT INTO forks (installation_id, repo, owner, state, default_branch) VALUES (?, ?, ?, 'active', 'main')`);
+  for (let i = 1; i <= 12; i++) ins.run(100 + i, `idle${i}/-K-NOT_THEORY`, `idle${i}`);
+  const asg = env.DB.raw.prepare(`INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, run_id, claim_cursor, requests) VALUES (?, 'Z', ?, '["0:5"]', ?, ?, ?, ?, 5, 0)`);
+  const at = h => new Date(T0 + h * 3600e3).toISOString().replace('.000Z', 'Z');
+  let n = 0;
+  const add = (state, created, deadline, k) => {
+    for (let i = 0; i < k; i++) {
+      const name = `${state}${++n}`;
+      ins.run(1000 + n, `${name}/-K-NOT_THEORY`, name);
+      env.DB.raw.exec(`UPDATE forks SET state = 'suspended' WHERE owner = '${name}'`);
+      asg.run(String(n).padStart(32, '0'), `${name}/-K-NOT_THEORY`, state, at(created), at(deadline), 5000 + n);
+      if (state === 'collecting') env.DB.raw.prepare('INSERT INTO collecting (assignment, since, dispatches) VALUES (?, ?, ?)').run(String(n).padStart(32, '0'), at(-1), i % 3);
+    }
+  };
+  add('running', -9, -1, 12);        // past their deadline
+  add('dispatched', -1, 7, 12);      // did not start
+  add('running', -2, 6, 12);         // to be asked about
+  add('collecting', -6, 2, 12);      // collects that wait or got no answer
+  const queue = ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8', 'C'];
+  env.DB.raw.prepare(`INSERT INTO settings (k, v) VALUES ('queue', ?), ('campaign', 'Q1')`).run(queue.join(','));
+  const synced = new Set(), flaky = new Set(), inner = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    c.count();
+    const u = String(url), reply = (o, st = 200) => new Response(o === null ? null : JSON.stringify(o), { status: st });
+    const repo = /repos\/([^/]+\/[^/]+)\//.exec(u)?.[1];
+    if (u.startsWith('https://discord')) return reply({});
+    if (u === env.CAMPAIGN_URL) return reply(gh.campaign);
+    if (u === env.STATUS_URL) return reply(gh.status);
+    if (/\/ledger\/Q\d\/status/.test(u)) return reply({ mode: 'range', complete: true, remaining: [], need0: [], covered_tasks: 5 });
+    if (/\/compare\/main\.\.\./.test(u)) return reply({ status: 'identical' });
+    if (/\/compare\//.test(u)) return reply({ status: synced.has(repo) ? 'ahead' : 'behind' });
+    if (/merge-upstream$/.test(u)) { synced.add(repo); return reply({}); }
+    if (/actions\/runs\/\d+$/.test(u)) return reply({ status: 'in_progress' });
+    if (/vol-run\.yml\/dispatches$/.test(u) && !flaky.has(repo)) { flaky.add(repo); return reply({ message: 'later' }, 502); }
+    return inner(url, init);
+  };
+  return c;
+}
+const idleLeft = () => all(`SELECT repo FROM forks WHERE owner LIKE 'idle%' AND repo NOT IN (SELECT repo FROM assignments)`).length;
+
+test('request limit: the worst pass of the cron stays below 50, and the invocations after it serve all 12 forks', async () => {
+  const c = await worstCase();
+  const waiting = [];
+  const ctx = { waitUntil: p => waiting.push(p) };
+  const settle = async () => { while (waiting.length) await waiting.shift(); };
+  resetCaches();
+  c.worker.scheduled({}, env, ctx);
+  await settle();
+  assert.ok(c.max.cron > 30 && c.max.cron <= FREE_PLAN_REQUESTS, `${c.max.cron} requests`);
+  assert.ok(idleLeft() > 0, 'this pass was to be too big for one invocation');
+  // what comes next anyway: GitHub's webhooks for the runs that were started; each comes to an isolate without a cache
+  for (let i = 0; i < 12 && idleLeft(); i++) {
+    resetCaches();
+    const a = all(`SELECT id, repo FROM assignments WHERE repo LIKE 'idle%' ORDER BY rowid DESC LIMIT 1`)[0]
+      || all(`SELECT id, repo FROM assignments WHERE state = 'running' LIMIT 1`)[0];
+    const raw = JSON.stringify({ action: 'requested', repository: { full_name: a.repo }, workflow_run: { id: 9, path: '.github/workflows/vol-run.yml', display_title: `knot ${a.id}` } });
+    const r = await c.worker.fetch(new Request('https://c.example/webhook', {
+      method: 'POST', headers: { 'X-GitHub-Event': 'workflow_run', 'X-Hub-Signature-256': sign(raw) }, body: raw }), env, ctx);
+    assert.equal(r.status, 200);
+    await settle();
+  }
+  assert.equal(idleLeft(), 0, 'a fork was left out');
+  assert.ok(c.max['/webhook'] <= FREE_PLAN_REQUESTS, `${c.max['/webhook']} requests`);
+  assert.ok(all(`SELECT state FROM assignments WHERE repo LIKE 'idle%'`).every(x => x.state === 'dispatched'));
+});
+
+test('request limit: a push to main, a finished run and a collect with 12 idle forks stay below 50', async () => {
+  const c = await worstCase();
+  const waiting = [];
+  const ctx = { waitUntil: p => waiting.push(p) };
+  const send = async (event, payload) => {
+    resetCaches();
+    const raw = JSON.stringify(payload);
+    await c.worker.fetch(new Request('https://c.example/webhook', { method: 'POST', headers: { 'X-GitHub-Event': event, 'X-Hub-Signature-256': sign(raw) }, body: raw }), env, ctx);
+    while (waiting.length) await waiting.shift();
+  };
+  await send('push', { ref: 'refs/heads/main', repository: { full_name: REPO } });
+  const a = all(`SELECT id, repo FROM assignments WHERE state = 'running' AND deadline > '${new Date(T0).toISOString()}' LIMIT 1`)[0];
+  await send('workflow_run', { action: 'completed', repository: { full_name: a.repo }, workflow_run: { id: 77, path: '.github/workflows/vol-run.yml', conclusion: 'failure', display_title: `knot ${a.id}` } });
+  await send('installation', installed(900, Array.from({ length: 200 }, (_, i) => `many/repo${i}`)));
+  resetCaches();
+  const b = all(`SELECT id FROM assignments WHERE state = 'collecting' LIMIT 1`)[0];
+  await c.worker.fetch(new Request('https://c.example/collected', { method: 'POST', headers: { Authorization: 'Bearer collector-secret' }, body: JSON.stringify({ assignment: b.id, status: 'accepted', ranges_accepted: [[0, 5]] }) }), env, ctx);
+  while (waiting.length) await waiting.shift();
+  for (const [name, n] of Object.entries(c.max)) assert.ok(n <= FREE_PLAN_REQUESTS, `${name}: ${n} requests`);
+});
+
+test('two passes at once: the second leaves a note, and a later invocation does it', async () => {
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  env.DB.raw.prepare(`INSERT INTO settings (k, v) VALUES ('pass_lock', ?)`).run(`${T0 + 60000}:x`);
+  assert.match((await schedule(env, { event: true })).skipped, /another pass/);
+  assert.equal(all(`SELECT * FROM settings WHERE k = 'pass_again'`).length, 1);
+  env.CLOCK = () => T0 + 61e3;        // its invocation died
+  assert.equal((await schedule(env, { event: true })).assigned, 1);
+  assert.equal(all(`SELECT * FROM settings WHERE k LIKE 'pass_%'`).length, 0);
+});
+
+test('admin: cancel-all with more runs than one invocation can cancel says how many are left', async () => {
+  withAdmin();
+  const ins = env.DB.raw.prepare(`INSERT INTO assignments (id, campaign, repo, wus, state, created, run_id) VALUES (?, 'C', ?, '[1]', 'running', '2026-12-02T11:00:00Z', ?)`);
+  for (let i = 0; i < 40; i++) {
+    env.DB.raw.prepare(`INSERT INTO forks (installation_id, repo, state) VALUES (?, ?, 'active')`).run(50 + i, `f${i}/k`);
+    ins.run(String(i).padStart(32, '0'), `f${i}/k`, i + 1);
+  }
+  const press = async () => (await adminReq('/admin/api/command', { method: 'POST', body: { cmd: 'cancel-all' } })).json();
+  let r = await press();
+  assert.ok(r.cancelled > 10 && r.cancelled < 40);
+  assert.match(r.detail, /left: press/);
+  while (/left: press/.test(r.detail)) r = await press();
+  assert.equal(gh.calls.filter(c => /\/cancel$/.test(c.url)).length, 40);
+});

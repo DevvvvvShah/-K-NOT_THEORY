@@ -4,7 +4,8 @@ import { dec, iso, json, now } from '../lib/util.mjs';
 import { LIVE, LIVE_SQL, exec, finish, log, one, q, rows, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH, checkFork, syncFork } from '../infra/github.mjs';
 import { signatureOk } from '../infra/auth.mjs';
-import { runCompleted, schedule } from './scheduler.mjs';
+import { fetchesLeft } from '../infra/net.mjs';
+import { continuePass, runCompleted, schedule } from './scheduler.mjs';
 
 const MAX_BODY = 1024 * 1024;
 const LAST_WEBHOOK_GAP_MS = 60 * 1000;
@@ -12,8 +13,11 @@ const LAST_WEBHOOK_GAP_MS = 60 * 1000;
 async function registerInstallation(env, installationId, fullNames) {
   const t = iso(now(env));
   let chosen = (await one(env, 'SELECT repo FROM forks WHERE installation_id = ? AND state != ?', installationId, 'removed'))?.repo || null;
-  for (const name of fullNames) {
+  // an installation can cover all repositories of an account: look at the one with our name first
+  const ours = n => String(n).split('/')[1]?.toLowerCase() === String(env.REPO).split('/')[1]?.toLowerCase();
+  for (const name of [...fullNames.filter(ours), ...fullNames.filter(n => !ours(n))]) {
     if (chosen) { await log(env, 'ignored', `${name}: the installation already serves ${chosen}`); continue; }
+    if (fetchesLeft(env) < 2) { await log(env, 'ignored', `${name} and the repositories after it: too many to look at`); break; }
     const c = await checkFork(env, installationId, name);
     if (!c.ok) { await log(env, 'ignored', `${name}: ${c.why}`); continue; }
     const old = await one(env, 'SELECT installation_id, state FROM forks WHERE repo = ?', c.info.repo);
@@ -91,6 +95,7 @@ async function onWorkflowRun(env, p, ctx) {
   if (!a || !LIVE.includes(a.state) || !Number.isInteger(run.id)) return;
   if (a.state === 'collecting') return;
   await exec(env, 'UPDATE assignments SET run_id = ? WHERE id = ?', run.id, a.id);
+  if (p.action !== 'completed') await continuePass(env, ctx);      // GitHub says `requested` seconds after a dispatch
   if (p.action === 'in_progress') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
   } else if (p.action === 'completed') {
@@ -118,6 +123,7 @@ async function onPushMain(env) {
   let synced = 0, failed = 0;
   for (const f of list) {
     if (String(f.repo).toLowerCase() === String(env.REPO || '').toLowerCase()) continue;
+    if (fetchesLeft(env) < 3) break;      // a fork that is behind is synced before it gets work
     const sr = await syncFork(env, f);
     if (sr.ok) {
       synced++;

@@ -92,12 +92,37 @@ const intOr = (v, lo, hi) => {
 };
 return { enc: enc, dec: dec, ID_RE: ID_RE, REPO_RE: REPO_RE, CAMPAIGN_ID_RE: CAMPAIGN_ID_RE, CORS: CORS, ADMIN_HEADERS: ADMIN_HEADERS, now: now, iso: iso, json: json, b64urlToBytes: b64urlToBytes, bytesToB64url: bytesToB64url, hex: hex, hexToBytes: hexToBytes, randomId: randomId, sha256Hex: sha256Hex, sameSecret: sameSecret, timingSafeEq: timingSafeEq, readCookie: readCookie, intOr: intOr };
 })();
+// --- infra/net.mjs ---
+const __m_infra_net = (() => {
+// Outgoing requests, counted (Layer 1).
+//
+// Cloudflare's Free plan allows 50 external requests per invocation; the 51st fails, and so would whatever it was
+// needed for.  worker.mjs gives each invocation its own counter (env.FETCHES).  Work that can wait looks at
+// fetchesLeft() first and is left for the next invocation (scheduler.mjs, pass_more).
+
+const MAX_FETCHES = 50;
+// GitHub answers a renamed repository with a redirect, which counts as well
+const REDIRECT_MARGIN = 4;
+
+const newInvocation = env => ({ ...env, FETCHES: { used: 0 } });
+
+const fetchesLeft = env => (env.FETCHES ? MAX_FETCHES - REDIRECT_MARGIN - env.FETCHES.used : Infinity);
+
+async function request(env, url, init) {
+  if (fetchesLeft(env) < 1) throw new Error('no outgoing request left in this invocation');
+  if (env.FETCHES) env.FETCHES.used++;
+  return fetch(url, init);
+}
+return { MAX_FETCHES: MAX_FETCHES, newInvocation: newInvocation, fetchesLeft: fetchesLeft, request: request };
+})();
 // --- infra/db.mjs ---
 const __m_infra_db = (() => {
 const CAMPAIGN_ID_RE = __m_lib_util.CAMPAIGN_ID_RE;
 const iso = __m_lib_util.iso;
 const now = __m_lib_util.now;
+const request = __m_infra_net.request;
 // D1 database helpers, settings, event logging, alerts, and assignment completion (Layer 2).
+
 
 
 // draining: nothing is left to claim, the last tasks of the run are ending.  The fork can already get its next run.
@@ -245,7 +270,7 @@ async function alert(env, kind, detail, force = false) {
     return false;
   }
   const text = `PanDMONium ${kind}: ${String(detail).slice(0, 300)}` + (held ? ` (and ${held} more ${kind} since the last alert)` : '');
-  const r = await fetch(env.ALERT_WEBHOOK, {
+  const r = await request(env, env.ALERT_WEBHOOK, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content: text, text }),
@@ -560,7 +585,9 @@ const collectable = __m_lib_alloc.collectable;
 const exec = __m_infra_db.exec;
 const log = __m_infra_db.log;
 const one = __m_infra_db.one;
+const request = __m_infra_net.request;
 // GitHub App JWT, installation tokens, API client, and fork/run operations (Layer 2).
+
 
 
 
@@ -616,8 +643,8 @@ async function appJwt(env) {
   return `${head}.${body}.${bytesToB64url(new Uint8Array(sig))}`;
 }
 
-async function gh(method, path, token, body) {
-  const r = await fetch(API + path, {
+async function gh(env, method, path, token, body) {
+  const r = await request(env, API + path, {
     method,
     headers: {
       Accept: 'application/vnd.github+json',
@@ -647,7 +674,7 @@ async function gh(method, path, token, body) {
 async function installationToken(env, id) {
   const hit = tokenCache.get(id);
   if (hit && hit.exp - TOKEN_MARGIN_MS > now(env)) return hit.token;
-  const r = await gh('POST', `/app/installations/${id}/access_tokens`, await appJwt(env));
+  const r = await gh(env, 'POST', `/app/installations/${id}/access_tokens`, await appJwt(env));
   if (r.status !== 201 || !r.data?.token) throw new Error(`installation token for ${id}: status ${r.status}`);
   tokenCache.set(id, { token: r.data.token, exp: Date.parse(r.data.expires_at) });
   return r.data.token;
@@ -655,7 +682,7 @@ async function installationToken(env, id) {
 
 async function ownToken(env) {
   if (ownInstallation === null) {
-    const r = await gh('GET', `/repos/${env.REPO}/installation`, await appJwt(env));
+    const r = await gh(env, 'GET', `/repos/${env.REPO}/installation`, await appJwt(env));
     if (r.status !== 200 || !r.data?.id) throw new Error(`the App is not installed on ${env.REPO}: status ${r.status}`);
     ownInstallation = r.data.id;
   }
@@ -669,7 +696,7 @@ async function getJson(url, env) {
       const [, owner, repo, ref, path] = m;
       try {
         const tok = await ownToken(env);
-        const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, {
+        const r = await request(env, `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, {
           headers: {
             Authorization: `Bearer ${tok}`,
             Accept: 'application/vnd.github.raw+json',
@@ -681,14 +708,14 @@ async function getJson(url, env) {
       } catch { /* fall back to raw.githubusercontent.com */ }
     }
   }
-  const r = await fetch(url, { headers: { 'User-Agent': 'pandmonium-controller' } });
+  const r = await request(env, url, { headers: { 'User-Agent': 'pandmonium-controller' } });
   if (!r.ok) throw new Error(`${url}: status ${r.status}`);
   return r.json();
 }
 
 async function checkFork(env, installationId, fullName) {
   if (!REPO_RE.test(fullName || '')) return { ok: false, why: 'bad repository name' };
-  const r = await gh('GET', `/repos/${fullName}`, await installationToken(env, installationId));
+  const r = await gh(env, 'GET', `/repos/${fullName}`, await installationToken(env, installationId));
   if (r.status !== 200 || !r.data) return { ok: false, why: `cannot read it (status ${r.status})` };
   const d = r.data;
   const isMainRepo = String(d.full_name).toLowerCase() === String(env.REPO).toLowerCase();
@@ -706,12 +733,12 @@ async function forkCurrent(env, f, minCommit) {
   if (!/^[0-9a-f]{40}$/.test(minCommit || '')) return true;
   try {
     const branch = encodeURIComponent(f.default_branch || 'main');
-    const r = await gh('GET', `/repos/${f.repo}/compare/${minCommit}...${branch}`, await installationToken(env, f.installation_id));
+    const r = await gh(env, 'GET', `/repos/${f.repo}/compare/${minCommit}...${branch}`, await installationToken(env, f.installation_id));
     if (r.status !== 200) return null;
     if (!(r.data?.status === 'ahead' || r.data?.status === 'identical')) return false;
     if (String(f.repo).toLowerCase() === String(env.REPO).toLowerCase()) return true;
     const owner = f.repo.split('/')[0];
-    const m = await gh('GET', `/repos/${env.REPO}/compare/main...${encodeURIComponent(owner)}:${branch}`, await ownToken(env));
+    const m = await gh(env, 'GET', `/repos/${env.REPO}/compare/main...${encodeURIComponent(owner)}:${branch}`, await ownToken(env));
     if (m.status !== 200) return true;
     return m.data?.status === 'behind' || m.data?.status === 'identical' ? true : 'own';
   } catch { return null; }
@@ -719,7 +746,7 @@ async function forkCurrent(env, f, minCommit) {
 
 async function ownerPaused(env, f) {
   try {
-    const r = await gh('GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await installationToken(env, f.installation_id));
+    const r = await gh(env, 'GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await installationToken(env, f.installation_id));
     if (r.status !== 200) return null;
     return r.data?.state === 'disabled_manually';
   } catch { return null; }
@@ -730,7 +757,7 @@ async function syncFork(env, f) {
     return { ok: true, skipped: true };
   }
   try {
-    const r = await gh('POST', `/repos/${f.repo}/merge-upstream`, await installationToken(env, f.installation_id),
+    const r = await gh(env, 'POST', `/repos/${f.repo}/merge-upstream`, await installationToken(env, f.installation_id),
       { branch: f.default_branch || 'main' });
     return { ok: r.status === 200, status: r.status, message: String(r.data?.message || '') };
   } catch (e) {
@@ -742,7 +769,7 @@ async function cancelRun(env, a) {
   if (!a.run_id) return;
   try {
     const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
-    if (f) await gh('POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id));
+    if (f) await gh(env, 'POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id));
   } catch { /* run may be gone already */ }
 }
 
@@ -752,12 +779,12 @@ async function ensureOwnFork(env) {
     const existing = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', env.REPO);
     if (existing) return;
     if (ownInstallation === null) {
-      const ir = await gh('GET', `/repos/${env.REPO}/installation`, await appJwt(env));
+      const ir = await gh(env, 'GET', `/repos/${env.REPO}/installation`, await appJwt(env));
       if (ir.status !== 200 || !ir.data?.id) return;
       ownInstallation = ir.data.id;
     }
     const tok = await installationToken(env, ownInstallation);
-    const rr = await gh('GET', `/repos/${env.REPO}`, tok);
+    const rr = await gh(env, 'GET', `/repos/${env.REPO}`, tok);
     if (rr.status !== 200 || !rr.data?.full_name || rr.data.private !== false) return;
     const t = iso(now(env));
     const repo = rr.data.full_name;
@@ -779,7 +806,7 @@ function collectInputs(a, runId) {
 
 async function dispatchCollect(env, a, runId) {
   try {
-    const r = await gh('POST', `/repos/${env.REPO}/actions/workflows/vol-collect.yml/dispatches`, await ownToken(env),
+    const r = await gh(env, 'POST', `/repos/${env.REPO}/actions/workflows/vol-collect.yml/dispatches`, await ownToken(env),
       { ref: 'main', inputs: collectInputs(a, runId) });
     return r.status;
   } catch { return 0; }
@@ -796,7 +823,9 @@ const now = __m_lib_util.now;
 const readCookie = __m_lib_util.readCookie;
 const sha256Hex = __m_lib_util.sha256Hex;
 const timingSafeEq = __m_lib_util.timingSafeEq;
+const request = __m_infra_net.request;
 // Webhook HMAC, GitHub OIDC, Cloudflare Access JWT, and ADMIN_TOKEN auth (Layer 2).
+
 
 
 const OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
@@ -827,7 +856,7 @@ async function jwks(env, force) {
   if (!force && jwksCache.keys && t - jwksCache.t < JWKS_TTL_MS) return jwksCache.keys;
   if (force && jwksCache.keys && t - jwksCache.tried < JWKS_FORCE_GAP_MS) return jwksCache.keys;
   jwksCache.tried = t;
-  const r = await fetch(JWKS_URL, { headers: { 'User-Agent': 'pandmonium-controller' } });
+  const r = await request(env, JWKS_URL, { headers: { 'User-Agent': 'pandmonium-controller' } });
   if (!r.ok) throw new Error(`jwks status ${r.status}`);
   jwksCache = { t, tried: t, keys: (await r.json()).keys || [] };
   return jwksCache.keys;
@@ -864,7 +893,7 @@ async function teamKeys(env, force) {
   if (!force && same && t - accessKeys.t < JWKS_TTL_MS) return accessKeys.keys;
   if (force && same && t - accessKeys.tried < JWKS_FORCE_GAP_MS) return accessKeys.keys;
   accessKeys = { ...accessKeys, tried: t };
-  const r = await fetch(`https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`);
+  const r = await request(env, `https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`);
   if (!r.ok) throw new Error(`access certs: status ${r.status}`);
   accessKeys = { team, t, tried: t, keys: (await r.json()).keys || [] };
   return accessKeys.keys;
@@ -1072,13 +1101,14 @@ async function snapshot(env, campaign, assignment = '', lane = -1) {
   const [rs, ss, ls] = await env.DB.batch([
     q(env, `SELECT id, repo, state, wus, claim_cursor, tasks_done, cpu_secs, requests, created FROM assignments
             WHERE campaign = ? AND state IN (${LIVE_SQL})`, campaign),
-    q(env, 'SELECT k, v FROM settings WHERE k IN (?, ?, ?, ?, ?)', 'paused', ...keys),
+    q(env, 'SELECT k, v FROM settings WHERE k IN (?, ?, ?, ?, ?, ?, ?)', 'paused', 'pass_more', 'pass_again', ...keys),
     q(env, 'SELECT status FROM jobs WHERE assignment = ? AND job_id = ?', assignment, lane),
   ]);
   const set = Object.fromEntries(ss.results.map(x => [x.k, x.v]));
   return {
     live: rs.results.map(readRow),
     paused: set.paused === '1',
+    passNoted: Boolean(set.pass_more || set.pass_again),
     alloc: set[keys[0]] ?? null,
     pool: Number(set[keys[1]]) || 0,       // free tasks at the last look; only sizes depend on it
     accepted: parseRanges(parse(set[keys[2]], [])),
@@ -1191,12 +1221,14 @@ const gh = __m_infra_github.gh;
 const installationToken = __m_infra_github.installationToken;
 const ownerPaused = __m_infra_github.ownerPaused;
 const syncFork = __m_infra_github.syncFork;
+const fetchesLeft = __m_infra_net.fetchesLeft;
 const campaignStatus = __m_handlers_pool.campaignStatus;
 const freeNow = __m_handlers_pool.freeNow;
 const moveStatements = __m_handlers_pool.moveStatements;
 const snapshot = __m_handlers_pool.snapshot;
 const trimAccepted = __m_handlers_pool.trimAccepted;
 // Scheduler, stuck-state recovery, collect queue management, and D1 pruning (Layer 3).
+
 
 
 
@@ -1218,6 +1250,13 @@ const RANGE_DEADLINE_HOURS = 8;
 const MAX_ENDING_RUNS = 2;      // draining or collecting runs of a fork that do not keep it from a new one
 const LANES_PER_VM = 4;
 const PLAN_TRIES = 6;
+// One invocation has 50 outgoing requests (infra/net.mjs).  Serving a fork takes up to 8: a token, is it paused, two
+// comparisons, a sync, the dispatch and its repetition, an alert.  Forks that do not fit are served by the next invocation.
+const FORK_FETCHES = 8;
+const PASS_LOCK_MS = 60 * 1000;
+const RECOVER_PER_PASS = 3;     // recovery comes first in a pass, and must leave requests for the forks
+const POLLS_PER_PASS = 4;
+const RECHECK_COMPLETE_MS = 6 * 3600 * 1000;
 
 /** Start vol-collect for an assignment whose `collecting` row still shows `seen` starts.  If GitHub does not take the
  *  request, the row waits in the queue again: the signed result stays there, and it is hours of work. */
@@ -1270,7 +1309,7 @@ async function runCompleted(env, a, run) {
     try {
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (f) {
-        const ar = await gh('GET', `/repos/${a.repo}/actions/runs/${run.id}/artifacts?name=result&per_page=10`,
+        const ar = await gh(env, 'GET', `/repos/${a.repo}/actions/runs/${run.id}/artifacts?name=result&per_page=10`,
           await installationToken(env, f.installation_id));
         if (ar.status === 200 && Array.isArray(ar.data?.artifacts)) {
           const totalCount = Number.isInteger(ar.data.total_count) ? ar.data.total_count : ar.data.artifacts.length;
@@ -1307,7 +1346,8 @@ async function partCosts(env, campaign) {
 async function unstick(env, t, poll = true) {
   const stuck = iso(t - STUCK_MS);
   for (const a of await rows(env, `SELECT id, repo, run_id FROM assignments WHERE state = 'dispatched' AND created < ?
-      AND NOT EXISTS (SELECT 1 FROM assignments b WHERE b.repo = assignments.repo AND b.id != assignments.id AND b.state = 'draining')`, stuck)) {
+      AND NOT EXISTS (SELECT 1 FROM assignments b WHERE b.repo = assignments.repo AND b.id != assignments.id AND b.state = 'draining')
+      ORDER BY created LIMIT ?`, stuck, RECOVER_PER_PASS)) {
     // (while an earlier run of the fork drains, its VMs may still hold the 20 places)
     await finish(env, a.id, 'expired', { reason: 'the run did not start' });
     await exec(env, `UPDATE forks SET state = 'paused', suspended_reason = ?, updated = ? WHERE lower(repo) = lower(?) AND state = 'active'`,
@@ -1315,11 +1355,15 @@ async function unstick(env, t, poll = true) {
     await log(env, 'expired', `${a.repo}: assignment ${a.id.slice(0, 8)} did not start within 30 minutes`);
     await cancelRun(env, a);
   }
-  if (poll) for (const a of await rows(env, `SELECT id, campaign, repo, wus, run_id FROM assignments WHERE state IN ('running', 'draining') AND run_id IS NOT NULL AND created < ?`, stuck)) {
+  // only for a webhook that got lost: a few runs in each pass, in turn
+  const old = poll ? await rows(env, `SELECT id, campaign, repo, wus, run_id FROM assignments
+    WHERE state IN ('running', 'draining') AND run_id IS NOT NULL AND created < ? ORDER BY id`, stuck) : [];
+  const turn = old.length > POLLS_PER_PASS ? Math.floor(t / (15 * 60 * 1000)) * POLLS_PER_PASS % old.length : 0;
+  for (const a of [...old.slice(turn), ...old.slice(0, turn)].slice(0, POLLS_PER_PASS)) {
     try {
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (!f) continue;
-      const r = await gh('GET', `/repos/${a.repo}/actions/runs/${a.run_id}`, await installationToken(env, f.installation_id));
+      const r = await gh(env, 'GET', `/repos/${a.repo}/actions/runs/${a.run_id}`, await installationToken(env, f.installation_id));
       if (r.status === 404) {
         await finish(env, a.id, 'failed', { reason: 'the run is gone' });
         await log(env, 'run', `${a.repo}: run ${a.run_id} is gone`);
@@ -1386,20 +1430,24 @@ async function prune(env) {
   return { skipped: false };
 }
 
-/** The first campaign of the queue (settings.queue) that has work for another run, or null. */
+/** {id, st}: the first campaign of the queue (settings.queue) that has work for another run, or null. */
 async function nextInQueue(env, set) {
+  const t = now(env);
   for (const id of String(set.queue || '').split(',').filter(Boolean)) {
+    // a complete campaign is looked at again now and then, in case rows were taken out of its ledger
+    if (t - Date.parse(set[`complete:${id}`] || '') < RECHECK_COMPLETE_MS) continue;
     let st;
     try { st = await campaignStatus(env, id, 0); }
     catch (e) { await log(env, 'error', `scheduler: queued campaign ${id}: ${e.message}`); continue; }
     if (st.open === false) continue;
     if (st.mode !== 'range') {
-      if ((st.need0 || []).length) return id;
+      if ((st.need0 || []).length) return { id, st };
       continue;
     }
+    if (st.complete) await setSetting(env, `complete:${id}`, iso(t));
     if (!(st.remaining || []).length) continue;
     const snap = await snapshot(env, id);
-    if (freeRanges(st.remaining, snap.accepted, snap.live).length || worthJoining(snap.live)) return id;
+    if (freeRanges(st.remaining, snap.accepted, snap.live).length || worthJoining(snap.live)) return { id, st };
   }
   return null;
 }
@@ -1407,7 +1455,8 @@ async function nextInQueue(env, set) {
 /** Close what is overdue and recover what is stuck.  Runs while the scheduler is paused too. */
 async function housekeeping(env, t, poll) {
   // a collecting assignment has its own limits (unstick)
-  for (const a of await rows(env, `SELECT id, repo, run_id FROM assignments WHERE state IN (${CLAIMABLE_SQL}) AND deadline < ?`, iso(t))) {
+  for (const a of await rows(env, `SELECT id, repo, run_id FROM assignments WHERE state IN (${CLAIMABLE_SQL}) AND deadline < ?
+      ORDER BY deadline LIMIT ?`, iso(t), RECOVER_PER_PASS)) {
     await finish(env, a.id, 'expired', { reason: 'deadline passed' });
     await log(env, 'expired', `${a.repo}: assignment ${a.id.slice(0, 8)} passed its deadline`);
     await cancelRun(env, a);
@@ -1455,14 +1504,45 @@ async function newRangeRun(env, c, st, f, maxVms, hours, reasons) {
   return null;
 }
 
+/**
+ * One pass of the scheduler.  Passes for an event or the cron run one at a time: a second one only leaves a note
+ * (pass_again).  A pass that has no requests left for more forks notes which it has seen (pass_more).  The next
+ * invocation that comes along goes on: a claim, a run that starts, a webhook, or the cron (continuePass).
+ */
 async function schedule(env, opts = {}) {
+  if (!opts.cron && !opts.event) return pass(env, opts);
+  const lock = `${now(env) + PASS_LOCK_MS}:${randomId()}`;
+  const got = await exec(env, `INSERT INTO settings (k, v) VALUES ('pass_lock', ?)
+    ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE CAST(settings.v AS INTEGER) < ?`, lock, now(env));
+  if (!got.meta?.changes) {
+    await exec(env, `INSERT OR IGNORE INTO settings (k, v) VALUES ('pass_again', '1')`);
+    return { assigned: 0, skipped: 'another pass is running' };
+  }
+  try { return await pass(env, opts); }
+  finally { await exec(env, `DELETE FROM settings WHERE k = 'pass_lock' AND v = ?`, lock); }
+}
+
+/** Go on with a pass that was cut short, if there is one.  `noted`: the caller has seen one of the notes. */
+async function continuePass(env, ctx, noted = false) {
+  if (!ctx?.waitUntil) return;
+  if (!noted && !await one(env, `SELECT k FROM settings WHERE k IN ('pass_more', 'pass_again') LIMIT 1`)) return;
+  ctx.waitUntil(schedule(env, { event: true }));
+}
+
+async function pass(env, opts) {
   const set = await getSettings(env);
   const t = now(env);
   if ((opts.cron || opts.event) && set.paused === '1') {
     await housekeeping(env, t, !opts.event);
     return { assigned: 0, skipped: 'paused' };
   }
-  if (opts.cron) {
+  const noted = Boolean(set.pass_more || set.pass_again);
+  let seen = new Set();       // the forks this round has asked GitHub about
+  if ((opts.cron || opts.event) && noted) {
+    try { seen = new Set(JSON.parse(set.pass_more || '[]')); } catch { /* start again */ }
+    await exec(env, 'DELETE FROM settings WHERE k = ?', set.pass_more ? 'pass_more' : 'pass_again');
+  }
+  if (opts.cron && !noted) {
     const every = Math.max(5, Number(set.interval_min) || DEFAULT_INTERVAL_MIN);
     const last = Date.parse(String(set.last_pass || '').split(' ')[0]);
     if (Number.isFinite(last) && t - last < every * 60 * 1000 - 30 * 1000) return { assigned: 0, skipped: 'interval' };
@@ -1471,17 +1551,18 @@ async function schedule(env, opts = {}) {
   await housekeeping(env, t, !opts.event);
   // With a queue, each pass serves the first campaign that has work, so no fork waits for the last runs of a
   // shorter length, and tasks of a failed run are picked up again.
+  let next = null;
   if (!opts.campaign && !opts.dry && set.queue) {
-    const next = await nextInQueue(env, set);
-    if (next && next !== set.campaign) {
-      await setSetting(env, 'campaign', next);
-      await log(env, 'campaign', `queue: now serving ${next}`);
-      set.campaign = next;
+    next = await nextInQueue(env, set);
+    if (next && next.id !== set.campaign) {
+      await setSetting(env, 'campaign', next.id);
+      await log(env, 'campaign', `queue: now serving ${next.id}`);
+      set.campaign = next.id;
     }
   }
   const { campaignUrl, statusUrl } = campaignUrls(env, opts.campaign ? { campaign: opts.campaign } : set);
   let c, st;
-  try { [c, st] = await Promise.all([getJson(campaignUrl, env), getJson(statusUrl, env)]); }
+  try { [c, st] = await Promise.all([getJson(campaignUrl, env), next ? next.st : getJson(statusUrl, env)]); }
   catch (e) { await log(env, 'error', `scheduler: ${e.message}`); return { assigned: 0, error: e.message }; }
   if (!opts.dry && await noteAuditMismatches(env, c.id, st.audit_mismatches, set)) return { assigned: 0, skipped: 'paused' };
   // in range mode need0 and need1 are always empty: the ledger says when every task is done
@@ -1524,7 +1605,14 @@ async function schedule(env, opts = {}) {
 
   const readTaken = async () => new Set((await rows(env, 'SELECT wu FROM live_wus WHERE campaign = ?', c.id)).map(x => x.wu));
   let taken = isRange ? new Set() : await readTaken();
-  if (isRange) await trimAccepted(env, c.id, st);
+  if (isRange) {
+    await trimAccepted(env, c.id, st);
+    const snap = await snapshot(env, c.id);
+    const free = await freeNow(env, c.id, snap, st);
+    if (forks.length && free && !free.length && !worthJoining(snap.live)) {      // do not ask GitHub about every fork
+      return { assigned: 0, reasons: forks.map(f => `${f.repo}: no open tasks left`) };
+    }
+  }
 
   let costs = null;
   const useStride = !isRange && !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
@@ -1538,6 +1626,7 @@ async function schedule(env, opts = {}) {
   let remForks = useStride ? forks.length : 1;
 
   for (const f of forks) {
+    if (seen.has(f.repo)) continue;
     if (opts.only && f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue;
     const strideNow = useStride ? Math.max(1, remForks) : 1;
     if (useStride && remForks > 0) remForks--;
@@ -1553,6 +1642,12 @@ async function schedule(env, opts = {}) {
       } catch { /* ignore malformed backoff */ }
     }
 
+    if (fetchesLeft(env) < FORK_FETCHES) {
+      reasons.push(`${f.repo} and the forks after it are served by the next pass`);
+      if (!opts.only && !opts.dry) await setSetting(env, 'pass_more', JSON.stringify([...seen]));
+      break;
+    }
+    seen.add(f.repo);
     const off = await ownerPaused(env, f);
     if (off === true) {
       if (f.state !== 'owner_paused') {
@@ -1665,7 +1760,7 @@ async function schedule(env, opts = {}) {
     const inputs = { assignment: made.id, campaign: c.id, wus: made.wus.join(','), controller: env.CONTROLLER_URL, ...(order ? { order } : {}) };
     const send = async () => {
       try {
-        return await gh('POST', `/repos/${f.repo}/actions/workflows/vol-run.yml/dispatches`, await installationToken(env, f.installation_id),
+        return await gh(env, 'POST', `/repos/${f.repo}/actions/workflows/vol-run.yml/dispatches`, await installationToken(env, f.installation_id),
           { ref: f.default_branch || 'main', inputs });
       } catch (e) { return { status: 0, data: { message: e.message }, retryAfterMs: 0 }; }
     };
@@ -1706,7 +1801,7 @@ async function schedule(env, opts = {}) {
   }
   return { assigned, reasons };
 }
-return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, COLLECT_ERROR_RETRY_MS: COLLECT_ERROR_RETRY_MS, MAX_COLLECT_AGE_MS: MAX_COLLECT_AGE_MS, RANGE_DEADLINE_HOURS: RANGE_DEADLINE_HOURS, drainCollectQueue: drainCollectQueue, retryCollect: retryCollect, runCompleted: runCompleted, unstick: unstick, prune: prune, nextInQueue: nextInQueue, schedule: schedule };
+return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, COLLECT_ERROR_RETRY_MS: COLLECT_ERROR_RETRY_MS, MAX_COLLECT_AGE_MS: MAX_COLLECT_AGE_MS, RANGE_DEADLINE_HOURS: RANGE_DEADLINE_HOURS, drainCollectQueue: drainCollectQueue, retryCollect: retryCollect, runCompleted: runCompleted, unstick: unstick, prune: prune, nextInQueue: nextInQueue, schedule: schedule, continuePass: continuePass };
 })();
 // --- handlers/webhooks.mjs ---
 const __m_handlers_webhooks = (() => {
@@ -1727,9 +1822,12 @@ const WORKFLOW_PATH = __m_infra_github.WORKFLOW_PATH;
 const checkFork = __m_infra_github.checkFork;
 const syncFork = __m_infra_github.syncFork;
 const signatureOk = __m_infra_auth.signatureOk;
+const fetchesLeft = __m_infra_net.fetchesLeft;
+const continuePass = __m_handlers_scheduler.continuePass;
 const runCompleted = __m_handlers_scheduler.runCompleted;
 const schedule = __m_handlers_scheduler.schedule;
 // GitHub App webhook handler (Layer 3).
+
 
 
 
@@ -1742,8 +1840,11 @@ const LAST_WEBHOOK_GAP_MS = 60 * 1000;
 async function registerInstallation(env, installationId, fullNames) {
   const t = iso(now(env));
   let chosen = (await one(env, 'SELECT repo FROM forks WHERE installation_id = ? AND state != ?', installationId, 'removed'))?.repo || null;
-  for (const name of fullNames) {
+  // an installation can cover all repositories of an account: look at the one with our name first
+  const ours = n => String(n).split('/')[1]?.toLowerCase() === String(env.REPO).split('/')[1]?.toLowerCase();
+  for (const name of [...fullNames.filter(ours), ...fullNames.filter(n => !ours(n))]) {
     if (chosen) { await log(env, 'ignored', `${name}: the installation already serves ${chosen}`); continue; }
+    if (fetchesLeft(env) < 2) { await log(env, 'ignored', `${name} and the repositories after it: too many to look at`); break; }
     const c = await checkFork(env, installationId, name);
     if (!c.ok) { await log(env, 'ignored', `${name}: ${c.why}`); continue; }
     const old = await one(env, 'SELECT installation_id, state FROM forks WHERE repo = ?', c.info.repo);
@@ -1821,6 +1922,7 @@ async function onWorkflowRun(env, p, ctx) {
   if (!a || !LIVE.includes(a.state) || !Number.isInteger(run.id)) return;
   if (a.state === 'collecting') return;
   await exec(env, 'UPDATE assignments SET run_id = ? WHERE id = ?', run.id, a.id);
+  if (p.action !== 'completed') await continuePass(env, ctx);      // GitHub says `requested` seconds after a dispatch
   if (p.action === 'in_progress') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
   } else if (p.action === 'completed') {
@@ -1848,6 +1950,7 @@ async function onPushMain(env) {
   let synced = 0, failed = 0;
   for (const f of list) {
     if (String(f.repo).toLowerCase() === String(env.REPO || '').toLowerCase()) continue;
+    if (fetchesLeft(env) < 3) break;      // a fork that is behind is synced before it gets work
     const sr = await syncFork(env, f);
     if (sr.ok) {
       synced++;
@@ -1977,8 +2080,9 @@ const verifyOidc = __m_infra_auth.verifyOidc;
 const freeNow = __m_handlers_pool.freeNow;
 const moveStatements = __m_handlers_pool.moveStatements;
 const snapshot = __m_handlers_pool.snapshot;
-const retryCollect = __m_handlers_scheduler.retryCollect;
+const continuePass = __m_handlers_scheduler.continuePass;
 const drainCollectQueue = __m_handlers_scheduler.drainCollectQueue;
+const retryCollect = __m_handlers_scheduler.retryCollect;
 const schedule = __m_handlers_scheduler.schedule;
 // POST /progress, POST /claim (OIDC from fork VMs), and POST /collected (bearer token from vol-collect) (Layer 3).
 
@@ -2067,6 +2171,7 @@ async function claim(request, env, ctx) {
     const me = snap.live.find(r => r.id === a.id);
     if (!me || !CLAIMABLE.includes(me.state)) return json({ error: 'assignment is not live' }, 409);
     if ((Number(me.requests) || 0) >= MAX_REQUESTS_PER_ASSIGNMENT) return json({ error: 'rate limit' }, 429);
+    if (snap.passNoted && !attempt) await continuePass(env, ctx, true);
     let last = null;
     try { last = nonce && snap.lane ? JSON.parse(snap.lane) : null; } catch { last = null; }
     if (last?.nonce === nonce && nonce) return json(last.answer);
@@ -2160,7 +2265,7 @@ async function claim(request, env, ctx) {
   return json({ error: 'contended, retry' }, 503, { 'Retry-After': '1' });
 }
 
-async function progress(request, env) {
+async function progress(request, env, ctx) {
   const auth = await verifyVmRequest(request, env, LIVE);
   if (auth.err) return auth.err;
   const { a, b, runId } = auth;
@@ -2171,6 +2276,7 @@ async function progress(request, env) {
   const R = b.R;
   if (b.event === 'built') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
+    await continuePass(env, ctx);
     return json({ ok: true, claim_v1: true });
   } else if (b.event === 'vm_done') {
     await exec(env, `UPDATE assignments SET
@@ -2594,7 +2700,7 @@ async function selfCheck(env, origin) {
 
   let app = null;
   try {
-    const r = await gh('GET', '/app', await appJwt(env));
+    const r = await gh(env, 'GET', '/app', await appJwt(env));
     if (r.status === 200) app = r.data;
     add(1, 'App key and App ID', r.status === 200, r.status === 200 ? `signed in as the App "${app.name}" (slug ${app.slug})` : `GitHub answered ${r.status}`,
       'APP_ID must be the App ID on the App page, and APP_PRIVATE_KEY the whole .pem file of a key of that App.');
@@ -2610,14 +2716,14 @@ async function selfCheck(env, origin) {
     add(1, 'App events', lackE.length === 0, lackE.length ? `not subscribed: ${lackE.join(', ')}` : 'workflow_run',
       'App settings > Permissions & events > Subscribe to events: tick Workflow run (leave Workflow job unticked to save D1/Worker quota).');
     try {
-      const r = await gh('GET', '/app/hook/config', await appJwt(env));
+      const r = await gh(env, 'GET', '/app/hook/config', await appJwt(env));
       const want = `${String(env.CONTROLLER_URL).replace(/\/$/, '')}/webhook`;
       const ok = r.status === 200 && r.data?.url === want && r.data?.content_type === 'json' && !!r.data?.secret;
       add(1, 'Webhook settings', ok, r.status === 200 ? `URL ${r.data.url || '(none)'}, content type ${r.data.content_type}, secret ${r.data.secret ? 'set' : 'not set'}` : `GitHub answered ${r.status}`,
         `App settings > General > Webhook: Active, URL ${want}, secret = the WEBHOOK_SECRET of the Worker.`);
     } catch (e) { add(1, 'Webhook settings', null, String(e.message).slice(0, 120)); }
     try {
-      const r = await gh('GET', '/app/hook/deliveries?per_page=10', await appJwt(env));
+      const r = await gh(env, 'GET', '/app/hook/deliveries?per_page=10', await appJwt(env));
       const ds = r.status === 200 && Array.isArray(r.data) ? r.data : [];
       const last = ds[0];
       const ok = !last ? null : last.status_code >= 200 && last.status_code < 300;
@@ -2629,11 +2735,11 @@ async function selfCheck(env, origin) {
   try { own = await ownToken(env); add(1, `App installed on ${env.REPO}`, true, 'an installation token was issued'); }
   catch (e) { add(1, `App installed on ${env.REPO}`, false, String(e.message).slice(0, 120), `Install the App on ${env.REPO} (App page > Install App), "Only select repositories".`); }
   if (own) {
-    const r = await gh('GET', `/repos/${env.REPO}/actions/workflows/vol-collect.yml`, own);
+    const r = await gh(env, 'GET', `/repos/${env.REPO}/actions/workflows/vol-collect.yml`, own);
     add(3, 'vol-collect.yml on main', r.status === 200 && r.data?.state === 'active', r.status === 200 ? `state ${r.data.state}` : `GitHub answered ${r.status}`,
       'The workflow must be on main and enabled (Actions tab).');
     for (const v of ['VOL_APP_ID', 'VOL_CONTROLLER_URL']) {
-      const x = await gh('GET', `/repos/${env.REPO}/actions/variables/${v}`, own);
+      const x = await gh(env, 'GET', `/repos/${env.REPO}/actions/variables/${v}`, own);
       if (x.status === 200) {
         const want = v === 'VOL_APP_ID' ? String(env.APP_ID) : String(env.CONTROLLER_URL).replace(/\/$/, '');
         add(3, `Repository variable ${v}`, String(x.data.value).replace(/\/$/, '') === want, `value ${x.data.value}`, `Set it to ${want}.`);
@@ -2723,7 +2829,7 @@ function matchCiWorkflow(path) {
 async function fetchCiRuns(env) {
   try {
     const tok = await ownToken(env);
-    const r = await gh('GET', `/repos/${env.REPO}/actions/runs?per_page=15`, tok);
+    const r = await gh(env, 'GET', `/repos/${env.REPO}/actions/runs?per_page=15`, tok);
     if (r.status !== 200 || !Array.isArray(r.data?.workflow_runs)) return [];
     const matched = [];
     for (const run of r.data.workflow_runs) {
@@ -2750,7 +2856,7 @@ async function fetchCiRuns(env) {
       if (item.status === 'completed' || inspected >= 3) continue;
       inspected++;
       try {
-        const jr = await gh('GET', `/repos/${env.REPO}/actions/runs/${item.id}/jobs?per_page=10`, tok);
+        const jr = await gh(env, 'GET', `/repos/${env.REPO}/actions/runs/${item.id}/jobs?per_page=10`, tok);
         if (jr.status === 200 && Array.isArray(jr.data?.jobs) && jr.data.jobs.length) {
           const job = jr.data.jobs.find(j => j.status === 'in_progress') || jr.data.jobs[0];
           item.job_name = job.name || null;
@@ -2936,7 +3042,7 @@ async function state(env) {
       const iid = forkIdMap.get(String(a.repo).toLowerCase());
       if (!iid) continue;
       try {
-        const jr = await gh('GET', `/repos/${a.repo}/actions/runs/${a.run_id}/jobs?per_page=30`, await installationToken(env, iid));
+        const jr = await gh(env, 'GET', `/repos/${a.repo}/actions/runs/${a.run_id}/jobs?per_page=30`, await installationToken(env, iid));
         if (jr.status === 200 && Array.isArray(jr.data?.jobs)) {
           const jobs = { queued: 0, in_progress: 0, completed: 0 };
           for (const j of jr.data.jobs) {
@@ -2971,7 +3077,7 @@ async function state(env) {
 
 async function campaigns(env) {
   const tok = await ownToken(env);
-  const r = await gh('GET', `/repos/${env.REPO}/contents/research/exact/volunteer/campaigns?ref=vol/ledger`, tok);
+  const r = await gh(env, 'GET', `/repos/${env.REPO}/contents/research/exact/volunteer/campaigns?ref=vol/ledger`, tok);
   if (r.status !== 200 || !Array.isArray(r.data)) return { error: `GitHub answered ${r.status}` };
   const out = [];
   for (const d of r.data.filter(x => x.type === 'dir' && CAMPAIGN_ID_RE.test(x.name))) {
@@ -3020,8 +3126,10 @@ const gh = __m_infra_github.gh;
 const installationToken = __m_infra_github.installationToken;
 const ownToken = __m_infra_github.ownToken;
 const syncFork = __m_infra_github.syncFork;
+const fetchesLeft = __m_infra_net.fetchesLeft;
 const schedule = __m_handlers_scheduler.schedule;
 // /admin/api/command handler (Layer 4).
+
 
 
 
@@ -3032,7 +3140,7 @@ const DRYRUN_CAMPAIGN = 'DRYRUN-N24';
 
 async function mainSha(env) {
   try {
-    const r = await gh('GET', `/repos/${env.REPO}/commits/main`, await ownToken(env));
+    const r = await gh(env, 'GET', `/repos/${env.REPO}/commits/main`, await ownToken(env));
     return r.status === 200 && /^[0-9a-f]{40}$/.test(r.data?.sha || '') ? r.data.sha : null;
   } catch { return null; }
 }
@@ -3129,7 +3237,7 @@ async function command(env, who, body) {
       } else if (body.action === 'check') {
         const c = await checkFork(env, f.installation_id, f.repo);
         if (!c.ok) return { ok: false, detail: c.why };
-        const w = await gh('GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await installationToken(env, f.installation_id));
+        const w = await gh(env, 'GET', `/repos/${f.repo}/actions/workflows/vol-run.yml`, await installationToken(env, f.installation_id));
         let minCommit = null;
         try { minCommit = (await getJson(campaignUrls(env, await getSettings(env)).campaignUrl, env)).runner?.min_commit; } catch { /* not checked */ }
         const full = await one(env, 'SELECT installation_id, repo, default_branch FROM forks WHERE installation_id = ?', f.installation_id);
@@ -3164,14 +3272,14 @@ async function command(env, who, body) {
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (body.action === 'cancel') {
         if (!LIVE.includes(a.state)) return { error: `the assignment is ${a.state}` };
-        if (a.run_id && f) { try { await gh('POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id)); } catch { /* gone */ } }
+        if (a.run_id && f) { try { await gh(env, 'POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id)); } catch { /* gone */ } }
         await finish(env, a.id, 'failed', { reason: 'cancelled by the operator' });
         await say(`cancelled assignment ${a.id.slice(0, 8)} of ${a.repo}`);
         return { ok: true };
       }
       if (body.action === 'recollect') {
         if (!a.run_id) return { error: 'the assignment has no run yet' };
-        const r = await gh('POST', `/repos/${env.REPO}/actions/workflows/vol-collect.yml/dispatches`, await ownToken(env),
+        const r = await gh(env, 'POST', `/repos/${env.REPO}/actions/workflows/vol-collect.yml/dispatches`, await ownToken(env),
           { ref: 'main', inputs: collectInputs(a, a.run_id) });
         await say(`collect again: assignment ${a.id.slice(0, 8)} of ${a.repo}: status ${r.status}`);
         return r.status === 204 ? { ok: true } : { error: `GitHub answered ${r.status}` };
@@ -3185,7 +3293,7 @@ async function command(env, who, body) {
     }
     case 'redeliver': {
       if (!/^\d{1,20}$/.test(String(body.id || ''))) return { error: 'bad delivery id' };
-      const r = await gh('POST', `/app/hook/deliveries/${body.id}/attempts`, await appJwt(env));
+      const r = await gh(env, 'POST', `/app/hook/deliveries/${body.id}/attempts`, await appJwt(env));
       await say(`redelivered webhook ${body.id}: status ${r.status}`);
       return r.status === 202 ? { ok: true, detail: 'GitHub is sending it again' } : { error: `GitHub answered ${r.status}` };
     }
@@ -3206,7 +3314,7 @@ async function command(env, who, body) {
       }
       const text = JSON.stringify(spec);
       if (text.length > 3000) return { error: 'spec too long' };
-      const r = await gh('POST', `/repos/${env.REPO}/actions/workflows/vol-campaign.yml/dispatches`, await ownToken(env), { ref: 'main', inputs: { spec: text } });
+      const r = await gh(env, 'POST', `/repos/${env.REPO}/actions/workflows/vol-campaign.yml/dispatches`, await ownToken(env), { ref: 'main', inputs: { spec: text } });
       if (r.status === 204) {
         await setSetting(env, 'pending_ci', JSON.stringify({ workflow: 'vol-campaign', campaign: spec.id, at: iso(now(env)) }));
       }
@@ -3235,7 +3343,7 @@ async function command(env, who, body) {
       if (!forceRebuild) {
         try {
           const tok = await ownToken(env);
-          const cr = await gh('GET', `/repos/${env.REPO}/contents/research/exact/volunteer/campaigns/${encodeURIComponent(id)}/campaign.json?ref=vol/ledger`, tok);
+          const cr = await gh(env, 'GET', `/repos/${env.REPO}/contents/research/exact/volunteer/campaigns/${encodeURIComponent(id)}/campaign.json?ref=vol/ledger`, tok);
           if (cr.status === 200 && cr.data?.content) {
             existing = JSON.parse(atob(String(cr.data.content).replace(/\s+/g, '')));
           }
@@ -3256,7 +3364,7 @@ async function command(env, who, body) {
         };
       }
       const create_spec = JSON.stringify({ id, N, P, wu_size, assignment_wus, mode: body.mode === 'wu' ? 'wu' : 'range' });
-      const r = await gh('POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await ownToken(env),
+      const r = await gh(env, 'POST', `/repos/${env.REPO}/actions/workflows/vol-build.yml/dispatches`, await ownToken(env),
         { ref: 'main', inputs: { source_commit: '', pin_campaigns: '', create_spec } });
       if (r.status === 204) {
         await setSetting(env, 'pending_ci', JSON.stringify({ workflow: 'vol-build', campaign: id, at: iso(now(env)) }));
@@ -3271,17 +3379,19 @@ async function command(env, who, body) {
       const live = await rows(env, `SELECT id, repo, run_id, state FROM assignments WHERE state IN (${LIVE_SQL})`);
       let cancelled = 0;
       for (const a of live) {
+        if (a.run_id && fetchesLeft(env) < 2) break;      // the others stay live, so that a second press cancels them
         if (a.run_id) {
           try {
             const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
-            if (f) await gh('POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id));
+            if (f) await gh(env, 'POST', `/repos/${a.repo}/actions/runs/${a.run_id}/cancel`, await installationToken(env, f.installation_id));
           } catch { /* dead/deleted fork must not block cancelling the rest */ }
         }
         await finish(env, a.id, 'failed', { reason: 'cancelled by operator (cancel all)' });
         cancelled++;
       }
-      await say(`cancel-all: paused scheduler and cancelled ${cancelled} active assignment(s)`);
-      return { ok: true, cancelled, detail: `Paused scheduler and cancelled ${cancelled} active assignment(s).` };
+      const rest = live.length - cancelled;
+      await say(`cancel-all: paused scheduler and cancelled ${cancelled} active assignment(s)${rest ? `, ${rest} left` : ''}`);
+      return { ok: true, cancelled, detail: `Paused scheduler and cancelled ${cancelled} active assignment(s).${rest ? ` ${rest} are left: press the button again.` : ''}` };
     }
     case 'dryrun': {
       if (!REPO_RE.test(body.repo || '')) return { error: 'bad repository' };
@@ -4492,7 +4602,7 @@ async function admin(request, env) {
     if (route === 'check') return json({ checks: await selfCheck(env, url.origin) }, 200, ADMIN_HEADERS);
     if (route === 'campaigns') return json(await campaigns(env), 200, ADMIN_HEADERS);
     if (route === 'deliveries') {
-      const r = await gh('GET', '/app/hook/deliveries?per_page=50', await appJwt(env));
+      const r = await gh(env, 'GET', '/app/hook/deliveries?per_page=50', await appJwt(env));
       if (r.status !== 200 || !Array.isArray(r.data)) return json({ error: `GitHub answered ${r.status}` }, 200, ADMIN_HEADERS);
       return json({ deliveries: r.data.map(d => ({ id: d.id, at: d.delivered_at, event: d.event, action: d.action, code: d.status_code, redelivery: d.redelivery })) }, 200, ADMIN_HEADERS);
     }
@@ -4512,6 +4622,7 @@ const CORS = __m_lib_util.CORS;
 const json = __m_lib_util.json;
 const ensureIndexes = __m_infra_db.ensureIndexes;
 const resetDbCaches = __m_infra_db.resetDbCaches;
+const newInvocation = __m_infra_net.newInvocation;
 const resetGithubCaches = __m_infra_github.resetGithubCaches;
 const resetAuthCaches = __m_infra_auth.resetAuthCaches;
 const prune = __m_handlers_scheduler.prune;
@@ -4549,6 +4660,7 @@ const resetAdminCaches = __m_admin_index.resetAdminCaches;
 
 
 
+
 function resetCaches() {
   resetDbCaches();
   resetPoolCaches();
@@ -4559,7 +4671,8 @@ function resetCaches() {
 }
 
 const __default = {
-  async fetch(request, env, ctx) {
+  async fetch(request, bindings, ctx) {
+    const env = newInvocation(bindings);
     const { pathname } = new URL(request.url);
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -4574,7 +4687,7 @@ const __default = {
       if (b && request.method === 'GET') return await badge(env, b[1]);
       if (request.method !== 'POST') return json({ error: 'not found' }, 404);
       if (pathname === '/webhook') { await ensureIndexes(env); return await webhook(request, env, ctx); }
-      if (pathname === '/progress') { await ensureIndexes(env); return await progress(request, env); }
+      if (pathname === '/progress') { await ensureIndexes(env); return await progress(request, env, ctx); }
       if (pathname === '/claim') { await ensureIndexes(env); return await claim(request, env, ctx); }
       if (pathname === '/collected') { await ensureIndexes(env); return await collected(request, env, ctx); }
       return json({ error: 'not found' }, 404);
@@ -4583,7 +4696,8 @@ const __default = {
       return json({ error: 'internal error' }, 500);
     }
   },
-  async scheduled(_event, env, ctx) {
+  async scheduled(_event, bindings, ctx) {
+    const env = newInvocation(bindings);
     ctx.waitUntil((async () => {
       await ensureIndexes(env);
       try { await prune(env); } catch (e) { console.error('prune failed:', e && e.message); }
