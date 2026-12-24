@@ -1,9 +1,13 @@
 // Page test: node web/tests/e2e.cjs   (needs Chromium and Playwright)
 //
-// Tests both WU mode and Range mode (N48, 349,447 tasks, 4 forks), verifying:
-// - Canvas 2D Telemetry Pit Wall track (racers genuinely separated in range mode)
-// - Canvas 2D Zoomable Coverage Map (zero 349k DOM explosion)
-// - Live timing rows, "Your fork", classification leaderboard, controller-down fallback, and mobile viewport.
+// Set E2E_CHANNEL=msedge or chrome to use an installed browser instead of Playwright's own Chromium.
+//
+// Tests range mode (N48, 349,447 tasks, 4 forks) and work-unit mode:
+// - the driver list and the paint on the track: measured progress only, one colour per fork
+// - the race: cars lap, the director changes shots and cars by itself, subtitles run, pause stops everything
+// - every camera by hand, the first-person view with the live figures and what stands beside the road
+// - the join steps with a fork in every state, a second campaign with its own ledger
+// - a controller that is down, no runs, reduced motion, and phone viewports.
 'use strict';
 const { chromium } = require('playwright');
 const http = require('node:http');
@@ -99,8 +103,9 @@ function serve(routes) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-async function openPage(browser, base, controllerPath, statusPath, viewport) {
-  const context = await browser.newContext({ viewport: viewport || { width: 1280, height: 900 } });
+async function openPage(browser, base, controllerPath, statusPath, { webgl = true, ...options } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });
+  if (!webgl) await context.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : get.call(this, kind, ...a); }; });
   await context.route('https://github.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG }));
   const page = await context.newPage();
   const errors = [];
@@ -114,119 +119,207 @@ async function openPage(browser, base, controllerPath, statusPath, viewport) {
     .catch(e => { throw new Error(`${e.message.split('\n')[0]} ${errors.join('; ')}`); });
   return { context, page, errors, requests };
 }
+const hud = page => page.textContent('#hud-h');
+const row = (page, c) => page.locator(`#board .run[data-assignment="${c.repeat(32)}"]`);
 
 async function main() {
+  // A run of another campaign, whose ledger is a file of its own beside the first.
+  const two = structuredClone(CONTROLLER_RANGE);
+  two.assignments[3] = { ...two.assignments[3], owner: 'chai314', repo: 'chai314/-K-NOT_THEORY', campaign: 'N44', wus: ['0:500'], tasks_done: 125, vms_done: 1 };
+  const lone = structuredClone(CONTROLLER_RANGE);
+  lone.assignments = []; lone.totals.active_forks = 0;
   const server = await serve({
     '/fixture/wu/status': CONTROLLER_WU,
     '/fixture/wu/ledger.json': LEDGER_WU,
     '/fixture/range/status': CONTROLLER_RANGE,
     '/fixture/range/ledger.json': LEDGER_RANGE,
+    '/fixture/two/status': two,
+    '/fixture/two/ledger/N48/status.json': LEDGER_RANGE,
+    '/fixture/two/ledger/N44/status.json': { ...LEDGER_RANGE, campaign: 'N44', total_tasks: 20000, n_wus: 20000, accepted: 0, remaining: [[0, 20000]], credit: {}, nodes: {} },
+    '/fixture/lone/status': lone,
     '/down/status': 'down',
   });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || undefined, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const shot = async (page, name) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: path.join(process.env.E2E_SHOTS, name), fullPage: true }); };
   let step = 'start';
   try {
-    // ---- 1. Range mode (N48, 349,447 tasks, 4 forks) ----
     step = 'range mode';
     {
       const { context, page, errors } = await openPage(browser, base, '/fixture/range', '/fixture/range/ledger.json');
-      await page.waitForTimeout(350); // let Canvas render cleanly
+      assert.equal(await page.textContent('#race-h'), '4 cars on track');
       assert.equal(await page.textContent('#t-forks'), '4', '4 active forks');
-      assert.equal(await page.textContent('#t-parts-label'), 'VMs active');
-      assert.equal(await page.textContent('#t-parts'), '51', '80 - 29 completed = 51 active VMs');
+      assert.equal(await page.textContent('#t-parts'), '51', '80 - 29 finished = 51 VMs computing');
       assert.equal(await page.textContent('#h-done'), '41,700');
       assert.match(await page.textContent('#h-of'), /of 349,447/);
-      assert.match(await page.textContent('#open-intervals'), /Open intervals: 1/);
+      assert.equal(await hud(page), 'N48 is 11.9% verified');
+      const board = await page.evaluate(() => window.__board);
+      assert.equal(board.total, 349447);
+      assert.deepEqual(board.cars.map(c => c.share), [.682, .495, .241, 0], 'measured shares, best first');
+      assert.equal(new Set(board.cars.map(c => c.color)).size, 4, 'every fork has its own colour');
+      assert.match(await row(page, '1').textContent(), /68\.2%/);
+      assert.match(await row(page, '4').textContent(), /no report yet/, 'no estimate is shown as progress');
+      assert.ok(await page.locator('body *').count() < 600, 'the map is a canvas, not one element per task');
 
-      // Verify racers are NOT glued together!
-      const pos = await page.evaluate(() => window.__board.racerPositions);
-      assert.equal(pos.length, 4, '4 racers on track');
-      assert.ok(pos.every(p => p.stage === 2), 'all 4 running forks are in Compute (stage 2), not stuck in Setup');
-      const xs = pos.map(p => p.x);
-      const uniqueXs = new Set(xs.map(x => x.toFixed(3)));
-      assert.equal(uniqueXs.size, 4, `all 4 racers have distinct x positions: ${xs.join(', ')}`);
-      assert.ok(xs[0] > xs[1] && xs[1] > xs[2] && xs[2] > xs[3], `racers ordered by real sprint progress: ${xs.join(', ')}`);
+      step = 'the race';
+      const show = () => page.evaluate(() => ({ ...window.__show, line: document.getElementById('subtitle').textContent }));
+      const s0 = await show(); await page.waitForTimeout(2000); const s1 = await show();
+      s0.laps.forEach((l, i) => assert.ok(s1.laps[i] - l > .03 && s1.laps[i] - l < .25, `car ${i} drove ${s1.laps[i] - l} laps in 2 s`));
+      const kinds = new Set(), cars = new Set(), lines = new Set();
+      for (let i = 0; i < 100; i++) { const s = await show(); kinds.add(s.kind); if (s.car) cars.add(s.car); if (s.line) lines.add(s.line); await page.waitForTimeout(500); }
+      assert.ok(['wide', 'chase', 'onboard'].every(k => kinds.has(k)), `the director used ${[...kinds]}`);
+      assert.ok(cars.size >= 2, 'the camera goes from car to car');
+      assert.ok(lines.size >= 6, `${lines.size} subtitles in 50 s`);
+      console.log([...lines].map(l => `  "${l}"`).join('\n'));
 
-      // Verify ZERO 349k DOM explosion!
-      const mapDivs = await page.locator('#course-map div').count();
-      assert.ok(mapDivs < 30, `coverage map uses Canvas (found only ${mapDivs} divs, not 349,447)`);
-      assert.equal(await page.locator('#coverage-canvas').count(), 1);
-      assert.equal(await page.locator('#board .vm-bar').count(), 4, '4 live 20-VM sparkbars');
-      assert.equal(await page.locator('#credit li').count(), 3, '3 leaderboard entries');
+      step = 'cameras by hand';
+      await row(page, '2').locator('.run-top').click();
+      assert.equal(await row(page, '2').locator('.run-top').getAttribute('aria-expanded'), 'true');
+      await page.waitForFunction(() => window.__show.car === '2'.repeat(32));
+      await page.click('[data-shot="chase"]'); await page.waitForTimeout(2500);
+      assert.equal((await show()).kind, 'chase');
+      assert.equal(await hud(page), 'theoryknot69'); assert.match(await page.textContent('#hud-p'), /4,950 of 10,000 tasks reported/);
+      await shot(page, 'chase.png');
+      const box = await page.locator('#glass').boundingBox();
+      await page.mouse.move(box.x + 500, box.y + 420); await page.mouse.down(); await page.mouse.move(box.x + 200, box.y + 300, { steps: 5 }); await page.mouse.up(); await page.mouse.wheel(0, 40);
+      const f = await show(); assert.equal(f.mode, 'chase', 'the picture cannot be dragged'); assert.equal(f.car, '2'.repeat(32));
+
+      step = 'onboard';
+      await row(page, '2').locator('.ride').click();
+      await page.waitForFunction(() => window.__show.inside);
+      assert.equal((await show()).webgl, true);
+      const kpis = await page.evaluate(() => window.__board.kpis.map(k => `${k.big} ${k.small}`));
+      for (const want of ['11.9% of N48 verified', '51 VMs computing right now', '307,747 tasks to go in N48', '41,700 tasks in the last day', '7 days left in N48 at this pace']) assert.ok(kpis.includes(want), `${want} is on the boards: ${kpis}`);
+      await page.waitForTimeout(900); await shot(page, 'onboard.png');
+      const heard = new Set(); for (let i = 0; i < 90; i++) { heard.add((await show()).line); await page.waitForTimeout(500); }
+      const { SPOTTED } = await page.evaluate(() => import('./js/talk.js').then(m => ({ SPOTTED: m.SPOTTED }))), sights = Object.values(SPOTTED).flat(2);
+      assert.ok([...heard].filter(l => sights.includes(l)).length >= 2, `the commentators mention what the car passes: ${[...heard]}`);
+      assert.equal(await page.locator('text=/click anything/i').count(), 0);
+      await page.click('#pause'); await page.waitForTimeout(100);
+      const p0 = await show(); await page.waitForTimeout(700); const p1 = await show();
+      assert.deepEqual([p1.laps, p1.line], [p0.laps, p0.line], 'pause stops the cars and the subtitles');
+      await page.click('#pause');
+      await page.click('[data-shot="wide"]');
+      await page.waitForFunction(() => /^N48 is/.test(document.getElementById('hud-h').textContent));
+      await page.mouse.move(5, 5); await page.waitForTimeout(2300);
+      await shot(page, 'range.png');
       assert.deepEqual(errors, []);
-
-      if (process.env.E2E_SHOT_RANGE) {
-        await page.screenshot({ path: process.env.E2E_SHOT_RANGE, fullPage: true });
-      }
       await context.close();
     }
 
-    // ---- 2. Legacy WU mode ----
-    step = 'wu mode';
+    step = 'two campaigns';
+    {
+      const { context, page, errors } = await openPage(browser, base, '/fixture/two', '/fixture/two/ledger/N48/status.json');
+      assert.equal(await page.locator('#camps button').count(), 2);
+      assert.equal(await page.evaluate(() => window.__board.cars.length), 4, 'all cars race together');
+      assert.match(await page.textContent('#status-text'), /3 forks computing now/, 'two runs of one fork count once');
+      assert.equal(await page.evaluate(() => window.__board.camp), 'N48', 'the paint is the campaign with most cars');
+      await row(page, '4').locator('.run-top').click();
+      await page.waitForFunction(() => window.__board.camp === 'N44' && window.__board.total === 20000);
+      assert.equal(await page.locator('#camps [aria-pressed="true"]').textContent(), 'N44');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    step = 'work-unit mode';
     {
       const { context, page, errors, requests } = await openPage(browser, base, '/fixture/wu', '/fixture/wu/ledger.json');
-      assert.equal(await page.textContent('#t-forks'), '2', 'forks working');
+      assert.equal(await page.textContent('#t-forks'), '2', 'active forks');
       assert.equal(await page.textContent('#t-parts'), '2', 'parts running');
       assert.equal(await page.textContent('#h-done'), '3', 'work units done');
       assert.equal(await page.textContent('#t-nodes'), '1.2 million', 'search nodes');
       assert.match(await page.textContent('#status-text'), /2 forks computing now/);
-      assert.match(await page.textContent('#h-of'), /of 10/);
+      assert.match(await hud(page), /TEST is 30\.0% verified/);
+      assert.ok(await page.isVisible('#k-disp'), 'the legend names disputed units');
+      await row(page, 'a').locator('.run-top').click();
+      assert.match(await row(page, 'a').textContent(), /25\.0%/, '1 of 4 parts');
+      assert.match(await row(page, 'a').textContent(), /1 of 4 parts/);
+      assert.equal(await row(page, 'a').getAttribute('data-stage'), 'compute');
+      assert.equal(await row(page, 'b').getAttribute('data-stage'), 'sent');
 
-      const pos = await page.evaluate(() => window.__board.racerPositions);
-      const xa = pos.find(r => r.id[0] === 'a').x, xb = pos.find(r => r.id[0] === 'b').x;
-      assert.ok(xa > 0.22 && xa < 0.84, `alice is inside Compute (${xa})`);
-      assert.ok(xb >= 0 && xb < 0.12, `bob is inside Sent (${xb})`);
-
-      const alice = page.locator('#board .run[data-assignment="' + 'a'.repeat(32) + '"]');
-      assert.equal(await alice.locator('.tile').count(), 4);
-      assert.equal(await alice.locator('.tile[data-state="running"]').count(), 2);
-      assert.equal(await alice.locator('.pipe li[data-state="now"]').getAttribute('data-stage'), 'compute');
-
-      // Join links & Your fork
       assert.equal(await page.getAttribute('#link-fork', 'href'), 'https://github.com/chai314/-K-NOT_THEORY/fork');
       assert.match(await page.getAttribute('#link-install', 'href'), /^https:\/\/github\.com\/apps\/pandmonium-runner\/installations\/new$/);
-      await page.fill('#gh-user', 'alice');
-      assert.match(await page.textContent('#my-fork'), /Recorded so far: 2 work units/);
-      assert.equal(await page.locator('#my-fork .mine-run .tiles.big .tile').count(), 4);
-      await page.fill('#gh-user', 'dave');
-      assert.match(await page.textContent('#my-fork'), /Actions are off/);
-      await page.fill('#gh-user', 'erin');
-      assert.match(await page.textContent('#my-fork'), /Update branch/);
-      await page.fill('#gh-user', 'fay');
-      assert.match(await page.textContent('#my-fork'), /Discard commits/);
-      await page.fill('#gh-user', 'gus');
-      assert.match(await page.textContent('#my-fork'), /Paused by you/);
-      await page.fill('#gh-user', 'zed');
-      assert.match(await page.textContent('#my-fork'), /Not joined yet/);
-
+      for (const [name, want] of [['alice', /On track.*1 of 4 parts reported.*2 work units recorded in TEST/], ['dave', /Actions are off/], ['erin', /Update branch/], ['fay', /Discard commits/], ['gus', /Paused by you/], ['zed', /Not joined yet/]]) {
+        await page.fill('#gh-user', name);
+        assert.match(await page.textContent('#my-fork'), want, name);
+      }
       const polls = requests.filter(u => /\/fixture\/wu\/status/.test(u)).length;
       assert.ok(polls <= 2, `polled ${polls} times`);
       assert.deepEqual(errors, []);
-      if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
+      await shot(page, 'wu.png');
       await context.close();
     }
 
-    // ---- 3. Controller down ----
+    step = 'no runs';
+    {
+      const { context, page, errors } = await openPage(browser, base, '/fixture/lone', '/fixture/range/ledger.json');
+      assert.equal(await page.textContent('#race-h'), 'The track is clear');
+      assert.match(await page.textContent('#board-msg'), /No fork has joined yet/);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
     step = 'controller down';
     {
       const { context, page, errors } = await openPage(browser, base, '/down', '/fixture/range/ledger.json');
       assert.match(await page.textContent('#board-msg'), /not reachable/);
       assert.match(await page.textContent('#status-text'), /not reachable/);
-      assert.equal(await page.locator('#coverage-canvas').count(), 1);
+      assert.equal(await hud(page), 'N48 is 11.9% verified', 'the ledger still shows');
+      assert.deepEqual(errors, []);
+      await page.waitForTimeout(2000);
+      await shot(page, 'down.png');
+      await context.close();
+    }
+
+    step = 'reduced motion';
+    {
+      const { context, page, errors } = await openPage(browser, base, '/fixture/range', '/fixture/range/ledger.json', { reducedMotion: 'reduce' });
+      await row(page, '1').locator('.run-top').click();
+      await row(page, '1').locator('.ride').click();
+      await page.waitForFunction(() => window.__show.inside);
+      const laps = () => page.evaluate(() => [window.__show.laps, document.getAnimations().length, window.__show.debris]);
+      const before = await laps(); await page.waitForTimeout(800);
+      assert.deepEqual(await laps(), before, 'nothing moves');
+      assert.equal(before[1], 0);
+      await page.click('[data-shot="wide"]');
+      await page.waitForFunction(() => !window.__show.inside);
       assert.deepEqual(errors, []);
       await context.close();
     }
 
-    // ---- 4. Phone viewport ----
-    step = 'phone';
+    step = 'no WebGL';
     {
-      const { context, page, errors } = await openPage(browser, base, '/fixture/range', '/fixture/range/ledger.json', { width: 390, height: 800 });
-      await page.waitForTimeout(250);
+      const { context, page, errors } = await openPage(browser, base, '/fixture/range', '/fixture/range/ledger.json', { webgl: false });
+      assert.equal(await page.evaluate(() => window.__show.webgl), false);
+      const a = await page.evaluate(() => window.__show.laps[0]); await page.waitForTimeout(1200);
+      assert.ok(await page.evaluate(() => window.__show.laps[0]) > a, 'the flat map races too');
+      await page.click('[data-shot="onboard"]'); assert.equal(await page.evaluate(() => window.__show.kind), 'wide');
+      await shot(page, 'flat.png'); assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    step = 'subtitles without scrolling';
+    for (const [width, height] of [[1440, 900], [1280, 600], [1000, 520], [820, 700], [600, 480], [390, 844], [390, 660], [320, 568], [844, 390]]) {
+      const { context, page } = await openPage(browser, base, '/fixture/two', '/fixture/two/ledger/N48/status.json', { viewport: { width, height } });
+      await page.waitForFunction(() => document.querySelector('#subtitle span'));
+      const r = await page.evaluate(() => { const q = s => document.querySelector(s).getBoundingClientRect(); return { sub: q('#subtitle span').bottom, buttons: q('#shots').bottom, hud: q('.hud').bottom, top: q('#subtitle span').top, bar: q('.bar').height, map: q('#circuit').top }; });
+      assert.ok(r.sub <= height && r.buttons <= height, `${width}x${height}: subtitles end at ${r.sub}, buttons at ${r.buttons}`);
+      assert.ok(r.hud <= r.top, `${width}x${height}: the caption (${r.hud}) meets the subtitles (${r.top})`);
+      await context.close();
+    }
+
+    step = 'phone';
+    for (const width of [390, 320]) {
+      const { context, page, errors } = await openPage(browser, base, '/fixture/range', '/fixture/range/ledger.json', { viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
       await page.fill('#gh-user', 'chai314');
-      if (process.env.E2E_SHOT_PHONE) await page.screenshot({ path: process.env.E2E_SHOT_PHONE, fullPage: true });
+      await page.waitForTimeout(2200);
+      await shot(page, `phone-${width}.png`);
+      await row(page, '1').locator('.run-top').click();
+      await row(page, '1').locator('.ride').click();
+      await page.waitForTimeout(3200);
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: path.join(process.env.E2E_SHOTS, `phone-onboard-${width}.png`) });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      assert.ok(overflow <= 0, `horizontal overflow ${overflow}px`);
+      assert.ok(overflow <= 0, `horizontal overflow ${overflow}px at ${width}px`);
       assert.deepEqual(errors, []);
       await context.close();
     }

@@ -291,34 +291,42 @@ static (GitHub Pages) and reads only `/status` of the controller and the campaig
 **Cost.** `/status` every 15 s and `status.json` every 3 minutes, only while the tab is visible (and
 at once when it becomes visible). The controller keeps its `/status` answer 15 s, so any number of
 visitors cost about one database read every 15 s. Everything that moves between two polls (clocks,
-estimated progress, the knot's lights, relative times) is computed in the browser from the times in
+relative times, the motion of the cars) is computed in the browser from the times in
 the last answer. Avatars come from `github.com/<owner>.png`, not from us.
 
-**Design.** The page is the live timing of a stage race (direction recorded in `.impeccable/surfaces/web-index-html.md`,
-product facts in `PRODUCT.md`). Typeface Barlow and Barlow Condensed (OFL, self-hosted in `web/fonts/`).
+**Design.** The whole search is one race circuit in daylight, and the page is its live broadcast (direction in
+`.impeccable/surfaces/web-index-html.md`, system in `DESIGN.md`, product facts in `PRODUCT.md`). Typeface Mona Sans
+(OFL, self-hosted in `web/fonts/`). The page has two parts: the race, and the three steps to join.
 
-**Sections.**
+**What is measured and what is a show.** The paint on the track is the progress: task 0 at the start line, white for
+verified, a fork's colour for what its run has reported, a pale tint for the rest of its slice. The percentage of a driver
+is the reported share of its own slice, never an estimate. The laps are a show: the pace of a car follows the measured
+node rate of its run (softened, so that a lap takes 11 to 20 s), and the page says so.
 
-1. **Top bar.** The name, a live line ("2 forks computing now"), and links to the sections and the paper.
-2. **Forks on course.** One course with five gates (Sent, Setup, Compute, Check, Saved). Each live run is a disc
-   with its owner's avatar, in its fork's team colour, placed by its stage. Inside Compute the place is the parts done
-   plus the estimates of the running parts, over all parts; the estimate of a part is its time so far over the median
-   time of the finished parts shown (GitHub does not report how far a part is). Runs finished in the last 30 minutes
-   stay at the line, faded. A run whose part has just finished flashes once. Under the course: forks on course, parts
-   running, search nodes of the runs shown, and work units recorded of the total.
-3. **Live timing.** One row per live run, the visitor's own first, then the leader: position, fork, the five
-   stages, what it is tackling (work units, parts of M, the length N), a square per part (a running square fills
-   up with the estimate), facts, the clock since dispatch and a link to the run. The last finished runs fold away below.
-4. **Your fork.** A username field (remembered in the browser). The fork's state with what to do (`need`:
-   `actions`, `sync`, `own`, `resume`, or suspended), its live run with a clock on every part, the last run, the
-   work units recorded, the badge with a button that copies its Markdown, and a "Pause my fork" link.
-5. **Race radio.** The controller's latest events, with relative times that keep moving.
-6. **The whole search.** The progress strip, the pace and estimate, and one square per work unit.
-7. **Classification** (work units per account), **What one part is** (from `/status.info`, including why parts are
-   unequal), **Join in three steps**, and **Why a result can be trusted**.
+1. **The drivers.** One row per live run. A click opens the facts of the run and keeps the camera on that car.
+2. **The broadcast** (`js/director.js`). By itself it goes from the whole track to a chase, on board with the same car, to
+   a duel when two cars are close, and on to the car that has waited longest. One camera does it all and never cuts. The
+   visitor can ask for a shot (Wide, Chase, Onboard) or a car, pause everything, or go back with Live. The picture
+   cannot be dragged or zoomed.
+3. **The circuit** (`js/track.js`) is a trefoil knot: it crosses itself three times, over and under in turn, on floating
+   roads. `tests/track.test.mjs` proves it. With live runs in several campaigns the page reads the `status.json` of each,
+   and the track shows one campaign at a time (`js/paint.js`).
+4. **The scene** (`js/scene.js`, `js/cockpit.js`): plain WebGL 2, no library. Boards, gantries, the words on the road and
+   two banners in the sky carry the live figures (`boards` in `js/talk.js`). The steering wheel shows the node rate, the
+   share, and one light per VM. Without WebGL 2 a flat map stands in. When frames run long the resolution drops first.
+5. **Shenanigans** (`js/shenanigans.js`): toys beside the road, fans with signs, cars that show off, falling cubes. None
+   needs a click. A new toy needs an entry in `SPOTTED` (`js/talk.js`); the tests check that.
+   **Subtitles** (`js/talk.js`): two commentators in two colours, with figures, quips, exchanges, and a word about what the
+   car passes. Whatever they state about the search comes from `/status` and the ledger.
+6. **Join in three steps**, with the username field (remembered in the browser) and the state of that fork with what to
+   do (`need`: `actions`, `sync`, `own`, `resume`, or suspended).
 
-`web/tests/e2e.cjs` serves a fixture `/status` and `status.json` and checks all of this, the moving
-clock and the estimate, every fork state, a controller that does not answer, and a phone-sized window.
+A poll that fails keeps the last answer on screen ("Reconnecting"); after four in a row the page says that the controller
+is not reachable and shows the ledger alone. With reduced motion nothing laps or cuts by itself.
+
+`web/tests/track.test.mjs` (`node --test`) checks the circuit, the race and the lines. `web/tests/e2e.cjs` serves fixtures and
+checks the page: both campaign modes, every fork state, two campaigns at once, a controller that does not answer, no WebGL,
+reduced motion, and phone-sized windows.
 
 ## 8. Tests that must pass before handing over
 

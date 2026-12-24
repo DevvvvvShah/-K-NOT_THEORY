@@ -3,186 +3,93 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Live timing of PanDMONium: volunteers' GitHub Actions runs searching every short lattice knot, stage by stage.">
-  <title>PanDMONium live timing</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231b1f22'/%3E%3Crect x='2' y='7' width='12' height='2' fill='%23f4c400'/%3E%3C/svg%3E">
-  <link rel="preload" href="fonts/barlow-condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="fonts/barlow-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#ff7a21">
+  <meta name="description" content="Watch PanDMONium live: volunteers' GitHub Actions runs race around the search for every short lattice knot.">
+  <title>PanDMONium live</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ff7a21'/%3E%3Cpath d='M2 12 8 3h6L8 12z' fill='%230e1a3c'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/mona-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <a class="skip" href="#live">Skip to the live timing</a>
+  <a class="skip" href="#board">Skip to the drivers</a>
 
   <header class="bar">
-    <div class="wrap bar-in">
-      <a class="brand" href="./" aria-label="PanDMONium live timing, home">
-        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="4"/><path d="M3 12h18" /><circle cx="17" cy="12" r="3"/></svg>
-        <span class="brand-name">PanDMONium</span><span class="brand-sub">live timing</span>
-      </a>
-      <p class="status" id="status-line" data-live="0"><span class="dot" aria-hidden="true"></span><span id="status-text">Connecting to the controller</span></p>
-      <nav class="nav" aria-label="Sections">
-        <a href="#you">Your fork</a>
-        <a href="#course-map">The search</a>
-        <a href="#leaders">Classification</a>
-        <a href="#join" class="nav-join">Join</a>
-        <a href="https://github.com/chai314/-K-NOT_THEORY" target="_blank" rel="noopener">Repo</a>
-      </nav>
-    </div>
+    <a class="brand" href="./">PanDMONium</a>
+    <p class="status" id="status-line" data-live="0"><i aria-hidden="true"></i><span id="status-text">Connecting to the controller</span></p>
+    <nav aria-label="Sections">
+      <a href="https://github.com/chai314/-K-NOT_THEORY" target="_blank" rel="noopener">Repo</a>
+      <a href="#join" class="btn">Join</a>
+    </nav>
   </header>
 
-  <!-- The race situation: 60fps Canvas 2D Telemetry Pit Wall ----------------------------------------------- -->
-  <section class="race" aria-labelledby="race-h">
-    <div class="wrap">
-      <div class="race-head">
-        <h1 id="race-h">Forks on course</h1>
-        <p class="race-sum" id="race-sum">Volunteers' GitHub Actions runs search every closed lattice path of one length,
-          to prove how many unit steps a knot needs. Each lane tracks one fork's sprint across Setup, Compute, and
-          Cryptographic Verification into the public ledger.</p>
+  <main>
+    <section class="hero" aria-labelledby="race-h">
+      <div class="lead">
+        <h1 id="race-h">Forks on track</h1>
+        <p id="race-sum">Volunteers' GitHub Actions runs check every closed lattice path of one length, to prove how many unit
+          steps a knot needs. The track is the whole search. Each car is one run.</p>
       </div>
 
-      <ol class="queue-strip" id="queue-strip" aria-label="Campaign queue" hidden></ol>
-
-      <div class="course" id="course" role="region" aria-label="Live runs placed along the five stages">
-        <canvas id="track-canvas" aria-label="Live telemetry race track"></canvas>
-        <div class="track-tooltip" id="track-tooltip" hidden></div>
-        <div class="road" aria-hidden="true"><span class="road-done" id="road-done"></span></div>
-        <p class="course-empty" id="course-empty" hidden></p>
-      </div>
-
-      <dl class="splits">
-        <div><dt>Forks on course</dt><dd id="t-forks">&ndash;</dd></div>
-        <div><dt id="t-parts-label">VMs active</dt><dd id="t-parts">&ndash;</dd></div>
-        <div><dt>Search nodes</dt><dd id="t-nodes">&ndash;</dd></div>
-        <div><dt id="h-done-label">Tasks recorded</dt><dd><span id="h-done">&ndash;</span><small id="h-of"></small></dd></div>
-      </dl>
-    </div>
-  </section>
-
-  <main class="wrap sheet">
-    <div class="split">
-      <!-- Live timing ------------------------------------------------------------------------------------- -->
-      <section id="live" class="block" aria-labelledby="live-h">
-        <header class="block-head"><h2 id="live-h">Live timing</h2><p class="head-note" id="live-note"></p></header>
-        <div class="rows-head" aria-hidden="true">
-          <span>Fork</span><span>Stage</span><span id="col-progress-h">Sprint telemetry</span><span class="r">Elapsed</span>
-        </div>
-        <ol id="board" class="rows"><li class="note">Loading.</li></ol>
-        <details class="recent"><summary>Finished runs</summary><ol id="recent" class="recent-list"></ol></details>
-      </section>
-
-      <aside class="side">
-        <section id="you" class="block" aria-labelledby="you-h">
-          <header class="block-head"><h2 id="you-h">Your fork</h2></header>
-          <label class="field"><span>GitHub username</span>
-            <input id="gh-user" type="text" autocomplete="username" spellcheck="false" maxlength="39" placeholder="octocat"></label>
-          <div id="my-fork" class="my-fork" role="status" aria-live="polite"></div>
-        </section>
-        <section id="feed-section" class="block" aria-labelledby="feed-h">
-          <header class="block-head"><h2 id="feed-h">Race radio</h2><p class="head-note">Latest controller events</p></header>
-          <ol id="events" class="events"></ol>
-        </section>
-      </aside>
-    </div>
-
-    <!-- The whole search: single high-DPI zoomable Canvas 2D map ----------------------------------------- -->
-    <section id="course-map" class="block" aria-labelledby="status-h">
-      <header class="block-head">
-        <h2 id="status-h">The whole search</h2>
-        <div class="map-head-meta">
-          <span class="pill-meta" id="open-intervals" hidden></span>
-          <p class="head-note" id="generated"></p>
-        </div>
-      </header>
-      <p id="campaign-name" class="lede">Loading the campaign.</p>
-      <div class="strip" aria-hidden="true"><span id="strip-done"></span></div>
-
-      <div class="map-shell">
-        <div class="map-toolbar">
-          <p class="map-hud" id="map-hud">Loading search space…</p>
-          <div class="map-controls" id="map-controls" aria-label="Zoom search map">
-            <button type="button" class="btn btn-sm" data-zoom="in" title="Zoom in">+</button>
-            <button type="button" class="btn btn-sm" data-zoom="out" title="Zoom out">&minus;</button>
-            <button type="button" class="btn btn-sm" data-zoom="reset" title="Reset zoom">Reset</button>
+      <div class="circuit" id="circuit">
+        <canvas id="scene" aria-hidden="true"></canvas>
+        <canvas id="glass" role="img" aria-label="The race, live, on a circuit that stands for the whole search. The list of drivers has the same runs in words."></canvas>
+        <div class="hud"><div class="camps" id="camps" role="group" aria-label="Campaign shown" hidden></div><h2 id="hud-h">Loading the campaign</h2><p id="hud-p"></p></div>
+        <div class="map-foot">
+          <p class="subtitle" id="subtitle"></p>
+          <div class="shots" id="shots" role="group" aria-label="Camera">
+            <button type="button" class="btn quiet" data-shot="live" aria-pressed="true">Live</button>
+            <button type="button" class="btn quiet" data-shot="wide" aria-pressed="false">Wide</button>
+            <button type="button" class="btn quiet" data-shot="chase" aria-pressed="false">Chase</button>
+            <button type="button" class="btn quiet" data-shot="onboard" aria-pressed="false">Onboard</button>
+            <button type="button" class="btn quiet icon" id="pause" data-paused="0" aria-label="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-pause" d="M4 2h3v12H4zM9 2h3v12H9z"/><path class="i-play" d="M4 2l10 6-10 6z"/></svg></button>
           </div>
+          <ul class="legend"><li><i class="k-done"></i>Verified</li><li><i class="k-live"></i>Reported by a run</li><li><i class="k-open"></i>Open</li><li id="k-disp" hidden><i class="k-disp"></i>Disputed</li></ul>
         </div>
-        <canvas id="coverage-canvas" class="coverage-canvas" aria-label="Search-space coverage map"></canvas>
-        <canvas id="coverage-mini" class="coverage-mini" aria-label="Campaign overview minimap"></canvas>
       </div>
 
-      <ul class="legend">
-        <li><i class="sw done"></i>verified in ledger</li>
-        <li><i class="sw going"></i>on course now (fork colour)</li>
-        <li><i class="sw disp"></i>disputed</li>
-        <li><i class="sw open"></i>open frontier</li>
-      </ul>
+      <div class="drivers">
+        <ol id="board"><li class="note">Loading the runs.</li></ol>
+        <p class="note small" id="live-note"></p>
+        <dl class="totals">
+          <div><dt>Active forks</dt><dd id="t-forks">&ndash;</dd></div>
+          <div><dt id="t-parts-label">VMs computing</dt><dd id="t-parts">&ndash;</dd></div>
+          <div><dt>Search nodes</dt><dd id="t-nodes">&ndash;</dd></div>
+          <div><dt id="h-done-label">Tasks recorded</dt><dd><span id="h-done">&ndash;</span> <small id="h-of"></small></dd></div>
+        </dl>
+      </div>
     </section>
 
-    <div class="split even">
-      <section id="leaders" class="block" aria-labelledby="leaders-h">
-        <header class="block-head"><h2 id="leaders-h">Classification</h2><p class="head-note" id="leaders-note">Verified tasks per GitHub account, from the public ledger</p></header>
-        <ol id="credit" class="credit"></ol>
-      </section>
-      <section id="part-section" class="block" aria-labelledby="part-h">
-        <header class="block-head"><h2 id="part-h">How the search works</h2></header>
-        <div id="part-explain" class="prose"></div>
-      </section>
-    </div>
-
-    <!-- Join ---------------------------------------------------------------------------------------------- -->
-    <section id="join" class="block join" aria-labelledby="join-h">
-      <header class="block-head"><h2 id="join-h">Join in three steps</h2><p class="head-note">Actions minutes on a public repository are free</p></header>
-      <ol class="steps">
-        <li>
-          <h3><span class="n">1</span>Fork</h3>
-          <p>Make your own public copy of the repository.</p>
-          <a id="link-fork" class="btn" href="https://github.com/chai314/-K-NOT_THEORY/fork">Fork the repository</a>
-        </li>
-        <li>
-          <h3><span class="n">2</span>Enable Actions</h3>
-          <p>GitHub switches Actions off in a new fork. Type your username under "Your fork", and this button opens the
-            page where you switch them on.</p>
-          <a id="link-actions" class="btn disabled" aria-disabled="true">Open my fork's Actions page</a>
-        </li>
-        <li>
-          <h3><span class="n">3</span>Install PanDMONium</h3>
-          <p>Install the App on your fork only: choose "Only select repositories" and pick your fork.</p>
-          <a id="link-install" class="btn" href="https://github.com/apps/pandmonium-runner/installations/new">Install the App</a>
-        </li>
-      </ol>
-      <p class="fine"><b>What the App can do.</b> Start our workflow in your fork and read its results. It cannot read or
-        change your code, and it cannot see your other repositories. <b>Pause.</b> In your fork, open Actions, choose
-        vol-run, and press "Disable workflow"; enable it again to resume. <b>Stop.</b> Uninstall the App.</p>
-    </section>
-
-    <section id="about" class="block" aria-labelledby="about-h">
-      <header class="block-head"><h2 id="about-h">Why a result can be trusted</h2></header>
-      <div class="cols prose">
-        <div>
-          <h3>The question</h3>
-          <p>A lattice knot is a closed path of unit steps east, west, north, south, up and down. For each knot we ask
-            how few steps a path needs to tie it; for the trefoil the answer is 24. To prove such an answer, a computer
-            checks every shorter path. Proving in Lean, a proof assistant, that the search misses nothing is still in progress.</p>
+    <section class="join" id="join" aria-labelledby="join-h">
+      <div class="in">
+        <h2 id="join-h">Join in three steps</h2>
+        <p class="sub">Actions minutes on a public repository are free.</p>
+        <div class="me">
+          <label class="field" for="gh-user"><span>Your GitHub username</span>
+            <input id="gh-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="39" placeholder="octocat"></label>
+          <p id="my-fork" role="status"></p>
         </div>
-        <div>
-          <h3>The signature</h3>
-          <p>Your fork runs our workflow file, unchanged, at a commit of our main branch, with a program built once by
-            our repository and named by its hash. GitHub signs the result and says which workflow made it. A result
-            whose signature or program hash is not the expected one is refused, so a result counts as if we had run it.</p>
-        </div>
-        <div>
-          <h3>Privacy</h3>
-          <p>This page reads public data only: the controller's status and the campaign's ledger on GitHub. The username
-            you type stays in your browser. Avatars load from GitHub.</p>
+        <ol class="steps">
+          <li><h3>Fork</h3><p>Make your own public copy of the repository.</p>
+            <a id="link-fork" class="btn" href="https://github.com/chai314/-K-NOT_THEORY/fork">Fork the repository</a></li>
+          <li><h3>Enable Actions</h3><p>GitHub switches Actions off in a new fork. Type your username above, and this button opens the page where you
+              switch them on.</p>
+            <a id="link-actions" class="btn disabled" aria-disabled="true">Open my fork's Actions page</a></li>
+          <li><h3>Install PanDMONium</h3><p>Install the App on your fork only: choose "Only select repositories" and pick your fork.</p>
+            <a id="link-install" class="btn" href="https://github.com/apps/pandmonium-runner/installations/new">Install the App</a></li>
+        </ol>
+        <div class="fine">
+          <p><b>What the App can do.</b> Start our workflow in your fork and read its results. It cannot read or change your code,
+            and it cannot see your other repositories.</p>
+          <p><b>Pause.</b> In your fork, open Actions, choose vol-run, and press "Disable workflow"; enable it again to resume.</p>
+          <p><b>Stop.</b> Uninstall the App.</p>
         </div>
       </div>
     </section>
+
   </main>
 
-  <footer class="foot wrap">
-    <p>Part of the PanDMONium lattice-knot search. Code MIT, text CC BY 4.0.</p>
-  </footer>
-
+  <footer><p>Part of the PanDMONium lattice-knot search. Code MIT, text CC BY 4.0.</p></footer>
   <script type="module" src="js/board.js"></script>
 </body>
 </html>

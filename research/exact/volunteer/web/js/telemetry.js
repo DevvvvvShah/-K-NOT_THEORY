@@ -2,10 +2,10 @@
 
 export const LIVE = ['dispatched', 'running', 'draining', 'collecting'];
 
-// One team colour per fork (yellow is reserved for the course & active highlight).
+// One livery per fork. Papaya, navy, white and powder blue belong to the page itself.
 export const COLORS = [
-  '#e4572e', '#2e86de', '#b0399b', '#2fa66a', '#7a5cff',
-  '#0fa3b1', '#c77d32', '#e85d9a', '#7a8b1e', '#5c6bc0',
+  '#ffd21f', '#e6007e', '#0c9b4a', '#7b3ff2', '#d81e2c',
+  '#00a3a3', '#a6d400', '#4fe0b5', '#ff8ac2', '#1d6cff',
 ];
 
 export const STAGES = [
@@ -18,8 +18,8 @@ export const STAGES = [
 
 export const DOING = [
   'Waiting for runner',
-  'Setting up binaries',
-  'Computing sprint',
+  'Setting up',
+  'Computing',
   'Verifying attestation',
   'Recorded in ledger',
 ];
@@ -30,7 +30,18 @@ export function hash(s) {
   return h >>> 0;
 }
 
-export const forkColor = owner => COLORS[hash(String(owner).toLowerCase()) % COLORS.length];
+const liveries = new Map();
+/** Give every owner a colour of its own while colours last. The order of `owners` does not matter. */
+export function assignColors(owners) {
+  for (const key of [...new Set(owners.map(o => String(o).toLowerCase()))].sort()) {
+    if (liveries.has(key)) continue;
+    const taken = new Set(liveries.values());
+    let i = hash(key) % COLORS.length;
+    for (let n = 0; n < COLORS.length && taken.has(COLORS[i]); n++) i = (i + 1) % COLORS.length;
+    liveries.set(key, COLORS[i]);
+  }
+}
+export const forkColor = owner => liveries.get(String(owner).toLowerCase()) || COLORS[hash(String(owner).toLowerCase()) % COLORS.length];
 
 export const pl = (n, w, ws = w + 's') => `${Number(n).toLocaleString('en')} ${n === 1 ? w : ws}`;
 
@@ -152,23 +163,6 @@ export function complementIntervals(total, remaining) {
   return done;
 }
 
-export function typicalSeconds(control) {
-  const xs = [];
-  for (const a of control?.assignments || []) {
-    for (const p of Object.values(a.parts || {})) {
-      if (p.state === 'done' && p.seconds > 0) xs.push(p.seconds);
-    }
-  }
-  if (xs.length < 3) return null;
-  xs.sort((a, b) => a - b);
-  return xs[xs.length >> 1];
-}
-
-export function guessPart(p, typical) {
-  if (!p.since || !typical) return null;
-  return Math.min(0.97, secsSince(p.since) / typical);
-}
-
 /**
  * Determine stage 0..4 (or -1 for failed/expired) for both range mode and WU mode.
  * Fixes the range-mode bug where empty `a.parts` trapped every running fork in Setup (stage 1).
@@ -191,112 +185,33 @@ export function stageOf(a, rangeMode = false) {
   return -1;
 }
 
-// Track sector boundaries on [0, 1]:
-// Sent [0, 0.12] | Setup [0.12, 0.22] | Compute [0.22, 0.84] (62% of runway!) | Verify [0.84, 0.96] | Saved 1.0
-export const TRACK_GATES = [
-  { x: 0.00, key: 'sent', label: 'Sent' },
-  { x: 0.12, key: 'build', label: 'Setup' },
-  { x: 0.22, key: 'compute', label: 'Compute' },
-  { x: 0.84, key: 'check', label: 'Verify' },
-  { x: 1.00, key: 'done', label: 'Saved' },
-];
-
-const DEFAULT_SPRINT_SEC = 5 * 3600; // 5-hour soft sprint window
 const VMS_PER_FORK = 20;
 
 /**
- * Compute full live telemetry & normalized runway position [0, 1] for an assignment.
- * In range mode, forks genuinely separate by actual reported tasks/VMs, elapsed sprint time,
- * and measured node velocity — never glued together.
+ * What a run has reported. `share` is tasks (or parts) done over tasks (or parts) handed out: a measured
+ * number, never an estimate. `started` is false until the first report.
  */
-export function telemetryOf(a, { rangeMode = false, typical = null, lbByOwner = null } = {}) {
+export function telemetryOf(a, { rangeMode = false, lbByOwner = null } = {}) {
   const isRange = rangeMode || isRangeAssignment(a);
-  const stage = stageOf(a, isRange);
-  const elapsed = secsSince(a.created);
-  const parsed = parseAssignmentRanges(a);
-  const tasksTotal = parsed.totalTasks;
+  const { intervals, totalTasks } = parseAssignmentRanges(a);
+  const parts = Object.values(a.parts || {});
   const lb = lbByOwner?.get(String(a.owner || '').toLowerCase()) || null;
-
-  let vmsDone = Number(a.vms_done) || 0;
-  let tasksDone = Number(a.tasks_done) || 0;
-  let nodesDone = Number(a.nodes_done) || 0;
-  let cpuSecs = Number(a.cpu_secs) || 0;
-
-  if (!isRange) {
-    const ps = Object.values(a.parts || {});
-    nodesDone = ps.reduce((s, p) => s + (p.nodes || 0), 0);
-    cpuSecs = ps.reduce((s, p) => s + (p.seconds || 0), 0);
-  }
-
-  const mnodesPerSec = cpuSecs > 0 && nodesDone > 0
-    ? (nodesDone / cpuSecs / 1e6)
-    : (lb?.mnodes_per_sec || 0);
-
-  // Compute stage-local fraction f in [0, 1]
-  let f = 0.5;
-  let computeFrac = 0;
-  let isEstimate = false;
-
-  if (stage === 0) {
-    f = Math.min(0.92, elapsed / 180);
-  } else if (stage === 1) {
-    f = isRange ? Math.min(0.95, elapsed / 120) : Math.min(0.92, elapsed / 180);
-  } else if (stage === 2) {
-    if (isRange) {
-      const deadlineSec = a.deadline ? Math.max(3600, (Date.parse(a.deadline) - Date.parse(a.created)) / 1000 - 1800) : DEFAULT_SPRINT_SEC;
-      const sprintSec = Math.min(6 * 3600, Math.max(3600, deadlineSec));
-      const timeFrac = Math.min(0.96, Math.max(0, (elapsed - 120) / sprintSec));
-      const taskFrac = tasksTotal > 0 ? Math.min(1, tasksDone / tasksTotal) : 0;
-      const vmFrac = Math.min(1, vmsDone / VMS_PER_FORK);
-
-      if (tasksDone > 0 || vmsDone > 0) {
-        // Real measured progress leads; smooth time-drift prevents freeze between 30m checkpoints
-        const measured = Math.max(taskFrac, vmFrac * 0.92);
-        computeFrac = Math.min(0.98, Math.max(measured, measured * 0.72 + timeFrac * 0.28));
-      } else {
-        // Early sprint before first 30m checkpoint: elapsed sprint time + slight historical velocity factor
-        const speedBoost = lb?.mnodes_per_sec ? Math.min(1.12, Math.max(0.88, lb.mnodes_per_sec / 3.0)) : 1.0;
-        computeFrac = Math.min(0.94, Math.max(0.02, timeFrac * speedBoost));
-        isEstimate = true;
-      }
-      f = computeFrac;
-    } else {
-      const ps = Object.values(a.parts || {});
-      const got = ps.reduce((x, p) => x + (p.state === 'done' ? 1 : p.state === 'running' ? (guessPart(p, typical) ?? 0.3) : 0), 0);
-      computeFrac = Math.min(0.97, got / Math.max(1, ps.length));
-      f = computeFrac;
-      isEstimate = ps.some(p => p.state === 'running');
-    }
-  } else if (stage === 3) {
-    computeFrac = 1;
-    f = Math.min(0.92, 0.3 + (elapsed % 300) / 500);
-  } else if (stage === 4 || stage < 0) {
-    computeFrac = 1;
-    f = 1;
-  }
-
-  // Map (stage, f) onto runway [0, 1] using TRACK_GATES
-  let x = 1;
-  if (stage >= 0 && stage < 4) {
-    const x0 = TRACK_GATES[stage].x;
-    const x1 = TRACK_GATES[stage + 1].x;
-    x = x0 + f * (x1 - x0);
-  }
-
+  const stage = stageOf(a, isRange);
+  const partsDone = parts.filter(p => p.state === 'done').length;
+  const nodesDone = isRange ? Number(a.nodes_done) || 0 : parts.reduce((s, p) => s + (p.nodes || 0), 0);
+  const cpuSecs = isRange ? Number(a.cpu_secs) || 0 : parts.reduce((s, p) => s + (p.seconds || 0), 0);
+  const tasksDone = Math.min(totalTasks, Number(a.tasks_done) || 0);
+  const measured = isRange ? (totalTasks ? tasksDone / totalTasks : 0) : (parts.length ? partsDone / parts.length : 0);
   return {
-    isRange,
-    stage,
-    x,
-    computeFrac,
-    isEstimate,
-    elapsed,
-    intervals: parsed.intervals,
-    tasksTotal,
-    tasksDone,
-    vmsDone,
+    isRange, stage, intervals, nodesDone, cpuSecs, tasksDone, partsDone,
+    tasksTotal: totalTasks,
+    partsTotal: parts.length,
+    partsRunning: parts.filter(p => p.state === 'running').length,
+    share: stage >= 3 ? 1 : measured,
+    started: stage >= 3 || measured > 0,
+    elapsed: secsSince(a.created),
+    vmsDone: Math.min(VMS_PER_FORK, Number(a.vms_done) || 0),
     vmsTotal: VMS_PER_FORK,
-    nodesDone,
-    cpuSecs,
-    mnodesPerSec,
+    mnodesPerSec: cpuSecs > 0 && nodesDone > 0 ? nodesDone / cpuSecs / 1e6 : (lb?.mnodes_per_sec || 0),
   };
 }
