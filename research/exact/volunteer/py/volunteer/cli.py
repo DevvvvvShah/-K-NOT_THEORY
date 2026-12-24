@@ -71,6 +71,41 @@ def cmd_campaign_new(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_campaign_pin(a: argparse.Namespace) -> int:
+    """Make the campaigns of a pin file (pins/rcfast.json): one per N, all on the same pinned binaries.
+
+    A length with no target above it has nothing to search and gets no campaign.  A campaign that exists is
+    left alone if it has the pinned source and binaries; otherwise nothing is written.
+    """
+    pin = json.loads(Path(a.pin).read_text(encoding="utf-8"))
+    made, kept = [], []
+    for key, cid in sorted(pin["campaigns"].items(), key=lambda kv: int(kv[0])):
+        N = int(key)
+        c = camp.new(cid, N, pin["P"], pin["wu_size"], a.targets, a.repo, runner=dict(pin["runner"]),
+                     mode="range", total_tasks=pin["total_tasks"][key])
+        if not camp.expected_targets(c):
+            continue
+        out = Path(a.out) / cid / "campaign.json"
+        if not out.exists():
+            made.append((c, out))
+            continue
+        old = camp.load(out)
+        same = ((old.N, old.P, old.mode, old.total_tasks) == (N, c.P, "range", c.total_tasks)
+                and all((old.runner or {}).get(k) == pin["runner"][k]
+                        for k in ("source_commit", "preset", "perm", "u2rs", "check42")))
+        if not same:
+            print(f"error: {cid} exists and does not match the pin; give it another name in the pin file",
+                  file=sys.stderr)
+            return 1
+        kept.append(cid)
+    for c, out in made:
+        camp.save(c, out)
+    ids = [cid for _, cid in sorted(pin["campaigns"].items(), key=lambda kv: int(kv[0]))
+           if cid in kept or cid in [c.id for c, _ in made]]
+    print(json.dumps({"made": [c.id for c, _ in made], "kept": kept, "queue": ",".join(ids)}))
+    return 0
+
+
 def _decide(c: camp.Campaign, ledger: Ledger, secret: str | None) -> tuple[dict, dict]:
     return transition.decide_ledger(c, ledger, secret, _now())
 
@@ -225,6 +260,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--total-tasks", type=int, help="total prefix tasks T (for mode=range)")
     s.add_argument("--out", required=True, help="directory; the campaign goes to DIR/<id>/campaign.json")
     s.set_defaults(func=cmd_campaign_new)
+
+    s = sub.add_parser("campaign-pin", help="make the campaigns of a pin file")
+    s.add_argument("--pin", required=True)
+    s.add_argument("--targets", default=str(TARGETS_LEAN))
+    s.add_argument("--repo", required=True)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_campaign_pin)
 
     s = sub.add_parser("campaign-update", help="change the runner block of a campaign")
     s.add_argument("--campaign", required=True)

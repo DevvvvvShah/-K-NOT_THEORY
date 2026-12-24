@@ -1294,6 +1294,26 @@ async function prune(env) {
   return { skipped: false };
 }
 
+/** The first campaign of the queue (settings.queue) that still has tasks nobody holds, or null. */
+async function nextInQueue(env, set) {
+  for (const id of String(set.queue || '').split(',').filter(Boolean)) {
+    let st;
+    try { st = await getJson(campaignUrls(env, { campaign: id }).statusUrl, env); }
+    catch (e) { await log(env, 'error', `scheduler: queued campaign ${id}: ${e.message}`); continue; }
+    if (st.mode !== 'range') {
+      if ((st.need0 || []).length) return id;
+      continue;
+    }
+    const held = [];
+    for (const row of await rows(env, `SELECT wus FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, id)) {
+      try { held.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
+    }
+    try { held.push(...parseRanges(JSON.parse(set[`accepted_ranges:${id}`] || '[]'))); } catch { /* ignore */ }
+    if (subtractRanges(st.remaining || [], held).length) return id;
+  }
+  return null;
+}
+
 async function schedule(env, opts = {}) {
   const set = await getSettings(env);
   const t = now(env);
@@ -1304,6 +1324,17 @@ async function schedule(env, opts = {}) {
     if (Number.isFinite(last) && t - last < every * 60 * 1000 - 30 * 1000) return { assigned: 0, skipped: 'interval' };
   }
   try { await setSetting(env, 'last_pass', `${iso(t)} ${opts.cron ? 'cron' : 'manual'}`); } catch { /* old database */ }
+  // With a queue, each pass serves the first campaign that has open tasks, so no fork waits for the last
+  // runs of a shorter length, and tasks of a failed run are picked up again.  With nothing open anywhere the
+  // pass goes on with the current campaign, which still expires and collects the live runs.
+  if (!opts.campaign && !opts.dry && set.queue) {
+    const next = await nextInQueue(env, set);
+    if (next && next !== set.campaign) {
+      await setSetting(env, 'campaign', next);
+      await log(env, 'campaign', `queue: now serving ${next}`);
+      set.campaign = next;
+    }
+  }
   const { campaignUrl, statusUrl } = campaignUrls(env, opts.campaign ? { campaign: opts.campaign } : set);
   let c, st;
   try { [c, st] = await Promise.all([getJson(campaignUrl, env), getJson(statusUrl, env)]); }
@@ -1585,7 +1616,7 @@ async function schedule(env, opts = {}) {
     if (leaseKey && leaseVal) await releaseLease(env, leaseKey, leaseVal);
   }
 }
-return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, schedule: schedule };
+return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, nextInQueue: nextInQueue, schedule: schedule };
 })();
 // --- handlers/webhooks.mjs ---
 const __m_handlers_webhooks = (() => {
@@ -2804,6 +2835,15 @@ async function command(env, who, body) {
         }
         out.campaign = s.campaign;
       }
+      if ('queue' in s) {
+        const ids = String(s.queue).split(',').map(x => x.trim()).filter(Boolean);
+        if (ids.length > 20 || !ids.every(x => CAMPAIGN_ID_RE.test(x))) return { error: 'queue: up to 20 campaign ids, comma separated' };
+        for (const id of ids) {
+          try { const c = await getJson(campaignUrls(env, { campaign: id }).campaignUrl, env); if (!c.runner) return { error: `campaign ${id} has no runner block` }; }
+          catch { return { error: `campaign ${id} is not on vol/ledger` }; }
+        }
+        out.queue = ids.join(',');
+      }
       for (const [k, v] of Object.entries(out)) await setSetting(env, k, v);
       await say(`settings ${JSON.stringify(out)}`);
       return { ok: true };
@@ -2941,6 +2981,7 @@ async function command(env, who, body) {
       if (!Number.isInteger(assignment_wus) || assignment_wus < 1 || assignment_wus > HARD_MAX_PARTS_PER_RUN) return { error: `assignment_wus must be 1..${HARD_MAX_PARTS_PER_RUN}` };
       if (wu_size * assignment_wus > HARD_MAX_PARTS_PER_RUN) return { error: `wu_size * assignment_wus must be <= ${HARD_MAX_PARTS_PER_RUN} (vol-run limit)` };
       await setSetting(env, 'campaign', id);
+      await setSetting(env, 'queue', '');   // "start this search" means this one, not the queue
       await setSetting(env, 'paused', '');
       let existing = null;
       if (!forceRebuild) {
@@ -3298,6 +3339,7 @@ tbody tr:hover{background:var(--sub)}
           <div class="subhead" style="margin-top:0">Scheduler tuning</div>
           <div class="stack">
             <label>Active campaign<select id="campaign"></select></label>
+            <label title="Campaign ids, comma separated, shortest length first. When set, each pass serves the first one with open tasks and overrides the active campaign. Empty: off.">Campaign queue<input id="queue" type="text" placeholder="off"></label>
             <div class="fields">
               <label>Interval (min)<input id="interval_min" type="number" min="5" max="1440"></label>
               <label title="Dynamic auto-sizing target per run (default 300 min = 5h soft timeout; 0 = manual fixed WUs)">Target run (min)<input id="target_run_minutes" type="number" min="0" max="300" placeholder="300"></label>
@@ -3656,6 +3698,7 @@ async function refresh(fresh) {
       $('assignment_wus').value = st.assignment_wus || '';
       $('deadline_hours').value = st.deadline_hours || '';
       $('paused').value = st.paused || '';
+      $('queue').value = st.queue || '';
       loadCampaigns(st.campaign);
     }
     const sz = s.sizing;
@@ -4058,6 +4101,7 @@ $('save').onclick = () => cmd({ cmd: 'settings', settings: {
   interval_min: Number($('interval_min').value),
   target_run_minutes: $('target_run_minutes').value === '' ? '' : Number($('target_run_minutes').value),
   max_parts_per_run: $('max_parts_per_run').value === '' ? '' : Number($('max_parts_per_run').value),
+  queue: $('queue').value.trim(),
   assignment_wus: $('assignment_wus').value === '' ? '' : Number($('assignment_wus').value),
   deadline_hours: $('deadline_hours').value === '' ? '' : Number($('deadline_hours').value),
   paused: $('paused').value === '1',

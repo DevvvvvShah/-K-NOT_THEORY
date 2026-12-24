@@ -274,6 +274,30 @@ test('two cron runs at the same time give disjoint work units', async () => {
   assert.equal(all('SELECT * FROM live_wus').length, wus.length);
 });
 
+test('queue: each pass serves the first campaign with open tasks', async () => {
+  const at = id => ({ c: env.CAMPAIGN_URL.replace('/x/campaigns/C/', `/x/campaigns/${id}/`), s: env.STATUS_URL.replace('/x/ledger/C/', `/x/ledger/${id}/`) });
+  env.CAMPAIGN_URL = 'https://raw.example/x/campaigns/C/campaign.json';
+  env.STATUS_URL = 'https://raw.example/x/ledger/C/status.json';
+  const left = { A: [], B: [[0, 100]], D: [[0, 100]] };
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    for (const id of Object.keys(left)) {
+      if (String(url) === at(id).c) return new Response(JSON.stringify({ ...CAMPAIGN, id, mode: 'range', total_tasks: 100 }));
+      if (String(url) === at(id).s) return new Response(JSON.stringify({ campaign: id, mode: 'range', total_tasks: 100, remaining: left[id], need0: [] }));
+    }
+    return inner(url, init);
+  };
+  env.DB.raw.prepare(`INSERT INTO settings (k, v) VALUES ('queue', 'A,B,D'), ('campaign', 'A')`).run();
+  await addFork(1, 'u1/-K-NOT_THEORY');
+  await schedule(env);
+  assert.deepEqual(all('SELECT campaign FROM assignments'), [{ campaign: 'B' }]);   // A is finished
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'campaign'`)[0].v, 'B');
+  // every task of B is now held by the first fork, so a second fork gets the next length
+  await addFork(2, 'u2/-K-NOT_THEORY');
+  await schedule(env);
+  assert.deepEqual(all('SELECT campaign FROM assignments ORDER BY campaign'), [{ campaign: 'B' }, { campaign: 'D' }]);
+});
+
 // A fake D1 whose reads give way to other tasks, so that two passes read the same state before either writes.
 function interleave() {
   const slow = () => new Promise(r => setImmediate(r));

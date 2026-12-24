@@ -1,0 +1,43 @@
+{
+ "P": 1,
+ "wu_size": 4,
+ "campaigns": {
+  "36": "N36-rc",
+  "38": "N38-rc",
+  "40": "N40-rc",
+  "42": "N42-rc",
+  "44": "N44-rc",
+  "46": "N46-rc",
+  "48": "N48-rc",
+  "50": "N50-prime",
+  "52": "N52-rc"
+ },
+ "total_tasks": {
+  "36": 5832,
+  "38": 21435,
+  "40": 77286,
+  "42": 307358,
+  "44": 311643,
+  "46": 318929,
+  "48": 324710,
+  "50": 326566,
+  "52": 327409
+ },
+ "runner": {
+  "source_commit": "a5a24329028f73103119acd77e5cbaf616645354",
+  "min_commit": "a5a24329028f73103119acd77e5cbaf616645354",
+  "preset": "rcFast",
+  "perm": "affine-phi-v1",
+  "max_jobs": 20,
+  "assignment_wus": 8,
+  "deadline_hours": 6,
+  "u2rs": {
+   "url": "https://github.com/chai314/-K-NOT_THEORY/releases/download/u2rs-a5a24329028f/u2rs-a5a24329028f",
+   "sha256": "b89f67737b895bb2f5d01a1403860e005ac16f26a6e68316fdb526a6fe55f4cb"
+  },
+  "check42": {
+   "url": "https://github.com/chai314/-K-NOT_THEORY/releases/download/check42-a5a24329028f/check42-a5a24329028f",
+   "sha256": "7abeaa44ac108fd5792793b67ad28a7330ad05e4e4069cad52ff7a3ae7128b8f"
+  }
+ }
+}

@@ -4,6 +4,7 @@ import io
 import json
 import os
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tests.util import SECRET, TEST_TARGETS, TempDirCase, make_campaign, make_part, make_result
@@ -27,6 +28,30 @@ class TestCli(TempDirCase):
         self.camp_file = self.tmp / "TEST-N24" / "campaign.json"
         camp.save(self.c, self.camp_file)
         self.ledger_root = self.tmp / "ledger"
+
+    def test_campaign_pin_makes_one_campaign_per_length_with_a_target(self):
+        pin_file = Path(__file__).resolve().parents[2] / "pins" / "rcfast.json"
+        out = self.tmp / "out"
+        args = ["campaign-pin", "--pin", str(pin_file), "--repo", "chai314/-K-NOT_THEORY", "--out", str(out)]
+        code, stdout, err = run_cli(*args)
+        self.assertEqual(code, 0, err)
+        res = json.loads(stdout)
+        # no target is above 52, so N = 52 has nothing to search
+        want = ["N36-rc", "N38-rc", "N40-rc", "N42-rc", "N44-rc", "N46-rc", "N48-rc", "N50-prime"]
+        self.assertEqual(res["queue"], ",".join(want))
+        made = [camp.load(out / cid / "campaign.json") for cid in want]
+        self.assertEqual({c.runner["u2rs"]["sha256"] for c in made}, {made[0].runner["u2rs"]["sha256"]})
+        self.assertEqual([c.N for c in made], list(range(36, 51, 2)))
+        self.assertTrue(all(c.P == 1 and c.mode == "range" and c.runner["preset"] == "rcFast" for c in made))
+        # a second run changes nothing
+        self.assertEqual(json.loads(run_cli(*args)[1])["made"], [])
+        # a campaign on another binary is refused, and nothing else is written
+        old = camp.load(out / "N36-rc" / "campaign.json")
+        old.runner["source_commit"] = "d" * 40
+        camp.save(old, out / "N36-rc" / "campaign.json")
+        (out / "N38-rc" / "campaign.json").unlink()
+        self.assertEqual(run_cli(*args)[0], 1)
+        self.assertFalse((out / "N38-rc" / "campaign.json").exists())
 
     def test_campaign_new_writes_file_with_runner_block(self):
         lean = self.tmp / "Targets.lean"

@@ -33,6 +33,7 @@ jobs:
           path: code
           sparse-checkout: |
             research/exact/volunteer/py
+            research/exact/volunteer/pins
             research/exact/lean44/L42/Targets.lean
 
       - uses: actions/checkout@v7
@@ -59,7 +60,7 @@ jobs:
           spec = json.loads(os.environ["SPEC"])
           assert isinstance(spec, dict) and len(os.environ["SPEC"]) < 4000, "spec must be a small JSON object"
           action, cid = spec.get("action"), spec.get("id")
-          assert action in ("new", "update"), "action must be new or update"
+          assert action in ("new", "update", "pin"), "action must be new, update or pin"
           assert isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9-]{1,40}", cid), "bad campaign id"
           hexes = {"source_commit": 40, "min_commit": 40, "check42_sha256": 64, "u2rs_sha256": 64}
           ints = {"N": (4, 60), "P": (0, 1), "wu_size": (1, 4096), "assignment_wus": (1, 512), "max_jobs": (1, 20), "deadline_hours": (1, 24), "total_tasks": (1, 10**12)}
@@ -81,6 +82,21 @@ jobs:
           if "open" in spec: assert spec["open"] in ("yes", "no"), "open must be yes or no"
           camp_dir = f"{W}/ledger/{V}/campaigns"
           flag = lambda k: "--" + k.replace("_", "-")
+          if action == "pin":
+              # {"action": "pin", "id": "rcfast"}: make the campaigns of pins/<id>.json on main.
+              assert not extra and set(spec) == {"action", "id"}, "pin takes only an id"
+              pin = f"{W}/code/{V}/pins/{cid}.json"
+              assert os.path.exists(pin), f"no pin file {cid}"
+              res = subprocess.run([sys.executable, "-I", f"{W}/code/{V}/py/vol_cli.py", "campaign-pin", "--pin", pin,
+                                    "--repo", os.environ["REPO"], "--out", camp_dir,
+                                    "--targets", f"{W}/code/research/exact/lean44/L42/Targets.lean"],
+                                   check=True, capture_output=True, text=True)
+              out_ = json.loads(res.stdout)
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  out.write(f"id={' '.join(out_['made'])}\naction={action}\n")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+                  out.write(f"made: {out_['made']}, kept: {out_['kept']}\nqueue: {out_['queue']}\n")
+              sys.exit(0)
           if action == "new":
               for k in ("N", "wu_size", "source_commit"): assert k in spec, f"a new campaign needs {k}"
               assert not os.path.exists(f"{camp_dir}/{cid}/campaign.json"), f"campaign {cid} exists already"
@@ -110,11 +126,18 @@ jobs:
           cd ledger
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          regen() { python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" transition \
-            --campaign "$W/ledger/$VOLUNTEER/campaigns/$ID/campaign.json" --ledger "$W/ledger/$VOLUNTEER/ledger" > /dev/null; }
-          regen
-          git add -A "$VOLUNTEER/campaigns/$ID"
-          bash "$W/code/$VOLUNTEER/py/push_ledger.sh" . vol/ledger "vol: campaign $ACTION $ID (run $GITHUB_RUN_ID)" "$VOLUNTEER" -- \
+          # ID is one campaign, or the ones a pin made (ids have no spaces).
+          if [ -z "$ID" ]; then echo "nothing to make" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          cat > "$RUNNER_TEMP/regen.sh" <<'SH'
+          set -euo pipefail
+          for i in $ID; do
             python3 -I "$W/code/$VOLUNTEER/py/vol_cli.py" transition \
-              --campaign "$W/ledger/$VOLUNTEER/campaigns/$ID/campaign.json" --ledger "$W/ledger/$VOLUNTEER/ledger"
+              --campaign "$W/ledger/$VOLUNTEER/campaigns/$i/campaign.json" --ledger "$W/ledger/$VOLUNTEER/ledger" > /dev/null
+          done
+          SH
+          export W ID
+          bash "$RUNNER_TEMP/regen.sh"
+          for i in $ID; do git add -A "$VOLUNTEER/campaigns/$i"; done
+          bash "$W/code/$VOLUNTEER/py/push_ledger.sh" . vol/ledger "vol: campaign $ACTION $ID (run $GITHUB_RUN_ID)" "$VOLUNTEER" -- \
+            bash "$RUNNER_TEMP/regen.sh"
           echo "campaign $ACTION $ID: done" >> "$GITHUB_STEP_SUMMARY"
