@@ -14,18 +14,26 @@ Tick each box in a PR comment as it is done.
   ```bash
   git pull https://github.com/srinjoysom11/-K-NOT_THEORY claude/issues
   ```
-- [ ] **3. Make the campaigns**: Actions tab, `vol-campaign`, spec `{"action":"pin","id":"rcfast"}`.  It reads
-  `volunteer/pins/rcfast.json`, makes `N36-rc` to `N48-rc`, keeps `N50-prime`, and sets `min_commit` to the merge, so
+- [ ] **3a. Build `check42` from the merged `main`** (it knows only the targets it was built with): run `vol-build`,
+  then put the printed `check42` url and sha256 into `volunteer/pins/rcfast.json` and commit.  Do **not** replace the
+  pinned `u2rs`: it stays the released `a5a24329` binary.
+- [ ] **3b. Make the campaigns**: Actions tab, `vol-campaign`, spec `{"action":"pin","id":"rcfast"}`.  It reads
+  `volunteer/pins/rcfast.json`, makes `N36-rc` to `N48-rc` and `N52-rc`, keeps `N50-prime`, and sets `min_commit` to the merge, so
   that forks sync before they run.
 - [ ] **4. Start the queue**: on `/admin`, set "Campaign queue" to
-  `N36-rc,N38-rc,N40-rc,N42-rc,N44-rc,N46-rc,N48-rc,N50-prime` and save.
+  `N36-rc,N38-rc,N40-rc,N42-rc,N44-rc,N46-rc,N48-rc,N50-prime,N52-rc` and save.
 - [ ] **5. Watch the first runs**: each run starts with 80 tasks or fewer and claims the rest; `N36-rc` should finish in
   minutes.  On `/admin`, a run in state `draining` next to a new run of the same fork is normal.
 - [ ] **6. Start `vol-audit` once by hand** (Actions tab) when a campaign has rows, and check that `audits.ndjson` appears.
   It needs no `VOL_SECRET`.  `ALERT_WEBHOOK` must be set in the Worker for alerts.
 
-Do **not** run `vol-build` to re-pin these campaigns: they pin the released `a5a24329` binaries on purpose.
-(`check_merge_safety.py` passes and suggests it because `lean44` changed.)
+`N=52` can run now: `Targets.lean` has 19 prime targets of length 54 (Scharein et al. 2009, table A1), which a
+length-52 search tests.  Six more knots of length 54 are left out (10_130, 10_133, 10_136, 10_141, 10_143, 10_147):
+no linear quandle tells them from 7_5, 7_6, 8_21, 8_5, 8_10, 8_11.
+
+A bound of 54 also needs every shorter length tested against these targets.  `N50-prime` was made with the old target
+list and checker, and words are not kept, so **for the 54-step bounds length 50 has to be run again** (for example as
+`N50-rc`); its own 52-step bounds are unaffected.
 
 **The account is on Cloudflare's Free plan.**  Limits per invocation, read on 24 Dec 2026 from Cloudflare's D1 and
 Workers limits pages: 50 external subrequests, 1,000 D1 queries (a `batch()` counts as one), 10 ms CPU.  A pass that
@@ -49,7 +57,6 @@ so fetches would pass 50 at roughly 9 forks.  CPU time is not measured: after de
 | Proof | `research/exact/u2rs` (Lean), `research/exact/lean44`; definitions and references for a referee in `u2rs/DEFINITIONS.md` |
 | Longer N | the length limit is in `lean44/L42/Limits.lean`; what else limits N is listed in `u2rs/SCALING.md` |
 
-N=52 is in the pin but gets no campaign: no target is longer than 52, so there is nothing to search.
 
 ## What Lean proves
 `U2rsBridge.lower_bound_of_search` (`u2rs/bridge/Bridge/Campaign.lean`): take a knot that is `PlanePrime` (every

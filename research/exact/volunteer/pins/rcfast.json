@@ -36,8 +36,8 @@
    "sha256": "b89f67737b895bb2f5d01a1403860e005ac16f26a6e68316fdb526a6fe55f4cb"
   },
   "check42": {
-   "url": "https://github.com/chai314/-K-NOT_THEORY/releases/download/check42-a5a24329028f/check42-a5a24329028f",
-   "sha256": "7abeaa44ac108fd5792793b67ad28a7330ad05e4e4069cad52ff7a3ae7128b8f"
+   "url": null,
+   "sha256": null
   }
  },
  "split": {

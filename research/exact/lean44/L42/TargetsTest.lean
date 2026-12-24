@@ -65,7 +65,26 @@ def reps : List (String × String) := [
   ("3_1#5_1", "nwwwwsussdseennnunndnwwwwsssseeeueedeessseeeueedennnunndnwwwwsssssussdseennnneueedennwwwwwuwwdww"),
   ("3_1#-5_1", "nwwwwsussdseennnunndnwwwwsssseeeueedeessseeedeeuennndnnunwwwwsssssdssuseennnnedeeuennwwwwwdwwuww"),
   ("3_1#-5_2", "nwwwwsussdseennnunndnwwwwsssseeeueedeeseueedeeesswuwwdwnnnunndneesssussdssseeeennnnnnwwwuwwdwwww"),
-  ("4_1#4_1", "nnnnnwwwwwwsussdseeeennwuwwdwwwnnnneeeesussdssussdseeeeessseeeendnnunndnnuneeeesssssswwwwwwndnnuneeeesswdwwuwwww")]
+  ("4_1#4_1", "nnnnnwwwwwwsussdseeeennwuwwdwwwnnnneeeesussdssussdseeeeessseeeendnnunndnnuneeeesssssswwwwwwndnnuneeeesswdwwuwwww"),
+  ("9_1", "eenuussddeeddnndwwuunnwwsseuuseessddnneeddwwunnwwuuwss"),
+  ("9_3", "eennddsssddennuussuunnuuwwdddeeeddswwwuueeeuuwwnnwwssd"),
+  ("9_4", "uuenneessseenddnnwuwssswwnnwuueedddeeueesswwnuuwwdddww"),
+  ("9_5", "eeeddnndwdssuunnnuusseuuwwdddddeeeuuwwssuunnneddwwuwss"),
+  ("9_14", "nneeeeuusswdddnnddwssuunnnuusssseennwuwwddddeeeuuwwsww"),
+  ("9_19", "nneeenndwwsseedesswwnnnuuussssddnnueuuwwdddddeeuusuwww"),
+  ("9_26", "nneeseuuwwddddeeeesswuwnnennwwssssuunnneddddsesuuuwwww"),
+  ("9_31", "nneeeuuuwsssddnnnnddssseuuuwwwnneeseuuwwddddddeeuuwsww"),
+  ("9_40", "eeeeennwwwwusssseennnnnddssssuwuuunndddddeeuuusuwwwwdd"),
+  ("9_41", "eeeuenndddwwusssuunnnndeeesswwuuwwddddeeunnnuussdwwwss"),
+  ("10_125", "nnueesuuuswwdddeeeunnwwsssueeddwwddnnuuwuuesedssddnnww"),
+  ("10_126", "nnneddeesssuunuuwwdddeeeuuswwnnwddwnneessddeeuuuwwssww"),
+  ("10_128", "eeeunnnuussuwwddddeeeuuwwunueeddwwwdddsssuuennnnwdwsss"),
+  ("10_140", "nnuueenndddsswuueseennwwwuussddddeeunuunnndwwdssesssww"),
+  ("10_142", "uueenuuussddddeeeuuwwnwwnddssseeeunnuuwwwssedednnddwww"),
+  ("10_152", "neeeuuuwwddsddnnenuussseddnnnuusuuwwdddeeenuuwwssswwdd"),
+  ("10_153", "unneeessswwnndnnuuussdsseennnwwwuueesddddeseuuuwwdddww"),
+  ("10_155", "nneeededsssuwwuuunwnddddeeuussswwnnenunnddssseeuuwwwwd"),
+  ("10_157", "eeennnuuuswwsssddnnneeeesswwnunwnuussdddddeeuuuswwwwdd")]
 
 /-- every regular diagram of the representative, along the test directions, has an allowed count for
     every quandle of the target, and at least one direction is regular -/

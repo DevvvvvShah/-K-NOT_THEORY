@@ -79,6 +79,11 @@ def cmd_campaign_pin(a: argparse.Namespace) -> int:
     """
     pin = json.loads(Path(a.pin).read_text(encoding="utf-8"))
     made, kept = [], []
+    # check42 knows the targets it was built with, so a pin needs one built from the same Targets.lean
+    if not (pin["runner"].get("check42") or {}).get("sha256"):
+        print("error: the pin has no check42 yet: build it from this commit (vol-build), then put its url and sha256 "
+              "into the pin file", file=sys.stderr)
+        return 1
     for key, cid in sorted(pin["campaigns"].items(), key=lambda kv: int(kv[0])):
         N = int(key)
         runner = dict(pin["runner"])
@@ -97,7 +102,7 @@ def cmd_campaign_pin(a: argparse.Namespace) -> int:
         old = camp.load(out)
         same = ((old.N, old.P, old.mode, old.total_tasks) == (N, c.P, "range", c.total_tasks)
                 and all((old.runner or {}).get(k) == runner.get(k)
-                        for k in ("source_commit", "preset", "perm", "split", "u2rs", "check42")))
+                        for k in ("source_commit", "preset", "perm", "split", "u2rs")))   # a campaign keeps its own check42
         if not same:
             print(f"error: {cid} exists and does not match the pin; give it another name in the pin file",
                   file=sys.stderr)
