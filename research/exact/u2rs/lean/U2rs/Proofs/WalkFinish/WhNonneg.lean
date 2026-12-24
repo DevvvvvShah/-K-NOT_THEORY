@@ -139,13 +139,13 @@ theorem w_h_frame_bounds (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32}
     obtain ⟨y, _, hok⟩ := bind_eq_ok hok
     obtain ⟨z, _, hok⟩ := bind_eq_ok hok
     obtain ⟨e, he, hok⟩ := bind_eq_ok hok
-    have h1 := ent_dist_pos _ _ _ _ he
+    have hpe := ent_dist_pos _ _ _ _ he
     have h0 : 0 ≤ e.val := by omega
     split at hok
     · replace hok := Aeneas.Std.Result.ok_injective hok
       rw [Prod.mk.injEq] at hok
       obtain ⟨rfl, rfl⟩ := hok
-      exact ⟨rfl, h0, fun _ _ _ => h1⟩
+      exact ⟨rfl, h0, fun _ _ _ => hpe⟩
     simp only [lift, bind_ok] at hok
     obtain ⟨b, _, hok⟩ := bind_eq_ok hok
     obtain ⟨self1, h1, hok⟩ := bind_eq_ok hok
@@ -167,7 +167,7 @@ theorem w_h_frame_bounds (s : Srch) (q : Std.I32) (mask : Std.U32) {h : Std.I32}
     · replace hok := Aeneas.Std.Result.ok_injective hok
       rw [Prod.mk.injEq] at hok
       obtain ⟨rfl, rfl⟩ := hok
-      exact ⟨f1, h0, fun _ _ _ => h1⟩
+      exact ⟨f1, h0, fun _ _ _ => hpe⟩
   · obtain ⟨x, hx, hok⟩ := bind_eq_ok hok
     obtain ⟨y, hy, hok⟩ := bind_eq_ok hok
     obtain ⟨z, hz, hok⟩ := bind_eq_ok hok

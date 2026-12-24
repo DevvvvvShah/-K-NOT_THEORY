@@ -129,6 +129,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item F-A (unbuilt): the one sweep error (a name clash in `w_h_frame_bounds`) is fixed; `lf.py` passes on the files it rechecked. Full builds next.
 - Item F-A (unbuilt), `claude/uproof-fa`: walk files take `walk_hi <= 32`: `w_h >= 1` away from the end, kept by the `w_hc` cache, so a pushed node has depth `< w_r`. Sweep running.
 - Item C landed: source `a5a24329`, cell box (27, 27, 24); u2rs, bridge and axiom checks pass. D and F-A claimed.
 - Item C done on `claude/uproof-src`: source `a5a24329`, L42 box (27, 27, 24). Checked: `check_generated.sh`, `lake build U2rs`, bridge `lake build` and `MathPathX`, `ci` `L42`; the three standard axioms on `campaign_misses_nothing_opts` and the bridge lower-bound theorems; no `selfc` in `Types`/`Funs`. Changed statements: `Opts.selfc` gone; `Select.gw_dominate_total` now starts from a returned value (checked counter); two unused theorems about `gw_dominate` removed.
