@@ -23,3 +23,26 @@ All 3222 rows of `ledger/N48-prime/ranges.ndjson` come from binary `dd09e397...`
 
 The proof targets `a5a24329` with `--preset rcFast`. Results from other binaries, including the finished
 N48-prime run, are not covered by it. The proof is not finished.
+
+## 4. Campaign scheduling audit (2026-12-24, read at `main` `c7623eeb`)
+
+From a read-only audit by a second agent. The constant and branch in 4.1 and the `VOL_SECRET` use in 4.2 were
+spot-checked; the run numbers were not.
+
+**4.1 Why a first run does 10,000 tasks and later ones about 25,000.** `DEFAULT_BOOTSTRAP_CAP = 10000`
+(`controller/lib/velocity.mjs`) applies while a campaign has no measured rate. It is per campaign, not per fork. Later
+slices come from the first run's measured rate. `/claim` cannot top a run up: it only hands out pieces of the current
+assignment, so VMs exit when the slice is used up.
+
+**4.2 Ranked problems.**
+1. The range audit has never succeeded: both `vol-audit` runs failed with `secret must be a non-empty hex string`,
+   in a `wu` campaign before any range campaign is reached. Set a hex `VOL_SECRET`; audit range campaigns separately.
+2. Then it is likely to time out (inferred): 2% of N48-prime is about 35 VM-hours, run serially in a 350 minute job.
+3. Range mode settles a task on one attested run; `quorum` and `ringer_rate` are not applied there.
+4. Possible race (seen in code, no overlap observed): two forks can be given the same range, and `accepted_ranges`
+   is updated without compare-and-swap.
+5. No refill across forks. Suggested: when an assignment's cursor runs out and time remains, `/claim` appends a new
+   slice from the campaign's free list.
+6. `budget_runs_per_day` is not enforced; collect's report omits telemetry.
+
+For the proof: a lower bound rests on every range having really run, so 1, 3 and 4 bear on the trusted ledger.
