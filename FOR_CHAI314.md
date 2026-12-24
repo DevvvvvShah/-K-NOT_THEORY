@@ -46,3 +46,21 @@ assignment, so VMs exit when the slice is used up.
 6. `budget_runs_per_day` is not enforced; collect's report omits telemetry.
 
 For the proof: a lower bound rests on every range having really run, so 1, 3 and 4 bear on the trusted ledger.
+
+## 5. One pin for N=36..52 and a campaign queue (branch `claude/rcfast-pin`, 8800d5b1, on srinjoysom11)
+`volunteer/pins/rcfast.json` pins one `u2rs` and one `check42` (both a5a24329, the binaries N50-prime already
+uses) for every length, and `settings.queue` makes the scheduler serve the first queued campaign with open tasks.
+Branched from your `main` 42b6e9b6. Nothing is deployed. To switch on:
+1. Merge: `git pull https://github.com/srinjoysom11/-K-NOT_THEORY claude/rcfast-pin` on `main`.
+2. Paste `controller/dist/pandmonium-worker.mjs` into the Cloudflare worker.
+3. Actions tab, vol-campaign, spec `{"action":"pin","id":"rcfast"}`.  It makes N36-rc .. N48-rc and keeps N50-prime.
+4. On /admin, set "Campaign queue" to
+   `N36-rc,N38-rc,N40-rc,N42-rc,N44-rc,N46-rc,N48-rc,N50-prime` and save.
+No target is above 52, so N=52 has nothing to search and gets no campaign.  These campaigns are prime targets only
+(P=1).  Forks need no sync for this (`vol-run.yml` is unchanged).  N48-prime ran on an older binary, so the Lean
+theorem does not cover it; N48-rc repeats it.
+
+Flag limits of the Lean proof, for your `bench-gwk` results: every `-gwk` from 1 to 10 is covered, and `-walk 8 HI`
+only up to `HI = 32`.  So `N/2+8` is covered up to N=48 and not at N=50 (33) or N=52 (34).  Ask before adopting it.
+A change to the preset in `main.rs` needs no new translation; a change to `search.rs`, `gw3.rs`, `reducer.rs` or
+`cfg.rs` does.
