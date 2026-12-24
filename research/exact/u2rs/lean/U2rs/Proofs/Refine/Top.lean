@@ -463,7 +463,7 @@ example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 6#i32
 /-- `Opts` also with `-prime -stair -plane4` on top of `-face -aotc -aotp` and the rest of `optsCfg`: every flag of
 `--preset rcFast` but `-tau` -/
 theorem opts_prime_any_n {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) (n hi : Std.I32) (gk : Std.Usize)
-    (hn : 6 ≤ n.val ∧ n.val ≤ 50) (hh : hi.val ≤ 31) (hw : hi.val + 2 ≤ n.val ∨ hi.val < 8) (hg : gk.val ≤ 10) :
+    (hn : 6 ≤ n.val ∧ n.val ≤ 50) (hh : hi.val ≤ 32) (hw : hi.val + 2 ≤ n.val ∨ hi.val < 8) (hg : gk.val ≤ 10) :
     Opts { optsCfg c n hi gk with prime := true, stair := true, plane4 := true } :=
   have o := opts_any_n h n hi gk hn hh hw hg
   { o with stair := fun _ => rfl, plane4 := rfl }

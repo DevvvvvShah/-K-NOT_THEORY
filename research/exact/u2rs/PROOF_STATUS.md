@@ -1,4 +1,4 @@
-# Code proof of the u2rs kernel: where it stands (2026-12-23, evening UTC)
+# Code proof of the u2rs kernel: where it stands (2026-12-24 UTC)
 
 This file is the single source of truth. Update it in place; do not append new "since then" sections.
 
@@ -10,9 +10,10 @@ This file is the single source of truth. Update it in place; do not append new "
 | `U2rsBridge.lower_bound_of_finished` | bridge/Bridge/Bound.lean | a finished campaign (`Finished c split t`) at every even n from 6 to below `t.L` gives the bound `t.L` |
 | `U2rsBridge.lower_bound_of_campaigns` | bridge/Bridge/Campaign.lean | the range-campaign form; conditional on `FinishedRange.kernel` (`KernelFinds`), not yet derived from `Opts` (plan/07_top.md) |
 
-`Opts` covers: -lib, -crank, -cycleaf, -reduce, -face (only with -prime off), 1 <= gwk <= 10 (no lower bound is asked),
-any -gwsel, walk_hi <= 31, -tour (-hk <= 8, -hkw), -pre1, -ax1d, -aotc/-aotp (only with -prime off, where they do
-nothing).  `Opts` still requires -prime, -plane4 and tau OFF, so it is not the rcFast preset.
+`Opts` covers: -lib, -crank, -cycleaf, -reduce, -face, -aotc, -aotp, -prime (together with -stair and -plane4; with
+-prime off, -plane4 is off too), 1 <= gwk <= 10 (no lower bound is asked), any -gwsel, walk_hi <= 32, -tour
+(-hk <= 8, -hkw), -pre1, -ax1d.  `Opts` still requires tau OFF, so it is not the rcFast preset.  With -prime the word
+hypothesis `WordHyps.prime` (`Plane.PrimeWord`) is asked; the bridge derives it from `AllRules`.
 
 Lengths and `walk_hi`: `Opts` asks 6 <= n <= 50 and `walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (the walk must
 not run before the first tail letter is placed).  With rcFast (`walk_hi = n/2 + 6`):
@@ -21,16 +22,16 @@ not run before the first tail letter is placed).  With rcFast (`walk_hi = n/2 + 
   (`r = 7 < 8`), so only the form of the condition excludes it.  At 10, 12, 14 the walk does run with an empty tail;
   plan/05_n52_smallN.md part B expects the proof to go through (`t0 = -1`), which is not yet proved.
 - n = 4, 6: no surviving word exists (`L42.SP.survive_len8`), so there is nothing to find.
-- n = 52: not covered (`n <= 50`, `walk_hi = 32 > 31`); plan/05_n52_smallN.md parts A and D.
+- n = 52: not covered (`n <= 50`; `walk_hi = 32` itself is allowed); plan/05_n52_smallN.md part D.
 
 ## What the live campaigns need (chai314/main, vol/ledger) and is still missing
 | Campaign | Flags | Missing |
 |---|---|---|
-| N48-prime (rcFull, commit 3a41c4b4) | prime, stair, plane4, tau 1, tauz, tauax, face/aotc/aotp with prime | all of these |
-| N50-prime (rcFast, commit a5a24329) | the same, plus gwsel 2, gwk 8, walk_hi 31, N = 50 | prime, stair, plane4, tau (N = 50 and walk_hi 31 are covered) |
+| N48-prime (rcFull, commit 3a41c4b4) | prime, stair, plane4, tau 1, tauz, tauax, face/aotc/aotp with prime | tau (tau 1, tauz, tauax) |
+| N50-prime (rcFast, commit a5a24329) | the same, plus gwsel 2, gwk 8, walk_hi 31, N = 50 | tau (prime, stair, plane4, N = 50 and walk_hi 31 are covered) |
 
-The per-function lemmas for prime, plane4 and tau exist (Proofs/Plane, Face, Tau, Travel); wiring them into the top
-theorem is in progress (plan/02_prime.md, 03_tau.md).  The range driver's permutation and claiming protocol are proved
+-prime, -stair and -plane4 are wired into the top theorem.  The per-function lemmas for tau exist (Proofs/Tau);
+wiring them in is what is left (plan/03_tau.md).  The range driver's permutation and claiming protocol are proved
 (Proofs/Driver.lean, Protocol.lean).
 
 ## Not covered by any theorem, by design or not yet started

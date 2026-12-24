@@ -14,7 +14,7 @@ Source: `u2rs/src` of `a5a24329`; the Rust cell box equals `L42.allowedB`.
 | -reduce (any -bfs) | `IsPolygon w`, `Irred w` | yes |
 | -face | `FaceWord w` | as above |
 | -gwk K <= 10, any -gwsel | none | |
-| -walk 8 hi, hi <= 31 (rcFull N48: 26; rcFast N50: 31; bound of `WalkDfs.gwalk3_not_dead`) | none | |
+| -walk 8 hi, hi <= 32 (rcFull N48: 26; rcFast N50: 31; bound of `WalkDfs.gwalk3_not_dead`) | none | |
 | -tour, -hk K <= 8, -hkw | none | |
 | -pre1, -ax1d | none | |
 | -aotc, -aotp | none | |
