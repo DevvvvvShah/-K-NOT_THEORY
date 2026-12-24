@@ -24,7 +24,7 @@ open U2rs
 The rules of `--preset rcFast` that are options of their own (`-face`, `-reduce`, `-lib`, ...) are free too. -/
 structure Opts (c : u2rs.cfg.Cfg) : Prop where
   /-- the length (`Rel.hN` ties it to the length of the word); 6 is what the reducer proof needs -/
-  n : 6 ≤ c.n.val ∧ c.n.val ≤ 52
+  n : 6 ≤ c.n.val ∧ c.n.val ≤ maxN%
   alt : c.alt = 4#i32
   adapt : c.adapt = 1#i32
   tau : c.tau = 1#i32
@@ -41,7 +41,7 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   w3inc : c.w3inc = 2#i32
   walk : c.walk = true
   walk_lo : c.walk_lo = 8#i32
-  walk_hi : c.walk_hi.val ≤ 32
+  walk_hi : c.walk_hi.val ≤ maxWalkHi%
   /-- the walk search never runs before the first tail letter is placed (it would at depth 1 if `walk_hi = n - 1`) -/
   walk_hi_n : c.walk_hi.val + 2 ≤ c.n.val ∨ c.walk_hi.val < 8
   gwlim : c.gwlim = 100000#u64
@@ -117,7 +117,7 @@ structure WalkPendRel (s : Srch) (li np : Std.Usize) (pl : List L42.Ob) : Prop w
 structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (r1 : Std.I32)
     (li nn : Std.Usize) : Prop where
   surv : Lean42.Spec.Survive w
-  len : w.length ≤ 52
+  len : w.length ≤ maxN%
   good : L42.SP.Good w occ st
   rel : Rel s occ st w.length
   inv : Inv s

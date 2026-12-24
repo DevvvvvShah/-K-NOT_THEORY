@@ -35,7 +35,7 @@ theorem kernelFinds {c : u2rs.cfg.Cfg} (hc : Opts c) {k : Nat} (hk : c.split.val
   all_goals
     have hS := hall.2.1.1.1
     have hτ := hall.2.1.1.2
-    have hw50 : w.length ≤ 52 := by omega
+    have hw50 : w.length ≤ maxN% := by omega
     have hW := wordHyps_of_allRules c hall (fun e => by have := h8 e; omega) hw50 hkn
   · have hr := ready_new hc h0
     have := collect_finds walkAlive (split := c.split) hr.1 (by omega) (by rw [hr.2]; omega) hcol hS hw50

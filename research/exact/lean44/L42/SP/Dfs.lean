@@ -195,7 +195,7 @@ def GwSound (lim : Nat) (w : List Nat) : Prop :=
   ∀ occ s, Good w occ s → (gwOk occ s (w.length - s.H - s.T) lim).1 = true
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%)
 include hS hN
 
 /-! ## The leaf -/
@@ -462,7 +462,7 @@ theorem good_root : Good w ((Array.replicate NS false).set! ORG true) ⟨0, 0, [
           · rw [he, show i = w.length by omega, hPN]
         rw [if_pos this] }
 
-/-- **Completeness of the search.** If w has `Survive`, at most 50 letters and length N, and GW3 accepts
+/-- **Completeness of the search.** If w has `Survive`, at most `maxN` letters and length N, and GW3 accepts
     every node of w, then w is in the output of one of the M parts of the search for length N. -/
 theorem search_complete (hτ : TauOK w) (cfg : Cfg) (hM : 0 < cfg.M) (hNc : cfg.N = w.length) (hgw : GwSound cfg.gwLim w) (hpo : cfg.plane = true → PlaneOK w) (hnf : cfg.face = true → NoFace w) :
     ∃ r0, r0 < cfg.M ∧ w ∈ (searchPart { cfg with r := r0 }).out := by

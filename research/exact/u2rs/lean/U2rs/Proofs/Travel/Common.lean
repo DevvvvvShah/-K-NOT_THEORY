@@ -15,7 +15,7 @@ namespace U2rs.Travel
 /-- the state `s` is at the node `(H, T)` of the word `w` (the fields the travel tests read) -/
 structure TNode (s : Srch) (w : List Nat) (H T : Nat) : Prop where
   surv : Survive w
-  len52 : w.length ≤ 52
+  lenMax : w.length ≤ maxN%
   gap : H + T < w.length
   hn : s.c.n.val = w.length
   hhd : s.hd.val = (Pv w H : Int)
@@ -29,7 +29,7 @@ section
 variable {s : Srch} {w : List Nat} {H T : Nat} (hN : TNode s w H T)
 include hN
 
-theorem TNode.inB {m : Nat} (hm : m ≤ w.length) : InB (vtx w m) := vtx_inB hN.surv hN.len52 hm
+theorem TNode.inB {m : Nat} (hm : m ≤ w.length) : InB (vtx w m) := vtx_inB hN.surv hN.lenMax hm
 
 theorem TNode.Pv_lt {m : Nat} (hm : m ≤ w.length) : Pv w m < 131072 := U2rs.Face.pk_lt (hN.inB hm)
 

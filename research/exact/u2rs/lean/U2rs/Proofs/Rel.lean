@@ -1,5 +1,6 @@
 import U2rs.Proofs.Geometry
 import U2rs.Proofs.Basic
+import U2rs.Proofs.Limits
 import L42.Search
 /-! # The abstraction relation `Rel` and the invariant `Inv`
 
@@ -26,8 +27,8 @@ structure Inv (s : Srch) : Prop where
   occ_len : s.occ.val.length = 131072
   cinf_len : s.cinf.val.length = 131072
   allowed_len : s.allowed.val.length = 131072
-  /-- `N <= 52` (and `N >= 2`), so no `i32` overflows: all coordinates are in `[-52, 52]` -/
-  n_rng : 2 ≤ s.c.n.val ∧ s.c.n.val ≤ 52
+  /-- `N <= maxN` (and `N >= 2`), so no `i32` overflows: all coordinates are in `[-maxN, maxN]` -/
+  n_rng : 2 ≤ s.c.n.val ∧ s.c.n.val ≤ maxN%
   /-- head and tail letter counts -/
   nh_rng : 0 ≤ s.nh.val
   nt_rng : 0 ≤ s.nt.val
@@ -51,7 +52,7 @@ structure Inv (s : Srch) : Prop where
 def allowedR (p : Nat) : Bool :=
   decide (p < L42.NS) &&
   (decide (L42.cz p > 0) || (decide (L42.cz p = 0) && (decide (L42.cy p > 0) || (decide (L42.cy p = 0) && decide (L42.cx p > 0))))) &&
-  decide ((L42.cx p).natAbs ≤ 27) && decide ((L42.cy p).natAbs ≤ 27) && decide (L42.cz p ≤ 24)
+  decide ((L42.cx p).natAbs ≤ boxXY%) && decide ((L42.cy p).natAbs ≤ boxXY%) && decide (L42.cz p ≤ boxZ%)
 
 theorem allowedR_eq (p : Nat) : allowedR p = L42.allowedB p := rfl
 
@@ -66,8 +67,8 @@ structure Rel (s : Srch) (occ : Array Bool) (st : L42.St) (N : Nat) : Prop where
   hN : s.c.n.val = N
   hH : s.nh.val = st.H
   hT : s.nt.val = st.T
-  /-- the word has at most 52 letters -/
-  hHT : st.H + st.T ≤ 52
+  /-- the word has at most `maxN` letters -/
+  hHT : st.H + st.T ≤ maxN%
   /-- shapes of the L42 lists -/
   hp_len : st.hp.length = st.H + 1
   tp_len : st.tp.length = st.T + 1

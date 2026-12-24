@@ -46,7 +46,7 @@ def covAt (w : List Nat) (st : L42.St) (x : Srch) (t : Nat) : Nat := (x.cobl.val
 
 section
 variable {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St}
-  (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hG : L42.SP.Good w occ st) (hrel : Rel s occ st w.length)
+  (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hG : L42.SP.Good w occ st) (hrel : Rel s occ st w.length)
   (hH1 : 1 ≤ st.H) (hT1 : 1 ≤ st.T)
 include hS hN hG
 
@@ -88,7 +88,7 @@ theorem wh_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hdp : x.gw.w_hdp = 
     (hq : q.val = (gapV w st a : Int)) (hmask : mask.val = gmask (covAt w st x) a)
     {h : Std.I32} {x' : Srch} (hok : u2rs.gw3.Search.w_h x q mask = ok (h, x')) :
     h.val ≤ ((gapLen w st - a : Nat) : Int) := by
-  have hN' : w.length ≤ 52 := by omega
+  have hN' : w.length ≤ maxN% := by omega
   have hgap := hG.gap
   have hlen : st.H + st.T + gapLen w st = w.length := by unfold gapLen; omega
   have hlt : ∀ t ≤ gapLen w st, gapV w st t < 131072 := fun t ht => WalkGap.gapV_lt hS hN' hG ht
@@ -223,7 +223,7 @@ theorem wc_gap {kk : Nat} {x : Srch} (T : GapT w st s kk x) (hcfg : Opts s.c)
     (hax : a2.val % 32 ≤ gapPrefCnt w st 0 j) (hay : (a2.val / 32) % 32 ≤ gapPrefCnt w st 1 j)
     (haz : (a2.val / 1024) % 32 ≤ gapPrefCnt w st 2 j)
     (hok : u2rs.gw3.Search.wc_pass x r m2 a2 d1 = ok b) : b = true := by
-  have hN' : w.length ≤ 52 := by omega
+  have hN' : w.length ≤ maxN% := by omega
   have hgap := hG.gap
   have hlen : st.H + st.T + gapLen w st = w.length := by unfold gapLen; omega
   have hlt : ∀ t ≤ gapLen w st, gapV w st t < 131072 := fun t ht => WalkGap.gapV_lt hS hN' hG ht

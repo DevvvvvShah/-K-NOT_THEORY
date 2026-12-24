@@ -1,7 +1,7 @@
 /-
   L42.SP.Aot — soundness of the axis-ordered travel test `aotOk` (search tag: DMON5 with travel).
 
-  Setting: w has `Survive`, N = w.length <= 52, and the node has H head and T tail letters (H + T < N).
+  Setting: w has `Survive`, N = w.length <= maxN, and the node has H head and T tail letters (H + T < N).
   The gap walk of w is v_H, v_{H+1}, ..., v_{N-T}: it starts at Hd = v_H and ends at Tl = v_{N-T}.
   Every pending obligation has a site v_p with H < p < N - T.
 
@@ -183,7 +183,7 @@ theorem evenUp_le {n F : Int} (h : n ≤ F) (hF : F % 2 = 0) : evenUp n ≤ F :=
   unfold evenUp; omega
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%)
 include hS hN
 
 /-- the gap's count of letters on an axis bounds that axis' travel need -/

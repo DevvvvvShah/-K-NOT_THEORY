@@ -56,7 +56,7 @@ theorem clean_push {s s2 : Srch} {n : Nat} (h : CinfClean s) (hn : n < 131072)
 /-- `pre1_ok` accepts at a child of a node of the representative word: the obligations of the parent have their sites
 in the closed gap of the child -/
 theorem pre1_accepts {w : List Nat} {s s2 : Srch} {occ0 occ1 : _root_.Array Bool} {st st1 : L42.St}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hI : NodeCore w s occ0 st) (hc : Opts s2.c)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hI : NodeCore w s occ0 st) (hc : Opts s2.c)
     (hR : Rel s2 occ1 st1 w.length) (hG : L42.SP.Good w occ1 st1) (hsub : st.H ≤ st1.H ∧ st1.H ≤ st.H + 1 ∧ st.T ≤ st1.T ∧
       st1.T ≤ st.T + 1) (hobs : s2.obs = s.obs) (hpend : s2.pend = s.pend) (hnpend : s2.npend = s.npend)
     (hray : U2rs.Tau.RayOk s2)
@@ -67,7 +67,7 @@ theorem pre1_accepts {w : List Nat} {s s2 : Srch} {occ0 occ1 : _root_.Array Bool
     (h : u2rs.search.Search.pre1_ok s1 i n = ok b1) : b1 = true := by
   have N := tnode_of hS hN hR hG hhd htl
   have hN1 : U2rs.Travel.TNode s1 w st1.H st1.T := by
-    rw [e1]; exact ⟨N.surv, N.len52, N.gap, N.hn, N.hhd, N.htl, N.hcnt⟩
+    rw [e1]; exact ⟨N.surv, N.lenMax, N.gap, N.hn, N.hhd, N.htl, N.hcnt⟩
   have hge : st.H + st.T + 1 ≤ w.length := by have := hI.good.gap; omega
   have en : n.val = (s.npend.val[st.H + st.T]!).val := by
     rw [hn, e1, hi]; show (s2.npend.val[st.H + st.T]!).val = _; rw [hnpend]
@@ -93,7 +93,7 @@ theorem pre1_accepts {w : List Nat} {s s2 : Srch} {occ0 occ1 : _root_.Array Bool
 /-- the node of `w` stays a node when one-site obligations of the gap are added to the pending list, and its
 obligations pass the obligation tests -/
 theorem good_ext {w : List Nat} {occ : _root_.Array Bool} {nx : Nat} {st : L42.St} {Q : List (List Nat)}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hnx : nx < occ.size)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hnx : nx < occ.size)
     (hG : L42.SP.Good w (occ.set! nx true) st)
     (hQ : ∀ ob ∈ Q, ∃ x, ob = [x] ∧ L42.SP.Gap w st.H st.T x) :
     L42.SP.Good w (occ.set! nx true) { st with pend := st.pend ++ Q } ∧
@@ -126,7 +126,7 @@ set_option maxHeartbeats 1000000 in
 /-- `update2` after a head push with the letter `dn` of `w`; `sC` is the pushed state, `s` the parent -/
 theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
     {dn : Nat} {nx li ofa ola r1 : Std.I32} {b : Bool}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hI : NodeCore w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hI : NodeCore w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
     (hd6 : dn < 6) (hnx : nx.val = (L42.mv st.hdE dn : Int)) (hnxlt : L42.mv st.hdE dn < 131072)
     (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.T)
     (hst : L42.headStep occ w.length st dn (w.length - st.H - st.T) false false false = some st1)
@@ -273,7 +273,7 @@ set_option maxHeartbeats 1000000 in
 /-- the tests after a head push with the letter of `w` -/
 theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
     {d t r nx : Std.I32} {au : Std.Usize} {sv : u2rs.search.StepSave} {b fchg : Bool}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hI : NodeCore w s occ st) (hτ : Lean42.Spec.TauOK w) (hge : st.H + st.T + 2 ≤ w.length)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hI : NodeCore w s occ st) (hτ : Lean42.Spec.TauOK w) (hge : st.H + st.T + 2 ≤ w.length)
     (hd : d.val = (Lean42.Spec.dir w st.H : Int)) (hau : au.val = ax (Lean42.Spec.dir w st.H))
     (hnx : nx.val = (L42.mv st.hdE (Lean42.Spec.dir w st.H) : Int))
     (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (w.length - st.H - st.T : Int))
@@ -353,7 +353,7 @@ set_option maxHeartbeats 1000000 in
 /-- `update2` after a tail push with the letter `dn` of `w`; `sC` is the pushed state, `s` the parent -/
 theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
     {dn : Nat} {nx li ofa ola r1 : Std.I32} {b : Bool}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hI : NodeCore w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hI : NodeCore w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
     (hd6 : dn < 6) (hnx : nx.val = (L42.back st.tlE dn : Int)) (hnxlt : L42.back st.tlE dn < 131072)
     (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.H)
     (hst : L42.tailStep occ w.length st dn (w.length - st.H - st.T) false false false = some st1)
@@ -500,7 +500,7 @@ set_option maxHeartbeats 1000000 in
 /-- the tests after a tail push with the letter of `w` -/
 theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
     {e : Nat} {d t r nx : Std.I32} {au : Std.Usize} {sv : u2rs.search.StepSave} {b fchg : Bool}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hI : NodeCore w s occ st) (hτ : Lean42.Spec.TauOK w) (hge : st.H + st.T + 2 ≤ w.length)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hI : NodeCore w s occ st) (hτ : Lean42.Spec.TauOK w) (hge : st.H + st.T + 2 ≤ w.length)
     (hd : (d ^^^ 1#i32).val = (e : Int)) (hd6 : e < 6) (hd0 : 0 ≤ d.val) (hau : au.val = ax e)
     (hnx : nx.val = (L42.back st.tlE e : Int))
     (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (w.length - st.H - st.T : Int))

@@ -142,7 +142,7 @@ theorem NodeInv.restore {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {
     wi := by unfold WiOk; rw [hrow.1, hrow.2]; exact h.wi
     ends := h.ends }
 
-theorem side_01 {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) {occ : _root_.Array Bool}
+theorem side_01 {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) {occ : _root_.Array Bool}
     {st : L42.St} (hG : L42.SP.Good w occ st) (hge : st.H + st.T + 2 ≤ w.length) :
     sideAt w.length occ st = 0 ∨ sideAt w.length occ st = 1 := by
   have := L42.SP.chooseSide_ok hS (by omega) hG (by omega)
@@ -175,7 +175,7 @@ theorem PathNode.low {w : List Nat} {occ : _root_.Array Bool} {st : L42.St} (h :
 
 /-- one step of the search with the letter of `w` -/
 theorem node_step (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
-    {side d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hτ : Lean42.Spec.TauOK w)
+    {side d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hτ : Lean42.Spec.TauOK w)
     (hI : NodeInv w s occ st) (hP : PathNode w occ st) (hge : st.H + st.T + 2 ≤ w.length)
     (hside : side = if sideAt w.length occ st = 0 then 0#i32 else 1#i32) (hd : d.val = (letterAt w occ st : Int))
     (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (w.length - st.H - st.T : Int))
@@ -213,7 +213,7 @@ theorem node_step (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
 
 /-- `dfs` at a node of `w` above the leaves tries the children on the side `sideAt` -/
 theorem dfs_side {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hI : NodeInv w s occ st) (hP : PathNode w occ st)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hI : NodeInv w s occ st) (hP : PathNode w occ st)
     (hge : st.H + st.T + 2 ≤ w.length) (hok : u2rs.search.Search.dfs s = ok s_out) :
     ∃ t r : Std.I32, t.val = (st.H + st.T : Int) ∧ r.val = (w.length - st.H - st.T : Int) ∧
       u2rs.search.Search.dfs_from s (if sideAt w.length occ st = 0 then 0#i32 else 1#i32) t r 0#i32 = ok s_out := by
@@ -401,7 +401,7 @@ theorem exists_i32 (n : Nat) (h : n < 6) : ∃ d : Std.I32, d.val = (n : Int) :=
   exacts [⟨0#i32, rfl⟩, ⟨1#i32, rfl⟩, ⟨2#i32, rfl⟩, ⟨3#i32, rfl⟩, ⟨4#i32, rfl⟩, ⟨5#i32, rfl⟩]
 
 /-- one level of the tree at a path node: the call for the letter of `w`, reached in a node state, and what follows it -/
-theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52)
+theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%)
     (hτ : Lean42.Spec.TauOK w) {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St} (hI : NodeInv w s occ st)
     (hP : PathNode w occ st) (hge : st.H + st.T + 2 ≤ w.length) (hrep : RepOk w s)
     (hok : u2rs.search.Search.dfs s = ok s_out) :
@@ -427,7 +427,7 @@ theorem dfs_level (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Sp
   exact ⟨s_pre, s_post, sc, s4, occ1, st1, t, dt, ht, hdt, hR1, a, b, c, e, f, fun _ => body_rest g k, hR2⟩
 
 /-- **The Rust search outputs `w`** from any node of the path of `w`. -/
-theorem dfs_finds (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52)
+theorem dfs_finds (T : TreeFacts) (W : WalkFacts) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%)
     (hτ : Lean42.Spec.TauOK w) (hC : ClosingFinds w) :
     ∀ f (s s_out : Srch) occ st, NodeInv w s occ st → PathNode w occ st → st.H + st.T + (f + 1) = w.length →
       s.collect_on = false → RepOk w s → u2rs.search.Search.dfs s = ok s_out → wordInOut w s_out := by

@@ -43,7 +43,7 @@ theorem lower_bound_any_knot (t : Target) (w0 : List ℕ) (hw0 : IsPolygon w0)
   exact hnot (colour_invariant t w0 hw0 href qa hqa D hD w cs hw hcs)
 
 /-- the certified Lean search without the plane test: no primeness -/
-theorem lower_bound_main_any_knot (t : Target) (w0 : List ℕ) (hw0 : IsPolygon w0) (hL : t.L ≤ 54)
+theorem lower_bound_main_any_knot (t : Target) (w0 : List ℕ) (hw0 : IsPolygon w0) (hL : t.L ≤ maxL%)
     (href : ∀ qa ∈ t.qs, LQValid qa.1 ∧ refCheck qa.1 qa.2 w0 = true ∧ ∀ v ∈ qa.2, qa.1.p ^ qa.1.k < v)
     (rc : RunCfg) (hpos : ∀ n, 0 < rc.parts n) (hComp : CompCert2 t rc) (hoff : ∀ n, n < t.L → rc.plane n = false) :
     ∀ w, KnotType (wpoly w0) w → t.L ≤ w.length :=

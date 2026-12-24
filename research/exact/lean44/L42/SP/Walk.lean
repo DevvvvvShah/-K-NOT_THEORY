@@ -1,7 +1,7 @@
 /-
   L42.SP.Walk — facts about the walk of a word: steps, distances, total variation.
   Ported from research/exact/lean/Len52/SP/Walk.lean (frozen 5_2 proof); the vertex bound is for
-  words of length at most 50 (|v|_1 <= 25, |x|, |y|, z <= 24) instead of 34.
+  words of length at most `maxN` (|v|_1 <= maxN/2, |x|, |y|, z <= maxCoord) instead of 34.
 -/
 import L42.SP.Basic
 
@@ -141,8 +141,8 @@ theorem tv_sum {w : List Nat} (a : Nat) : ∀ n, a + n ≤ w.length →
 
 /-- the box containing every vertex -/
 def VB (v : V3) : Prop :=
-  (v.x.natAbs + v.y.natAbs + v.z.natAbs ≤ 26 ∧
-    v.x.natAbs ≤ 25 ∧ v.y.natAbs ≤ 25 ∧ v.z ≤ 25) ∧ 0 ≤ v.z
+  (v.x.natAbs + v.y.natAbs + v.z.natAbs ≤ maxN% / 2 ∧
+    v.x.natAbs ≤ maxCoord% ∧ v.y.natAbs ≤ maxCoord% ∧ v.z ≤ maxCoord%) ∧ 0 ≤ v.z
 
 theorem VB.inB {v : V3} (h : VB v) : InB v := by unfold VB at h; unfold InB; omega
 
@@ -164,23 +164,24 @@ private theorem natAbs_sub_symm (a b : Int) : (a - b).natAbs = (b - a).natAbs :=
   apply congrArg Int.natAbs
   omega
 
-private theorem eq_of_26 {a b c x : Int} (hx : x = 26 ∨ x = -26)
-    (h1 : a.natAbs + b.natAbs + c.natAbs ≤ 25) (d : (x - a).natAbs ≤ 1) :
-    (x = 26 → a = 25) ∧ (x = -26 → a = -25) ∧ b = 0 ∧ c = 0 := by
-  have ha0 : a.natAbs ≤ 25 := (le_of_add3 h1).1
+/-- a vertex next to an extreme one (`|x| = k`) with l1 norm below `k` lies on the axis, at `k - 1` -/
+private theorem eq_of_extreme {a b c x : Int} {k : Nat} (hk : 0 < k) (hx : x = k ∨ x = -(k : Int))
+    (h1 : a.natAbs + b.natAbs + c.natAbs ≤ k - 1) (d : (x - a).natAbs ≤ 1) :
+    (x = k → a = (k : Int) - 1) ∧ (x = -(k : Int) → a = -((k : Int) - 1)) ∧ b = 0 ∧ c = 0 := by
+  have ha0 : a.natAbs ≤ k - 1 := (le_of_add3 h1).1
   rcases hx with rfl | rfl
-  · have ha : a = 25 := by clear h1; omega
-    have h25 : a.natAbs = 25 := by clear h1 d ha0; omega
+  · have ha : a = (k : Int) - 1 := by clear h1; omega
+    have h25 : a.natAbs = k - 1 := by clear h1 d ha0; omega
     rw [h25] at h1
     exact ⟨fun _ => ha, fun h => by clear h1 d ha0 ha h25; omega,
       by clear d ha0 ha h25; omega, by clear d ha0 ha h25; omega⟩
-  · have ha : a = -25 := by clear h1; omega
-    have h25 : a.natAbs = 25 := by clear h1 d ha0; omega
+  · have ha : a = -((k : Int) - 1) := by clear h1; omega
+    have h25 : a.natAbs = k - 1 := by clear h1 d ha0; omega
     rw [h25] at h1
     exact ⟨fun h => by clear h1 d ha0 ha h25; omega, fun _ => ha,
       by clear d ha0 ha h25; omega, by clear d ha0 ha h25; omega⟩
 
-theorem vtx_VB {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m : Nat} (hm : m ≤ w.length) :
+theorem vtx_VB {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%) {m : Nat} (hm : m ≤ w.length) :
     VB (vtx w m) := by
   obtain ⟨⟨h4, _, hclose, hnd⟩, hlex, _⟩ := hS
   have d1 := vtx_dist' (w := w) (Nat.zero_le m) hm
@@ -195,74 +196,74 @@ theorem vtx_VB {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m : Nat} 
     · subst hN'; rw [hclose]; simp
     have := hlex m (by omega) (by omega)
     unfold LexPos at this; omega
-  have hcoord : ¬(26 ≤ (vtx w m).x.natAbs ∨ 26 ≤ (vtx w m).y.natAbs ∨ 26 ≤ (vtx w m).z) := by
+  have hcoord : ¬(maxN% / 2 ≤ (vtx w m).x.natAbs ∨ maxN% / 2 ≤ (vtx w m).y.natAbs ∨ ((maxN% / 2 : Nat) : Int) ≤ (vtx w m).z) := by
     intro h26
-    have hsum : 26 ≤ (vtx w m).x.natAbs + (vtx w m).y.natAbs + (vtx w m).z.natAbs := by
+    have hsum : maxN% / 2 ≤ (vtx w m).x.natAbs + (vtx w m).y.natAbs + (vtx w m).z.natAbs := by
       rcases h26 with h | h | h <;> (clear d1 d2; omega)
-    have hm25 : m = 26 := by omega
-    have hlen52 : w.length = 52 := by omega
+    have hm25 : m = maxN% / 2 := by omega
+    have hlen52 : w.length = maxN% := by omega
     subst hm25
-    have d25 := vtx_dist' (w := w) (Nat.zero_le 25) (by rw [hlen52]; decide)
-    have d27 := vtx_dist' (w := w) (show 27 ≤ w.length by rw [hlen52]; decide) (Nat.le_refl _)
-    have e25 := vtx_dist' (w := w) (show 25 ≤ 26 by decide) (by rw [hlen52]; decide)
-    have e26 := vtx_dist' (w := w) (show 26 ≤ 27 by decide) (by rw [hlen52]; decide)
+    have d25 := vtx_dist' (w := w) (Nat.zero_le maxCoord%) (by rw [hlen52]; decide)
+    have d27 := vtx_dist' (w := w) (show maxN% / 2 + 1 ≤ w.length by rw [hlen52]; decide) (Nat.le_refl _)
+    have e25 := vtx_dist' (w := w) (show maxCoord% ≤ maxN% / 2 by decide) (by rw [hlen52]; decide)
+    have e26 := vtx_dist' (w := w) (show maxN% / 2 ≤ maxN% / 2 + 1 by decide) (by rw [hlen52]; decide)
     rw [vtx_zero] at d25
     rw [hclose] at d27
     simp only [V3.zero_x, V3.zero_y, V3.zero_z, Int.sub_zero, Int.zero_sub, Int.natAbs_neg] at d25 d27
     rw [hlen52] at d27
-    have hxyz : (vtx w 25).x = (vtx w 27).x ∧ (vtx w 25).y = (vtx w 27).y ∧ (vtx w 25).z = (vtx w 27).z := by
+    have hxyz : (vtx w maxCoord%).x = (vtx w (maxN% / 2 + 1)).x ∧ (vtx w maxCoord%).y = (vtx w (maxN% / 2 + 1)).y ∧ (vtx w maxCoord%).z = (vtx w (maxN% / 2 + 1)).z := by
       rcases h26 with hx | hy | hz
-      · have hx1 : (vtx w 26).x.natAbs ≤ 26 := (le_of_add3 d1).1
-        have hxx : (vtx w 26).x = 26 ∨ (vtx w 26).x = -26 := by
-          by_cases h0 : 0 ≤ (vtx w 26).x
+      · have hx1 : (vtx w (maxN% / 2)).x.natAbs ≤ maxN% / 2 := (le_of_add3 d1).1
+        have hxx : (vtx w (maxN% / 2)).x = ((maxN% / 2 : Nat) : Int) ∨ (vtx w (maxN% / 2)).x = -((maxN% / 2 : Nat) : Int) := by
+          by_cases h0 : 0 ≤ (vtx w (maxN% / 2)).x
           · left; clear d1 d2 d25 d27 e25 e26 hsum; omega
           · right; clear d1 d2 d25 d27 e25 e26 hsum; omega
-        have r1 := eq_of_26 hxx d25 (le_of_add3 e25).1
-        have r2 := eq_of_26 hxx d27 (by rw [natAbs_sub_symm]; exact (le_of_add3 e26).1)
+        have r1 := eq_of_extreme (by decide) hxx d25 (le_of_add3 e25).1
+        have r2 := eq_of_extreme (by decide) hxx d27 (by rw [natAbs_sub_symm]; exact (le_of_add3 e26).1)
         rcases hxx with h | h
         · exact ⟨by rw [r1.1 h, r2.1 h], by rw [r1.2.2.1, r2.2.2.1], by rw [r1.2.2.2, r2.2.2.2]⟩
         · exact ⟨by rw [r1.2.1 h, r2.2.1 h], by rw [r1.2.2.1, r2.2.2.1], by rw [r1.2.2.2, r2.2.2.2]⟩
-      · have hy1 : (vtx w 26).y.natAbs ≤ 26 := (le_of_add3 d1).2.1
-        have hyy : (vtx w 26).y = 26 ∨ (vtx w 26).y = -26 := by
-          by_cases h0 : 0 ≤ (vtx w 26).y
+      · have hy1 : (vtx w (maxN% / 2)).y.natAbs ≤ maxN% / 2 := (le_of_add3 d1).2.1
+        have hyy : (vtx w (maxN% / 2)).y = ((maxN% / 2 : Nat) : Int) ∨ (vtx w (maxN% / 2)).y = -((maxN% / 2 : Nat) : Int) := by
+          by_cases h0 : 0 ≤ (vtx w (maxN% / 2)).y
           · left; clear d1 d2 d25 d27 e25 e26 hsum; omega
           · right; clear d1 d2 d25 d27 e25 e26 hsum; omega
-        have d25' : (vtx w 25).y.natAbs + (vtx w 25).x.natAbs + (vtx w 25).z.natAbs ≤ 25 := by
-          rw [Nat.add_comm (vtx w 25).y.natAbs]; exact d25
-        have d27' : (vtx w 27).y.natAbs + (vtx w 27).x.natAbs + (vtx w 27).z.natAbs ≤ 25 := by
-          rw [Nat.add_comm (vtx w 27).y.natAbs]; exact d27
-        have r1 := eq_of_26 hyy d25' (le_of_add3 e25).2.1
-        have r2 := eq_of_26 hyy d27' (by rw [natAbs_sub_symm]; exact (le_of_add3 e26).2.1)
+        have d25' : (vtx w maxCoord%).y.natAbs + (vtx w maxCoord%).x.natAbs + (vtx w maxCoord%).z.natAbs ≤ maxCoord% := by
+          rw [Nat.add_comm (vtx w maxCoord%).y.natAbs]; exact d25
+        have d27' : (vtx w (maxN% / 2 + 1)).y.natAbs + (vtx w (maxN% / 2 + 1)).x.natAbs + (vtx w (maxN% / 2 + 1)).z.natAbs ≤ maxCoord% := by
+          rw [Nat.add_comm (vtx w (maxN% / 2 + 1)).y.natAbs]; exact d27
+        have r1 := eq_of_extreme (by decide) hyy d25' (le_of_add3 e25).2.1
+        have r2 := eq_of_extreme (by decide) hyy d27' (by rw [natAbs_sub_symm]; exact (le_of_add3 e26).2.1)
         rcases hyy with h | h
         · exact ⟨by rw [r1.2.2.1, r2.2.2.1], by rw [r1.1 h, r2.1 h], by rw [r1.2.2.2, r2.2.2.2]⟩
         · exact ⟨by rw [r1.2.2.1, r2.2.2.1], by rw [r1.2.1 h, r2.2.1 h], by rw [r1.2.2.2, r2.2.2.2]⟩
-      · have hz1 : (vtx w 26).z.natAbs ≤ 26 := (le_of_add3 d1).2.2
-        have hzz : (vtx w 26).z = 26 := by clear d1 d2 d25 d27 e25 e26 hsum; omega
-        have d25' : (vtx w 25).z.natAbs + (vtx w 25).x.natAbs + (vtx w 25).y.natAbs ≤ 25 := by
-          rw [Nat.add_assoc, Nat.add_comm (vtx w 25).z.natAbs]; exact d25
-        have d27' : (vtx w 27).z.natAbs + (vtx w 27).x.natAbs + (vtx w 27).y.natAbs ≤ 25 := by
-          rw [Nat.add_assoc, Nat.add_comm (vtx w 27).z.natAbs]; exact d27
-        have r1 := eq_of_26 (Or.inl hzz) d25' (le_of_add3 e25).2.2
-        have r2 := eq_of_26 (Or.inl hzz) d27' (by rw [natAbs_sub_symm]; exact (le_of_add3 e26).2.2)
+      · have hz1 : (vtx w (maxN% / 2)).z.natAbs ≤ maxN% / 2 := (le_of_add3 d1).2.2
+        have hzz : (vtx w (maxN% / 2)).z = ((maxN% / 2 : Nat) : Int) := by clear d1 d2 d25 d27 e25 e26 hsum; omega
+        have d25' : (vtx w maxCoord%).z.natAbs + (vtx w maxCoord%).x.natAbs + (vtx w maxCoord%).y.natAbs ≤ maxCoord% := by
+          rw [Nat.add_assoc, Nat.add_comm (vtx w maxCoord%).z.natAbs]; exact d25
+        have d27' : (vtx w (maxN% / 2 + 1)).z.natAbs + (vtx w (maxN% / 2 + 1)).x.natAbs + (vtx w (maxN% / 2 + 1)).y.natAbs ≤ maxCoord% := by
+          rw [Nat.add_assoc, Nat.add_comm (vtx w (maxN% / 2 + 1)).z.natAbs]; exact d27
+        have r1 := eq_of_extreme (by decide) (Or.inl hzz) d25' (le_of_add3 e25).2.2
+        have r2 := eq_of_extreme (by decide) (Or.inl hzz) d27' (by rw [natAbs_sub_symm]; exact (le_of_add3 e26).2.2)
         exact ⟨by rw [r1.2.2.1, r2.2.2.1], by rw [r1.2.2.2, r2.2.2.2], by rw [r1.1 hzz, r2.1 hzz]⟩
     obtain ⟨hx, hy, hz⟩ := hxyz
-    have heq : vtx w 25 = vtx w 27 := by
-      generalize vtx w 25 = a at hx hy hz ⊢
-      generalize vtx w 27 = b at hx hy hz ⊢
+    have heq : vtx w maxCoord% = vtx w (maxN% / 2 + 1) := by
+      generalize vtx w maxCoord% = a at hx hy hz ⊢
+      generalize vtx w (maxN% / 2 + 1) = b at hx hy hz ⊢
       cases a; cases b
       simp only at hx hy hz
       rw [hx, hy, hz]
-    exact absurd (vtx_inj hnd (a := 25) (b := 27) (by rw [hlen52]; decide) (by rw [hlen52]; decide) heq) (by decide)
-  have hx25 : (vtx w m).x.natAbs ≤ 25 := by
-    by_cases h : (vtx w m).x.natAbs ≤ 25
+    exact absurd (vtx_inj hnd (a := maxCoord%) (b := maxN% / 2 + 1) (by rw [hlen52]; decide) (by rw [hlen52]; decide) heq) (by decide)
+  have hx25 : (vtx w m).x.natAbs ≤ maxCoord% := by
+    by_cases h : (vtx w m).x.natAbs ≤ maxCoord%
     · exact h
     · exact False.elim (hcoord (Or.inl (by clear d1 d2; omega)))
-  have hy25 : (vtx w m).y.natAbs ≤ 25 := by
-    by_cases h : (vtx w m).y.natAbs ≤ 25
+  have hy25 : (vtx w m).y.natAbs ≤ maxCoord% := by
+    by_cases h : (vtx w m).y.natAbs ≤ maxCoord%
     · exact h
     · exact False.elim (hcoord (Or.inr (Or.inl (by clear d1 d2; omega))))
-  have hz25 : (vtx w m).z ≤ 25 := by
-    by_cases h : (vtx w m).z ≤ 25
+  have hz25 : (vtx w m).z ≤ maxCoord% := by
+    by_cases h : (vtx w m).z ≤ maxCoord%
     · exact h
     · exact False.elim (hcoord (Or.inr (Or.inr (by clear d1 d2; omega))))
   exact ⟨⟨by omega, hx25, hy25, hz25⟩, hz0⟩
@@ -303,9 +304,9 @@ theorem tvz_count {w : List Nat} (h6 : ∀ d ∈ w, d < 6) : ∀ n, n ≤ w.leng
     simp only [V3.add_z]
     rcases six_cases hd with h | h | h | h | h | h <;> rw [h] <;> simp [unit, axis] <;> try omega
 
-/-- a representative word of at most 52 letters is at most 8 high -/
-theorem vtx_z8 {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m : Nat} (hm : m ≤ w.length) :
-    (vtx w m).z ≤ 8 := by
+/-- a representative word of at most `maxN` letters is at most 8 high -/
+theorem vtx_z8 {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%) {m : Nat} (hm : m ≤ w.length) :
+    (vtx w m).z ≤ maxZ% := by
   have h6 := hS.1.2.1
   have hc := hS.2.2.2.1
   have hsum := countAxis_sum w h6
@@ -314,7 +315,7 @@ theorem vtx_z8 {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m : Nat} 
   simp only [Nat.zero_add, vtx_zero, hS.1.2.2.1, V3.zero_z] at h
   omega
 
-theorem allowed_vtx {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m : Nat} (h1 : 1 ≤ m)
+theorem allowed_vtx {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%) {m : Nat} (h1 : 1 ≤ m)
     (h2 : m < w.length) : allowed (pk (vtx w m)) = true := by
   have hv := vtx_VB hS hN (Nat.le_of_lt h2)
   have hz := vtx_z8 hS hN (Nat.le_of_lt h2)

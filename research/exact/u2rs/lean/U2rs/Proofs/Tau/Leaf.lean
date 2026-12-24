@@ -17,7 +17,7 @@ structure LeafData (dirs : Std.Array Std.I32 57#usize) (pos : Std.Array Std.I32 
 
 section
 variable {dirs : Std.Array Std.I32 57#usize} {pos : Std.Array Std.I32 58#usize} {w : List Nat}
-  (hs : Survive w) (hN : w.length ≤ 52) (hD : LeafData dirs pos w) (n k : Std.I32)
+  (hs : Survive w) (hN : w.length ≤ maxN%) (hD : LeafData dirs pos w) (n k : Std.I32)
   (hn : n.val = w.length) (hk : k.val = leadE w)
 include hs hN hD
 
@@ -334,7 +334,7 @@ end
 
 /-- **`tau_leaf_cut` returns `false` on a representative word** (`-tau 1`). -/
 theorem tau_leaf_cut_spec (s : u2rs.search.Search) (w : List Nat) (hs : Survive w) (hτ : TauOK w)
-    (hN : w.length ≤ 52) (hc : s.c.tau.val = 1) (hn : s.c.n.val = w.length) (hD : LeafData s.dirs s.pos w) :
+    (hN : w.length ≤ maxN%) (hc : s.c.tau.val = 1) (hn : s.c.n.val = w.length) (hD : LeafData s.dirs s.pos w) :
     u2rs.search.Search.tau_leaf_cut s ⦃ b => b = false ⦄ := by
   have hc1 : s.c.tau = 1#i32 := IScalar.eq_of_val_eq hc
   unfold u2rs.search.Search.tau_leaf_cut

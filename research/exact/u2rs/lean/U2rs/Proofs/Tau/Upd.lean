@@ -117,14 +117,14 @@ structure SitesInv (S : Srch) (r1 x0 : Int) (oi : Nat) (v0 v : alloc.vec.Vec u2r
 
 theorem sites_loop (S : Srch) (hal : S.allowed.val.length = 131072) (hhd : 0 ≤ S.hd.val ∧ S.hd.val < 131072)
     (htl : 0 ≤ S.tl.val ∧ S.tl.val < 131072) (r1 : Std.I32) (oi : Std.Usize) (v0 : alloc.vec.Vec u2rs.search.Ob)
-    (hoi : oi.val < v0.val.length) (hc0 : (v0.val[oi.val]!).cnt.val = 0) (x0 : Std.I32) (hx0 : 1 ≤ x0.val ∧ x0.val ≤ 52) :
+    (hoi : oi.val < v0.val.length) (hc0 : (v0.val[oi.val]!).cnt.val = 0) (x0 : Std.I32) (hx0 : 1 ≤ x0.val ∧ x0.val ≤ maxN%) :
     u2rs.search.Search.upd_tau_loop1 S.c S.allowed S.occ S.cinf S.cobl S.pb S.lb S.nh S.nt S.cnt S.fa S.la v0
       S.nobs S.pend S.npend S.ws S.nwit S.tour_giveup S.st.ntest S.st.nodes S.st.closed S.st.cand S.st.surv
       S.st.bfs_over S.st.giveup S.st.taudec S.st.tauob S.st.tauleaf S.st.w3calls S.st.w3wit S.st.w3wit2
       S.st.w3d1 S.st.w3dead S.st.w3full S.st.w3fullray S.st.w3over S.st.w3overray S.st.w3states S.st.w3ray
       S.st.w3r S.st.kh S.red S.out S.hd S.tl S.tst S.zr4 S.rayidx S.tk S.crs S.cmn S.cmx S.cdef S.nlo S.nhi S.badl
       S.runm S.aot_l S.occ_clean S.dirs S.pos S.code S.split_depth S.replay_len S.replay S.collect_on
-      S.collected S.gw S.scr r1 oi x0 ⦃ v => ∃ x : Int, 27 < x ∧ SitesInv S r1.val x0.val oi.val v0 v x ∧ x ≤ 53 ⦄ := by
+      S.collected S.gw S.scr r1 oi x0 ⦃ v => ∃ x : Int, 27 < x ∧ SitesInv S r1.val x0.val oi.val v0 v x ∧ x ≤ maxN% + 1 ⦄ := by
   unfold u2rs.search.Search.upd_tau_loop1
   apply loop.spec_decr_nat (fun p : alloc.vec.Vec u2rs.search.Ob × Std.I32 => (61 - p.2.val).toNat)
     (fun p => x0.val ≤ p.2.val ∧ p.2.val ≤ max x0.val 28 ∧ SitesInv S r1.val x0.val oi.val v0 p.1 p.2.val)

@@ -37,7 +37,7 @@ theorem node_reads {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42
 
 /-- the output loop writes the letters through `DC` -/
 theorem out_loop {n : Std.I32} {a : Std.Array Std.I32 57#usize} {w1 : alloc.vec.Vec Std.U8} {w : List Nat}
-    {w0 : alloc.vec.Vec Std.U8} (h0 : w0.val = []) (hn : n.val = w.length) (hN : w.length ≤ 52) (h6 : ∀ d ∈ w, d < 6)
+    {w0 : alloc.vec.Vec Std.U8} (h0 : w0.val = []) (hn : n.val = w.length) (hN : w.length ≤ maxN%) (h6 : ∀ d ∈ w, d < 6)
     (ha : ∀ j < w.length, (a.val[j]!).val = (Lean42.Spec.dir w j : Int))
     (h : u2rs.search.Search.leaf_loop21 n a w0 0#usize = ok w1) : w1.val = encodeWord w := by
   unfold u2rs.search.Search.leaf_loop21 at h
@@ -81,7 +81,7 @@ theorem out_loop {n : Std.I32} {a : Std.Array Std.I32 57#usize} {w1 : alloc.vec.
 
 /-- `leaf` copies the vertices, shifted, into the array the reducer reads -/
 theorem shift_loop {N : Nat} {n shift : Std.I32} {a : Std.Array Std.I32 58#usize} {v0 v1 : Std.Array Std.I32 56#usize}
-    (hn : n.val = N) (hN : N ≤ 52) (h : u2rs.search.Search.leaf_loop4 n a v0 shift 0#usize = ok v1) :
+    (hn : n.val = N) (hN : N ≤ maxN%) (h : u2rs.search.Search.leaf_loop4 n a v0 shift 0#usize = ok v1) :
     ∀ j < N, (v1.val[j]!).val = (a.val[j]!).val + shift.val := by
   unfold u2rs.search.Search.leaf_loop4 at h
   refine loop_ok_inv _ (fun x => x.2.val ≤ N ∧ ∀ j < x.2.val, (x.1.val[j]!).val = (a.val[j]!).val + shift.val)
@@ -115,7 +115,7 @@ theorem shift_loop {N : Nat} {n shift : Std.I32} {a : Std.Array Std.I32 58#usize
 set_option maxHeartbeats 2000000 in
 /-- `leaf` with the last letter of `w` outputs `w` -/
 theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : L42.St} {c : Std.I32}
-    (hS : Survive w) (hN : w.length ≤ 52) (hτ : TauOK w) (h : NodeCore w s occ st) (hlen : st.H + st.T + 1 = w.length)
+    (hS : Survive w) (hN : w.length ≤ maxN%) (hτ : TauOK w) (h : NodeCore w s occ st) (hlen : st.H + st.T + 1 = w.length)
     (hc : c.val = (Lean42.Spec.dir w st.H : Int)) (hok : u2rs.search.Search.leaf s c = ok s') : wordInOut w s' := by
   obtain ⟨rl1, rl2, rp1, rp2⟩ := node_reads h
   have hcf := h.cfg
@@ -319,7 +319,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
     occ := by
       intro v hv
       obtain ⟨m, hm, rfl⟩ := mem_vset.mp hv
-      have hlt := pk_lt (vtx_inB hS (show w.length ≤ 52 by omega) (show m ≤ w.length by omega))
+      have hlt := pk_lt (vtx_inB hS (show w.length ≤ maxN% by omega) (show m ≤ w.length by omega))
       refine (h.rel.occR _ (by unfold L42.NS at hlt; omega)).mpr ?_
       exact (h.good.occ _).mpr ⟨m, by omega, by omega, rfl⟩ }
   have hbt := full_ok_true hS hN hA hb
@@ -400,7 +400,7 @@ theorem leaf_finds {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {st : 
       change (a6.val[j]!).val = _ at e
       rw [e]
       unfold Pv
-      rw [U2rs.Face.pk_int (vtx_inB hS (show w.length ≤ 52 by omega) (show j ≤ w.length by omega))]
+      rw [U2rs.Face.pk_int (vtx_inB hS (show w.length ≤ maxN% by omega) (show j ≤ w.length by omega))]
       simp only [U2rs.Red.enc, V3.add_x, V3.add_y, V3.add_z]
       omega
     replace hok : (if rr = 1#i32 then _ else _) = ok s' := hok
@@ -427,19 +427,19 @@ theorem leaf_c {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok
   (U2rs.Plane.leaf_keeps_any s c h).1.c
 
 /-- the last letter of `w` is the only step from the head end to the tail end -/
-theorem close_letter {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m d : Nat} (hm : m < w.length) (hd : d < 6)
+theorem close_letter {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%) {m d : Nat} (hm : m < w.length) (hd : d < 6)
     (h : L42.mv (Pv w m) d = Pv w (m + 1)) : d = Lean42.Spec.dir w m := by
   have h6 := hS.1.2.1
   rw [← mv_Pv hS (by omega) (by omega)] at h
   unfold Pv at h
-  have hv := vtx_inB hS (show w.length ≤ 52 by omega) (m := m) (by omega)
+  have hv := vtx_inB hS (show w.length ≤ maxN% by omega) (m := m) (by omega)
   rw [mv_pk hv hd, mv_pk hv (dir_lt h6 _)] at h
-  have hvb := vtx_VB hS (show w.length ≤ 52 by omega) (m := m) (by omega)
+  have hvb := vtx_VB hS (show w.length ≤ maxN% by omega) (m := m) (by omega)
   exact unit_inj hd (dir_lt h6 _) (pk_inj (hvb.inB_add d) (hvb.inB_add _) h)
 
 set_option maxHeartbeats 1000000 in
 /-- `closing` at the last node of `w` outputs `w` -/
-theorem closing_finds {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) (hτ : TauOK w) : ClosingFinds w := by
+theorem closing_finds {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%) (hτ : TauOK w) : ClosingFinds w := by
   intro s occ st s' h hlen hok
   have hcf := h.cfg
   have hH := h.rel.hH
@@ -447,7 +447,7 @@ theorem closing_finds {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) (h�
   have hG := h.good
   have h6' := h.cfg.n.1; have hcn := h.rel.hN
   obtain ⟨hH1, hT1⟩ := h.ends (by omega)
-  have hN' : w.length ≤ 52 := by omega
+  have hN' : w.length ≤ maxN% := by omega
   have o1 : (1#i32 : Std.I32).val = 1 := rfl
   have o2 : (2#i32 : Std.I32).val = 2 := rfl
   have o0 : (0#i32 : Std.I32).val = 0 := rfl

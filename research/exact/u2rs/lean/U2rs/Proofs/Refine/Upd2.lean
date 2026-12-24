@@ -85,7 +85,7 @@ theorem update2_eq_pre (self : search.Search) (side li nx ofa ola r1 : Std.I32) 
 set_option maxHeartbeats 1000000 in
 theorem upd2Pre_spec (s : Srch) (H T nx : Nat) (P0 P_filt : List (List Nat)) (nxr : Std.I32)
     (hnx : nxr.val = nx) (hnx_lt : nx < 131072) (hnht : s.nh.val + s.nt.val = H + T + 1) (hnh0 : 0 ≤ s.nh.val)
-    (hnt0 : 0 ≤ s.nt.val) (hHT : H + T ≤ 51)
+    (hnt0 : 0 ≤ s.nt.val) (hHT : H + T ≤ maxN% - 1)
     (hpl : H + T + 1 < s.pend.val.length)
     (hno_room : (s.npend.val[H + T]!).val ≤ 224)
     (hP0 : PendRel s.obs s.pend (H + T) (s.npend.val[H + T]!).val P0)

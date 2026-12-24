@@ -993,7 +993,7 @@ populates `w_f2[0..w_ne2)` and `w_fx/y/z` (with lane-0 padding up to 32) contain
 entry-2 cell (e.g. `q_{r1-2}` when `r1 ≥ 2`), and preserves `GwPrepFrame` (and hence `CinfClean`). -/
 theorem gw_entries_spec (s : Srch)
     (hlt_spec : LtSpec)
-    (hnt : 0 ≤ s.nt.val ∧ s.nt.val ≤ 52)
+    (hnt : 0 ≤ s.nt.val ∧ s.nt.val ≤ maxN%)
     (hcinf : s.cinf.val.length = 131072)
     (htl_nb : ∀ k < 6, 0 ≤ s.tl.val - stepDelta k ∧ s.tl.val - stepDelta k < 131072)
     (hfree_nb : ∀ c : Std.I32, 0 ≤ c.val → c.val < 131072 →
@@ -1062,7 +1062,7 @@ theorem gw_entries_spec (s : Srch)
       obtain ⟨i, hi, ht0⟩ := bind_eq_ok ht0
       have hiv : i.val = -s.nt.val := by
         have hnt_eq := hF1.nt
-        have hnt_b : 0 ≤ s1.nt.val ∧ s1.nt.val ≤ 52 := by rw [hnt_eq]; exact hnt
+        have hnt_b : 0 ≤ s1.nt.val ∧ s1.nt.val ≤ maxN% := by rw [hnt_eq]; exact hnt
         have hs : -. s1.nt ⦃ r => r.val = -s1.nt.val ⦄ := by step; omega
         rw [ok_of_spec hs hi, hnt_eq]
       have hlt := ok_of_spec (hlt_spec s1 i (by omega) (by omega)) ht0

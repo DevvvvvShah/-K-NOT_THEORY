@@ -115,7 +115,7 @@ theorem pre1_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (li np : Std.Usize) (
   have hhd := hN.hd0
   have htl := hN.tl0
   have hgap := hN.gap
-  have h48 := hN.len52
+  have h48 := hN.lenMax
   step with Geometry.cx_spec s.hd hhd.1 as ⟨i, hi⟩
   step with Geometry.cy_spec s.hd hhd.1 as ⟨i1, hi1⟩
   step with Geometry.cz_spec s.hd hhd.1 hhd.2 as ⟨i2, hi2⟩

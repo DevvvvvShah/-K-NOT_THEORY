@@ -31,6 +31,7 @@
   Points are packed as in Len52.Search: (x, y, z) with |x|, |y| <= 31, -3 <= z <= 28 is
   (x + 32) + 64 (y + 32) + 4096 (z + 3).
 -/
+import L42.Limits
 import Std.Data.HashMap
 import Lean42.Spec
 import L42.Spec2
@@ -74,12 +75,12 @@ theorem mv_5 (p : Nat) : mv p 5 = p - 4096 := by simp [mv]
   absd (a % 64) (b % 64) + absd ((a / 64) % 64) ((b / 64) % 64) + absd (a / 4096) (b / 4096)
 
 /-- the points a vertex other than the origin may occupy: greater than the origin in (z, y, x) order and
-    inside the box |x|, |y| <= 27, z <= 24, the table of the Rust search (every vertex of a representative word of
-    length <= 52 lies in it, `vtx_VB`, `vtx_z8`) -/
+    inside the box |x|, |y| <= boxXY%, z <= boxZ%, the table of the Rust search (every vertex of a representative word of
+    length <= maxN lies in it, `vtx_VB`, `vtx_z8`) -/
 def allowedB (p : Nat) : Bool :=
   decide (p < NS) &&
   (decide (cz p > 0) || (decide (cz p = 0) && (decide (cy p > 0) || (decide (cy p = 0) && decide (cx p > 0))))) &&
-  decide ((cx p).natAbs ≤ 27) && decide ((cy p).natAbs ≤ 27) && decide (cz p ≤ 24)
+  decide ((cx p).natAbs ≤ boxXY%) && decide ((cy p).natAbs ≤ boxXY%) && decide (cz p ≤ boxZ%)
 
 def allowedTab : Array Bool := Array.ofFn (n := NS) fun i => allowedB i.val
 

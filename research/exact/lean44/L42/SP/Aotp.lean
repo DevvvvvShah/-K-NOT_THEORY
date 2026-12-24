@@ -2,7 +2,7 @@
   L42.SP.Aotp — soundness of the per-plane travel test `aotpOk` (U2 `-aotp`, lemma P1 of
   research/exact/dmon2/DMON2.md).
 
-  Setting as in L42.SP.Aot and L42.SP.Plane: w has `Survive`, N = w.length <= 52, the node has H head and
+  Setting as in L42.SP.Aot and L42.SP.Plane: w has `Survive`, N = w.length <= maxN, the node has H head and
   T tail letters, and the gap walk of w runs from v_H to v_M, M = N - T.  Fix an axis A and write G t for
   the level of v_t on A (`Gw w A t`).
 
@@ -213,7 +213,7 @@ end
 /-! ## 4. The test at w's node -/
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%)
 include hS hN
 
 theorem routeNeed_gap (n4 : Bool) (hpl : n4 = true → PlaneOK w) {A : Nat} (hA : A < 3) {co : Nat → Int}

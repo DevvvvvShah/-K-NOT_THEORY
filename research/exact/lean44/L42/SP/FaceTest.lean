@@ -44,7 +44,7 @@ theorem faceBad_spec (nx : Nat) : ∀ (L : List Nat) (k : Nat), faceBad nx L k =
     · rw [if_neg hq] at h; exact absurd h (by simp)
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%)
 include hS hN
 
 /-- the lowest level of a `Survive` word is z = 0 -/

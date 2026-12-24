@@ -12,7 +12,7 @@ open U2rs
 theorem ok_post {α : Type} {e : Result α} {P : α → Prop} {r : α} (hs : e ⦃ x => P x ⦄) (he : e = ok r) : P r := by
   rw [he] at hs; simpa [WP.spec_ok] using hs
 
-theorem prune_true {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {side d t r : Std.I32} {b : Bool} {N : Nat} (hN : N ≤ 52)
+theorem prune_true {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {side d t r : Std.I32} {b : Bool} {N : Nat} (hN : N ≤ maxN%)
     (hR : Rel s occ st N) (hI : Inv s) (hside : side.val = 0 ∨ side.val = 1) (hd : 0 ≤ d.val ∧ d.val < 6)
     (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (N - st.H - st.T : Int)) (hge : st.H + st.T + 2 ≤ N)
     (hnf : (!(decide (eOf side.val.toNat d.val.toNat = L42.rv ((lside st side.val.toNat).headD 7)) ||
@@ -144,7 +144,7 @@ theorem hdE_ge {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St}
 set_option maxHeartbeats 1000000 in
 /-- `step_body` at the head letter of `w`: it enters the child node of `w` -/
 theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
-    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hτ : Lean42.Spec.TauOK w)
+    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hτ : Lean42.Spec.TauOK w)
     (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
     (hd : d.val = (Lean42.Spec.dir w st.H : Int)) (ht : t.val = (st.H + st.T : Int))
     (hr : r.val = (w.length - st.H - st.T : Int)) (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.T)
@@ -152,7 +152,7 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
     ∃ sc s4 s5 occ1 st1, NodeInv w sc occ1 st1 ∧ st1.H = st.H + 1 ∧ st1.T = st.T ∧ ChildOf s sc t d ∧
       Recurse sc s4 t ∧ (∃ au nx sv fchg, u2rs.search.Search.step_pop s4 0#i32 au nx sv fchg = ok s5) ∧
       (∃ au pv, u2rs.search.Search.step_prime_out s5 0#i32 au pv = ok s_out) := by
-  have hN' : w.length ≤ 52 := by omega
+  have hN' : w.length ≤ maxN% := by omega
   have hR' : st.H + st.T + 2 ≤ w.length := by omega
   have hd6 : Lean42.Spec.dir w st.H < 6 := L42.SP.dir_lt hS.1.2.1 _
   have hdr : 0 ≤ d.val ∧ d.val < 6 := by omega
@@ -251,7 +251,7 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
 set_option maxHeartbeats 1000000 in
 /-- `step_body` at the tail letter of `w`: it enters the child node of `w` -/
 theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.Array Bool} {st : L42.St}
-    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hτ : Lean42.Spec.TauOK w)
+    {d t r : Std.I32} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hτ : Lean42.Spec.TauOK w)
     (hI : NodeInv w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
     (hd : d.val = (L42.rv (Lean42.Spec.dir w (w.length - st.T - 1)) : Int)) (h1 : 1 ≤ st.H + st.T) (ht : t.val = (st.H + st.T : Int))
     (hr : r.val = (w.length - st.H - st.T : Int)) (hends : 2 ≤ st.H + 1 + st.T → 1 ≤ st.H)
@@ -259,7 +259,7 @@ theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
     ∃ sc s4 s5 occ1 st1, NodeInv w sc occ1 st1 ∧ st1.H = st.H ∧ st1.T = st.T + 1 ∧ ChildOf s sc t d ∧
       Recurse sc s4 t ∧ (∃ au nx sv fchg, u2rs.search.Search.step_pop s4 1#i32 au nx sv fchg = ok s5) ∧
       (∃ au pv, u2rs.search.Search.step_prime_out s5 1#i32 au pv = ok s_out) := by
-  have hN' : w.length ≤ 52 := by omega
+  have hN' : w.length ≤ maxN% := by omega
   have hR' : st.H + st.T + 2 ≤ w.length := by omega
   have he6 : Lean42.Spec.dir w (w.length - st.T - 1) < 6 := L42.SP.dir_lt hS.1.2.1 _
   have hd6 := U2rsLeaf.rv_lt6 _ he6

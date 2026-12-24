@@ -232,7 +232,7 @@ theorem walkFinish_of_tables (F : FinishHyps) : WalkFinish := by
            exact ⟨decide_eq_false hv0, fun h => hoff _ o5 h⟩)
         | (simp at hok; done)
 
-/-- The campaign misses no surviving word of length `n` (6 to 52), given the table facts `FinishHyps`. -/
+/-- The campaign misses no surviving word of length `n` (6 to `maxN`), given the table facts `FinishHyps`. -/
 theorem campaign_misses_nothing_of_tables (F : FinishHyps) {c : u2rs.cfg.Cfg} (hc : Opts c) {s0 s_col : Srch}
     (h0 : u2rs.search.Search.new c = ok s0) {split : Std.I32} (hs1 : 1 ≤ split.val) (hs2 : split.val + 1 ≤ c.n.val)
     (hcol : u2rs.search.Search.collect_prefixes s0 split = ok s_col)

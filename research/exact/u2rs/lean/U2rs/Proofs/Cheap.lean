@@ -37,10 +37,10 @@ macro "mid_tac" : tactic => `(tactic|
 set_option maxHeartbeats 8000000 in
 /-- Rust `child_count_ok d r` equals L42 `cntOk N (r-1)` of the counts after the letter `d`. -/
 theorem child_count_ok_spec (s : Srch) (d r : Std.I32) (c : L42.Cnt)
-    (hd : 0 ≤ d.val ∧ d.val < 6) (hr : 1 ≤ r.val ∧ r.val ≤ 52)
+    (hd : 0 ≤ d.val ∧ d.val < 6) (hr : 1 ≤ r.val ∧ r.val ≤ maxN%)
     (hx : (s.cnt.val[0]!).val = c.x) (hy : (s.cnt.val[1]!).val = c.y) (hz : (s.cnt.val[2]!).val = c.z)
     (hcx : c.x ≤ 1000) (hcy : c.y ≤ 1000) (hcz : c.z ≤ 1000)
-    (hn : 2 ≤ s.c.n.val ∧ s.c.n.val ≤ 52) :
+    (hn : 2 ≤ s.c.n.val ∧ s.c.n.val ≤ maxN%) :
     u2rs.search.Search.child_count_ok s d r
       ⦃ b => b = L42.cntOk s.c.n.val.toNat (r.val - 1).toNat (c.inc (Lean42.Spec.axis d.val.toNat)) ⦄ := by
   unfold u2rs.search.Search.child_count_ok

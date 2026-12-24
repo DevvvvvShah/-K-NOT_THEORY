@@ -71,9 +71,9 @@ theorem pb_val {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St}
       rw [show w.length - st.T + (st.T - n) = w.length - n by omega]
 
 /-- a vertex of w: its cell and its coordinates -/
-theorem vtx_cell {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {m : Nat} (hm : m ≤ w.length) :
+theorem vtx_cell {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%) {m : Nat} (hm : m ≤ w.length) :
     4096 ≤ Pv w m ∧ Pv w m < 131072 ∧ ∀ a, a < 3 →
-      axC a (Pv w m) = crd a (vtx w m) ∧ -25 ≤ crd a (vtx w m) ∧ crd a (vtx w m) ≤ 25 := by
+      axC a (Pv w m) = crd a (vtx w m) ∧ -(maxCoord% : Int) ≤ crd a (vtx w m) ∧ crd a (vtx w m) ≤ maxCoord% := by
   have h := vtx_VB hS hN hm
   unfold VB at h
   refine ⟨?_, ?_, fun a ha => ⟨axC_pk hS hN ha hm, ?_⟩⟩
@@ -90,21 +90,21 @@ theorem posN_eq {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St
   rw [pb_val hS hR hG h1 h2, Int.toNat_natCast]
 
 theorem shows_of_rel {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {N : Nat} (hS : Survive w)
-    (hN : w.length ≤ 52) (hR : Rel s occ st N) (hG : Good w occ st) : Shows s w st.H st.T := by
+    (hN : w.length ≤ maxN%) (hR : Rel s occ st N) (hG : Good w occ st) : Shows s w st.H st.T := by
   have hgap := hG.gap
   refine ⟨hR.hH, hR.hT, fun k h1 h2 a ha => ?_⟩
   rw [posN_eq hS hR hG h1 h2]
   exact ((vtx_cell hS hN (Nat.le_of_lt (Nat.mod_lt _ (by omega)))).2.2 a ha).1
 
 theorem faceRng_of_rel {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} {N : Nat} (hS : Survive w)
-    (hN : w.length ≤ 52) (hR : Rel s occ st N) (hG : Good w occ st) {kn dir : Int}
+    (hN : w.length ≤ maxN%) (hR : Rel s occ st N) (hG : Good w occ st) {kn dir : Int}
     (hd : (dir = 1 ∧ kn = s.nh.val) ∨ (dir = -1 ∧ kn = -s.nt.val)) : FaceRng s kn dir := by
   have hgap := hG.gap
   have nh := hR.hH
   have nt := hR.hT
   have cell : ∀ k : Int, Pv w (((w.length : Int) + k).toNat % w.length) < 131072 ∧ ∀ a, a < 3 →
       -25 ≤ axC a (Pv w (((w.length : Int) + k).toNat % w.length)) ∧
-      axC a (Pv w (((w.length : Int) + k).toNat % w.length)) ≤ 25 := by
+      axC a (Pv w (((w.length : Int) + k).toNat % w.length)) ≤ maxCoord% := by
     intro k
     have h := vtx_cell hS (by omega) (Nat.le_of_lt (Nat.mod_lt (((w.length : Int) + k).toNat) (by omega : 0 < w.length)))
     refine ⟨h.2.1, fun a ha => ?_⟩
@@ -252,7 +252,7 @@ theorem planeState_of_inv {w : List Nat} {s : Srch} {H T : Nat} (h : PlaneInv w 
 
 /-! ## The face test -/
 
-theorem planeInv_face {w : List Nat} (hw : PrimeWord w) (hN : w.length ≤ 52) {s : Srch} {occ : _root_.Array Bool}
+theorem planeInv_face {w : List Nat} (hw : PrimeWord w) (hN : w.length ≤ maxN%) {s : Srch} {occ : _root_.Array Bool}
     {st : L42.St} {side r : Std.I32} {x} (hp : s.c.prime = true) (hside : side = 0#i32 ∨ side = 1#i32)
     (hR : Rel s occ st w.length) (hG : Good w occ st) (hI : PlaneInv w s st.H st.T)
     (hr : r.val = (w.length - st.H - st.T : Int) + 1)
@@ -321,7 +321,7 @@ theorem step_from_val {s : Srch} {side p : Std.I32} (h : u2rs.search.Search.step
 
 theorem crd_rev : ∀ d < 6, ∀ a < 3, crd a (unit (rev d)) = -crd a (unit d) := by decide
 
-theorem planeInv_step {w : List Nat} (hw : PrimeWord w) (hN : w.length ≤ 52) {s s1 s2 : Srch}
+theorem planeInv_step {w : List Nat} (hw : PrimeWord w) (hN : w.length ≤ maxN%) {s s1 s2 : Srch}
     {occ : _root_.Array Bool} {st : L42.St} {side d t r from_p nx : Std.I32} {au : Std.Usize}
     {pv : u2rs.search.PrimeSave} {sv : u2rs.search.StepSave} (x : u2rs.search.Stats)
     (hp : s.c.prime = true) (hst : s.c.stair = true) (hR : Rel s occ st w.length) (hG : Good w occ st)
@@ -630,7 +630,7 @@ theorem planeAt_cdef {w s H T} (h : PlaneAt w s H T) (hH : H + T < w.length)
     omega
   | true => exact cdef_le (h.2 hp) hH hc hq
 
-theorem planeAt_step {w : List Nat} (hN : w.length ≤ 52) {s s1 s2 : Srch}
+theorem planeAt_step {w : List Nat} (hN : w.length ≤ maxN%) {s s1 s2 : Srch}
     {occ : _root_.Array Bool} {st : L42.St} {side d t r from_p nx : Std.I32} {au : Std.Usize}
     {pv : u2rs.search.PrimeSave} {sv : u2rs.search.StepSave} (x : u2rs.search.Stats)
     (hw : s.c.prime = true → PrimeWord w) (hst : s.c.prime = true → s.c.stair = true)
@@ -678,7 +678,7 @@ theorem planeAt_step {w : List Nat} (hN : w.length ≤ 52) {s s1 s2 : Srch}
     rw [f.1, hp] at h1
     exact absurd h1 (by simp)
 
-theorem planeAt_face {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {s : Srch} {occ : _root_.Array Bool}
+theorem planeAt_face {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%) {s : Srch} {occ : _root_.Array Bool}
     {st : L42.St} {side r : Std.I32} {x} (hwf : s.c.face = true → U2rs.Face.FaceWord w)
     (hw : s.c.prime = true → PrimeWord w) (h4 : s.c.plane4 = s.c.prime) (hside : side = 0#i32 ∨ side = 1#i32)
     (hR : Rel s occ st w.length) (hInv : Inv s) (hG : Good w occ st) (hI : PlaneAt w s st.H st.T)

@@ -10,7 +10,7 @@ theorem hex_key : ∀ a b : Fin 6, b.1 ≠ rev a.1 → ∀ c : Fin 6, c.1 ≠ re
       vtx [a.1, b.1, c.1, d.1, e.1, f.1] 2 - unit a.1 ∉ vset [a.1, b.1, c.1, d.1, e.1, f.1] := by
   decide +kernel
 /-- a representative word has at least 8 letters -/
-theorem survive_len8 {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) : 8 ≤ w.length := by
+theorem survive_len8 {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%) : 8 ≤ w.length := by
   have heven := isPolygon_length_even' w hS.1
   have h4 := hS.1.1
   refine Classical.byContradiction fun hc => ?_

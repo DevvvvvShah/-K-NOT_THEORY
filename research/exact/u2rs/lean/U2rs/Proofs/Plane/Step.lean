@@ -441,7 +441,7 @@ theorem closing_sound {s : Srch} {n : Nat} {w : List Nat} (hR : Rep s w) {H T : 
 
 /-! ## The chain of a state that represents a node of w -/
 
-theorem axC_pk {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {a m : Nat} (ha : a < 3)
+theorem axC_pk {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%) {a m : Nat} (ha : a < 3)
     (hm : m ≤ w.length) : axC a (Pv w m) = crd a (vtx w m) := by
   have h := vtx_inB hS hN hm
   unfold Pv
@@ -449,7 +449,7 @@ theorem axC_pk {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52) {a m : Nat
   rcases ha' with rfl | rfl | rfl <;> simp [axC, crd, cx_pk h, cy_pk h, cz_pk h]
 
 theorem chain_of_rel {s : Srch} {occ occ' : Array Bool} {st : St} {N : Nat} {w : List Nat}
-    (hRel : Rel s occ st N) (hG : Good w occ' st) (hS : Survive w) (hN : w.length ≤ 52) {a : Nat} (ha : a < 3) :
+    (hRel : Rel s occ st N) (hG : Good w occ' st) (hS : Survive w) (hN : w.length ≤ maxN%) {a : Nat} (ha : a < 3) :
     chainS s a = chainOf w a st.H st.T := by
   have hH : s.nh.val.toNat = st.H := by have := hRel.hH; omega
   have hT : s.nt.val.toNat = st.T := by have := hRel.hT; omega

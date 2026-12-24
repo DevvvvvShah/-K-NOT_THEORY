@@ -282,7 +282,7 @@ theorem length_gapL (w : List Nat) {H T : Nat} (hH : H + T ≤ w.length) :
 /-! ## Vertices of a Survive word -/
 
 section
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%)
 include hS hN
 
 theorem len4 : 4 ≤ w.length := hS.1.1

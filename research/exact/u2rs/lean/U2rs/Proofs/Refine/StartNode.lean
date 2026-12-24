@@ -412,7 +412,7 @@ theorem start_occ {s : Srch} {v : alloc.vec.Vec Std.U8} {b : Bool} {x} {f : Std.
 
 set_option maxHeartbeats 1000000 in
 /-- after `start` a ready object is the root node of every surviving word -/
-theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hNc : (w.length : Int) = s.c.n.val) (hr : Ready s)
+theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ maxN%) (hNc : (w.length : Int) = s.c.n.val) (hr : Ready s)
     (hw : WordHyps s.c w) (h : u2rs.search.Search.start s = ok s') :
     NodeInv w s' ((_root_.Array.replicate L42.NS false).set! L42.ORG true)
       ⟨0, 0, [L42.ORG], [], [L42.ORG], [], ⟨0, 0, 0⟩, [], 0⟩ ∧
@@ -450,7 +450,7 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
     rw [(arr_update_inv ha15).2, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp; omega), if_pos hi1v.symm]; exact o2
   have ea : a.val[0]!.val = 0 := by
     rw [(arr_update_inv ha).2, Std.Array.set_val_eq, gsetv _ _ _ _ (by simp), if_pos (by rfl)]; rfl
-  have hG := L42.SP.good_root hS (show w.length ≤ 52 by omega)
+  have hG := L42.SP.good_root hS (show w.length ≤ maxN% by omega)
   have org : L42.ORG = 14368 := by decide
   have aorg : allowedR 14368 = false := by decide
   have hRel : Rel s' ((_root_.Array.replicate L42.NS false).set! L42.ORG true)

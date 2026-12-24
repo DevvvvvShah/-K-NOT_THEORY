@@ -96,7 +96,7 @@ theorem of_finishedRange {n : Nat} {Q : List Nat → Prop} (F : FinishedRange n 
 
 /-- **The lower bound from finished campaigns.** -/
 theorem lower_bound_of_campaigns (t : Target) (w0 : List Nat) (hw0 : IsPolygon w0) (hP : PlanePrime (wpoly w0))
-    (href : RefOK t w0) (hq : t.qs ≠ []) (hL : t.L ≤ 54)
+    (href : RefOK t w0) (hq : t.qs ≠ []) (hL : t.L ≤ maxL%)
     (H : ∀ n, 8 ≤ n → n < t.L → n % 2 = 0 → ∃ F : FinishedRange n (fun w => sepW t w = true), F.L ≠ []) :
     ∀ w, KnotType (wpoly w0) w → t.L ≤ w.length := by
   refine lower_bound_of_lengths t w0 hw0 hP href hq fun n h6 hn he w hw hall hl => ?_
@@ -105,11 +105,11 @@ theorem lower_bound_of_campaigns (t : Target) (w0 : List Nat) (hw0 : IsPolygon w
   exact sep_of_sepW (of_finishedRange F hall hl ⟨KnotType (wpoly w0), knotClass _, hw⟩ hF)
 
 /-- **If no search finds the knot, it has no short polygon.**  `P` is a prime knot (`PlanePrime`) that a unit square
-does not make (not the unknot), and `L ≤ 54`.  If at every even `n` from 8 to `L - 2` a range campaign ran to the end
+does not make (not the unknot), and `L ≤ maxL`.  If at every even `n` from 8 to `L - 2` a range campaign ran to the end
 and none of its output words denotes the knot of `P` or of its mirror image, then every polygon of that knot has
 length at least `L`. -/
 theorem lower_bound_of_search (P : List Pt) (hP : PlanePrime P) (hnt : ∀ u, KnotType P u → u.length ≠ 4)
-    (L : Nat) (hL : L ≤ 54)
+    (L : Nat) (hL : L ≤ maxL%)
     (H : ∀ n, 8 ≤ n → n < L → n % 2 = 0 → ∃ F : FinishedRange n (fun w => ¬ KnotType P w), F.L ≠ []) :
     ∀ u, KnotType P u → L ≤ u.length := by
   intro u hu

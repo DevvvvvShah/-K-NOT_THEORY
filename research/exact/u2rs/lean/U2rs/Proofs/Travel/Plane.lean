@@ -98,11 +98,11 @@ theorem owedR_le {q : Nat} (hq : q < 3) (hps : PlaneState s w H T q) (p : Int) :
     split <;> omega
 
 theorem cr_nonneg {q : Nat} (hps : PlaneState s w H T q) (p : Int) (h1 : mnS s q ≤ p) (h2 : p < mxS s q) :
-    0 ≤ cr s q p ∧ cr s q p ≤ 52 := by
+    0 ≤ cr s q p ∧ cr s q p ≤ maxN% := by
   rw [hps.hcr p h1 h2]
   have := crS_le_len (Gw w q) p (w.length - T) (H + T)
   have := hN.gap
-  have := hN.len52
+  have := hN.lenMax
   omega
 
 theorem owed_plane_spec (a : Std.Usize) (p mn mx : Std.I32) (ha : a.val < 3) (hps : PlaneState s w H T a.val)

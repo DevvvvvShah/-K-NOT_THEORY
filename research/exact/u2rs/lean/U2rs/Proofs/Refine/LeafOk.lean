@@ -65,7 +65,7 @@ theorem irem_inv {p q k : Std.I32} (h : p % k = ok q) (hk : k.val ≠ 0) : q.val
   have := ok_post (IScalar.rem_spec p hk) h
   exact this
 
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%)
 include hS hN
 
 theorem no_back_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.full_no_back s 0#usize = ok b) :
@@ -216,7 +216,7 @@ theorem pos_box (m : Nat) (hm : m ≤ w.length) : allowedR (Pv w m) = true ∨ P
       exact allowedR_of_B _ (by rw [← L42.TreeL42.allowed_eq _ hlt]; exact ha)
 
 omit hN in
-theorem corner_ok {x i : Nat} (hi1 : 1 ≤ i) (hi2 : i < w.length) (hN' : w.length ≤ 52)
+theorem corner_ok {x i : Nat} (hi1 : 1 ≤ i) (hi2 : i < w.length) (hN' : w.length ≤ maxN%)
     (h : L42.cornerSite (Lean42.Spec.dir w (i - 1)) (Lean42.Spec.dir w i) (Pv w (i - 1)) (Pv w (i + 1)) = some x) :
     ∃ v ∈ vset w, x = pk v := by
   obtain ⟨v, hv, e⟩ := corner_site hS hN' hi1 hi2 h
@@ -469,7 +469,7 @@ theorem pair_ok {s : Srch} (hA : Arr w s) {j j2 : Std.Usize} {T : Nat} {b : Bool
         have v28 : i28.val = (pk (vtx w i26.val - unit (Lean42.Spec.dir w j.val)) : Int) := by
           have hbd := delta_bounds _ hrv6
           rw [iadd_inv h28, a27, vb, ← Geometry.mv_int _ _ (by omega)]
-          have := back_pk (vtx_inB hS (show w.length ≤ 52 by omega) (show i26.val ≤ w.length by omega)) l1
+          have := back_pk (vtx_inB hS (show w.length ≤ maxN% by omega) (show i26.val ≤ w.length by omega)) l1
           show ((L42.back (Pv w i26.val) (Lean42.Spec.dir w j.val) : Nat) : Int) = _
           unfold Pv; rw [this]
         rw [← v26] at hv

@@ -214,7 +214,7 @@ theorem laOk_push_head {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.
 theorem faOk_push_head {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.St}
     {d : Nat} {au : Std.Usize}
     (hFa : FaOk s0 st) (hB : PushPostB s0 au (sv, s1))
-    (hnh : s0.nh.val = st.H) (hHT : st.H + st.T ≤ 52) (hau : au.val = ax d) (hd6 : d < 6)
+    (hnh : s0.nh.val = st.H) (hHT : st.H + st.T ≤ maxN%) (hau : au.val = ax d) (hd6 : d < 6)
     (hH' : st'.H = st.H + 1) (hT' : st'.T = st.T)
     (hfL : st.fwdL.length = st.H + st.T) (hfL' : st'.fwdL = st.fwdL ++ [d]) :
     FaOk s1 st' := by
@@ -307,7 +307,7 @@ theorem faOk_push_tail {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.
 theorem laOk_push_tail {s0 s1 : Srch} {sv : u2rs.search.StepSave} {st st' : L42.St}
     {dr nxr : Std.I32} {d : Nat} {au : Std.Usize}
     (hLa : LaOk s0 st) (hT : PushPostT s0 dr nxr au (sv, s1))
-    (hnt : s0.nt.val = st.T) (hHT : st.H + st.T ≤ 52) (hau : au.val = ax d) (hd6 : d < 6)
+    (hnt : s0.nt.val = st.T) (hHT : st.H + st.T ≤ maxN%) (hau : au.val = ax d) (hd6 : d < 6)
     (hH' : st'.H = st.H) (hT' : st'.T = st.T + 1)
     (hbL : st.backL.length = st.H + st.T) (hbL' : st'.backL = st.backL ++ [d]) :
     LaOk s1 st' := by

@@ -100,7 +100,7 @@ theorem gapT_atSites {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L
   obtain ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13⟩ := fr_parts hfr2
   obtain ⟨hr1R, hR8, hR26, hsum⟩ := gapLen_range hA
   have hS := hA.surv
-  have hN : w.length ≤ 52 := by have := hA.len; omega
+  have hN : w.length ≤ maxN% := by have := hA.len; omega
   have hG := hA.good
   have hrel := hA.rel
   have hrel' : Rel s occ st w.length := hrel

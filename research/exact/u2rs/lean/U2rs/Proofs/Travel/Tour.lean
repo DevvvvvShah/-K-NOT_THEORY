@@ -91,7 +91,7 @@ theorem mst_ready (P : Array Std.I32 226#usize) (k : Nat) (τ : ℕ → ℕ) (np
   have edp : dp { s with ws := ws, scr := scr } = dp { s with scr := { s.scr with pts := P } } := by
     funext a b; unfold dp; rw [ept]
   obtain ⟨par, sp, hw⟩ := gap_spans (s := { s with scr := { s.scr with pts := P } })
-    ⟨hN.surv, hN.len52, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩ g
+    ⟨hN.surv, hN.lenMax, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩ g
   have e1 : np2.val - 1 = k + 1 := by omega
   apply WP.spec_mono (mst_ok_spec _ np2 r1 (by omega) (by omega) hp'
     ⟨par, by rw [e1]; exact sp, by rw [e1, edp]; exact le_trans hw hr1⟩)
@@ -127,7 +127,7 @@ theorem hk_ready (P : Array Std.I32 226#usize) (k : Std.Usize) (τ : ℕ → ℕ
     unfold FR dp
     rw [ept, nxn, g.p0]
   obtain ⟨l, nd, mem, hl⟩ := gap_route (s := { s with scr := { s.scr with pts := P } })
-    ⟨hN.surv, hN.len52, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩ g hk1 _ fr
+    ⟨hN.surv, hN.lenMax, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩ g hk1 _ fr
   have := hmin l nd mem
   have etl : s.tl.val.toNat = Pv w (w.length - T) := hN.tl_nat
   rw [edp, ept] at this
@@ -612,7 +612,7 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
     (hi1 : 1 ≤ i1.val) (hi58 : i1.val < 58) (hws : i1.val < s.ws.val.length) :
     PSpec (u2rs.search.Search.tour_ok s i1 nx li nn r1) (TourPost s i1.val) := by
   have hgap := hN.gap
-  have h48 := hN.len52
+  have h48 := hN.lenMax
   have hnn := h.hnn
   have lnw : s.nwit.val.length = 58 := s.nwit.property
   have v0 : (0#usize).val = 0 := by simp
@@ -757,12 +757,12 @@ theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) 
   have mstR : ∀ (n : Array Std.Usize 58#usize) (st : Srch), Ready { s with nwit := n } P st →
       u2rs.search.Search.mst_ok st np22 r1 ⦃ r => r.1 = true ∧ Ready { s with nwit := n } P r.2 ⦄ := by
     intro n st hst
-    exact mst_ready (s := { s with nwit := n }) ⟨hN.surv, hN.len52, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
+    exact mst_ready (s := { s with nwit := n }) ⟨hN.surv, hN.lenMax, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
       P k.val τ np22 r1 np2k k224 pok ⟨gpts.p0, gpts.p1, gpts.ps⟩ hr1 st hst
   have hkR : ∀ (n : Array Std.Usize 58#usize) (st : Srch), k.val ≤ 8 → Ready { s with nwit := n } P st →
       u2rs.search.Search.hk_len st nx k ⦃ r => r.1.val ≤ r1.val ∧ Ready { s with nwit := n } P r.2 ⦄ := by
     intro n st hk8 hst
-    exact hk_ready (s := { s with nwit := n }) ⟨hN.surv, hN.len52, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
+    exact hk_ready (s := { s with nwit := n }) ⟨hN.surv, hN.lenMax, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
       P k τ nx r1 (by omega) hk8 hnx (np2k ▸ pok) ⟨gpts.p0, gpts.p1, gpts.ps⟩ hr1 st hst
   obtain ⟨ck, eck, vck⟩ := hcast_k k (by omega)
   -- the end of every branch

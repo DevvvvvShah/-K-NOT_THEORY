@@ -186,7 +186,7 @@ theorem geo_tail_z (s : Srch) (b : Bool) (nx other : Std.I32) (side d r : Std.I3
 
 theorem step_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} (h : Rel s occ st N) (hI : Inv s)
     (side d t r : Std.I32) (hside : side.val = 0 ∨ side.val = 1) (hd : 0 ≤ d.val ∧ d.val < 6)
-    (hr1 : 1 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ 52) :
+    (hr1 : 1 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ maxN%) :
     u2rs.search.Search.step_geom_ok s side d t r
       ⦃ b => b = (geoL occ st side.val.toNat d.val.toNat r.val.toNat && !(decide (t.val = 0) && decide (d.val = 4))) ⦄ := by
   unfold u2rs.search.Search.step_geom_ok
@@ -396,7 +396,7 @@ theorem step_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} 
 
 theorem child_geom_ok_spec {s : Srch} {occ : Array Bool} {st : L42.St} {N : Nat} (h : Rel s occ st N) (hI : Inv s)
     (side d r : Std.I32) (hside : side.val = 0 ∨ side.val = 1) (hd : 0 ≤ d.val ∧ d.val < 6)
-    (hr1 : 1 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ 52) :
+    (hr1 : 1 ≤ r.val) (hr : r.val + (st.H + st.T) = N) (hN : N ≤ maxN%) :
     u2rs.search.Search.child_geom_ok s side d r
       ⦃ b => b = (geoL occ st side.val.toNat d.val.toNat r.val.toNat && startOkL st side.val.toNat (eOf side.val.toNat d.val.toNat)) ⦄ := by
   unfold u2rs.search.Search.child_geom_ok

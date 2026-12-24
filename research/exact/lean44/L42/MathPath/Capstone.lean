@@ -27,7 +27,7 @@ theorem sepW_sound6 (T : List ℕ → Prop) (t : Target) (hTop : TopHypQ6 T t) (
   obtain ⟨cs, hcs, hnot⟩ := h3
   exact hnot (hTop qa hqa D hDm w cs hw hcs)
 
-theorem no_short6 (T : List ℕ → Prop) (hT : KnotClass T) (t : Target) (hL : t.L ≤ 54)
+theorem no_short6 (T : List ℕ → Prop) (hT : KnotClass T) (t : Target) (hL : t.L ≤ maxL%)
     (hTop : TopHypQ6 T t) (rc : RunCfg) (hpos : ∀ n, 0 < rc.parts n) (hComp : CompCert2 t rc)
     (hPl : ∀ n, n < t.L → rc.plane n = true → PlaneHyp T) :
     ∀ w, T w → t.L ≤ w.length := by
@@ -43,7 +43,7 @@ theorem no_short6 (T : List ℕ → Prop) (hT : KnotClass T) (t : Target) (hL : 
     · exact sepW_sound6 T t hTop w hTw h
   · have hp := hS.1
     have heven := isPolygon_length_even w hp
-    have hN : w.length ≤ 52 := by omega
+    have hN : w.length ≤ maxN% := by omega
     have hnf : NoFace w := fun i j hf => by
       obtain ⟨u, huT, hlt⟩ := L42.Face.faceHyp_of hT w i j hTw hf
       exact absurd (hmin u huT) (by omega)
@@ -55,7 +55,7 @@ theorem no_short6 (T : List ℕ → Prop) (hT : KnotClass T) (t : Target) (hL : 
     exact sepW_sound6 T t hTop w hTw (hComp.2 w.length hp.1 (by omega) heven r hr w hmem)
 
 /-- **The lower bound.** `w0` is a reference polygon of the knot. -/
-theorem lower_bound (hC : ColourStmt) (hP : PlaneStmt) (t : Target) (w0 : List ℕ) (hw0 : IsPolygon w0) (hL : t.L ≤ 54)
+theorem lower_bound (hC : ColourStmt) (hP : PlaneStmt) (t : Target) (w0 : List ℕ) (hw0 : IsPolygon w0) (hL : t.L ≤ maxL%)
     (href : ∀ qa ∈ t.qs, LQValid qa.1 ∧ refCheck qa.1 qa.2 w0 = true ∧ ∀ v ∈ qa.2, qa.1.p ^ qa.1.k < v)
     (rc : RunCfg) (hpos : ∀ n, 0 < rc.parts n) (hComp : CompCert2 t rc)
     (hprime : ∀ n, n < t.L → rc.plane n = true → PlanePrime (wpoly w0)) :
