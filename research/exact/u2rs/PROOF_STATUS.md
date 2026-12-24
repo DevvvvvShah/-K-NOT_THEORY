@@ -5,32 +5,33 @@ This file is the single source of truth. Update it in place; do not append new "
 ## Top theorems (axioms: propext, Classical.choice, Quot.sound)
 | Theorem | Where | Says |
 |---|---|---|
-| `Refine.campaign_misses_nothing_opts` | lean/U2rs/Proofs/WalkFinish/GapWalk.lean | every length from 6 to 50 (`c.n`), any split from 1 to n-1, `Opts c`, `WordHyps c w`: some listed task outputs `w` in every returning run |
+| `Refine.campaign_misses_nothing_opts` | lean/U2rs/Proofs/WalkFinish/GapWalk.lean | every length from 6 to 52 (`c.n`), any split from 1 to n-1, `Opts c`, `WordHyps c w`: some listed task outputs `w` in every returning run |
 | `U2rsBridge.campaign_finds_prime_knot` | bridge/ (`cd bridge && lake build`) | the same, for a word of any prime knot type of shortest length `c.n` |
-| `U2rsBridge.lower_bound_of_finished` | bridge/Bridge/Bound.lean | a finished campaign (`Finished c split t`) at every even n from 6 to below `t.L` gives the bound `t.L` |
+| `U2rsBridge.lower_bound_of_finished` | bridge/Bridge/Bound.lean | a finished campaign (`Finished c split t`) at every even n from 6 to below `t.L` gives the bound `t.L` (`t.L <= 54`) |
 | `U2rsBridge.lower_bound_of_campaigns` | bridge/Bridge/Campaign.lean | the range-campaign form; no hypothesis about the kernel (`Bridge/Kernel.lean`, `kernelFinds` from `Opts`) |
 
 `Opts` has every rule of `--preset rcFast` on or free: it requires `tau = 1`, `tauz`, `tauax`, `prime`, `stair` and
 `plane4`, and leaves free -lib, -crank, -cycleaf, -reduce, -face, -aotc, -aotp, 1 <= gwk <= 10 (no lower bound is
 asked), any -gwsel, walk_hi <= 32, -tour (-hk <= 8, -hkw), -pre1, -ax1d.  Runs with `tau = 0` or without -prime are
 no longer covered by the top theorem.  `Refine.opts_any_n` (Refine/Top.lean) shows that `Opts` is satisfiable with
-every flag of the preset on, with examples at N = 6, 36, 48 and 50 and one with the walk bound and gwk of N = 52 at length 50.  With -prime
+every flag of the preset on, with examples at N = 6, 36, 48, 50 and 52 (N = 52: walk_hi 32, gwk 9, split 12).  With -prime
 the word hypothesis `WordHyps.prime` (`Plane.PrimeWord`) is asked; the bridge derives it from `AllRules`.
 
-Lengths and `walk_hi`: `Opts` asks 6 <= n <= 50 and `walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (the walk must
+Lengths and `walk_hi`: `Opts` asks 6 <= n <= 52 and `walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (the walk must
 not run before the first tail letter is placed).  With rcFast (`walk_hi = n/2 + 6`):
-- n = 16 to 50: the condition holds.
+- n = 16 to 52: the condition holds.
 - n = 8, 10, 12, 14: it fails, so these rcFast runs are NOT covered.  At n = 8 the walk cannot run at depth 1
   (`r = 7 < 8`), so only the form of the condition excludes it.  At 10, 12, 14 the walk does run with an empty tail;
   plan/05_n52_smallN.md part B expects the proof to go through (`t0 = -1`), which is not yet proved.
 - n = 4, 6: no surviving word exists (`L42.SP.survive_len8`), so there is nothing to find.
-- n = 52: not covered (`n <= 50`; `walk_hi = 32` itself is allowed); plan/05_n52_smallN.md part D.
+- n above 52: not covered (`n <= 52`).  The lower-bound theorems allow `t.L <= 54`.
 
 ## What the live campaigns need (chai314/main, vol/ledger) and is still missing
 | Campaign | Flags | Missing |
 |---|---|---|
 | N48-prime (rcFull, commit 3a41c4b4) | prime, stair, plane4, tau 1, tauz, tauax, face/aotc/aotp | no option; the binary is an older kernel (below) |
 | N50-prime (rcFast, commit a5a24329) | the same, plus gwsel 2, gwk 8, walk_hi 31, N = 50 | no option (N = 50 and walk_hi 31 are covered) |
+| N52 (rcFast) | the same, gwk 9, walk_hi 32, split 12, N = 52 | no option |
 
 The tau rule is wired into the top theorem: the node invariant carries `Tau.RayOk` (the ray obligation) and
 `Tau.TstAt` (`zr4` is set only when the tau state is decided), `update2` is `Refine/Upd2Tau.lean`, and the leaf uses

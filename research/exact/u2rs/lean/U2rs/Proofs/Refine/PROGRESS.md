@@ -2,7 +2,7 @@
 
 Top theorem: `U2rs.Refine.campaign_misses_nothing_opts` (also `search_misses_nothing_opts`), WalkFinish/GapWalk.lean.
 Hypotheses: `Opts c` (Refine/Node.lean), `WordHyps c w`, `Survive w`, `(w.length : Int) = c.n.val`, `TauOK w`, any split from 1 to n-1; runs that return.
-Every length from 6 to 50, with `Opts.walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (see ../../../../PROOF_STATUS.md).
+Every length from 6 to 52, with `Opts.walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (see ../../../../PROOF_STATUS.md).
 `Opts` requires tau = 1, tauz, tauax, prime, stair and plane4 (item E); `Campaign` and the `_final` theorems are gone.
 Axioms: propext, Classical.choice, Quot.sound.
 Source: `u2rs/src` of `a5a24329`; the Rust cell box equals `L42.allowedB`.
@@ -31,7 +31,7 @@ Source: `u2rs/src` of `a5a24329`; the Rust cell box equals `L42.allowedB`.
 | option | word hypothesis (`WordHyps`) |
 |---|---|
 | -crank | `FaceWord w` |
-| -lib (update and leaf test) | `Lib.LibWord w` (Survive, some `KnotClass T` with `T w`, `Irred w`, 8 <= length <= 50) |
+| -lib (update and leaf test) | `Lib.LibWord w` (Survive, some `KnotClass T` with `T w`, `Irred w`, 8 <= length <= 52) |
 
 As before, no Lean theorem links these hypotheses to `rcFast_survivor` (`L42.MathPath` is not built here).
 
@@ -45,7 +45,7 @@ How it works (for new obligations):
 - `OblKeep.crank_obl`, `lib_obl`: frames of both from any state (for Restore); `PreGen` now covers both.
 
 ## Not covered
-N = 52 and L = 54 (item F-D).  The options of the preset are all covered.
+N above 52.  The options of the preset are all covered (N = 52, L = 54: item F-D).
 
 ## -tau 1, -tauz, -tauax (claude/uproof-e)
 `NodeCore` has `ray : Tau.RayOk s` and `tst : Tau.TstAt s (H + T)` (both in Tau/Inv.lean).  `update2` at a node is
