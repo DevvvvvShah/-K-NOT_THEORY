@@ -240,7 +240,7 @@ structure EnvMatch (env : DfsEnv) (s : Srch) : Prop where
   hcobl_eq : ∀ p < 131072, (s.cobl.val[p]!).val = env.cov p
   hhc : ∀ s1 r m2 h s2, DfsFrame s s1 → 0 ≤ r.val → r.val < 131072 → m2.val < 1024 →
     u2rs.gw3.Search.w_hc s1 r m2 = ok (h, s2) →
-    DfsFrame s1 s2 ∧ 0 ≤ h.val ∧
+    DfsFrame s1 s2 ∧ 0 ≤ h.val ∧ (r.val ≠ (env.tl : Int) → 1 ≤ h.val) ∧
     ∀ d : Nat, (d : Int) + 1 + env.H r.val.toNat m2.val ≤ (env.w_r : Int) →
       (d : Int) + 1 + h.val ≤ (env.w_r : Int)
   hwc : ∀ s1 r m2 a2 d1 b, DfsFrame s s1 → 0 ≤ r.val → r.val < 131072 → m2.val < 1024 →
@@ -269,7 +269,8 @@ structure ValidNode (env : DfsEnv) (P : DfsState) : Prop where
   hq : P.q < 131072
   hq_ok : P.q = env.hd ∨ (env.cinf P.q &&& 128) = 0
   hmask : P.mask < 1024
-  hdepth : P.depth ≤ env.w_r
+  /-- strict: the step counts are packed into 5 bits, and `w_r` can be 32 -/
+  hdepth : P.depth < env.w_r
   hl1 : P.l1 < 6 ∨ (P.depth = 0 ∧ P.l1 = 7)
   hl2 : P.l2 < 6 ∨ P.l2 = 7
   hroot_l1 : P.depth = 0 → P.l1 = env.l1_root
@@ -855,7 +856,7 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
               obtain ⟨⟨h, sc1⟩, hhc_call, hbody⟩ := bind_eq_ok hbody
               obtain ⟨i8, hi8, hbody⟩ := bind_eq_ok hbody
               obtain ⟨i9, hi9, hbody⟩ := bind_eq_ok hbody
-              obtain ⟨hF_hc, hh_nn, hhc_imp⟩ := hEc.hhc sc r m2_u h sc1 (DfsFrame.refl sc) hr_rng.1 hr_rng.2 hm2_lt64 hhc_call
+              obtain ⟨hF_hc, hh_nn, hh_pos, hhc_imp⟩ := hEc.hhc sc r m2_u h sc1 (DfsFrame.refl sc) hr_rng.1 hr_rng.2 hm2_lt64 hhc_call
               have hD_hc := w_hc_dead1 _ _ _ _ _ hhc_call
               have hMc1 : MemoInv env (childrenFrom nb' nm' kd' na' P.l1 cc.val 0 ++ P :: B) sc1 := by
                 have hgct := w_hc_gct _ _ _ _ _ hhc_call
@@ -872,7 +873,8 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                 · have : i8 + h = fail .integerOverflow := StdSpecs.tryMk_overflow hb; rw [this] at hi9; simp at hi9
               by_cases hH_ok : i9 <= sc1.gw.w_r
               · simp only [hH_ok, ite_true] at hbody
-                have hd1_le : P.depth + 1 ≤ env.w_r := by
+                have h1h : 1 ≤ h.val := hh_pos (fun e => hr_ne_tl (by omega))
+                have hd1_lt : P.depth + 1 < env.w_r := by
                   have h1 : i9.val ≤ sc1.gw.w_r.val := by scalar_tac
                   rw [hF_hc.1] at h1; rw [hEc.hwr] at h1; omega
                 obtain ⟨i10, hi10, hbody⟩ := bind_eq_ok hbody
@@ -900,7 +902,7 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                   rcases (show k.val.toNat / 2 = 0 ∨ k.val.toNat / 2 = 1 ∨ k.val.toNat / 2 = 2 by omega) with h' | h' | h' <;>
                     simp [h'] <;> omega
                 have hY_ax_lt : Y.ax < 32 ∧ Y.ay < 32 ∧ Y.az < 32 := by
-                  have := env.hwr_le; dsimp only [Y, DfsState.depth] at hY_d hd1_le ⊢; omega
+                  have := env.hwr_le; dsimp only [Y, DfsState.depth] at hY_d hd1_lt ⊢; omega
                 have ha2_v : a2.val = Y.packA := by
                   rw [uadd_ok ha2, hPa, hk_axis]
                   dsimp only [Y, DfsState.packA]
@@ -922,7 +924,7 @@ theorem w3_dfsc_loop0_spec (env : DfsEnv) (hCle : CleSpec) (B : List DfsState)
                       exact hV.hroot_l1 hd0 }
                 have hY_node : ValidNode env Y :=
                   { hq := (by show r.val.toNat < 131072; omega), hq_ok := Or.inr hci_fr, hmask := hm2_lt64
-                    hdepth := (by rw [hY_d]; omega), hl1 := Or.inl (by show k.val.toNat < 6; omega)
+                    hdepth := (by rw [hY_d]; exact hd1_lt), hl1 := Or.inl (by show k.val.toNat < 6; omega)
                     hl2 := hY_valid.hl2, hroot_l1 := fun hd0 => by omega }
                 have hY_unique : ∀ Y', dfsStepDir env P Y' k.val.toNat → Y' = Y := by
                   intro Y' hst

@@ -73,13 +73,14 @@ theorem w_h_bv (s : Srch) (q : Std.I32) (mask : Std.U32) (hBv : BvTableOk s) {h 
 /-- what remains of `WhOk`: `w_h` keeps `T` and is at most `env.H`. The frame and `0 ≤ h` hold for every state. -/
 def WhBound (T : Srch → Prop) (env : DfsEnv) (s : Srch) : Prop :=
   ∀ s1 r m2 h s2, Scratch s s1 → T s1 → 0 ≤ r.val → r.val < 131072 → m2.val < 1024 →
-    u2rs.gw3.Search.w_h s1 r m2 = ok (h, s2) → T s2 ∧ h.val ≤ env.H r.val.toNat m2.val
+    u2rs.gw3.Search.w_h s1 r m2 = ok (h, s2) → T s2 ∧ h.val ≤ env.H r.val.toNat m2.val ∧
+      (r.val ≠ (env.tl : Int) → 1 ≤ h.val)
 
 theorem whOk_of_bound {T : Srch → Prop} {env : DfsEnv} {s : Srch} (h : WhBound T env s) : WhOk T env s := by
   intro s1 r m2 v s2 hs ht h0 h1 hm hok
   obtain ⟨a, b⟩ := w_h_frame_nonneg _ _ _ hok
-  obtain ⟨c, d⟩ := h s1 r m2 v s2 hs ht h0 h1 hm hok
-  exact ⟨a, c, b, d⟩
+  obtain ⟨c, d, e⟩ := h s1 r m2 v s2 hs ht h0 h1 hm hok
+  exact ⟨a, c, b, d, e⟩
 
 /-- the fields of `EnvMatch` that do not speak of the cache -/
 structure EnvBase (env : DfsEnv) (s : Srch) : Prop where
@@ -110,8 +111,8 @@ theorem envMatch_of_inv {T : Srch → Prop} (hT : Stable T) {env : DfsEnv} {s0 s
     by rw [e]; exact B.hcobl_eq, ?_, ?_⟩
   · intro s1 r m2 h s2 hF h0 h1 hm hok
     have hI1 := reach_inv hT hW hF.2 hI
-    obtain ⟨hI2, hnn, hle⟩ := hc_inv hT hW hI1 h0 h1 hm hok
-    refine ⟨⟨?_, Reach.hc h0 h1 hm hok⟩, hnn, fun d hd => by omega⟩
+    obtain ⟨hI2, hnn, hle, hpos⟩ := hc_inv hT hW hI1 h0 h1 hm hok
+    refine ⟨⟨?_, Reach.hc h0 h1 hm hok⟩, hnn, hpos, fun d hd => by omega⟩
     have a := hI1.scratch
     have b := hI2.scratch
     unfold Scratch at a b

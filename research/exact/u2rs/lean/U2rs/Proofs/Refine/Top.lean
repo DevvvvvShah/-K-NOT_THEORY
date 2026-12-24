@@ -409,7 +409,7 @@ theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
     | (show u2rs.cfg.GWKU.val ≤ 10
        unfold u2rs.cfg.GWKU
        decide)
-    | (show (26 : Int) ≤ 31
+    | (show (26 : Int) ≤ 32
        decide)
     | (refine ⟨?_, ?_⟩ <;> decide)
     | (show (26 : Int) + 2 ≤ 48 ∨ (26 : Int) < 8
@@ -422,10 +422,10 @@ def optsCfg (c : u2rs.cfg.Cfg) (n hi : Std.I32) (gk : Std.Usize) : u2rs.cfg.Cfg 
       alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true, walk_lo := 8#i32, walk_hi := hi, w3inc := 2#i32, aotc := true, aotp := true, ax1d := true, pre1 := true,
       gwlim := 100000#u64, face := true, cycleaf := true, gwk := gk, gwsel := 2#i32, crank := true, lib := true }
 
-/-- `Opts` is satisfiable for every length `n` from 6 to 50, every walk bound `hi <= 31` that keeps the walk away from the
+/-- `Opts` is satisfiable for every length `n` from 6 to 50, every walk bound `hi <= 32` that keeps the walk away from the
 first tail letter (`hi + 2 <= n` or `hi < 8`) and every `gwk <= 10` -/
 theorem opts_any_n {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) (n hi : Std.I32) (gk : Std.Usize)
-    (hn : 6 ≤ n.val ∧ n.val ≤ 50) (hh : hi.val ≤ 31) (hw : hi.val + 2 ≤ n.val ∨ hi.val < 8) (hg : gk.val ≤ 10) :
+    (hn : 6 ≤ n.val ∧ n.val ≤ 50) (hh : hi.val ≤ 32) (hw : hi.val + 2 ≤ n.val ∨ hi.val < 8) (hg : gk.val ≤ 10) :
     Opts (optsCfg c n hi gk) := by
   unfold u2rs.cfg.Cfg.new at h
   rw [← Aeneas.Std.Result.ok_injective h]
@@ -451,6 +451,9 @@ example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 48#i3
 example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 48#i32 30#i32 8#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
 example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 50#i32 31#i32 10#usize) :=
+  opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
+/-- the walk bound `rcFast` sets at `N = 52` (`N/2 + 6`); the length itself is still capped at 50 by `Opts.n` -/
+example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 50#i32 32#i32 9#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
 example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 8#i32 6#i32 1#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
