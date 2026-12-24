@@ -32,12 +32,12 @@ class TestCli(TempDirCase):
     def test_campaign_pin_makes_one_campaign_per_length_with_a_target(self):
         pin_file = Path(__file__).resolve().parents[2] / "pins" / "rcfast.json"
         pin = json.loads(pin_file.read_text())
-        no_check42 = ["campaign-pin", "--pin", str(pin_file), "--repo", "chai314/-K-NOT_THEORY", "--out", str(self.tmp / "no")]
-        self.assertEqual(run_cli(*no_check42)[0], 1)   # the pin file waits for a check42 built with the new targets
-        pin["runner"]["check42"] = {"url": "https://github.com/chai314/-K-NOT_THEORY/releases/download/check42-x/check42-x",
-                                    "sha256": "a" * 64}
-        pin_file = self.tmp / "rcfast.json"
-        pin_file.write_text(json.dumps(pin))
+        pin_no_c42 = self.tmp / "rcfast-no-c42.json"
+        pin_copy = json.loads(json.dumps(pin))
+        pin_copy["runner"]["check42"] = {"url": None, "sha256": None}
+        pin_no_c42.write_text(json.dumps(pin_copy))
+        no_check42 = ["campaign-pin", "--pin", str(pin_no_c42), "--repo", "chai314/-K-NOT_THEORY", "--out", str(self.tmp / "no")]
+        self.assertEqual(run_cli(*no_check42)[0], 1)   # a pin without check42 is refused
         out = self.tmp / "out"
         args = ["campaign-pin", "--pin", str(pin_file), "--repo", "chai314/-K-NOT_THEORY", "--out", str(out)]
         code, stdout, err = run_cli(*args)
