@@ -22,7 +22,8 @@ All 3222 rows of `ledger/N48-prime/ranges.ndjson` come from binary `dd09e397...`
 ## 3. What the Lean proof will and will not cover
 
 The proof targets `a5a24329` with `--preset rcFast`. Results from other binaries, including the finished
-N48-prime run, are not covered by it. The proof is not finished.
+N48-prime run, are not covered by it. The proof is finished for even N up to 52 (2026-12-24): see
+`research/exact/u2rs/PROOF_STATUS.md` for its assumptions and what stays trusted.
 
 ## 4. Campaign scheduling audit (2026-12-24, read at `main` `c7623eeb`)
 
