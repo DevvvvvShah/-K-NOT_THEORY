@@ -1881,9 +1881,15 @@ const sameSecret = __m_lib_util.sameSecret;
 const parseRanges = __m_lib_intervals.parseRanges;
 const rangeLen = __m_lib_intervals.rangeLen;
 const sliceRangesByOffset = __m_lib_intervals.sliceRangesByOffset;
+const subtractRanges = __m_lib_intervals.subtractRanges;
+const takeRanges = __m_lib_intervals.takeRanges;
+const getJson = __m_infra_github.getJson;
 const updateForkVelocity = __m_lib_velocity.updateForkVelocity;
 const LIVE = __m_infra_db.LIVE;
+const LIVE_SQL = __m_infra_db.LIVE_SQL;
+const acquireLease = __m_infra_db.acquireLease;
 const alert = __m_infra_db.alert;
+const campaignUrls = __m_infra_db.campaignUrls;
 const casSetting = __m_infra_db.casSetting;
 const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
@@ -1892,6 +1898,8 @@ const log = __m_infra_db.log;
 const noteConflicts = __m_infra_db.noteConflicts;
 const one = __m_infra_db.one;
 const q = __m_infra_db.q;
+const releaseLease = __m_infra_db.releaseLease;
+const rows = __m_infra_db.rows;
 const setSetting = __m_infra_db.setSetting;
 const WORKFLOW_PATH = __m_infra_github.WORKFLOW_PATH;
 const verifyOidc = __m_infra_auth.verifyOidc;
@@ -1906,9 +1914,12 @@ const schedule = __m_handlers_scheduler.schedule;
 
 
 
+
 const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
 const CLAIM_CAS_RETRIES = 16;
 const FIRST_CLAIM_TASKS = 10000;
+// collect is given an assignment's ranges as one input of at most 128 intervals
+const MAX_ASSIGNMENT_INTERVALS = 120;
 
 const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
 const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(x)) : 0);
@@ -1935,13 +1946,77 @@ async function verifyVmRequest(request, env, allowedStates = LIVE) {
   return { a, b };
 }
 
+/**
+ * Work for a run whose own slice is used up: tasks nobody holds, else the far end of the slice with the most
+ * unclaimed tasks (at most half of it).  They become this assignment's tasks, already claimed, so no run waits while
+ * another still has work queued, whatever the forks' speeds or the binary.  Returns the ranges, or null if there is
+ * nothing to take, or 'busy' if the scheduler or another claim holds the campaign.
+ */
+async function moreWork(env, a, reqTasks) {
+  const set = await getSettings(env);
+  const lockKey = `sched_lock:${a.campaign}`;
+  const lock = await acquireLease(env, lockKey, `claim:${a.id}:${now(env)}:${Math.random()}`);
+  if (!lock) return 'busy';
+  try {
+    const urls = campaignUrls(env, { campaign: a.campaign });
+    let c, st;
+    try { [c, st] = await Promise.all([getJson(urls.campaignUrl, env), getJson(urls.statusUrl, env)]); }
+    catch { return null; }
+    // a second run of a chunk must come from another owner: the scheduler decides that
+    if (c.id !== a.campaign || st.mode !== 'range' || Number(c.range_quorum) >= 2) return null;
+
+    const live = await rows(env, `SELECT id, wus, claim_cursor FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, a.campaign);
+    const rangesOf = row => { try { return parseRanges(JSON.parse(row.wus || '[]')); } catch { return []; } };
+    const mine = live.find(x => x.id === a.id);
+    if (!mine) return null;
+    const stmts = [];
+    let taken = [];
+
+    if (set.paused !== '1') {
+      let accepted = [];
+      try { accepted = parseRanges(JSON.parse(set[`accepted_ranges:${a.campaign}`] || '[]')); } catch { accepted = []; }
+      const free = subtractRanges(st.remaining || [], [...live.flatMap(rangesOf), ...accepted]);
+      taken = takeRanges(free, reqTasks, 4).taken;
+    }
+    if (!taken.length) {
+      // only from a run that claims (claim_cursor > 0): one that does not is working on its whole slice
+      let victim = null, left = 1;
+      for (const x of live) {
+        const unclaimed = rangeLen(rangesOf(x)) - (Number(x.claim_cursor) || 0);
+        if (x.id !== a.id && Number(x.claim_cursor) > 0 && unclaimed > left) { victim = x; left = unclaimed; }
+      }
+      if (!victim) return null;
+      const ivs = rangesOf(victim);
+      const total = rangeLen(ivs);
+      const keep = total - Math.min(reqTasks, Math.floor(left / 2));
+      taken = sliceRangesByOffset(ivs, keep, total);
+      // offsets below `keep` are unchanged, so the victim's cursor still points at the same tasks
+      stmts.push(q(env, `UPDATE assignments SET wus = ? WHERE id = ? AND COALESCE(claim_cursor, 0) <= ?`,
+        JSON.stringify(sliceRangesByOffset(ivs, 0, keep).map(([lo, hi]) => `${lo}:${hi}`)), victim.id, keep));
+    }
+    if (!taken.length) return null;
+    const merged = parseRanges([...rangesOf(mine), ...taken]);
+    if (merged.length > MAX_ASSIGNMENT_INTERVALS) return null;
+    if (stmts.length) {
+      // the victim first: if it claimed past `keep` meanwhile, nothing is moved
+      const r = await stmts[0].run();
+      if (!r.meta?.changes) return 'busy';
+    }
+    await exec(env, 'UPDATE assignments SET wus = ?, claim_cursor = ?, requests = requests + 1 WHERE id = ?',
+      JSON.stringify(merged.map(([lo, hi]) => `${lo}:${hi}`)), rangeLen(merged), a.id);
+    return taken;
+  } finally {
+    await releaseLease(env, lockKey, lock);
+  }
+}
+
 async function claim(request, env) {
   const auth = await verifyVmRequest(request, env, ['dispatched', 'running']);
   if (auth.err) return auth.err;
   const { a, b } = auth;
   let assigned;
   try { assigned = parseRanges(JSON.parse(a.wus || '[]')); } catch { assigned = []; }
-  const total = rangeLen(assigned);
+  let total = rangeLen(assigned);
   if (total <= 0) return json({ error: 'not a range assignment' }, 400);
 
   const doneTasks = int0(b.done_tasks);
@@ -1957,7 +2032,7 @@ async function claim(request, env) {
   let row = a;
   for (let attempt = 0; attempt < CLAIM_CAS_RETRIES; attempt++) {
     if (attempt > 0) {
-      row = await one(env, 'SELECT state, claim_cursor, requests FROM assignments WHERE id = ?', a.id);
+      row = await one(env, 'SELECT state, claim_cursor, requests, wus FROM assignments WHERE id = ?', a.id);
     }
     if (!row || (row.state !== 'dispatched' && row.state !== 'running')) {
       return json({ error: 'assignment is not live' }, 409);
@@ -1966,7 +2041,11 @@ async function claim(request, env) {
       return json({ error: 'rate limit' }, 429);
     }
     const cur = Math.max(0, Math.floor(Number(row.claim_cursor) || 0));
+    try { assigned = parseRanges(JSON.parse(row.wus || '[]')); } catch { assigned = []; }
+    total = rangeLen(assigned);
     if (cur >= total) {
+      const more = await moreWork(env, a, reqTasks);
+      if (more === 'busy') return json({ error: 'contended, retry' }, 503, { 'Retry-After': '1' });
       const upd = await exec(env, `UPDATE assignments SET
           tasks_done = COALESCE(tasks_done, 0) + ?,
           nodes_done = COALESCE(nodes_done, 0) + ?,
@@ -1981,6 +2060,9 @@ async function claim(request, env) {
         }
         return json({ error: 'rate limit' }, 429);
       }
+      if (more) {
+        return json({ ok: true, ranges: more.map(([lo, hi]) => `${lo}:${hi}`), tasks: rangeLen(more), remaining: 0, done: false });
+      }
       return json({ ok: true, ranges: [], tasks: 0, remaining: 0, done: true });
     }
     const next = Math.min(total, cur + reqTasks);
@@ -1994,8 +2076,9 @@ async function claim(request, env) {
       WHERE id = ?
         AND state IN ('dispatched', 'running')
         AND COALESCE(claim_cursor, 0) = ?
+        AND wus = ?
         AND requests < ?`,
-      next, doneTasks, doneNodes, doneSecs, a.id, cur, MAX_REQUESTS_PER_ASSIGNMENT);
+      next, doneTasks, doneNodes, doneSecs, a.id, cur, row.wus, MAX_REQUESTS_PER_ASSIGNMENT);
     if (used.meta?.changes) {
       const slice = sliceRangesByOffset(assigned, cur, next);
       return json({

@@ -2201,6 +2201,44 @@ test('POST /claim: the first claims of a run are 10k between its 20 VMs, the run
   assert.equal((await r.json()).tasks, 500);
 });
 
+test('POST /claim: a run that used up its slice takes over unclaimed tasks, and no task is in two places', async () => {
+  gh.campaign.mode = 'range';
+  gh.campaign.total_tasks = 1000;
+  gh.status = { ...gh.status, mode: 'range', total_tasks: 1000, remaining: [[0, 1000]] };
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  await schedule(env, {});
+  const [a, b] = all('SELECT * FROM assignments ORDER BY repo');
+  const size = x => JSON.parse(all(`SELECT wus FROM assignments WHERE id = '${x.id}'`)[0].wus)
+    .reduce((n, t) => n + Number(t.split(':')[1]) - Number(t.split(':')[0]), 0);
+  const claimAs = async (x, want) => (await worker.fetch(new Request('https://c.example/claim', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${await oidc({ repository: x.repo, workflow_ref: `${x.repo}/.github/workflows/vol-run.yml@refs/heads/main` })}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assignment: x.id, want }),
+  }), env)).json();
+  const served = [];
+  const note = r => { for (const t of r.ranges) { const [lo, hi] = t.split(':').map(Number); for (let i = lo; i < hi; i++) served.push(i); } };
+
+  note(await claimAs(b, 50));                       // bob has started: the rest of his slice may be taken over
+  for (let i = 0; i < 10; i++) note(await claimAs(a, 50));   // alice finishes her own 500
+  const bobBefore = size(b);
+  const more = await claimAs(a, 50);
+  assert.equal(more.done, false);
+  assert.equal(more.tasks, 50);
+  note(more);
+  assert.equal(size(b), bobBefore - 50);
+  assert.equal(size(a), 550);
+
+  for (let i = 0; i < 40; i++) {
+    const x = await claimAs(a, 50), y = await claimAs(b, 50);
+    note(x); note(y);
+    if (x.done && y.done) break;
+  }
+  assert.equal(served.length, new Set(served).size, 'a task was served twice');
+  assert.equal(size(a) + size(b), 1000);
+  assert.ok(served.length >= 999, `served ${served.length}`);   // a last single task stays with its owner
+});
+
 test('POST /claim rejects non-range (WU) assignment with 400', async () => {
   await addFork(7, 'alice/-K-NOT_THEORY');
   await schedule(env, {});

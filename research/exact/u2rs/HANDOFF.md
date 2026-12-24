@@ -29,6 +29,7 @@ Do **not** run `vol-build` to re-pin these campaigns: they pin the released `a5a
 | Pin | `pins/rcfast.json`: one `u2rs` and one `check42` (a5a24329) for every length; `-split 10` for N=40..46 (about 22k tasks, not 77k to 319k) |
 | Queue | each scheduler pass serves the first queued campaign with open tasks |
 | Claims | a run without history gets its fair share of the pool instead of 10,000 tasks; the first claims of its 20 VMs total 10,000 |
+| Takeover | a run that used up its slice takes unassigned tasks, or the unclaimed far end of the busiest run's slice, one claim at a time (`moreWork` in `handlers/callbacks.mjs`): slice sizes then matter little, whatever the fork or binary |
 | Quorum-2, word archive | opt-in (`range_quorum`), from the earlier open issues; merged with work stealing, tested, never run live |
 | Proof | `research/exact/u2rs` (Lean), `research/exact/lean44` |
 
