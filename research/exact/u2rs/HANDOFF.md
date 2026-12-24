@@ -97,7 +97,7 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 | D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | done |
 | F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | done |
 | E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | done |
-| F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | **taken**: `claude/uproof-fd` |
+| F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | done: `claude/uproof-fd` |
 | G. final theorem, certificates | [`G_top_bridge_certs.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/G_top_bridge_certs.md) | `07_top.md` | `Refine/Kernel.lean`, `bridge` | E, F-D | free |
 
 Rules that hold across items:
@@ -128,6 +128,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item F-D done on `claude/uproof-fd`: even N <= 52 (`Opts.n`), `t.L <= 54`. `lean44/ci`, `lake build U2rs` and bridge `lake build` pass; `#print axioms` on the top, bridge and `lean44` lower-bound theorems shows the three standard ones (`MathPath/NoPrime.lean` is in no bridge glob: checked by compiling it directly). Not yet merged into `claude/issues`.
 - F-D (unbuilt): `lean44/ci` build and `lf.py sweep` (151 modules, no problems) pass; `lake build`, bridge and axiom check next.
 - F-D (unbuilt), `claude/uproof-fd`: length bounds raised 50 -> 52 in the u2rs proofs and bridge, `t.L <= 54` in `lean44`. Sweep next.
 - E verified and on `claude/issues`: the top theorem has every `rcFast` rule on. F-D claimed: it touches most files,
