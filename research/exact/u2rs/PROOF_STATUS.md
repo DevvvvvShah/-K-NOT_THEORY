@@ -8,6 +8,7 @@ This file is the single source of truth. Update it in place; do not append new "
 | `Refine.campaign_misses_nothing_opts` | lean/U2rs/Proofs/WalkFinish/GapWalk.lean | every length from 6 to 52 (`c.n`), any split from 1 to n-1, `Opts c`, `WordHyps c w`: some listed task outputs `w` in every returning run |
 | `U2rsBridge.campaign_finds_prime_knot` | bridge/ (`cd bridge && lake build`) | the same, for a word of any prime knot type of shortest length `c.n` |
 | `U2rsBridge.lower_bound_of_finished` | bridge/Bridge/Bound.lean | a finished campaign (`Finished c split t`) at every even n from 6 to below `t.L` gives the bound `t.L` (`t.L <= 54`) |
+| `U2rsBridge.lower_bound_of_search` | bridge/Bridge/Campaign.lean | **the statement to quote**: a knot that is `PlanePrime` (every textbook prime knot is) and not the unknot, `L <= 54`: if at every even n from 8 to below `L` a range campaign ran to the end and no output word is the knot or its mirror image, no polygon of the knot is shorter than `L` |
 | `U2rsBridge.lower_bound_of_campaigns` | bridge/Bridge/Campaign.lean | the range-campaign form; no hypothesis about the kernel (`Bridge/Kernel.lean`, `kernelFinds` from `Opts`) |
 
 `Opts` has every rule of `--preset rcFast` on or free: it requires `tau = 1`, `tauz`, `tauax`, `prime`, `stair` and
