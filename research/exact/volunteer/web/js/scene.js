@@ -5,10 +5,12 @@
 import { NAVY, PAPAYA, SKY, WHITE, clamp, mix, rgb, size } from './draw.js';
 import { POINTS, SAMPLES, LENGTH, HALF, KERB, at, beside, clearance } from './track.js';
 import { SIGNS, BOARDS, GANTRIES, ROAD_WORDS, BALLOONS, TREES, drawBoard, drawBeam, drawRoadWords, drawSign, drawPoster } from './scenery.js';
-import { TOYS, FANS, POSTERS, person, plane, planeMesh } from './shenanigans.js';
+import { STAGE, FANS, person, plane, planeMesh } from './shenanigans.js';
+import { signPost, headlights } from './shapes.js';
+import { MOODS } from './moods.js';
 import { TREFOIL } from './knot.js';
 
-const GROUND = -.6, INNER = 9, HAZE = '#d6ebf6', GRASS = '#69b870';
+const GROUND = -.6, INNER = 9;
 const TINT = 128;                          // alpha that means: multiply by the car's colour
 
 const SOLID_V = `#version 300 es
@@ -16,26 +18,38 @@ layout(location=0) in vec3 anchor; layout(location=1) in vec3 off; layout(locati
 uniform mat4 vp, model; uniform float grow; uniform vec3 eye; out vec4 c; out float d;
 void main(){ vec4 w = model * vec4(anchor + off * grow, 1.); c = color; d = distance(w.xyz, eye); gl_Position = vp * w; }`;
 const SOLID_F = `#version 300 es
-precision highp float; in vec4 c; in float d; uniform vec3 tint, haze; uniform float fog; out vec4 o;
-void main(){ vec4 k = c; if (abs(k.a - .502) < .01) k = vec4(k.rgb * tint, 1.); k.rgb = mix(k.rgb, haze, fog * clamp((d - 500.) / 1500., 0., .85)); o = vec4(k.rgb * k.a, k.a); }`;
+precision highp float; in vec4 c; in float d; uniform vec3 tint, haze, light; uniform float fog, thick; out vec4 o;
+void main(){ vec4 k = c; if (abs(k.a - .502) < .01) k = vec4(k.rgb * tint, 1.); k.rgb = mix(k.rgb * light, haze, fog * clamp((d * thick - 500.) / 1500., 0., .85)); o = vec4(k.rgb * k.a, k.a); }`;
 const IMAGE_V = `#version 300 es
 layout(location=0) in vec3 anchor; layout(location=1) in vec3 off; layout(location=2) in vec2 uv;
 uniform mat4 vp, model; uniform float grow; uniform vec3 eye; out vec2 t; out float d;
 void main(){ vec4 w = model * vec4(anchor + off * grow, 1.); t = uv; d = distance(w.xyz, eye); gl_Position = vp * w; }`;
 const IMAGE_F = `#version 300 es
-precision highp float; in vec2 t; in float d; uniform sampler2D img; uniform vec3 haze; uniform float fog; out vec4 o;
-void main(){ vec4 k = texture(img, t); if (k.a < .03) discard; k.rgb = mix(k.rgb, haze * k.a, fog * clamp((d - 500.) / 1500., 0., .85)); o = k; }`;
+precision highp float; in vec2 t; in float d; uniform sampler2D img; uniform vec3 haze, light; uniform float fog, thick; out vec4 o;
+void main(){ vec4 k = texture(img, t); if (k.a < .03) discard; k.rgb = mix(k.rgb * light, haze * k.a, fog * clamp((d * thick - 500.) / 1500., 0., .85)); o = k; }`;
 const GROUND_V = `#version 300 es
 layout(location=0) in vec3 anchor; uniform mat4 vp; uniform vec3 eye; out vec3 w;
 void main(){ w = vec3(anchor.xy * 9000. + eye.xy, ${GROUND.toFixed(1)}); gl_Position = vp * vec4(w, 1.); }`;
 const GROUND_F = `#version 300 es
-precision highp float; in vec3 w; uniform vec3 base, haze, eye; uniform float grow, fog; out vec4 o;
-void main(){ float d = distance(w, eye), mow = step(.5, fract((w.x + w.y * .35) / 90.)); vec3 k = base * (1. - .055 * mow * grow * clamp(1.6 - d / 900., 0., 1.)); o = vec4(mix(k, haze, fog * clamp((d - 500.) / 1700., 0., 1.)), 1.); }`;
+precision highp float; in vec3 w; uniform vec3 base, haze, eye, light; uniform float grow, fog, thick, party; out vec4 o;
+void main(){ float d = distance(w, eye), mow = step(.5, fract((w.x + w.y * .35) / 90.)); vec3 k = base * (1. - .055 * mow * grow * clamp(1.6 - d / 900., 0., 1.)); if (party > .01) { vec2 q = floor(w.xy / 34.); float n = fract(sin(dot(q, vec2(12.9, 78.2)) + floor(party) * 1.7) * 43758.5); k = mix(k, n < .33 ? vec3(1., .54, .76) : n < .66 ? vec3(.31, .88, .71) : vec3(.48, .25, .95), .55 * grow * clamp(1.4 - d / 420., 0., 1.)); } o = vec4(mix(k * light, haze, fog * clamp((d * thick - 500.) / 1700., 0., 1.)), 1.); }`;
 const SKY_V = `#version 300 es
 layout(location=0) in vec3 anchor; out vec2 p; void main(){ p = anchor.xy; gl_Position = vec4(anchor.xy, 1., 1.); }`;
 const SKY_F = `#version 300 es
 precision highp float; in vec2 p; uniform vec3 top, haze; uniform vec2 rise; out vec4 o;
 void main(){ float h = p.y * rise.x + rise.y; o = vec4(mix(haze, top, clamp(h * 2.2, 0., 1.)), 1.); }`;
+
+// Dots: snow, rain and sparks around the eye (mode 0), stars (1), and fireworks (2).
+const DOTS_V = `#version 300 es
+layout(location=0) in vec3 seed; uniform mat4 vp; uniform vec3 eye, v, at; uniform float t, size, px; uniform int mode; out float a;
+void main(){ vec3 w; float s = size; a = 1.;
+ if (mode == 0) { vec3 B = vec3(260., 260., 130.); w = mod(seed * B + v * t + vec3(sin(t + seed.x * 30.), cos(t * .8 + seed.y * 30.), 0.) * 3. - eye, B) - B * .5 + eye; if (w.z < 0.) a = 0.; }
+ else if (mode == 1) { float h = seed.x * 6.2832, e = seed.y * 1.35 + .04; w = eye + vec3(cos(h) * cos(e), sin(h) * cos(e), sin(e)) * 5000.; a = .5 + .5 * sin(t * (1. + seed.z * 3.) + seed.x * 50.); s = 5. + 9. * seed.z * seed.z; }
+ else { float h = seed.x * 6.2832, e = asin(seed.y * 2. - 1.), r = 62. * (1. - exp(-t * 2.4)) * (.75 + .25 * seed.z); w = at + vec3(cos(h) * cos(e), sin(h) * cos(e), sin(e)) * r - vec3(0., 0., 9. * t * t); a = clamp(1.7 - t * .8, 0., 1.); }
+ gl_Position = vp * vec4(w, 1.); gl_PointSize = a <= 0. ? 0. : clamp(s * px / gl_Position.w, mode == 1 ? 1.4 : 1., 22.); }`;
+const DOTS_F = `#version 300 es
+precision highp float; in float a; uniform vec4 color; uniform float streak; out vec4 o;
+void main(){ vec2 q = gl_PointCoord - .5; if (streak > .5 ? abs(q.x) > .09 : dot(q, q) > .25) discard; o = vec4(color.rgb, 1.) * color.a * a; }`;
 
 /** Collects flat-shaded triangles: anchor (stays), offset (grows), colour. */
 class Mesh {
@@ -70,26 +84,27 @@ class Pictures {
 }
 
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-/** Place, turn by heading, tilt along it, and scale. */
-function place(x, y, z, h, k, tilt = 0) {
-  const c = Math.cos(h), s = Math.sin(h), ct = Math.cos(tilt), st = Math.sin(tilt);
-  return new Float32Array([c * ct * k, s * ct * k, st * k, 0, -s * k, c * k, 0, 0, -c * st * k, -s * st * k, ct * k, 0, x, y, z, 1]);
+/** Place, turn by heading, tilt along it, roll about it, and scale. */
+function place(x, y, z, h, k = 1, tilt = 0, roll = 0) {
+  const c = Math.cos(h), s = Math.sin(h), ct = Math.cos(tilt), st = Math.sin(tilt), cr = Math.cos(roll) * k, sr = Math.sin(roll) * k, u = [-c * st, -s * st, ct];
+  return new Float32Array([c * ct * k, s * ct * k, st * k, 0, -s * cr + u[0] * sr, c * cr + u[1] * sr, u[2] * sr, 0, u[0] * cr + s * sr, u[1] * cr - c * sr, u[2] * cr, 0, x, y, z, 1]);
 }
 
 // ---- the picture book: one texture, one cell per board, beam, sign and road word
 const BOOK = 2048, PAGE = 3072, SIGN = 200;
 const SIGN_KINDS = [...new Set(SIGNS.map(s => s.kind)), 'pretzel'];
+const CAPTION = 18;                       // poster cells: 0 to 17 for the fans, then one per place
 /** Where a picture lives in the book: [x, y, w, h]. */
 const cell = (kind, n) => ({
   board: [n % 5 * 402, Math.floor(n / 5) * 172, 400, 170], beam: [n % 2 * 1002, 1034 + Math.floor(n / 2) * 122, 1000, 120],
   road: [n % 5 * 402, 1524 + Math.floor(n / 5) * 202, 400, 200], sign: [404 + n * (SIGN + 2), 1728, SIGN, SIGN],
-  poster: [n % 5 * 402, 1932 + Math.floor(n / 5) * 202, 400, 200],
+  poster: [n % 6 * 341, 1932 + Math.floor(n / 6) * 167, 330, 165],
 }[kind]);
 const uv = ([x, y, w, h]) => [(x + 1) / BOOK, (y + 1) / PAGE, (x + w - 1) / BOOK, (y + h - 1) / PAGE];
 
 export class Scene {
   constructor(canvas) {
-    this.cv = canvas; this.kpis = []; this.book = new Map(); this.W = 1; this.H = 1;
+    this.cv = canvas; this.kpis = []; this.setMood('day', true); this.clock = 0; this.bursts = []; this.book = new Map(); this.W = 1; this.H = 1;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.ok = false; });
     canvas.addEventListener('webglcontextrestored', () => this._init());
     this._init();
@@ -106,12 +121,13 @@ export class Scene {
       const at_ = {}; for (let i = 0; i < g.getProgramParameter(p, g.ACTIVE_UNIFORMS); i++) { const n = g.getActiveUniform(p, i).name; at_[n] = g.getUniformLocation(p, n); }
       return { p, u: at_ };
     };
-    this.solid = program(SOLID_V, SOLID_F); this.image = program(IMAGE_V, IMAGE_F); this.ground = program(GROUND_V, GROUND_F); this.sky = program(SKY_V, SKY_F);
+    this.solid = program(SOLID_V, SOLID_F); this.image = program(IMAGE_V, IMAGE_F); this.ground = program(GROUND_V, GROUND_F); this.sky = program(SKY_V, SKY_F); this.dots = program(DOTS_V, DOTS_F);
     this.plain = this._upload(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), null, 6, [3]);
     this.road = this._mesh(this._roadMesh(), true); this.shadow = this._mesh(this._shadowMesh()); this.props = this._mesh(this._propMesh()); this.far = this._mesh(this._farMesh());
     this.carMesh = this._mesh(this._carMesh()); this.cubes = ['#ffd21f', PAPAYA, WHITE, '#4fe0b5', '#ff8ac2'].map(c => { const m = new Mesh(); m.box([0, 0, 0], 0, 1, 1, -1, 1, rgb(c)); return this._mesh(m); });
     this.knot = this._mesh(this._knotMesh());
     this.pictures = this._images(this._pictureQuads()); this.sprites = {}; SIGN_KINDS.forEach((k, n) => { this.sprites[k] = this._sprite(uv(cell('sign', n)), 1, 1); }); this.banner = this._sprite(uv(cell('beam', 6)), 1, .12);
+    { const d = new Float32Array(900 * 3); for (let i = 0; i < d.length; i++) d[i] = Math.random(); this.seeds = this._upload(d, null, 900, [3]); }
     this._toys();
     this.wake = { buf: g.createBuffer(), col: g.createBuffer() };
     this.tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, this.tex); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -214,8 +230,9 @@ export class Scene {
   }
   _pictureQuads() {
     const p = new Pictures(), panel = (x, y, z, h, w, z0, z1, t, a) => { const sh = Math.sin(h) * w, ch = Math.cos(h) * w; p.quad([[x + sh, y - ch, z + z0], [x - sh, y + ch, z + z0], [x - sh, y + ch, z + z1], [x + sh, y - ch, z + z1]], t, a); };
-    for (const b of BOARDS) panel(b.x, b.y, b.z, b.h, 20, 6, 22.8, uv(cell('board', b.n)), [b.x, b.y, GROUND]);
-    for (const q of GANTRIES) { const [x, y, h, z] = at(q.s); panel(x, y, z, h, 20.4, 18.6, 23.6, uv(cell('beam', q.n)), [x, y, z]); }
+    // boards and beams carry their words on both sides
+    for (const b of BOARDS) for (const k of [0, 1]) panel(b.x + Math.cos(b.h) * 1.7 * k, b.y + Math.sin(b.h) * 1.7 * k, b.z, b.h + Math.PI * k, 20, 6, 22.8, uv(cell('board', b.n)), [b.x, b.y, GROUND]);
+    for (const q of GANTRIES) { const [x, y, h, z] = at(q.s); for (const k of [0, 1]) panel(x + Math.cos(h) * 1.7 * k, y + Math.sin(h) * 1.7 * k, z, h + Math.PI * k, 20.4, 18.6, 23.6, uv(cell('beam', q.n)), [x, y, z]); }
     for (const s of SIGNS) panel(s.x, s.y, s.z, s.h, 11, 0, 22, uv(cell('sign', SIGN_KINDS.indexOf(s.kind))), [s.x, s.y, GROUND]);
     for (const r of ROAD_WORDS) {                                    // stretched along the road, so that a driver reads it
       const [u0, v0, u1, v1] = uv(cell('road', r.n)), n = 12, q = (k, o) => { const [x, y, h, z] = at(r.s + k / n * 64); return [x - Math.sin(h) * o, y + Math.cos(h) * o, z + .13]; };
@@ -224,41 +241,57 @@ export class Scene {
     return p;
   }
 
-  /** Toys, fans, the crowd and the plane: small meshes that move on their own. */
+  /** The model a function of shapes.js builds, made once and kept. */
+  model(f) { let m = this.models.get(f); if (!m) { const q = new Mesh(); f(q); m = this._mesh(q); this.models.set(f, m); } return m; }
+  /** Fans, crowd and plane. The toys themselves are looked up in STAGE at every frame. */
   _toys() {
-    const make = f => { const m = new Mesh(); f(m); return this._mesh(m); }, G = GROUND, meshes = new Map();
-    const once = f => { if (!meshes.has(f)) meshes.set(f, make(f)); return meshes.get(f); };
-    this.toys = TOYS.map(t => ({ ...t, H: t.d ? t.h + t.d * Math.PI / 2 : t.h, z: t.z ?? G, mesh: once(t.make), rider: t.rider && { mesh: once(t.rider.make), moves: t.rider.moves }, top: t.top && { mesh: once(t.top.make), moves: t.top.moves } }));
+    this.models = new Map();
+    const make = f => { const m = new Mesh(); f(m); return this._mesh(m); };
     this.crowd = Array.from({ length: 8 }, (_, k) => make(m => { for (let q = 0; q < 4; q++) for (let i = 0; i < 3; i++) if ((k * 7 + q * 3 + i) % 6) person(m, 4 + q * 5, -27 + k * 7.5 + i * 2.6 - 2, Math.PI, ['papaya', 'yellow', 'pink', 'mint', 'green', 'white'][(k * 3 + q + i * 2) % 6], 3 + q * 4); }));
     const placard = (p, x, y, z, h, n) => { const sh = Math.sin(h) * 6.6, ch = Math.cos(h) * 6.6; p.quad([[x + sh, y - ch, z], [x - sh, y + ch, z], [x - sh, y + ch, z + 6.6], [x + sh, y - ch, z + 6.6]], uv(cell('poster', n))); };
     this.fans = [0, 1, 2].map(k => {
       const m = new Mesh(), p = new Pictures(), z0 = q => q.z - .4;
-      for (const f of FANS) if (f.n % 3 === k) { for (const o of [-2.6, 2.6]) person(m, f.x - Math.sin(f.h) * o, f.y + Math.cos(f.h) * o, f.h + Math.PI, f.shirt, z0(f)); m.box([f.x + Math.cos(f.h) * .4, f.y + Math.sin(f.h) * .4, z0(f)], f.h, .15, .2, 5, 10, rgb('#7a5a3e')); placard(p, f.x, f.y, z0(f) + 9, f.h, f.n); }
+      for (const f of FANS) if (f.n % 3 === k) { for (const o of [-2.6, 2.6]) person(m, f.x - Math.sin(f.h) * o, f.y + Math.cos(f.h) * o, f.h + Math.PI, f.shirt, z0(f)); m.box([f.x + Math.cos(f.h) * .4, f.y + Math.sin(f.h) * .4, z0(f)], f.h, .15, .2, 5, 10, rgb('#7a5a3e')); m.box([f.x + Math.cos(f.h) * .35, f.y + Math.sin(f.h) * .35, z0(f)], f.h, .12, 6.6, 9, 15.6, rgb(NAVY)); placard(p, f.x, f.y, z0(f) + 9, f.h, f.n); }
       return { mesh: this._mesh(m), img: this._images(p) };
     });
-    { const m = new Mesh(), p = new Pictures(); for (const t of TOYS) if (t.poster >= 0) { const [x, y, h, z] = beside(t.s - t.room - 46, t.d * 24.5); placard(p, x, y, z + 4, h, t.poster); m.box([x + Math.cos(h) * .5, y + Math.sin(h) * .5, z], h, .3, .4, -1, 9, rgb(NAVY)); } this.captions = { mesh: this._mesh(m), img: this._images(p) }; }
+    this.placards = Array.from({ length: 36 - CAPTION }, (_, i) => { const p = new Pictures(); placard(p, 0, 0, 4, 0, CAPTION + i); return this._images(p); });
     this.planeMesh = make(planeMesh); const b = new Pictures(), [u0, v0, u1, v1] = uv(cell('beam', 6)); b.quad([[-58, .3, -3], [-12, .3, -3], [-12, .3, 3], [-58, .3, 3]], [u1, v0, u0, v1]); b.quad([[-58, -.3, -3], [-12, -.3, -3], [-12, -.3, 3], [-58, -.3, 3]], [u0, v0, u1, v1]); this.towed = this._images(b);
   }
+  _near(x, y) { const dx = x - this.eye[0], dy = y - this.eye[1]; return dx * dx + dy * dy < 640000 && dx * this.f[0] + dy * this.f[1] > -60; }
+  /** Where the caption of a toy stands: read first, then the toy comes. */
+  _caption(o) { const [x, y, h, z] = beside(o.s - o.room - 46, o.d * 24.5); return place(x, y, z, h); }
   /** Draw toys: the solid ones, or the see-through ones (glow). */
   _play(u, draw, t, glow) {
-    const g = this.g, near = (x, y) => { const dx = x - this.eye[0], dy = y - this.eye[1]; return dx * dx + dy * dy < 640000 && dx * this.f[0] + dy * this.f[1] > -60; };
-    const put = (o, m, mesh) => { const c = Math.cos(o.H), s = Math.sin(o.H), [dx, dy, dz, dh, tilt, k] = m; g.uniformMatrix4fv(u.model, false, place(o.x + c * dx - s * dy, o.y + s * dx + c * dy, o.z + dz, o.H + dh, k * this.grow, tilt)); draw(mesh); };
+    const g = this.g, put = (o, m, mesh) => { const H = o.d ? o.h + o.d * Math.PI / 2 : o.h, c = Math.cos(H), s = Math.sin(H), [dx, dy, dz, dh, tilt, k, roll = 0] = m; g.uniformMatrix4fv(u.model, false, place(o.x + c * dx - s * dy, o.y + s * dx + c * dy, (o.z ?? GROUND) + dz, H + dh, k * this.grow, tilt, roll)); draw(mesh); };
     const rest = [0, 0, 0, 0, 0, 1];
-    for (const o of this.toys) {
-      if (o.march) { if (glow) continue; const [x, y, z, h, tilt, k, roll] = o.march(t); if (near(x, y)) { g.uniformMatrix4fv(u.model, false, place(x, y, z, h, k * this.grow, tilt + roll * .4)); draw(o.mesh); } continue; }
-      if (!near(o.x, o.y)) continue;
-      if (!!o.glow === glow) put(o, o.moves ? o.moves(t) : rest, o.mesh);
+    for (const o of STAGE.on) {
+      if (o.march) { if (glow) continue; const [x, y, z, h, tilt, k, roll] = o.march(t); if (this._near(x, y)) { g.uniformMatrix4fv(u.model, false, place(x, y, z, h, k * this.grow, tilt, roll)); draw(this.model(o.make)); } continue; }
+      if (!this._near(o.x, o.y)) continue;
+      if (!!o.glow === glow) put(o, o.moves ? o.moves(t) : rest, this.model(o.make));
       if (glow) continue;
-      if (o.rider) put(o, o.rider.moves(t), o.rider.mesh); if (o.top) put(o, o.top.moves(t), o.top.mesh);
+      if (o.rider) put(o, o.rider.moves(t), this.model(o.rider.make)); if (o.top) put(o, o.top.moves(t), this.model(o.top.make));
+      if (o.sign && this.grow > .98) { g.uniformMatrix4fv(u.model, false, this._caption(o)); draw(this.model(signPost)); }
       if (o.crowd) this.crowd.forEach((m, k) => put(o, [0, 0, Math.max(0, Math.sin(t * 2.4 - k * .75)) * 2.4, 0, 0, 1], m));
     }
     if (glow) return;
-    if (this.grow > .98) this.fans.forEach((f, k) => { g.uniformMatrix4fv(u.model, false, place(0, 0, Math.abs(Math.sin(t * 3.4 + k * 1.1)) * 1.3, 0, 1)); draw(f.mesh); });
-    if (this.grow > .98) { g.uniformMatrix4fv(u.model, false, IDENTITY); draw(this.captions.mesh); }
+    if (this.grow > .98) this.fans.forEach((f, k) => { g.uniformMatrix4fv(u.model, false, place(0, 0, Math.abs(Math.sin(t * 3.4 + k * 1.1)) * 1.3, 0)); draw(f.mesh); });
     const [x, y, z, h] = plane(t); g.uniformMatrix4fv(u.model, false, place(x, y, z, h, this.grow)); draw(this.planeMesh);
   }
 
   // ---- what changes
+  /** Change the weather; `now` skips the change of light. */
+  setMood(name, now = false) {
+    const m = MOODS[name], full = { ...m, top: rgb(m.top), haze: rgb(m.haze), grass: rgb(m.grass), thick: m.thick || 1, party: m.party || 0, fallen: m.fall ? 1 : 0 }; this.moodName = name; this.goal = full;
+    if (now) this.mood = structuredClone(full); else if (m.fall) this.mood.fall = m.fall;
+  }
+  /** Let the light follow the mood; send up fireworks. */
+  tick(dt) {
+    const m = this.mood, q = this.goal, e = 1 - Math.exp(-dt * .9); this.clock += dt;
+    for (const k of ['top', 'haze', 'grass', 'light']) m[k] = m[k].map((v, i) => mix(v, q[k][i], e));
+    for (const k of ['stars', 'dark', 'thick', 'party', 'fallen']) m[k] = mix(m[k], q[k], e);
+    for (const b of this.bursts) b.t += dt; this.bursts = this.bursts.filter(b => b.t < 2.2);
+  }
+  firework(x, y, z, color) { if (this.bursts.length < 7) this.bursts.push({ at: [x, y, z], color: rgb(color).map(v => v / 255), t: 0 }); }
   setKpis(kpis) { this.kpis = kpis; if (this.ok) this._write(); }
   /** Redraw the cells whose words changed. */
   _write() {
@@ -272,7 +305,8 @@ export class Scene {
     for (const q of GANTRIES) { const text = q.n ? line(k(q.n * 2 - 1)) : 'PanDMONium'; put('beam', q.n, text, (c, w, h) => drawBeam(c, w, h, text, !q.n)); }
     put('beam', 6, line(k(0)), (c, w, h) => { c.fillStyle = NAVY; c.fillRect(0, 0, w, h); drawBeam(c, w, h, line(k(0)), true); });
     for (const r of ROAD_WORDS) put('road', r.n, JSON.stringify(k(r.n * 2)) || '', (c, w, h) => drawRoadWords(c, w, h, k(r.n * 2)));
-    POSTERS.forEach((text, n) => put('poster', n, text, (c, w, h) => drawPoster(c, w, h, text, n)));
+    STAGE.signs.forEach((text, n) => put('poster', n, text, (c, w, h) => drawPoster(c, w, h, text, n)));
+    for (const o of STAGE.on) if (o.sign) put('poster', CAPTION + o.slot, o.sign, (c, w, h) => drawPoster(c, w, h, o.sign, o.slot));
     SIGN_KINDS.forEach((s, n) => put('sign', n, s, c => drawSign(c, SIGN, s)));
     if (any) { g.bindTexture(g.TEXTURE_2D, this.tex); g.generateMipmap(g.TEXTURE_2D); }
   }
@@ -301,39 +335,54 @@ export class Scene {
     return [(1 + (m[0] * x + m[4] * y + m[8] * z + m[12]) / w) / 2 * this.W, (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2 * this.H, w, this.cam.focal * this.H / w];
   }
 
-  /** actors: { cars: [{x, y, z, h, tilt, k, color, hidden, wake}], debris, clock } */
+  /** actors: { cars: [{x, y, z, h, tilt, roll, k, color, hidden, wake, racing}], things (see acts.js), debris, clock } */
   draw(paint, actors) {
     const g = this.g; if (!this.ok || !this.W || !this.H) return;
     this._paint(paint);
-    const c = this.cam, near = clamp((760 - c.dist) / 420, 0, 1), grow = near * near * (3 - 2 * near), fog = grow, three = h => rgb(h).map(v => v / 255), haze = three(HAZE);
-    this.grow = grow;
+    const c = this.cam, near = clamp((760 - c.dist) / 420, 0, 1), grow = near * near * (3 - 2 * near), fog = grow, three = h => rgb(h).map(v => v / 255), M = this.mood, haze = M.haze.map(v => v / 255), light = M.light.map(v => mix(1, v, grow)), bright = light.map(v => mix(v, 1, .5));
+    this.grow = grow; if (this.cast !== STAGE.version) { this.cast = STAGE.version; this._write(); }
     g.viewport(0, 0, this.cv.width, this.cv.height); g.disable(g.BLEND); g.disable(g.DEPTH_TEST); g.depthMask(true); g.clear(g.DEPTH_BUFFER_BIT);
-    const use = (p, set = {}) => { g.useProgram(p.p); const u = p.u; if (u.vp) g.uniformMatrix4fv(u.vp, false, this.vp); if (u.eye) g.uniform3fv(u.eye, this.eye); if (u.haze) g.uniform3fv(u.haze, haze); if (u.fog) g.uniform1f(u.fog, set.fog ?? fog); if (u.grow) g.uniform1f(u.grow, set.grow ?? grow); if (u.model) g.uniformMatrix4fv(u.model, false, set.model || IDENTITY); return u; };
+    const use = (p, set = {}) => { g.useProgram(p.p); const u = p.u; if (u.vp) g.uniformMatrix4fv(u.vp, false, this.vp); if (u.eye) g.uniform3fv(u.eye, this.eye); if (u.haze) g.uniform3fv(u.haze, haze); if (u.light) g.uniform3fv(u.light, set.light || light); if (u.thick) g.uniform1f(u.thick, M.thick); if (u.fog) g.uniform1f(u.fog, set.fog ?? fog); if (u.grow) g.uniform1f(u.grow, set.grow ?? grow); if (u.model) g.uniformMatrix4fv(u.model, false, set.model || IDENTITY); return u; };
     const draw = m => { g.bindVertexArray(m.vao); g.drawArrays(g.TRIANGLES, 0, m.count); };
 
-    let u = use(this.sky); g.uniform3fv(u.top, three('#6fb8e0')); g.uniform2f(u.rise, .5 / c.focal, -Math.tan(c.down)); draw(this.plain);
+    let u = use(this.sky); g.uniform3fv(u.top, M.top.map(v => v / 255)); g.uniform2f(u.rise, .5 / c.focal, -Math.tan(c.down)); draw(this.plain);
+    const dots = (mode, n, set) => { const q = use(this.dots); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.uniform1i(q.mode, mode); g.uniform1f(q.px, c.focal * this.cv.height); g.uniform1f(q.t, set.t); g.uniform1f(q.size, set.size || 1); g.uniform1f(q.streak, set.streak || 0); g.uniform3fv(q.v, set.v || [0, 0, 0]); g.uniform3fv(q.at, set.at || [0, 0, 0]); g.uniform4fv(q.color, set.color); g.bindVertexArray(this.seeds.vao); g.drawArrays(g.POINTS, 0, n); g.disable(g.BLEND); };
+    if (grow > 0 && M.stars > .03) dots(1, 420, { t: this.clock, color: [1, 1, .94, M.stars * grow] });
     if (grow > 0) { use(this.solid, { fog: 0, grow: 1, model: place(this.eye[0], this.eye[1], 0, 0, 1) }); draw(this.far); }
     g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL);
-    u = use(this.ground); const s = three(SKY), q = three(GRASS); g.uniform3f(u.base, ...s.map((v, i) => mix(v, q[i], grow))); draw(this.plain);
+    u = use(this.ground); const s = three(SKY); g.uniform3f(u.base, ...s.map((v, i) => mix(v, M.grass[i] / 255, grow))); g.uniform1f(u.party, M.party > .2 ? 1 + Math.floor(this.clock * 2.1) : 0); draw(this.plain);
     use(this.solid); draw(this.road); if (grow > 0) draw(this.props);
     g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.depthMask(false);
     draw(this.shadow); this._wake(actors.cars); g.depthMask(true);
 
+    u = use(this.solid, { light: bright });
+    for (const a of actors.cars) if (!a.hidden) { g.uniformMatrix4fv(u.model, false, place(a.x, a.y, a.z, a.h, a.k, a.tilt, a.roll || 0)); g.uniform3fv(u.tint, three(a.color)); draw(this.carMesh); }
+    for (const o of actors.things) if (o.car) { const [x, y, z, h, k, tilt, roll] = o.at; g.uniformMatrix4fv(u.model, false, place(x, y, z, h, k, tilt, roll)); g.uniform3fv(u.tint, three(o.car)); draw(this.carMesh); }
+      else if (!o.glow) { const [x, y, z, h, k = 1, tilt = 0, roll = 0] = o.at; g.uniformMatrix4fv(u.model, false, place(x, y, z, h, k * grow, tilt, roll)); draw(this.model(o.mesh)); }
     u = use(this.solid);
-    for (const a of actors.cars) if (!a.hidden) { g.uniformMatrix4fv(u.model, false, place(a.x, a.y, a.z, a.h, a.k, a.tilt)); g.uniform3fv(u.tint, three(a.color)); draw(this.carMesh); }
     const t = actors.clock;
-    if (grow > 0) { this._play(u, draw, t / 1000, false); g.depthMask(false); this._play(u, draw, t / 1000, true); g.depthMask(true); }
+    if (grow > 0) { this._play(u, draw, t / 1000, false); g.depthMask(false); use(this.solid, { light: [1, 1, 1] }); this._play(u, draw, t / 1000, true);
+      for (const o of actors.things) if (o.glow) { const [x, y, z, h, k = 1, tilt = 0, roll = 0] = o.at; g.uniformMatrix4fv(u.model, false, place(x, y, z, h, k * grow, tilt, roll)); draw(this.model(o.mesh)); }
+      if (M.dark > .3) for (const a of actors.cars) if (a.racing && this._near(a.x, a.y)) { g.uniformMatrix4fv(u.model, false, place(a.x, a.y, a.z, a.h, Math.min(1.4, a.k), a.hidden ? 0 : a.tilt)); draw(this.model(headlights)); }
+      g.depthMask(true); use(this.solid); }
     if (grow > 0) for (const b of BALLOONS) { g.uniformMatrix4fv(u.model, false, place(b.x, b.y, b.z + Math.sin(t / 1400 + b.x) * 3, t / 2600, 11 * grow)); draw(this.knot); }
     for (const p of actors.debris) if (p.kind === 'cube') { const m = place(p.x, p.y, p.z, p.spin, 1.15, p.spin * .7); g.uniformMatrix4fv(u.model, false, m); draw(this.cubes[p.n % 5]); }
       else if (p.kind === 'confetti') for (let i = 0; i < 7; i++) { g.uniformMatrix4fv(u.model, false, place(p.x + Math.cos(i * 2.4 + p.spin * .2) * 5, p.y + Math.sin(i * 2.4) * 5, p.z + Math.cos(i * 1.7) * 3, p.spin + i, .28, p.spin * 2 + i)); draw(this.cubes[(p.n + i) % 5]); }
 
     if (grow > 0) {
-      const v = use(this.image); g.bindTexture(g.TEXTURE_2D, this.tex); draw(this.pictures);
+      const v = use(this.image, { light: bright }); g.bindTexture(g.TEXTURE_2D, this.tex); g.enable(g.CULL_FACE); draw(this.pictures);
       const face = (x, y, z, k) => { const f = this.f, r = this.r, w = this.u; return new Float32Array([-f[0] * k, -f[1] * k, -f[2] * k, 0, r[0] * k, r[1] * k, r[2] * k, 0, w[0] * k, w[1] * k, w[2] * k, 0, x, y, z, 1]); };
-      g.uniform1f(v.grow, 1); if (grow > .98) { this.fans.forEach((f, k) => { g.uniformMatrix4fv(v.model, false, place(0, 0, Math.abs(Math.sin(t / 1000 * 3.4 + k * 1.1)) * 1.3, 0, 1)); draw(f.img); }); g.uniformMatrix4fv(v.model, false, IDENTITY); draw(this.captions.img); }
+      g.uniform1f(v.grow, 1); if (grow > .98) { this.fans.forEach((f, k) => { g.uniformMatrix4fv(v.model, false, place(0, 0, Math.abs(Math.sin(t / 1000 * 3.4 + k * 1.1)) * 1.3, 0, 1)); draw(f.img); }); for (const o of STAGE.on) if (o.sign && this._near(o.x, o.y)) { g.uniformMatrix4fv(v.model, false, this._caption(o)); draw(this.placards[o.slot]); } }
+      g.disable(g.CULL_FACE);
       { const [x, y, z, h] = plane(t / 1000); g.uniformMatrix4fv(v.model, false, place(x, y, z, h, grow)); draw(this.towed); }
       for (const b of BALLOONS) { g.uniformMatrix4fv(v.model, false, face(b.x, b.y, b.z - 34, 34 * grow)); draw(this.banner); }
       for (const p of actors.debris) if (p.kind === 'pretzel') { const m = face(p.x, p.y, p.z, 3.4), a = Math.cos(p.spin * .5), b = Math.sin(p.spin * .5); for (let i = 0; i < 3; i++) { const x = m[4 + i], y = m[8 + i]; m[4 + i] = x * a + y * b; m[8 + i] = y * a - x * b; } g.uniformMatrix4fv(v.model, false, m); draw(this.sprites.pretzel); }
+    }
+    if (grow > .3) {
+      g.depthMask(false);
+      if (M.fallen > .05 && M.fall) dots(0, 900, { t: this.clock, v: M.fall.v, size: M.fall.size * (M.fall.streak ? 5 : 1), streak: M.fall.streak, color: [...M.fall.color.slice(0, 3), M.fall.color[3] * M.fallen * grow] });
+      for (const b of this.bursts) dots(2, 170, { t: b.t, at: b.at, size: 3.4, color: [...b.color, 1] });
+      g.depthMask(true);
     }
     g.bindVertexArray(null);
   }

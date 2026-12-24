@@ -7,11 +7,15 @@ import { Paint } from './paint.js';
 import { Scene } from './scene.js';
 import { Glass } from './cockpit.js';
 import { SIGNS, BALLOONS } from './scenery.js';
-import { FANS, STUNTS, nearest } from './shenanigans.js';
+import { FANS, STUNTS, nearest, recast, shuffled } from './shenanigans.js';
+import { ACTS, NEEDS_PAIR } from './acts.js';
+import { SAGAS } from './script.js';
+import { TURNS } from './moods.js';
+import { lineMs } from './talk.js';
 
+const SAGA_KEY = 'pandmonium-sagas';
 const LENGTHS = { wide: 7500, chase: 7500, heli: 6500, duel: 7000, onboard: 15000 };
 const EYE = 3.4, METRES = .4;
-const STUNT_S = { spin: 1.15, wheelie: 1.9, hop: 1.05 };
 const ROUND = ['chase', 'onboard', 'heli'];         // shots of a car the visitor follows
 const ease = u => { const e = u * u * (3 - 2 * u); return e * e * (3 - 2 * e); };
 
@@ -23,7 +27,10 @@ export class Director {
     this.lock = null; this.clock = 0; this.turn = 0; this.shot = { kind: 'wide' }; this.until = LENGTHS.wide;
     this.cam = null; this.move = null; this.shotAt = 0; this.seat = 0; this.steer = 0; this.debris = []; this.spawn = 0; this.count = 0;
     this.said = []; this.queue = []; this.lineUntil = 900; this.voice = 0;
-    this.told = new Map(); this.stuntAt = 9000; this.rainAt = 26000;
+    this.told = new Map(); this.stuntAt = 9000; this.rainAt = 40000;
+    this.act = null; this.actAt = globalThis.__acts === false ? 1e15 : 24000;   /* the page test turns cutscenes off to check shots */ this.deck = []; this.moodAt = 45000; this.moods = []; this.stale = false;
+    this.bet = null; this.betAt = 50000; this.owed = 0; this.sagaAt = 65000; this.sparkAt = 0;
+    try { this.sagas = JSON.parse(localStorage.getItem(SAGA_KEY) || '{}') || {}; } catch { this.sagas = {}; }
     this.wake = loop(ui.stage, (t, ms) => this._frame(t, ms / 1000));
     new ResizeObserver(() => this.wake()).observe(ui.stage);
     document.fonts?.ready.then(() => this.wake());
@@ -36,12 +43,12 @@ export class Director {
   setRuns(cars) {
     this.race.set(cars);
     if (this.lock && !this.race.get(this.lock)) this.lock = null;
-    if (this.shot.car && !this.race.get(this.shot.car)) this._next();
+    if (this.shot.car && !this.race.get(this.shot.car)) { this._endAct(); this._next(); }
     this.wake();
   }
 
   /** Stay with one car, from a given shot (null: all cars again). */
-  follow(id, first = 'chase') { this.lock = id; this.turn = id ? Math.max(0, ROUND.indexOf(first)) : 0; this._next(); }
+  follow(id, first = 'chase') { this.queue = []; this.lock = id; this.turn = id ? Math.max(0, ROUND.indexOf(first)) : 0; this._endAct(); this._next(); }
 
   // ---- shots
   /** The car that has waited longest for the camera. */
@@ -49,6 +56,7 @@ export class Director {
   _next() {
     const n = this.turn++, lock = this.lock && this.race.get(this.lock);
     if (!this.race.cars.length || !this.scene.ok || (reduced() && !lock)) { this._go({ kind: 'wide' }); return; }
+    if (this.clock > this.actAt && this.shot.kind !== 'wide' && !reduced() && this.race.racing.length && this.play(this._deal())) return;
     if (lock) { this._go({ kind: reduced() && ROUND[n % 3] === 'chase' ? 'heli' : ROUND[n % 3], car: lock.id }); return; }
     // wide, chase a car, ride with it, then a duel if two cars are close, and on to the next car
     const step = n % 4, battle = this.race.battle(), fresh = kind => { const c = this._pick(); c.seen = this.clock + 1; this.star = c.id; this._go({ kind, car: c.id }); };
@@ -58,10 +66,33 @@ export class Director {
     else if (battle && battle.gap < 330) this._go({ kind: 'duel', car: battle.chase.id, other: battle.lead.id });
     else fresh('heli');
   }
+  /** The next act of the deck; everything is played once before anything comes back. */
+  _deal() {
+    if (!this.deck.length) this.deck = shuffled(Object.keys(ACTS));
+    const b = this.race.battle(), i = this.deck.findIndex(id => !NEEDS_PAIR.includes(id) || (b && b.gap < 260)); return i < 0 ? null : this.deck.splice(i, 1)[0];
+  }
+  /** Play a cutscene. Its dialogue sets its length. */
+  play(id, version = null) {
+    if (!id || !ACTS[id]) return false;
+    const b = NEEDS_PAIR.includes(id) && this.race.battle(), star = b ? b.chase : this.race.get(this.lock) || this._pick(); if (!star) return false;
+    const rival = b ? b.lead : null, lines = version || this.talk().scene(id, star, rival), ms = lines.reduce((n, l) => n + (l ? lineMs(l) : 0), 0) + 900;
+    star.seen = this.clock + 1; star.stunt = null; this._endAct();
+    this.act = { id, at: this.clock, ...ACTS[id]({ race: this.race, star, rival, D: ms / 1000 }) };
+    if (this.act.mood) { this.before = this.scene.moodName; this.scene.setMood(this.act.mood); }
+    this._go({ kind: 'act', car: star.id, other: rival?.id, note: this.act.note }, 1500); this.until = this.clock + ms;
+    this.queue = lines.slice(); this.voice = 0; this.lineUntil = this.clock; return true;
+  }
+  _endAct() {
+    if (!this.act) return;
+    this.act = null; this.race.tempo = 1; for (const c of this.race.cars) c.hold = 1;
+    if (this.before) { this.scene.setMood(this.before); this.before = null; }
+    this.actAt = this.clock + 13000 + Math.random() * 17000;
+  }
   _go(shot, ms = shot.kind === 'onboard' ? 2300 : 2000) {
     this.shot = shot; this.until = this.clock + (LENGTHS[shot.kind] || 1e12); this.head = undefined; this.shotAt = this.clock;
     this.move = this.cam && ms && !reduced() ? { from: this.cam, seat: this.seat, t0: performance.now(), ms } : null;
-    this._intro(shot, this.race.get(shot.car));
+    if (shot.kind !== 'act') this._intro(shot, this.race.get(shot.car));
+    if (shot.kind === 'wide') this.stale = true;
     this.ui.onShot(shot); this.wake();
   }
   _aspect() { const e = this.ui.stage; return [Math.max(1, e.clientWidth), Math.max(1, e.clientHeight)]; }
@@ -73,6 +104,7 @@ export class Director {
       const focal = 1.9, down = 1.0, wide = BOX[2] - BOX[0] + 50, deep = BOX[3] - BOX[1] + 50, [a, b] = tall ? [deep, wide] : [wide, deep], top = this.ui.caption.offsetHeight, foot = H - this.ui.foot.offsetHeight - 26, room = Math.max(120, foot - top);
       return { t: [(BOX[0] + BOX[2]) / 2, (BOX[1] + BOX[3]) / 2, 0], dist: Math.max(a * 1.13 * focal * H / W, b * Math.sin(down) * 1.08 * focal * H / room), yaw: (tall ? 0 : -Math.PI / 2) + Math.sin(age / 4) * .09, down, focal, roll: 0, lift: 1 - (top + foot) / H };
     }
+    if (k === 'act' && this.act) { const v = this.act.cam((this.clock - this.act.at) / 1000); return tall ? { ...v, dist: v.dist * 1.3, focal: v.focal * .92 } : v; }
     const [x, y, h, z] = this.race.place(c), lag = this.head ?? h;
     if (k === 'onboard') {
       const down = .035 - Math.atan(slope(c.s + 10)), eye = [x, y, z + EYE], d = 40;
@@ -105,8 +137,9 @@ export class Director {
 
   // ---- subtitles
   _intro(shot, c) {
+    if (this.queue.length) return;                                  // let them finish: the punchline comes last
     const lines = this.talk().shots(shot.kind, c, this.race.get(shot.other));
-    if (lines.length) { this.queue = lines.slice(0, 2); if (this.clock > this.lineUntil - 1400) this.lineUntil = this.clock; }
+    if (lines.length) { this.queue = lines.slice(); if (lines.length > 2) this.voice = 0; if (this.clock > this.lineUntil - 1400) this.lineUntil = this.clock; }
   }
   /** Something worth a word that the car is about to pass, if it was not mentioned lately. */
   _sight() {
@@ -121,26 +154,58 @@ export class Director {
   _speak() {
     if (this.clock < this.lineUntil) return;
     if (!this.queue.length) {
+      if (this.act) return;                                         // the scene has said what it had to say
       const pass = this.race.events.splice(0).reverse().find(e => e.by.rate > e.of.rate), fresh = l => l && !this.said.includes([].concat(l)[0]);
-      const next = (pass && Math.random() < .6 ? this.talk().pass(pass.by, pass.of) : null) || this._sight() || this.talk().chat().find(fresh);
-      if (next) { this.queue = [].concat(next); this.said.push(this.queue[0]); if (this.said.length > 70) this.said.shift(); }
+      const next = (pass && Math.random() < .5 ? this.talk().pass(pass.by, pass.of) : null) || this._sight() || this._saga() || this._wager() || this.talk().chat().find(fresh);
+      if (next) { this.queue = [].concat(next); if (this.queue.length > 1) this.voice = 0; this.said.push(this.queue[0]); if (this.said.length > 90) this.said.shift(); }
     }
-    const text = this.queue.shift();
+    let text = this.queue.shift(); while (text === null) { this.voice = 1 - this.voice; text = this.queue.shift(); }
     if (!text) { this.said = this.said.slice(-10); this.lineUntil = this.clock + 1200; return; }
     this.voice = 1 - this.voice;
     const span = document.createElement('span'); span.textContent = text; this.ui.subtitle.replaceChildren(span); this.ui.subtitle.dataset.voice = this.voice ? 'a' : 'b';
-    this.lineUntil = this.clock + 1300 + text.length * 46;
+    this.lineUntil = this.clock + lineMs(text);
+  }
+  /** The next instalment of one of the long stories. */
+  _saga() {
+    if (this.clock < this.sagaAt) return null;
+    const open = Object.keys(SAGAS).filter(k => (this.sagas[k] || 0) < SAGAS[k].length); if (!open.length) { this.sagas = {}; return null; }
+    const begun = open.filter(k => this.sagas[k]), k = begun.length && Math.random() < .7 ? begun[Math.floor(Math.random() * begun.length)] : open[Math.floor(Math.random() * open.length)], n = this.sagas[k] || 0;
+    this.sagas[k] = n + 1; try { localStorage.setItem(SAGA_KEY, JSON.stringify(this.sagas)); } catch { /* private window */ }
+    this.sagaAt = this.clock + 60000 + Math.random() * 40000; return SAGAS[k][n];
+  }
+  /** Al bets that a quicker car will pass the one ahead within half a minute. The race decides. */
+  _wager() {
+    if (this.bet || this.clock < this.betAt) return null;
+    const on = this.race.racing, pairs = on.flatMap(a => on.filter(b => a !== b && a.owner !== b.owner && a.cruise > b.cruise * 1.03).map(b => [mod(b.s - a.s, LENGTH), a, b])).filter(q => q[0] > 120 && q[0] < 1500);
+    if (!pairs.length) { this.betAt = this.clock + 9000; return null; }
+    const [, a, b] = pairs[Math.floor(Math.random() * pairs.length)]; this.bet = { a, b, until: this.clock + 34000 }; return this.talk().bet('open', a, b);
+  }
+  _settle() {
+    const q = this.bet; if (!q || this.act) return;
+    const won = this.race.events.some(e => e.by === q.a && e.of === q.b); if (!won && this.clock < q.until) return;
+    this.bet = null; this.betAt = this.clock + 70000 + Math.random() * 50000; this.owed += won ? -1 : 1;
+    this.queue = this.talk().bet(won ? 'won' : 'lost', q.a, q.b, this.owed); this.voice = 0; this.lineUntil = Math.min(this.lineUntil, this.clock + 900);
   }
   /** Break in: what just happened cannot wait. */
-  _shout(text) { if (text && this.clock > this.lineUntil - 2600) { this.queue = [text]; this.lineUntil = this.clock; } }
+  _shout(text) { if (text && !this.act && !this.queue.length && this.clock > this.lineUntil - 2600) { this.queue = [text]; this.lineUntil = this.clock; } }
 
   // ---- shenanigans: now and then a car shows off where the camera can see it, and cubes fall from the sky
   _antics() {
-    const me = this.race.get(this.shot.car);
+    const me = this.race.get(this.shot.car), S = this.scene;
+    if (S.mood.stars > .5 && this.clock > this.sparkAt && this.cam) {                                  // fireworks, when it is dark
+      this.sparkAt = this.clock + 500 + Math.random() * 2600; const a = this.cam.yaw + (Math.random() - .5) * 1.3, r = 260 + Math.random() * 240;
+      S.firework(this.cam.t[0] + Math.cos(a) * r, this.cam.t[1] + Math.sin(a) * r, 95 + Math.random() * 80, ['#ffd21f', '#ff8ac2', '#4fe0b5', '#ff7a21', '#ffffff'][Math.floor(Math.random() * 5)]);
+    }
+    if (this.clock > this.moodAt && !this.act && this.shot.kind === 'wide' && !this.move) {             // the weather turns while the camera is far away
+      const day = S.moodName !== 'day' && Math.random() < .5; if (!this.moods.length) this.moods = shuffled(TURNS);
+      const next = day ? 'day' : this.moods.pop(); if (next !== S.moodName) { S.setMood(next); const say = this.talk().weather(next); if (say) { this.queue = [].concat(say); if (this.queue.length > 1) this.voice = 0; } }
+      this.moodAt = this.clock + 55000 + Math.random() * 45000;
+    }
+    this._settle(); if (this.act) return;
     if (this.clock > this.stuntAt) {
-      this.stuntAt = this.clock + 12000 + Math.random() * 14000;
+      this.stuntAt = this.clock + 9000 + Math.random() * 11000; const kinds = Object.keys(STUNTS);
       const seen = this.race.racing.filter(c => (this.seat > 0 ? c !== me && mod(c.s - me.s, LENGTH) > 30 && mod(c.s - me.s, LENGTH) < 330 : this.shot.kind !== 'wide' && (c === me || c.id === this.shot.other))), c = seen[Math.floor(Math.random() * seen.length)];
-      if (c && !this.move) { c.stunt = { kind: STUNTS[Math.floor(Math.random() * STUNTS.length)], at: this.clock }; this._shout(this.talk().stunt(c.stunt.kind, c)); } else this.stuntAt = this.clock + 2500;
+      if (c && !this.move) { c.stunt = { kind: kinds[Math.floor(Math.random() * kinds.length)], at: this.clock }; this._shout(this.talk().stunt(c.stunt.kind, c)); } else this.stuntAt = this.clock + 2500;
     }
     if (this.seat >= 1 && me?.racing && this.clock > this.rainAt) {
       this.rainAt = this.clock + 45000 + Math.random() * 40000; this._shout(this.talk().stunt('cubes'));
@@ -148,9 +213,10 @@ export class Director {
     }
   }
   _pose(c, o) {
+    if (this.scene.mood.float > .5 && c.racing && this.scene.moodName === 'moon') { const u = Math.sin(this.clock / 620 + c.cruise); if (u > 0) { o.z += u * 6; o.tilt += Math.cos(this.clock / 620 + c.cruise) * .12; } }
+    if (this.act?.pose) this.act.pose(c, o, (this.clock - this.act.at) / 1000);
     if (!c.stunt) return;
-    const u = (this.clock - c.stunt.at) / 1000 / STUNT_S[c.stunt.kind]; if (u >= 1) { c.stunt = null; return; }
-    if (c.stunt.kind === 'spin') { o.h += u * u * (3 - 2 * u) * 2 * Math.PI; o.wake = false; } else if (c.stunt.kind === 'wheelie') { const a = Math.sin(Math.PI * u) * .5; o.tilt += a; o.z += Math.sin(a) * 4.6; } else { o.z += Math.sin(Math.PI * u) * 9; o.tilt += Math.cos(Math.PI * u) * .22; }
+    const [secs, pose] = STUNTS[c.stunt.kind], u = (this.clock - c.stunt.at) / 1000 / secs; if (u >= 1) c.stunt = null; else pose(u, o);
   }
 
   // ---- things in the air, only while someone sits in the car
@@ -171,26 +237,30 @@ export class Director {
     pace(dt * 1000);
     const still = reduced();
     this.clock += dt * 1000;
+    if (this.act && !still) this.act.step?.((this.clock - this.act.at) / 1000);
     if (!still) { this.race.step(dt); this._air(dt); this._antics(); this._speak(); }
-    if (!still && this.clock > this.until) this._next();
+    if (!still && this.clock > this.until && (!this.queue.length || (!this.act && this.clock > this.until + 14000))) { this._endAct(); this._next(); }
+    if (this.stale && this.scene.grow === 0 && this.shot.kind === 'wide') { this.stale = false; recast(); }        // nobody can see the scenery now
+    this.scene.tick(dt);
     this.paint.step(dt); this._camera(t, dt);
     const S = this.scene, inside = this.shot.kind === 'onboard' && this.seat > .5 || (this.move && this.seat > .5), me = this.race.get(this.shot.car);
     this.glass.begin();
-    const placed = this.race.cars.map(c => { const [x, y, h, z] = this.race.place(c); return { id: c.id, owner: c.owner, color: c.color, x, y, z, h, s: c.s, side: c.side, tilt: c.racing ? Math.atan(slope(c.s)) : 0, k: 1, wake: c.racing && !still }; });
+    const placed = this.race.cars.map(c => { const [x, y, h, z] = this.race.place(c); return { id: c.id, owner: c.owner, color: c.color, x, y, z, h, s: c.s, side: c.side, tilt: c.racing ? Math.atan(slope(c.s)) : 0, roll: 0, size: 1, k: 1, racing: c.racing && !still, wake: c.racing && !still }; });
     this.race.cars.forEach((c, i) => this._pose(c, placed[i]));
     if (S.ok) {
       S.look(this.cam); const plates = [];
       for (const c of placed) {
         c.hidden = inside && c.id === me?.id; const p = S.project(c.x, c.y, c.z); if (!p) continue;
-        c.k = clamp(46 / (14 * p[3]), 1, 5.5); if (c.hidden) continue;
+        c.k = clamp(46 / (14 * p[3]), 1, 5.5) * c.size; if (c.hidden) continue;
         const head = S.project(c.x, c.y, c.z + 5 * c.k), px = 7 * c.k * p[3];
-        if (head && head[0] > -60 && head[0] < S.W + 60 && head[1] > -20 && head[1] < S.H && (!inside || p[2] < 420)) plates.push({ ...c, x: head[0], y: head[1], size: px, metres: inside && p[2] < 260 ? Math.round(p[2] * METRES) : 0 });
+        if (head && head[0] > -60 && head[0] < S.W + 60 && head[1] > -20 && head[1] < S.H && (!inside || p[2] < 420) && (!this.act || c.id === me?.id || c.id === this.shot.other)) plates.push({ ...c, x: head[0], y: head[1], size: px, metres: inside && p[2] < 260 ? Math.round(p[2] * METRES) : 0 });
       }
-      S.draw(this.paint, { cars: placed, debris: this.debris, clock: this.clock });
+      const things = this.act && !still ? this.act.things((this.clock - this.act.at) / 1000).filter(Boolean) : [];
+      S.draw(this.paint, { cars: placed, things, debris: this.debris, clock: this.clock });
       this.glass.plates(plates, me?.id);
       if (me) this.glass.cockpit(me, ease(this.seat), this.steer, this.clock);
     } else this.glass.plates(this.glass.flat(this.paint, placed), me?.id);
-    window.__show = { kind: this.shot.kind, car: this.shot.car || null, inside: this.seat >= 1, laps: this.race.cars.map(x => x.laps + mod(x.s, LENGTH) / LENGTH), cam: this.cam, moving: !!this.move, webgl: S.ok };
+    window.__show = { kind: this.shot.kind, act: this.act?.id || null, mood: this.scene.moodName, car: this.shot.car || null, inside: this.seat >= 1, laps: this.race.cars.map(x => x.laps + mod(x.s, LENGTH) / LENGTH), cam: this.cam, moving: !!this.move, webgl: S.ok };
     return !still || !!this.move || this.paint.sweep < 1;
   }
 
