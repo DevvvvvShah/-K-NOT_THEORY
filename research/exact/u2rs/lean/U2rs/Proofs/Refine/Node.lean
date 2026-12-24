@@ -6,6 +6,7 @@ import U2rs.Proofs.Face.Cyc
 import U2rs.Proofs.Face.FaceCheck
 import U2rs.Proofs.Red.Reducer
 import U2rs.Proofs.Plane.NodeInv
+import U2rs.Proofs.Tau.Inv
 
 /-! # The node invariant of the refinement and the facts it needs about the walk search
 
@@ -171,6 +172,8 @@ structure NodeCore (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42
   lt : PendLtNobs s.pend (st.H + st.T) (s.npend.val[st.H + st.T]!).val s.nobs.val
   nodup : U2rsLeaf.PendNodup st.pend
   ray : s.rayidx.val = -1
+  /-- `zr4` is set only when the tau state of this depth is decided (`step_pop` restores `cdef` only if `zr4` changed) -/
+  tst : U2rs.Tau.TstOk s (st.H + st.T)
   gw : GwReach s.gw
   wi : WiOk w st.H (st.H + st.T) s.gw
   /-- the first four letters go to the head and the tail in turn -/

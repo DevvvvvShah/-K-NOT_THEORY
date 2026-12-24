@@ -209,7 +209,7 @@ theorem prime_out_noprime (s : Srch) (side : Std.I32) (au : Std.Usize) (pv : u2r
   rw [if_neg (by simp [hp])] at h
   exact (Aeneas.Std.Result.ok_injective h).symm
 
-theorem closing_restore_noprime (s s' : Srch) (hs : InScope s.c) (hp : s.c.prime = false)
+theorem closing_restore_noprime (s s' : Srch) (hs : s.c.tau.val = 0) (hp : s.c.prime = false)
     (h : u2rs.search.Search.closing s = ok s') : DfsRestore s s' := by
   let G (e : Result Srch) : Prop := ∀ y, e = ok y → DfsRestore s y
   have gbind : ∀ {α : Type} (x : Result α) (f : α → Result Srch), (∀ a, G (f a)) → G (Aeneas.Std.bind x f) := by

@@ -770,17 +770,17 @@ theorem leaf_plane {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c 
   exact ⟨a, b, c, d, e⟩
 
 theorem leaf_gw_code {s s' : Srch} {c : Std.I32} (h : u2rs.search.Search.leaf s c = ok s') :
-    (s'.gw, s'.collected, s'.code) = (s.gw, s.collected, s.code) := by
+    (s'.gw, s'.collected, s'.code, s'.tst) = (s.gw, s.collected, s.code, s.tst) := by
   have k := (leaf_keeps_any s c h).2
   unfold LeafKeep at k
   simp only [Prod.mk.injEq] at k
-  obtain ⟨a, b, c, -⟩ := k
-  rw [a, b, c]
+  obtain ⟨a, b, c, d, -⟩ := k
+  rw [a, b, c, d]
 
 theorem closing_keeps {s s' : Srch} (h : u2rs.search.Search.closing s = ok s') :
-    Main.DfsRestore s s' ∧ (s'.gw, s'.collected, s'.code) = (s.gw, s.collected, s.code) ∧ PlaneKeep s s' := by
+    Main.DfsRestore s s' ∧ (s'.gw, s'.collected, s'.code, s'.tst) = (s.gw, s.collected, s.code, s.tst) ∧ PlaneKeep s s' := by
   let Q (y : Srch) : Prop :=
-    Main.DfsRestore s y ∧ (y.gw, y.collected, y.code) = (s.gw, s.collected, s.code) ∧ PlaneKeep s y
+    Main.DfsRestore s y ∧ (y.gw, y.collected, y.code, y.tst) = (s.gw, s.collected, s.code, s.tst) ∧ PlaneKeep s y
   let G (e : Result Srch) : Prop := ∀ y, e = ok y → Q y
   have gbind : ∀ {α : Type} (x : Result α) (f : α → Result Srch), (∀ a, G (f a)) → G (Aeneas.Std.bind x f) := by
     intro α x f hf y hy
@@ -801,7 +801,7 @@ theorem closing_keeps {s s' : Srch} (h : u2rs.search.Search.closing s = ok s') :
     by_cases hp : s.c.prime = true
     · have finish : ∀ (n : Std.U64) (a : Std.Usize) (d from_ smn smx sdef : Std.I32) (pl : Std.Usize) (s1 : Srch),
           u2rs.search.Search.plane_step { s with st := { s.st with nodes := n } } a d from_ = ok ((smn, smx, sdef, pl), s1) →
-          ∀ t y : Srch, Main.DfsRestore s1 t → (t.gw, t.collected, t.code) = (s.gw, s.collected, s.code) →
+          ∀ t y : Srch, Main.DfsRestore s1 t → (t.gw, t.collected, t.code, t.tst) = (s.gw, s.collected, s.code, s.tst) →
             PlaneKeep s1 t → u2rs.search.Search.plane_undo t a smn smx sdef pl = ok y → Q y := by
         intro n a d from_ smn smx sdef pl s1 h1 t y hr hg hk hu
         obtain ⟨ha, -, -, -, -, v, lo, hi, de, -, e1⟩ := plane_step_inv h1
@@ -836,7 +836,7 @@ theorem closing_keeps {s s' : Srch} (h : u2rs.search.Search.closing s = ok s') :
           u2rs.search.Search.plane_step { s with st := { s.st with nodes := n } } a d from_ = ok ((smn, smx, sdef, pl), s1) →
           G (u2rs.search.Search.plane_undo s1 a smn smx sdef pl) := by
         intro n a d from_ smn smx sdef pl s1 h1 y hu
-        have gw1 : (s1.gw, s1.collected, s1.code) = (s.gw, s.collected, s.code) := by
+        have gw1 : (s1.gw, s1.collected, s1.code, s1.tst) = (s.gw, s.collected, s.code, s.tst) := by
           obtain ⟨-, -, -, -, -, v, lo, hi, de, -, e1⟩ := plane_step_inv h1
           rw [e1]
         exact finish _ _ _ _ _ _ _ _ _ h1 s1 y (Main.DfsRestore.refl s1) gw1 ⟨rfl, rfl, rfl, rfl, rfl⟩ hu
@@ -846,7 +846,7 @@ theorem closing_keeps {s s' : Srch} (h : u2rs.search.Search.closing s = ok s') :
             if s2.c.prime = true then u2rs.search.Search.plane_undo s2 a smn smx sdef pl else ok s2) := by
         intro n a d from_ smn smx sdef pl s1 h1 c y hy
         obtain ⟨s2, hl, hy⟩ := Main.bind_eq_ok hy
-        have E : s1.c = s.c ∧ (s1.gw, s1.collected, s1.code) = (s.gw, s.collected, s.code) := by
+        have E : s1.c = s.c ∧ (s1.gw, s1.collected, s1.code, s1.tst) = (s.gw, s.collected, s.code, s.tst) := by
           obtain ⟨-, -, -, -, -, v, lo, hi, de, -, e1⟩ := plane_step_inv h1
           rw [e1]; exact ⟨rfl, rfl⟩
         have lk := (leaf_keeps_any s1 c hl).1

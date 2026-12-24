@@ -277,7 +277,7 @@ theorem collect_path (W : WalkAlive) {w : List Nat} (hS : Lean42.Spec.Survive w)
     have hcode := child_code hS hN hI hP (by omega) hR1.2 e ht hd hpc
     obtain ⟨v, hv, hT⟩ := ih sc s4 occ1 st1 a b (by omega) (by rw [e.collect_on, hR1.1.collect_on]; exact hco) hsd'
       (by rw [e.replay_len, hR1.1.replay_len]; exact hrl) (by rw [c]; exact hcode) g
-    have hR4 := treeFacts.dfs sc s4 a.nodeOk a.cfg a.gw a.clean g
+    have hR4 := treeFacts.dfs sc s4 a.nodeOk a.cfg a.gw a.clean a.tstOk g
     exact ⟨v, hR2.2.collected.subset (by rw [(k' (by rw [hR4.c]; exact a.cfg)).2]; exact hv), hT⟩
 
 /-- the root is still a node when the flags of a phase are set -/
@@ -290,7 +290,7 @@ theorem NodeInv.flags {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : 
     inv := inv_congr h.inv rfl h.inv.nobs_rng
     tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, wsl := h.wsl,
     plane := U2rs.Plane.planeAt_congr h.plane rfl rfl h.rel.hH h.rel.hT (by have := h.rel.hHT; omega) (fun _ _ _ => rfl), clean := h.clean.congr rfl rfl, obs_len := h.obs_len
-    pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray
+    pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray, tst := h.tst
     gw := h.gw, wi := h.wi, ends := h.ends }
 
 /-- **`collect_prefixes` collects the task of every surviving word.** -/
@@ -357,7 +357,7 @@ theorem Worker.ready {c : u2rs.cfg.Cfg} (hc : Opts c) {w : List Nat} (hS : Lean4
     have hN : w.length ≤ 50 := by have := hc.n.2; omega
     obtain ⟨hI, -⟩ := start_node hS hN (by rw [ihc]; exact hNc) ih (by rw [ihc]; exact hW) hs
     have hI' := hI.flags s1.split_depth i1 v1 s1.collect_on s1.collected
-    have hK := kept_sound.2.1 _ _ ⟨hI'.nodeOk, hI'.cfg, hI'.gw, hI'.clean.congr rfl rfl⟩ hrun
+    have hK := kept_sound.2.1 _ _ ⟨hI'.nodeOk, hI'.cfg, hI'.gw, hI'.clean.congr rfl rfl, hI'.tstOk⟩ hrun
     have hsc : s1.c = s.c := by
       unfold u2rs.search.Search.start at hs
       obtain ⟨⟨v, b⟩, -, h⟩ := ok_bind_inv hs

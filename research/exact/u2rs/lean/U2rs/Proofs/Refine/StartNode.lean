@@ -494,9 +494,9 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
           cases allowedR p <;> simp }
   have hf : s'.c = s.c ∧ s'.allowed = s.allowed ∧ s'.cinf = s.cinf ∧ s'.obs = s.obs ∧ s'.pend = s.pend ∧ s'.gw = s.gw ∧
       s'.occ = f 1#u8 ∧ s'.fa = a4 ∧ s'.la = a5 ∧ s'.nobs = 0#usize ∧ s'.npend = a ∧ s'.rayidx = (-1)#i32 ∧
-      s'.cobl = s.cobl := by
-    rw [← h']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, fc⟩ := hf
+      s'.cobl = s.cobl ∧ s'.zr4 = 0#i32 := by
+    rw [← h']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, fc, fz⟩ := hf
   refine ⟨?_, by rw [← h'], by rw [← h']; rfl, by rw [← h'], by rw [← h']; exact hb, by rw [← h']⟩
   exact {
     good := hG
@@ -532,6 +532,7 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
     lt := by rw [f11]; intro k hk; change k < (a.val[0]!).val at hk; rw [ea] at hk; omega
     nodup := U2rsLeaf.init_PendNodup
     ray := by rw [f12]; decide
+    tst := U2rs.Tau.TstOk.zero fz
     gw := by rw [f6]; exact hr.gw
     wi := by intro h; rw [f6] at h; change s.gw.wi_ok.val[0]! = true at h; rw [hr.wi] at h; exact absurd h (by decide)
     ends := fun h => by simp at h }

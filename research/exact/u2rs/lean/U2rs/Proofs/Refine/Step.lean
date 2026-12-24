@@ -211,7 +211,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     (hT : L42.TreeL42.TInv st1) (hO : U2rsLeaf.OInv (occ0.set! nx true) st1) (hnd : U2rsLeaf.PendNodup st1.pend)
     (hla : LaOk s2 st1) (hfa : FaOk s2 st1) (hc : Opts s2.c) (hwd : WordHyps s2.c w) (hcl : CinfClean s2)
     (hol : s2.obs.val.length = 224) (hpl : s2.pend.val.length = 58)
-    (hhd : s2.hd.val = (st1.hdE : Int)) (htl : s2.tl.val = (st1.tlE : Int)) (hray : s2.rayidx.val = -1)
+    (hhd : s2.hd.val = (st1.hdE : Int)) (htl : s2.tl.val = (st1.tlE : Int)) (hray : s2.rayidx.val = -1) (hts : U2rs.Tau.TstOk s2 (st1.H + st1.T))
     (hgw : GwReach s2.gw) (hends : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T)
     (ht : t.val = st1.H + st1.T) (hge : st1.H + st1.T + 1 ≤ w.length) (h1le : 1 ≤ st1.H + st1.T) (hws2 : s2.ws.val.length = 58) (hpl2 : U2rs.Plane.PlaneAt w s2 st1.H st1.T)
     (hI4 : Inv s4) (hF : Update2Frame s2 s4 t.val) (hPR : PendRel s4.obs s4.pend t.val nn4.val P2)
@@ -323,6 +323,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
         rw [ent, ← ht]; exact hLt
       nodup := hnd
       ray := by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray
+      tst := hts.congr hF.zr4 hF.c (by rw [he])
       gw := hg
       wi := hwg
       ends := hends }
