@@ -8,9 +8,9 @@ on:
         required: false
         default: ""
       max_minutes:
-        description: "Wall-clock budget in minutes for range spot-audit (default 45)"
+        description: "Range audit: start no chunk after so many minutes (default 120)"
         required: false
-        default: "45"
+        default: "120"
       max_chunks:
         description: "Maximum chunks per range campaign per run (default 20)"
         required: false
@@ -25,17 +25,32 @@ permissions: { contents: write }
 concurrency: { group: vol-audit, cancel-in-progress: false }
 
 jobs:
-  # Independent range spot-auditor: does not need Lean or VOL_SECRET, and runs within a bounded
-  # wall-clock budget so large campaigns (N48/N50/N52) never time out.
+  # Range campaigns: random chunks are run again by u2rs built here from the campaign's source_commit with
+  # overflow checks on (RUSTFLAGS="-C overflow-checks=on"), about 2.2 times the CPU time of the fleet's binary.
+  # An answer that differs, or a run that stops on an overflow, goes into audits.ndjson, fails this job, pauses
+  # the scheduler and alerts.  Needs neither Lean nor VOL_SECRET.
   audit-range:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: vol/ledger
+          ref: main
+          path: code
+          sparse-checkout: |
+            research/exact/volunteer/py
+            research/exact/u2rs/src
 
-      - name: spot-audit open range campaigns
+      - uses: actions/checkout@v7
+        with:
+          ref: vol/ledger
+          path: ledger
+          sparse-checkout: |
+            research/exact/volunteer/campaigns
+            research/exact/volunteer/ledger
+
+      - name: run random chunks of the open range campaigns again
+        id: audit
         env:
           IN_CAMPAIGN: ${{ inputs.campaign }}
           IN_MAX_MIN: ${{ inputs.max_minutes }}
@@ -43,104 +58,56 @@ jobs:
         run: |
           set -euo pipefail
           VOL=research/exact/volunteer
-          python3 -I - "$VOL" "${IN_CAMPAIGN:-}" "${IN_MAX_MIN:-45}" "${IN_MAX_CHUNKS:-20}" <<'PY'
-          import glob, hashlib, json, os, random, re, subprocess, sys, tempfile, time, urllib.request
+          num() { [[ $1 =~ ^[0-9]{1,4}$ ]] && [ "$1" -ge 1 ] && [ "$1" -le "$3" ] && echo "$1" || echo "$2"; }
+          [[ ${IN_CAMPAIGN:-} =~ ^[A-Za-z0-9-]{0,40}$ ]] || { echo "bad campaign id"; exit 1; }
+          mkdir -p work
+          code=0
+          python3 -I "code/$VOL/py/vol_cli.py" range-audit --campaigns "ledger/$VOL/campaigns" --ledger "ledger/$VOL/ledger" \
+            --repo code --work "$PWD/work/build" --only "${IN_CAMPAIGN:-}" --minutes "$(num "${IN_MAX_MIN:-}" 120 300)" \
+            --max-chunks "$(num "${IN_MAX_CHUNKS:-}" 20 200)" --hard-minutes 320 --run-id "$GITHUB_RUN_ID" --out work/audit.json || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
-          vol_dir, only_camp, max_min_raw, max_chunks_raw = sys.argv[1:5]
-          try:
-              max_minutes = max(1, min(110, int(max_min_raw or 45)))
-          except ValueError:
-              max_minutes = 45
-          try:
-              max_chunks = max(1, min(200, int(max_chunks_raw or 20)))
-          except ValueError:
-              max_chunks = 20
+      # The records are pushed whatever they say.  The transition counts the mismatches into status.json, where the
+      # controller sees them; it needs no secret in range mode.
+      - name: record the audits
+        run: |
+          set -euo pipefail
+          VOL=research/exact/volunteer
+          [ -f work/audit.json ] || exit 0
+          cd ledger
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          failed=0
+          for id in $(jq -r '.checked | keys[]' ../work/audit.json); do
+            cli=(python3 -I "$PWD/../code/$VOL/py/vol_cli.py" transition --campaign "$PWD/$VOL/campaigns/$id/campaign.json" --ledger "$PWD/$VOL/ledger")
+            "${cli[@]}" > /dev/null
+            bash "../code/$VOL/py/push_ledger.sh" . vol/ledger "vol: range audit of $id (run $GITHUB_RUN_ID)" "$VOL/ledger/$id" -- "${cli[@]}" \
+              || { echo "the audit of $id could not be pushed" >&2; failed=1; }
+          done
+          exit $failed
 
-          deadline = time.monotonic() + max_minutes * 60
-          camp_files = sorted(glob.glob(os.path.join(vol_dir, "campaigns", "*", "campaign.json")))
-          open_range = []
-          for cp in camp_files:
-              c = json.load(open(cp, encoding="utf-8"))
-              if not c.get("open"):
-                  continue
-              if (c.get("mode") or "wu") != "range":
-                  continue
-              if only_camp and c.get("id") != only_camp:
-                  continue
-              open_range.append((cp, c))
+      - name: tell the controller about a chunk that failed
+        if: always()
+        env:
+          CONTROLLER_URL: ${{ vars.VOL_CONTROLLER_URL }}
+          TOKEN: ${{ secrets.VOL_CONTROLLER_TOKEN }}
+        run: |
+          set -uo pipefail
+          VOL=research/exact/volunteer
+          [ -f work/audit.json ] && [ -n "${CONTROLLER_URL:-}" ] || exit 0
+          for id in $(jq -r '.bad | keys[]' work/audit.json); do
+            n=$(jq '.audit_mismatches // 1' "ledger/$VOL/ledger/$id/status.json" 2>/dev/null) || n=1
+            jq -nc --arg id "$id" --argjson n "${n:-1}" '{audit: {campaign: $id, mismatches: $n}}' > work/alert.json
+            curl -fsS --retry 5 --retry-all-errors --retry-delay 5 --max-time 20 -X POST -H "Authorization: Bearer $TOKEN" \
+              -H "Content-Type: application/json" --data @work/alert.json "$CONTROLLER_URL/collected"
+          done
 
-          if not open_range:
-              print("audit-range: no matching open range campaigns")
-              raise SystemExit(0)
-
-          failed = 0
-          for camp_path, c in open_range:
-              cid = c["id"]
-              ranges_path = os.path.join(vol_dir, "ledger", cid, "ranges.ndjson")
-              if not os.path.exists(ranges_path):
-                  print(f"range audit {cid}: no ranges.ndjson yet")
-                  continue
-              upin = (c.get("runner") or {}).get("u2rs") or {}
-              if not upin.get("url") or not re.fullmatch(r"[0-9a-f]{64}", upin.get("sha256", "")):
-                  print(f"range audit {cid}: skipped (no pinned u2rs)")
-                  continue
-              rows = [json.loads(ln) for ln in open(ranges_path, encoding="utf-8") if ln.strip()]
-              rows = [
-                  r for r in rows
-                  if re.fullmatch(r"[0-9a-f]{64}", r.get("words_sha256") or "")
-                  and (not r.get("u2rs_sha256") or r.get("u2rs_sha256") == upin["sha256"])
-              ]
-              if not rows:
-                  print(f"range audit {cid}: no chunks with words_sha256 matching pinned u2rs yet")
-                  continue
-              k = max(1, min(len(rows), max_chunks, max(1, int(round(len(rows) * 0.02)))))
-              sample = random.Random().sample(rows, k)
-              N, P = int(c["N"]), int(c["P"])
-              preset = (c.get("runner") or {}).get("preset") or ("rcPlane" if P == 1 else "rcMain")
-              if preset not in ("rcMain", "rcPlane", "rcFull", "rcFast"):
-                  print(f"range audit {cid}: unsupported preset {preset!r}", file=sys.stderr)
-                  failed = 1
-                  continue
-              with tempfile.TemporaryDirectory() as td:
-                  ubin = os.path.join(td, "u2rs")
-                  urllib.request.urlretrieve(upin["url"], ubin)
-                  os.chmod(ubin, 0o755)
-                  got_bin = hashlib.sha256(open(ubin, "rb").read()).hexdigest()
-                  if got_bin != upin["sha256"]:
-                      print(f"range audit {cid}: u2rs sha256 mismatch {got_bin} != {upin['sha256']}", file=sys.stderr)
-                      failed = 1
-                      continue
-                  checked = 0
-                  for idx, r in enumerate(sample):
-                      if checked > 0 and time.monotonic() >= deadline:
-                          print(f"range audit {cid}: reached {max_minutes}m budget after {checked}/{len(sample)} chunks")
-                          break
-                      lo, hi = int(r["lo"]), int(r["hi"])
-                      perm = r.get("perm") or "identity"
-                      t0 = time.monotonic()
-                      cmd = [ubin, str(N), "--preset", preset, "-threads", "4", "-perm", perm, "-range", str(lo), str(hi)]
-                      split = (c.get("runner") or {}).get("split")
-                      if split is not None:
-                          cmd += ["-split", str(int(split))]
-                      proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-                      if proc.returncode != 0:
-                          print(f"range audit ERROR {cid} [{lo},{hi}): u2rs exit={proc.returncode}\n{proc.stderr}", file=sys.stderr)
-                          failed = 1
-                          break
-                      m = re.search(r"words_sha256=([0-9a-f]{64})", proc.stderr)
-                      if not m:
-                          print(f"range audit ERROR {cid} [{lo},{hi}): missing words_sha256 in u2rs stderr", file=sys.stderr)
-                          failed = 1
-                          break
-                      if m.group(1) != r["words_sha256"]:
-                          print(f"range audit MISMATCH {cid} [{lo},{hi}): got {m.group(1)} != ledger {r['words_sha256']}", file=sys.stderr)
-                          failed = 1
-                          break
-                      dt = time.monotonic() - t0
-                      checked += 1
-                      print(f"range audit OK {cid} [{lo},{hi}) ({hi-lo} tasks, {dt:.1f}s) preset={preset} perm={perm} words_sha256={m.group(1)}")
-          raise SystemExit(failed)
-          PY
+      - name: fail if a chunk failed
+        env:
+          CODE: ${{ steps.audit.outputs.code }}
+        run: |
+          cat work/audit.json
+          [ "$CODE" = 0 ]
 
   # Legacy WU-mode Lean audit: runs only when an open WU campaign exists and VOL_SECRET is a valid hex secret.
   audit-wu:

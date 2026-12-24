@@ -1,6 +1,7 @@
 // GitHub App JWT, installation tokens, API client, and fork/run operations (Layer 2).
 
 import { REPO_RE, bytesToB64url, enc, iso, now } from '../lib/util.mjs';
+import { collectable } from '../lib/alloc.mjs';
 import { exec, log, one } from './db.mjs';
 
 export const API = 'https://api.github.com';
@@ -208,8 +209,11 @@ export async function ensureOwnFork(env) {
   } catch { /* non-fatal */ }
 }
 
+/** The inputs of vol-collect.  Of a range assignment only what was handed to its VMs may be accepted. */
 export function collectInputs(a, runId) {
-  return { fork: a.repo, run_id: String(runId), assignment: a.id, campaign: a.campaign, wus: JSON.parse(a.wus).join(',') };
+  const wus = JSON.parse(a.wus);
+  const given = wus.some(x => typeof x === 'string' && x.includes(':')) ? collectable(a) : wus;
+  return { fork: a.repo, run_id: String(runId), assignment: a.id, campaign: a.campaign, wus: given.join(',') };
 }
 
 export async function dispatchCollect(env, a, runId) {

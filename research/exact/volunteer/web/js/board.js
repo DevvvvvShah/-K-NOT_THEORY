@@ -439,11 +439,6 @@ function drawCampaign() {
     (control?.totals?.wus_per_day && eta
       ? ` ${control.totals.wus_per_day.toLocaleString('en')} done in the last day; at that pace the rest takes about ${eta < 48 ? pl(Math.round(eta), 'hour') : pl(Math.round(eta / 24), 'day')}.`
       : '');
-  // range_quorum campaigns: a task counts only after two accounts agree
-  if (s.range_quorum === 2) {
-    $('campaign-name').textContent += ` ${(s.confirmed_tasks || 0).toLocaleString('en')} tasks confirmed by two accounts, ` +
-      `${(s.pending_tasks || 0).toLocaleString('en')} waiting for a second run, ${pl(s.conflict_count || 0, 'conflict')}.`;
-  }
   $('strip-done').style.width = `${pct.toFixed(3)}%`;
 
   const openBadge = $('open-intervals');

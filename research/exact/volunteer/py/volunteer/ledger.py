@@ -143,26 +143,26 @@ class Ledger:
             and (r.get("attestation_sha256") or r.get("attestation")) == attestation
         ]
 
-    def append_range(self, rec: dict) -> bool:
-        """Append a verified range record to `active.ndjson`, idempotent on
-        (assignment, run_id, attestation_sha256, lo, hi). Returns True if written."""
+    @staticmethod
+    def _range_key(rec: dict) -> tuple:
+        return (rec.get("assignment"), str(rec.get("run_id")), rec.get("attestation_sha256") or rec.get("attestation"),
+                int(rec["lo"]), int(rec["hi"]))
+
+    def append_ranges(self, recs: list[dict]) -> int:
+        """Append verified range records to `active.ndjson`, idempotent on (assignment, run_id,
+        attestation_sha256, lo, hi).  Returns how many were written.  A run has several hundred
+        records, so the file is read once."""
         self.dir.mkdir(parents=True, exist_ok=True)
-        att_id = rec.get("attestation_sha256") or rec.get("attestation")
-        key = (rec.get("assignment"), str(rec.get("run_id")), att_id, int(rec["lo"]), int(rec["hi"]))
-        for existing in self.ranges():
-            ekey = (
-                existing.get("assignment"),
-                str(existing.get("run_id")),
-                existing.get("attestation_sha256") or existing.get("attestation"),
-                int(existing["lo"]),
-                int(existing["hi"]),
-            )
-            if ekey == key:
-                return False
-        rec = dict(rec, time=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        seen = {self._range_key(r) for r in self.ranges()}
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        lines = []
+        for rec in recs:
+            if self._range_key(rec) not in seen:
+                seen.add(self._range_key(rec))
+                lines.append(_ndjson_line(dict(rec, time=now)))
         with open(self._file("active.ndjson"), "a", encoding="utf-8") as f:
-            f.write(_ndjson_line(rec))
-        return True
+            f.write("".join(lines))
+        return len(lines)
 
     def witnesses(self) -> list[dict]:
         """The lines of witnesses.ndjson: quarantined counterexample runs (ok=false)."""
@@ -199,13 +199,6 @@ class Ledger:
         rec = dict(rec, time=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
         with open(self._file("conflicts.ndjson"), "a", encoding="utf-8") as f:
             f.write(_ndjson_line(rec))
-
-    def record_range_conflict(self, lo: int, hi: int, owners: list[str]) -> None:
-        """One conflicts.ndjson line per disagreeing range of a range_quorum campaign."""
-        for r in self.conflicts():
-            if r.get("kind") == "range_quorum_mismatch" and r.get("lo") == lo and r.get("hi") == hi:
-                return
-        self.append_conflict({"kind": "range_quorum_mismatch", "lo": lo, "hi": hi, "owners": owners})
 
     def has_attestation(self, sha256: str) -> bool:
         """Check both sharded `attestations/<ab>/<sha256>.json` and legacy `attestations/<sha256>.json`."""

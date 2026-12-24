@@ -39,7 +39,7 @@ class Campaign:
     M: int                    # number of parts of length N
     wu_size: int              # parts per work unit
     targets: list[dict]       # [{"name": str, "L": int}, ...] in campaign order
-    quorum: int               # accounts that must agree on a work unit
+    quorum: int               # accounts that must agree on a work unit (wu mode; range mode does not use it)
     audit_rate: float         # chance that an accepted work unit is re-run on Actions
     audit_parts: int          # parts re-run for each audited work unit
     ringer_rate: float        # chance that a part is a hidden ringer
@@ -53,17 +53,6 @@ class Campaign:
     #                              deadline_hours, and optional parts_per_job and check42 {url, sha256}}
     mode: str | None = None     # None/"wu" = legacy WU mode; "range" = liquid prefix-interval mode
     total_tasks: int | None = None  # for mode == "range": total prefix count T from u2rs -count-tasks
-    range_quorum: int | None = None  # range mode: 2 = a task is done only when two owners agree on it
-
-
-def range_quorum_of(camp: dict) -> int:
-    """Owners that must agree on a range task. range_quorum if set; else a campaign that
-    declares quorum >= 2 gets 2, so that it cannot be run single-pass by omission."""
-    if camp.get("range_quorum") is not None:
-        return int(camp["range_quorum"])
-    if camp.get("mode") != "range":
-        return 1
-    return 2 if int(camp.get("quorum") or 1) >= 2 else 1
 
 
 def _need(cond: bool, msg: str) -> None:
@@ -108,9 +97,6 @@ def _validate(c: Campaign) -> None:
         _validate_runner(c.runner, c.repo)
     if c.mode is not None:
         _need(c.mode in ("wu", "range"), "mode must be 'wu' or 'range'")
-    if c.range_quorum is not None:
-        _need(type(c.range_quorum) is int and c.range_quorum in (1, 2), "range_quorum must be 1 or 2")
-        _need(c.range_quorum == 1 or c.mode == "range", "range_quorum = 2 needs mode 'range'")
     if c.mode == "range":
         _need(isinstance(c.total_tasks, int) and not isinstance(c.total_tasks, bool) and c.total_tasks >= 1,
               "total_tasks must be a positive integer when mode == 'range'")
@@ -158,7 +144,7 @@ def _validate_runner(r: object, repo: str = "") -> None:
 def load(path) -> Campaign:
     """Read and validate campaign.json."""
     d = json.loads(Path(path).read_text(encoding="utf-8"))
-    optional = ("engine", "public_key", "runner", "mode", "total_tasks", "range_quorum")
+    optional = ("engine", "public_key", "runner", "mode", "total_tasks")
     names = [f for f in Campaign.__dataclass_fields__ if f not in optional]
     missing = [n for n in names if n not in d]
     _need(not missing, f"campaign file lacks {missing}")
@@ -204,8 +190,7 @@ def expected_targets(c: Campaign) -> list[str]:
 
 
 def new(id: str, N: int, P: int, wu_size: int, targets_lean, repo: str, runner: dict | None = None,
-        mode: str | None = None, total_tasks: int | None = None, range_quorum: int | None = None,
-        **policy) -> Campaign:
+        mode: str | None = None, total_tasks: int | None = None, **policy) -> Campaign:
     """Make a new campaign.
 
     The targets (name and bound L, in order) are read from L42/Targets.lean, the file that check42 is
@@ -225,7 +210,7 @@ def new(id: str, N: int, P: int, wu_size: int, targets_lean, repo: str, runner: 
         audit_parts=fields["audit_parts"], ringer_rate=fields["ringer_rate"],
         min_account_age_days=fields["min_account_age_days"], repo=repo,
         ledger_branch=fields["ledger_branch"], open=fields["open"], runner=runner,
-        mode=mode, total_tasks=total_tasks, range_quorum=range_quorum,
+        mode=mode, total_tasks=total_tasks,
     )
     _validate(c)
     return c

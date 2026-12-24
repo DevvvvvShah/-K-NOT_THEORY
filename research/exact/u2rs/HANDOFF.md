@@ -6,19 +6,23 @@ This file is the PR description: **whoever commits updates it.**
 ## What to implement
 Tick each box in a PR comment as it is done.
 
-- [ ] **1. Merge** this branch into `main`.
+- [ ] **1. Deploy the controller first**: paste `research/exact/volunteer/controller/dist/pandmonium-worker.mjs` of this
+  branch into the Cloudflare worker (or `npx wrangler deploy` in `controller/`).  It serves the old `vol-run.yml` too;
+  the old Worker would waste claims of the new one.  The Worker migrates the database itself on its first request: one
+  unique index is replaced (`one_active_assignment_per_fork`), no column changes.
+- [ ] **2. Merge** this branch into `main`.
   ```bash
   git pull https://github.com/srinjoysom11/-K-NOT_THEORY claude/issues
   ```
-- [ ] **2. Deploy the controller**: paste `research/exact/volunteer/controller/dist/pandmonium-worker.mjs` into the
-  Cloudflare worker (or `npx wrangler deploy` in `controller/`).  `schema.sql` is unchanged: no database migration.
 - [ ] **3. Make the campaigns**: Actions tab, `vol-campaign`, spec `{"action":"pin","id":"rcfast"}`.  It reads
   `volunteer/pins/rcfast.json`, makes `N36-rc` to `N48-rc`, keeps `N50-prime`, and sets `min_commit` to the merge, so
   that forks sync before they run.
 - [ ] **4. Start the queue**: on `/admin`, set "Campaign queue" to
   `N36-rc,N38-rc,N40-rc,N42-rc,N44-rc,N46-rc,N48-rc,N50-prime` and save.
-- [ ] **5. Watch the first runs**: `N36-rc` has 5,832 tasks and should finish in one pass; a new fork's first claims
-  must total at most 10,000 tasks.
+- [ ] **5. Watch the first runs**: each run starts with 80 tasks or fewer and claims the rest; `N36-rc` should finish in
+  minutes.  On `/admin`, a run in state `draining` next to a new run of the same fork is normal.
+- [ ] **6. Start `vol-audit` once by hand** (Actions tab) when a campaign has rows, and check that `audits.ndjson` appears.
+  It needs no `VOL_SECRET`.  `ALERT_WEBHOOK` must be set in the Worker for alerts.
 
 Do **not** run `vol-build` to re-pin these campaigns: they pin the released `a5a24329` binaries on purpose.
 (`check_merge_safety.py` passes and suggests it because `lean44` changed.)
@@ -28,9 +32,14 @@ Do **not** run `vol-build` to re-pin these campaigns: they pin the released `a5a
 |---|---|
 | Pin | `pins/rcfast.json`: one `u2rs` and one `check42` (a5a24329) for every length; `-split 10` for N=40..46 (about 22k tasks, not 77k to 319k) |
 | Queue | each scheduler pass serves the first queued campaign with open tasks |
-| Claims | a run without history gets its fair share of the pool instead of 10,000 tasks; the first claims of its 20 VMs total 10,000 |
-| Takeover | a run that used up its slice takes unassigned tasks, or the unclaimed far end of the busiest run's slice, one claim at a time (`moreWork` in `handlers/callbacks.mjs`): slice sizes then matter little, whatever the fork or binary |
-| Quorum-2, word archive | opt-in (`range_quorum`), from the earlier open issues; merged with work stealing, tested, never run live |
+| Claims | sized from the tasks that wait, the number of lanes and the measured speed; no constant per campaign.  A lane gives back what it did not finish; a lost answer is repeated |
+| Lanes | each core of a VM claims for itself with a one-thread search, so no core waits for the longest task of the others |
+| Takeover | a run without waiting tasks takes free ones, else half of what waits in another run (`lib/alloc.mjs`, `handlers/pool.mjs`) |
+| Ending runs | a fork gets its next run while the last tasks of the former one end and while it is collected |
+| Failures | a failed collect is tried again instead of losing the run; network errors no longer pause a fork for six hours |
+| Range audit | reads sealed and unsealed rows (it saw none of the new ones before), runs them with an overflow-checked build of `source_commit`, records them, pauses and alerts on a mismatch |
+| Word archive | part of `vol-collect`; also sealed for campaigns with fewer than 2,000 rows, when they are complete |
+| Quorum-2 | removed.  It would have been on by default for all range campaigns |
 | Proof | `research/exact/u2rs` (Lean), `research/exact/lean44` |
 
 N=52 is in the pin but gets no campaign: no target is longer than 52, so there is nothing to search.
@@ -50,10 +59,12 @@ cd research/exact/u2rs/bridge && lake build
 ```
 This setup from a clean clone has not been tried.
 
-## Left to do (none of it blocks steps 1 to 5)
+## Left to do (none of it blocks steps 1 to 6)
 - Lengths 8 to 34 need runs the theorem covers before any lower bound follows.  Runs with `tau = 0` do not count, and
   `rcFast`'s default walk setting is not covered at N=8 to 14 (use `walk_hi <= N-2`, below 8 at N=8).
 - Range certificates from finished campaigns (`u2rs/bridge/gen_cert.py`).
-- The nightly range audit and attestation points in the audit notes of the PR comments.
+- The attestation points in the audit notes of the PR comments.
+- None of the scheduler, lane, audit and archive changes has run on GitHub yet; they are tested with the real Worker and
+  the real workflow steps against fakes of GitHub and of the binaries (`py/tests/test_end_to_end.py`, `controller/sim.mjs`).
 - Delete the unused `Partition*` proof files.
 - `-walk` above 32 steps (`N/2+8` at N=50) is not covered by the proof; any `-gwk` from 1 to 10 is.

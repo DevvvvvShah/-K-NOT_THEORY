@@ -3,7 +3,7 @@
 import { CAMPAIGN_ID_RE, iso, now } from '../lib/util.mjs';
 import { coverageBins, parseRanges } from '../lib/intervals.mjs';
 import {
-  DEFAULT_MAX_PARTS_PER_RUN, DEFAULT_RANGE_BOOTSTRAP_BUDGET, DEFAULT_TARGET_RUN_MIN,
+  DEFAULT_MAX_PARTS_PER_RUN, DEFAULT_TARGET_RUN_MIN,
   HARD_MAX_PARTS_PER_RUN, estimateAssignmentWus,
 } from '../lib/sizing.mjs';
 import { LIVE, campaignUrls, getSettings, rows, setSetting } from '../infra/db.mjs';
@@ -156,8 +156,7 @@ export async function state(env) {
     activeCamp = camp || null;
     const isRange = camp && camp.mode === 'range' && Number(camp.total_tasks) >= 1;
     const totalUnits = isRange ? Number(camp.total_tasks) : (st.n_wus || 0);
-    // range_quorum: done means confirmed by two owners
-      const doneUnits = isRange ? Number(st.range_quorum === 2 ? st.done || 0 : st.covered_tasks || st.accepted || 0) : (st.accepted || 0);
+    const doneUnits = isRange ? Number(st.covered_tasks || st.accepted || 0) : (st.accepted || 0);
     const left = Math.max(0, totalUnits - doneUnits);
     const openCount = isRange ? (st.remaining || []).reduce((s, [a, b]) => s + (b - a), 0) : (st.need0 || []).length;
     pace = {
@@ -185,8 +184,6 @@ export async function state(env) {
         open_intervals: remIvs.length,
         total_tasks: totalUnits,
         covered_tasks: doneUnits,
-        slice_cap: DEFAULT_RANGE_BOOTSTRAP_BUDGET,
-        per_fork_tasks: activeForks > 0 ? Math.ceil(openCount / activeForks) : openCount,
         target_run_minutes: targetMin,
       };
     } else if (camp && camp.id) {

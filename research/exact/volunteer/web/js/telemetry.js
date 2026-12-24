@@ -1,6 +1,6 @@
 // Pure telemetry and range/WU math for PanDMONium live timing (zero DOM dependencies).
 
-export const LIVE = ['dispatched', 'running', 'collecting'];
+export const LIVE = ['dispatched', 'running', 'draining', 'collecting'];
 
 // One team colour per fork (yellow is reserved for the course & active highlight).
 export const COLORS = [
@@ -177,7 +177,7 @@ export function stageOf(a, rangeMode = false) {
   if (a.state === 'done') return 4;
   if (a.state === 'collecting') return 3;
   if (a.state === 'dispatched') return 0;
-  if (a.state === 'running') {
+  if (a.state === 'running' || a.state === 'draining') {
     if (rangeMode || isRangeAssignment(a)) {
       const hasTelemetry = (a.vms_done || 0) > 0 || (a.tasks_done || 0) > 0 || (a.nodes_done || 0) > 0;
       // Setup (downloading pinned u2rs/check42) takes ~90-140s on GitHub Actions.

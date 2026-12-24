@@ -419,7 +419,7 @@ function pill(text, cls) { return el('span', text, 'pill ' + (cls || 'mute')); }
 function stateCls(s) {
   if (s === 'active' || s === 'done' || s === 'accepted') return 'ok';
   if (s === 'failed' || s === 'suspended' || s === 'expired' || s === 'removed') return 'bad';
-  if (s === 'running' || s === 'dispatched' || s === 'collecting') return 'acc';
+  if (s === 'running' || s === 'dispatched' || s === 'draining' || s === 'collecting') return 'acc';
   return 'warn';
 }
 function forkHealth(f) {
@@ -654,8 +654,7 @@ async function refresh(fresh) {
       if (sz.mode === 'range') {
         const forksTxt = (sz.active_forks || 0) + ' active fork' + (sz.active_forks === 1 ? '' : 's');
         const oiTxt = 'Open Intervals: ' + (sz.open_intervals ?? 0);
-        const capTxt = sz.slice_cap ? 'Slice Cap: ' + Number(sz.slice_cap).toLocaleString() : '';
-        $('sizinginfo').textContent = 'Liquid range mode · ' + forksTxt + ' · ' + oiTxt + (capTxt ? ' · ' + capTxt : '') + ' · ' + (sz.open_wus ?? 0).toLocaleString() + ' / ' + (sz.total_tasks ?? 0).toLocaleString() + ' tasks left → ' + (sz.per_fork_tasks ?? 0).toLocaleString() + ' tasks/fork';
+        $('sizinginfo').textContent = 'Liquid range mode · ' + forksTxt + ' · ' + oiTxt + ' · ' + (sz.open_wus ?? 0).toLocaleString() + ' / ' + (sz.total_tasks ?? 0).toLocaleString() + ' tasks left';
       } else {
         const forksTxt = (sz.active_forks || 0) + ' active fork' + (sz.active_forks === 1 ? '' : 's') + ', ' + (sz.open_wus ?? '?') + ' open WUs';
         const capTxt = sz.max_parts ? ', cap ' + sz.max_parts + ' parts/fork' : '';
@@ -724,7 +723,7 @@ async function refresh(fresh) {
     const liveProg = s.live_progress || {};
     let liveCount = 0;
     for (const a of s.assignments) {
-      if (['dispatched', 'running', 'collecting'].includes(a.state)) {
+      if (['dispatched', 'running', 'draining', 'collecting'].includes(a.state)) {
         liveCount++;
         liveByRepo.set(String(a.repo).toLowerCase(), a);
       }
@@ -967,7 +966,7 @@ async function refresh(fresh) {
       stTd.append(pill(a.state + (why ? ': ' + why : ''), stateCls(a.state)));
       const actTd = el('td');
       const btns = el('div', undefined, 'btns');
-      if (['dispatched', 'running', 'collecting'].includes(a.state)) {
+      if (['dispatched', 'running', 'draining', 'collecting'].includes(a.state)) {
         btns.append(button('Cancel', b => confirm('Cancel this assignment? Its run is cancelled and its work units return.') && cmd({ cmd: 'assignment', id: a.id, action: 'cancel' }, undefined, b)));
       }
       if (a.run_id && (a.state === 'collecting' || a.state === 'failed')) {

@@ -8,7 +8,6 @@ export const DEFAULT_MAX_PARTS_PER_RUN = 2048;
 export const HARD_MAX_PARTS_PER_RUN = 2048;
 export const MAX_WUS_PER_RUN = 512;
 export const CORES_PER_FORK = 80;
-export const DEFAULT_RANGE_BOOTSTRAP_BUDGET = 10000;
 
 export function partsOf(c, wus) {
   const out = [];
@@ -98,28 +97,4 @@ export async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, 
     maxParts: effectiveMaxParts,
     targetParts: targetParts === null ? null : Math.round(targetParts),
   };
-}
-
-/** Estimate a fork's 1.5x expected 5-hour task budget from recent completed range assignments. */
-export async function estimateRangeBudget(env, campaign, repo) {
-  const recent = await rows(env, `SELECT repo, created, finished, outcome FROM assignments
-    WHERE campaign = ? AND state = 'done' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 30`, campaign);
-  const computeRate = list => {
-    let tasks = 0, secs = 0;
-    for (const row of list) {
-      let out;
-      try { out = JSON.parse(row.outcome || '{}'); } catch { continue; }
-      const ta = Number(out.tasks_accepted) || 0;
-      const dt = (Date.parse(row.finished) - Date.parse(row.created)) / 1000;
-      if (ta > 0 && Number.isFinite(dt) && dt >= 60) {
-        tasks += ta;
-        secs += dt;
-      }
-    }
-    return secs > 0 ? tasks / secs : null;
-  };
-  const repoRate = computeRate(recent.filter(r => String(r.repo).toLowerCase() === String(repo).toLowerCase()));
-  const fleetRate = repoRate ?? computeRate(recent);
-  if (!(fleetRate > 0)) return DEFAULT_RANGE_BOOTSTRAP_BUDGET;
-  return Math.max(1, Math.ceil(fleetRate * 5 * 3600 * 1.5));
 }

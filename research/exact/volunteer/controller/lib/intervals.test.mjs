@@ -8,7 +8,6 @@ import {
   intersectRanges,
   parseRanges,
   rangeLen,
-  sliceRangesByOffset,
   subtractRanges,
   takeRanges,
 } from './intervals.mjs';
@@ -57,20 +56,4 @@ test('coverageBins produces 100 bins classified as verified, live, or open', () 
   assert.equal(bins.slice(0, 40).every(x => x === 'verified'), true);
   assert.equal(bins.slice(40, 70).every(x => x === 'live'), true);
   assert.equal(bins.slice(70, 100).every(x => x === 'open'), true);
-});
-
-test('sliceRangesByOffset partitions multi-interval ranges with zero overlap and full coverage', () => {
-  const ivs = [[10, 15], [100, 110], [200, 203]]; // lengths: 5, 10, 3 => total 18
-  assert.deepEqual(sliceRangesByOffset(ivs, 0, 3), [[10, 13]]);
-  assert.deepEqual(sliceRangesByOffset(ivs, 3, 7), [[13, 15], [100, 102]]);
-  assert.deepEqual(sliceRangesByOffset(ivs, 7, 18), [[102, 110], [200, 203]]);
-  assert.deepEqual(sliceRangesByOffset(ivs, 18, 25), []);
-  assert.deepEqual(sliceRangesByOffset(ivs, 5, 5), []);
-  // Stepping by 4 across the whole pool reconstructs ivs exactly with zero overlap.
-  const all = [];
-  for (let off = 0; off < 18; off += 4) {
-    all.push(...sliceRangesByOffset(ivs, off, off + 4));
-  }
-  assert.equal(rangeLen(all), 18);
-  assert.deepEqual(parseRanges(all), ivs);
 });

@@ -1,7 +1,7 @@
 // GitHub App webhook handler (Layer 3).
 
 import { dec, iso, json, now } from '../lib/util.mjs';
-import { LIVE, exec, finish, log, one, q, rows, setSetting } from '../infra/db.mjs';
+import { LIVE, LIVE_SQL, exec, finish, log, one, q, rows, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH, checkFork, syncFork } from '../infra/github.mjs';
 import { signatureOk } from '../infra/auth.mjs';
 import { runCompleted, schedule } from './scheduler.mjs';
@@ -31,7 +31,7 @@ async function registerInstallation(env, installationId, fullNames) {
 }
 
 async function releaseFork(env, repo, why) {
-  for (const a of await rows(env, `SELECT id FROM assignments WHERE repo = ? AND state IN ('dispatched','running','collecting')`, repo)) {
+  for (const a of await rows(env, `SELECT id FROM assignments WHERE repo = ? AND state IN (${LIVE_SQL})`, repo)) {
     await finish(env, a.id, 'failed', { reason: why });
   }
 }
