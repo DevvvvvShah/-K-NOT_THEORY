@@ -6,11 +6,11 @@
 -K-NOT_THEORY/
 ├── .agents/                                  # Agent onboarding, architecture, conventions, merge safety
 ├── .github/workflows/
-│   ├── vol-run.yml                           # Runs on volunteer forks: 20 VMs × 4 threads u2rs + check42 (30m rolling checkpoints + Sigstore attestation)
+│   ├── vol-run.yml                           # Runs on volunteer forks: up to 20 VMs, 4 one-core lanes each, claiming tasks from the controller (u2rs + check42, Sigstore attestation)
 │   ├── vol-collect.yml                       # Runs on main repo: verifies Sigstore attestation, commit ancestry, hashes, appends to vol/ledger, POSTs /collected
 │   ├── vol-build.yml                         # Builds & attests release u2rs + check42 binaries and pins SHA-256 + targets into vol/ledger campaigns
 │   ├── vol-campaign.yml                      # Creates/updates campaign.json + initial status.json on vol/ledger
-│   ├── vol-audit.yml                         # Stratified (3σ outliers + top 1% + PPS) re-execution auditor writing audits.ndjson
+│   ├── vol-audit.yml                         # Runs random recorded chunks again with an overflow-checked u2rs built from source_commit; audits.ndjson
 │   └── patch-safety.yml                      # Automated PR merge-safety gate targeting main
 └── research/exact/
     ├── u2rs/                                 # High-speed Rust cubic-lattice knot enumerator
@@ -44,16 +44,18 @@
         │   ├── lib/                          # Layer 0: pure logic (zero D1/fetch)
         │   │   ├── util.mjs                  # Encoding, crypto helpers, regexes, time
         │   │   ├── intervals.mjs             # Interval merge/subtract/hole-first takeRanges(<=64)/coverageBins
+        │   │   ├── alloc.mjs                 # Range mode: claim sizes, taking tasks from the pool or from another run
         │   │   ├── sizing.mjs                # Legacy WU sizing helpers
-        │   │   └── velocity.mjs              # Dual-EWMA per-fork velocity updater & heterogeneous slice budgeter
+        │   │   └── velocity.mjs              # Per-fork speed from collected runs (sizes the first claims only)
         │   ├── infra/                        # Layer 1: I/O & auth adapters
         │   │   ├── db.mjs                    # D1 helpers, idempotent ensureIndexes() auto-migrations, finish(), prune()
         │   │   ├── github.mjs                # GitHub App JWT, installation tokens, fork merge-upstream sync, dispatchCollect
         │   │   └── auth.mjs                  # Webhook HMAC, GitHub OIDC RS256 JWKS, CF Access/admin auth
         │   ├── handlers/                     # Layer 2: domain workflows & HTTP endpoints
-        │   │   ├── scheduler.mjs             # Cron & event-driven scheduling, budgetForkSlices, accepted_ranges lag guard
+        │   │   ├── scheduler.mjs             # Cron & event-driven scheduling, campaign queue, collect queue, recovery
+        │   │   ├── pool.mjs                  # The task pool of a range campaign: consistent reads, atomic moves (no lock)
         │   │   ├── webhooks.mjs              # installation*, workflow_run, push(main) auto-sync (workflow_job is 200 no-op)
-        │   │   ├── callbacks.mjs             # /progress (atomic vm_done counters), /collected (EWMA update + witness auto-pause)
+        │   │   ├── callbacks.mjs             # /claim, /progress, /collected (accepted ranges, speed, witness and audit pause)
         │   │   └── status.mjs                # /status (SWR cached), /badge/<owner>.svg
         │   └── admin/                        # Layer 3: operator control panel (/admin & /admin/api/*)
         │       ├── index.mjs, state.mjs, commands.mjs, selfcheck.mjs, page.mjs
@@ -77,21 +79,21 @@
 
 1. **Build & Pin (`vol-build.yml`)**: Compiles `u2rs` and `check42` on `main`, generates Sigstore build provenance, publishes release binaries, and updates `vol/ledger:research/exact/volunteer/campaigns/<ID>/campaign.json` with `u2rs.sha256`, `check42.sha256`, `targets`, `source_commit`, and `min_commit`.
 2. **Schedule (`controller/handlers/scheduler.mjs`)**:
-   - Reads `status.json` (preferring GitHub Contents API to avoid raw CDN lag) and subtracts live assignments + `accepted_ranges:<campaign>`.
+   - Reads `status.json` (preferring GitHub Contents API to avoid raw CDN lag) and subtracts what live assignments hold and `accepted_ranges:<campaign>`.
    - Auto-syncs behind forks via `merge-upstream`.
-   - Uses `lib/velocity.mjs` (`budgetForkSlices`) + `lib/intervals.mjs` (`takeRanges(..., 64)`) to assign each idle fork a hole-first, hardware-calibrated slice of `[0, total_tasks)`.
+   - Gives each fork without an active run one task per lane (`newRangeRun`); everything else is claimed. See "Range mode" in `volunteer/spec/FORKS.md`.
    - Dispatches `vol-run.yml` on each fork with `{campaign, assignment, wus}`.
 3. **Execute (`vol-run.yml` on volunteer fork)**:
    - Downloads pinned `u2rs` + `check42` and verifies SHA-256.
-   - Packs small leftover holes whole across up to 20 VMs (`part` matrix); each VM runs 1 multi-threaded `u2rs -threads 4 -range lo hi -perm affine-phi-v1 -max-secs 1800` in a rolling 30-minute loop until jittered `SOFT_LIMIT` (`290m + hash%15m`), verifying every chunk immediately with `check42 --sep-range`.
+   - Up to 20 VMs (`part` matrix), 4 lanes each. A lane claims tasks (`POST /claim`), runs 1 one-thread `u2rs -range lo hi -max-secs ..`, checks the chunk with `check42 --sep-range`, gives back what it did not finish, and claims again until the jittered `SOFT_LIMIT` (`290m + hash%15m`) or until nothing is left.
    - Sends 1 atomic `vm_done` summary POST to `/progress` (updating `assignments` counters with 0 `progress` rows).
    - `result` job aggregates chunks + per-VM telemetry (`vm_cv`, `mean_eff`), omits raw surviving words unless `ok=false`, uploads `result.json`, and signs it via `actions/attest-build-provenance`.
 4. **Collect & Verify (`vol-collect.yml` on `main` repo)**:
    - Triggered by controller on `workflow_run.completed` (concurrency cap = 2; skips failed/cancelled runs with 0 artifacts).
    - Verifies Sigstore attestation (`--deny-self-hosted-runners`), commit ancestry (`min_commit <= S <= main`), explicit `campaign` match, `u2rs_sha256`, `check42_sha256`, `total_tasks`, and `perm_a`.
-   - Appends verified chunks to `ledger/<ID>/active.ndjson`, writes sharded `attestations/<ab>/<sha>.json`, records `seen_runs.ndjson`, seals 2,000-row Merkle epochs (`epochs/epoch-NNNN.ndjson.gz` + `manifest.ndjson`) inside the rebase-retry loop, regenerates `status.json` + `metrics.ndjson`, and POSTs `/collected` (with `curl -fsS --retry 5`) including `telemetry` for Dual-EWMA updates.
+   - Appends verified chunks to `ledger/<ID>/active.ndjson`, writes sharded `attestations/<ab>/<sha>.json`, records `seen_runs.ndjson`, seals 2,000-row Merkle epochs, and the rest once the campaign is complete (`epochs/epoch-NNNN.ndjson.gz` + `manifest.ndjson`) inside the rebase-retry loop, regenerates `status.json` + `metrics.ndjson`, and POSTs `/collected` (with `curl -fsS --retry 5`) including `telemetry` for Dual-EWMA updates.
 5. **Audit (`vol-audit.yml`) & Certify (`verify_paper_bundle.py`)**:
-   - `vol-audit.yml` re-runs Stratum-1 ($3\sigma$ outliers + top 1% nodes) and Stratum-2 (PPS) chunks on the main repo's runner and logs `(words_sha256, nodes)` matches + Merkle inclusion proofs to `audits.ndjson`.
+   - `vol-audit.yml` runs chunks again every night (random ones weighted by nodes, alternating with outliers and the largest) with a u2rs built from `runner.source_commit` with `-C overflow-checks=on`, and logs them to `audits.ndjson`. Another answer or a stopped run fails the job, pauses the scheduler and alerts.
    - When `done == total_tasks`, `verify_paper_bundle.py` verifies every epoch, hash chain, and audit log offline and emits `L42/Cert<ID>.lean` invoking `L42.verifyRangeCert_sound_eq` by `rfl`.
 
 ---

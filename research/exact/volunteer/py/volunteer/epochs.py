@@ -18,8 +18,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Sequence, Tuple
 
-from .campaign import range_quorum_of
-from volunteer import quorum, words_archive
+from volunteer import words_archive
 
 EPOCH_SIZE = 2000
 GENESIS_PREV = "0" * 64
@@ -172,58 +171,9 @@ def verify_words_archive(header: Dict[str, Any], rows: Sequence[Dict[str, Any]],
     return sum(len(w) for _, w in chunks)
 
 
-# --- range_quorum = 2 ------------------------------------------------------------------------------
-# Only confirmed rows are sealed; an epoch of confirmed rows says so in its header.  Rows that wait
-# for their second run stay in active.ndjson.
-
-PENDING_PER_OWNER = 100      # status.json lists only this much of the second-run work at a time
-PENDING_SHOWN = 400
-
-
 def _epoch_rows(camp_dir: Path, epoch_id: int) -> List[Dict[str, Any]]:
     raw = gzip.decompress((camp_dir / "epochs" / f"epoch-{epoch_id:04d}.ndjson.gz").read_bytes())
     return [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
-
-
-def quorum_view(
-    camp_dir: Path, manifest: Sequence[Dict[str, Any]], active: Sequence[Dict[str, Any]]
-) -> Tuple[List[List[int]], List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """(confirmed, pending, conflicts) of the whole ledger.  Sealed epochs are opened only where
-    unsealed rows overlap them: a late run of a sealed range must still agree, and an epoch sealed
-    without quorum still needs its second run."""
-    open_cover = quorum.merge((r["lo"], r["hi"]) for r in active)
-    sealed: List[List[int]] = []
-    rows: List[Dict[str, Any]] = []
-    for m in manifest:
-        confirmed_epoch = m.get("range_quorum") == 2
-        if confirmed_epoch:
-            for lo, hi in m["covered"]:
-                quorum.add(sealed, int(lo), int(hi))
-        if not confirmed_epoch or any(quorum.inside(open_cover, int(lo), int(hi)) for lo, hi in m["covered"]):
-            rows.extend(_epoch_rows(camp_dir, int(m["epoch"])))
-    ok, pending, conflicts = quorum.judge(rows + list(active), known=sealed)
-    for lo, hi in ok:
-        quorum.add(sealed, lo, hi)
-    confirmed = quorum.subtract(sealed, quorum.merge((c["lo"], c["hi"]) for c in conflicts))
-    return confirmed, pending, conflicts
-
-
-def _confirmed_rows(active: Sequence[Dict[str, Any]], confirmed: List[List[int]]) -> List[List[int]]:
-    """The groups of overlapping rows (by index into active) that are confirmed as a whole.  A group
-    is sealed or kept as one, so the two runs of a range are never separated."""
-    groups: List[List[int]] = []
-    end = -1
-    for i in sorted(range(len(active)), key=lambda i: (int(active[i]["lo"]), int(active[i]["hi"]))):
-        lo, hi = int(active[i]["lo"]), int(active[i]["hi"])
-        if lo >= end:
-            groups.append([])
-        groups[-1].append(i)
-        end = max(end, hi)
-    ready = [
-        sorted(g) for g in groups
-        if not quorum.outside(confirmed, int(active[g[0]]["lo"]), max(int(active[i]["hi"]) for i in g))
-    ]
-    return sorted(ready)
 
 
 def sealed_word_hashes(camp_dir: Path) -> set:
@@ -231,28 +181,30 @@ def sealed_word_hashes(camp_dir: Path) -> set:
             for r in _epoch_rows(camp_dir, int(m["epoch"]))}
 
 
-def sealable(camp_dir: Path, range_quorum: int = 1) -> int:
-    """How many unsealed rows could be sealed now."""
-    active = _read_ndjson(camp_dir / "ranges.ndjson") + _read_ndjson(camp_dir / "active.ndjson")
-    if range_quorum < 2:
-        return len(active)
-    confirmed, _, _ = quorum_view(camp_dir, _read_ndjson(camp_dir / "epochs" / "manifest.ndjson"), active)
-    return sum(len(g) for g in _confirmed_rows(active, confirmed))
+def is_complete(camp_dir: Path, total_tasks: int) -> bool:
+    """Is every task in the ledger?"""
+    covered: List[List[int]] = []
+    rows = _read_ndjson(camp_dir / "ranges.ndjson") + _read_ndjson(camp_dir / "active.ndjson")
+    ivs = [iv for m in _read_ndjson(camp_dir / "epochs" / "manifest.ndjson") for iv in m["covered"]]
+    for lo, hi in ivs + [[r["lo"], r["hi"]] for r in rows]:
+        insert_interval_bisect(covered, int(lo), int(hi))
+    return not subtract_from_total(total_tasks, covered)
 
 
-def _quorum_covered(manifest: Sequence[Dict[str, Any]]) -> List[List[int]]:
-    """What the epochs of confirmed rows cover: both runs of it are credited in their headers."""
-    return quorum.merge(iv for m in manifest if m.get("range_quorum") == 2 for iv in m["covered"])
+def sealable(camp_dir: Path, total_tasks: int, epoch_size: int = EPOCH_SIZE) -> int:
+    """How many rows are to be sealed now: none until an epoch is full or the campaign is complete.  Without the
+    last, partly filled epoch a small campaign would never get a words archive."""
+    n = len(_read_ndjson(camp_dir / "ranges.ndjson")) + len(_read_ndjson(camp_dir / "active.ndjson"))
+    return n if n >= epoch_size or is_complete(camp_dir, total_tasks) else 0
 
 
 def seal_epoch_if_needed(
     camp_dir: Path, epoch_size: int = EPOCH_SIZE, words_dir: Path | None = None, archive_dir: Path | None = None,
-    range_quorum: int = 1,
+    tail: bool = False,
 ) -> List[Dict[str, Any]]:
     """Seal full `epoch_size`-row prefixes of `active.ndjson` (migrating legacy `ranges.ndjson`
     first if present) into immutable deterministic gzipped epochs.
-    With range_quorum 2 only confirmed rows are sealed, in whole groups (so an epoch may hold a few
-    more than `epoch_size` rows), and the header carries "range_quorum": 2.
+    With `tail`, what is left over becomes a smaller last epoch.
     With `words_dir` and `archive_dir`, each new epoch also gets `archive_dir/epoch-NNNN-words.bin.zst`
     (to be uploaded as a release asset, not committed) and pins its hash in the header.
     Returns the list of newly sealed manifest headers."""
@@ -262,7 +214,7 @@ def seal_epoch_if_needed(
     manifest_path = epochs_dir / "manifest.ndjson"
 
     active = _read_ndjson(active_path)
-    if len(active) < epoch_size:
+    if len(active) < epoch_size and not (tail and active):
         return []
 
     epochs_dir.mkdir(parents=True, exist_ok=True)
@@ -274,22 +226,9 @@ def seal_epoch_if_needed(
             insert_interval_bisect(cum_covered, int(lo), int(hi))
 
     sealed_new: List[Dict[str, Any]] = []
-    while len(active) >= epoch_size:
-        if range_quorum < 2:
-            batch = active[:epoch_size]
-            active = active[epoch_size:]
-        else:
-            confirmed, _, _ = quorum_view(camp_dir, manifest, active)
-            chosen: List[int] = []
-            for group in _confirmed_rows(active, confirmed):
-                if len(chosen) >= epoch_size:
-                    break
-                chosen.extend(group)
-            if len(chosen) < epoch_size:
-                break
-            taken = set(chosen)
-            batch = [active[i] for i in sorted(taken)]
-            active = [r for i, r in enumerate(active) if i not in taken]
+    while len(active) >= epoch_size or (tail and active):
+        batch = active[:epoch_size]
+        active = active[epoch_size:]
 
         epoch_id = (manifest[-1]["epoch"] + 1) if manifest else 1
         prev_sha = manifest[-1]["epoch_sha256"] if manifest else GENESIS_PREV
@@ -311,14 +250,11 @@ def seal_epoch_if_needed(
             "gw_calls": 0, "gw_dead": 0, "gw_states": 0,
         }
 
-        gains = quorum.credit(batch, _quorum_covered(manifest)) if range_quorum >= 2 else None
-        for i, r in enumerate(batch):
+        for r in batch:
             acc = str(r.get("account", ""))
             lo, hi = int(r["lo"]), int(r["hi"])
             insert_interval_bisect(epoch_covered, lo, hi)
             gained = insert_interval_bisect(cum_covered, lo, hi)
-            if gains is not None:
-                gained = gains[i]
             nd = int(r.get("nodes") or 0)
             el = float(r.get("elapsed_s") or 0.0)
             th = int(r.get("threads") or 1)
@@ -356,8 +292,6 @@ def seal_epoch_if_needed(
             "delta_elapsed_s": delta_elapsed_s,
             "sealed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
-        if range_quorum >= 2:
-            header["range_quorum"] = 2
         if words_dir is not None and archive_dir is not None:
             blob, n_chunks, n_missing = _words_archive(batch, words_dir)
             archive_dir.mkdir(parents=True, exist_ok=True)
@@ -422,20 +356,13 @@ def decide_compacted(
             else:
                 totals[k] += int(agg.get(k, 0))
 
-    two = range_quorum_of(campaign) >= 2
-    gains = None
-    if two:
-        gains = quorum.credit(tail, _quorum_covered(manifest))
-
-    for i, r in enumerate(tail):
+    for r in tail:
         total_chunks += 1
         acc = str(r.get("account", ""))
         lo, hi = max(0, min(total_tasks, int(r["lo"]))), max(0, min(total_tasks, int(r["hi"])))
         if hi <= lo:
             continue
         gained = insert_interval_bisect(covered, lo, hi)
-        if gains is not None:
-            gained = gains[i]
         nd = int(r.get("nodes") or 0)
         el = float(r.get("elapsed_s") or 0.0)
         th = int(r.get("threads") or 1)
@@ -464,7 +391,7 @@ def decide_compacted(
     chunks_audited = len(auds)
     audit_mismatches = sum(1 for a in auds if not a.get("match", False))
     gen = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    status = {
+    return {
         "v": 2,
         "campaign": campaign["id"],
         "mode": "range",
@@ -504,26 +431,6 @@ def decide_compacted(
         "elapsed_s": dict(sorted(elapsed_by_acc.items())),
         "core_s": dict(sorted(core_s_by_acc.items())),
     }
-    if two:
-        confirmed, pending, conflicts = quorum_view(camp_dir, manifest, tail)
-        n_ok = quorum.length(confirmed)
-        shown: List[List[Any]] = []
-        per_owner: Dict[str, int] = {}
-        for p in pending:
-            if len(shown) < PENDING_SHOWN and per_owner.get(p["owner"], 0) < PENDING_PER_OWNER:
-                per_owner[p["owner"]] = per_owner.get(p["owner"], 0) + 1
-                shown.append([p["lo"], p["hi"], p["owner"]])
-        # done = confirmed.  covered_tasks (run at least once) and remaining (never run) keep
-        # their meaning.
-        status.update({
-            "range_quorum": 2, "done": n_ok, "accepted": n_ok, "confirmed_tasks": n_ok,
-            "complete": n_ok >= total_tasks,
-            "pending_tasks": quorum.length(quorum.subtract(covered, confirmed)),
-            "pending": shown,
-            "conflict_count": len(conflicts),
-            "range_conflicts": conflicts[:50],
-        })
-    return status
 
 
 def _require(ok: bool, message: str) -> None:

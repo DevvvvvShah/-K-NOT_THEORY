@@ -46,7 +46,8 @@ jobs:
           ok "$IN_RUN" '^[0-9]{1,20}$' || { echo "bad run id"; exit 1; }
           ok "$IN_ASSIGNMENT" '^[0-9a-f]{32}$' || { echo "bad assignment"; exit 1; }
           ok "$IN_CAMPAIGN" '^[A-Za-z0-9-]{1,40}$' || { echo "bad campaign"; exit 1; }
-          ok "$IN_WUS" '^([0-9]+(,[0-9]+){0,511}|[0-9]+:[0-9]+(,[0-9]+:[0-9]+){0,127})$' || { echo "bad work units"; exit 1; }
+          # a run that took over tasks of others can have many ranges; GitHub allows 65535 characters for all inputs
+          [ "${#IN_WUS}" -le 65000 ] && ok "$IN_WUS" '^([0-9]+(,[0-9]+){0,511}|[0-9]+:[0-9]+(,[0-9]+:[0-9]+)*)$' || { echo "bad work units"; exit 1; }
           {
             echo "fork=$IN_FORK"
             echo "owner=${IN_FORK%%/*}"
@@ -272,8 +273,8 @@ jobs:
               --campaign "$W/ledger/$VOLUNTEER/campaigns/$campaign/campaign.json" --ledger "$W/ledger/$VOLUNTEER/ledger"
 
       # Race-free epoch sealing: only runs after the unsealed append commit has landed on origin/vol/ledger.
-      # If two collects hit the 2000-row threshold simultaneously, the loser fetches the new tip and retries
-      # cleanly (seeing <2000 active rows and exiting 0 with zero epoch collisions).
+      # An epoch has 2000 rows; the last one of a complete campaign has what is left. If two collects seal at the
+      # same time, the loser fetches the new tip, finds nothing to seal any more and exits 0.
       - name: seal Merkle epoch if needed
         if: steps.verify.outputs.verified == 'yes'
         env:
@@ -295,9 +296,9 @@ jobs:
           for attempt in 1 2 3 4 5; do
             git fetch -q --depth 1 origin vol/ledger
             git reset -q --hard origin/vol/ledger
-            # rows that can be sealed: all of them, or with range_quorum 2 the confirmed ones
             pending=$(cli sealable --campaign "$camp_json" --ledger "$W/ledger/$VOLUNTEER/ledger")
-            [ "${pending:-0}" -ge 2000 ] || exit 0
+            # 0 until an epoch is full or the campaign is complete
+            [ "${pending:-0}" -gt 0 ] || exit 0
             # The staged words.  "No release" means no words; any other failure waits for the next
             # collect, because an epoch sealed without its words stays without them.
             if gh api "repos/$OURS/releases/tags/$tag" > "$W/work/release.json" 2> "$W/work/release.err"; then
@@ -359,16 +360,11 @@ jobs:
           CONTROLLER_URL: ${{ vars.VOL_CONTROLLER_URL }}
           TOKEN: ${{ secrets.VOL_CONTROLLER_TOKEN }}
           JOB_STATUS: ${{ job.status }}
-          CAMPAIGN: ${{ steps.check.outputs.campaign }}
         run: |
           set -uo pipefail
           [ -n "${CONTROLLER_URL:-}" ] || { echo "VOL_CONTROLLER_URL is not set"; exit 0; }
-          # range_quorum: disagreements recorded in the ledger pause the campaign
-          st="$GITHUB_WORKSPACE/ledger/$VOLUNTEER/ledger/$CAMPAIGN/status.json"
-          conflicts=$(jq -r '.conflict_count // 0' "$st" 2>/dev/null || echo 0)
-          [[ $conflicts =~ ^[0-9]+$ ]] || conflicts=0
           if [ -f work/outcome.json ] && [ "$JOB_STATUS" = success ]; then
-            jq -c --arg a "$ASSIGNMENT" --argjson conflicts "$conflicts" '{assignment: $a, conflicts: $conflicts,
+            jq -c --arg a "$ASSIGNMENT" '{assignment: $a,
               status: (if .witness then "witness" elif .accepted then "accepted" elif .error then "error" else "refused" end),
               kind: (.kind // ""), reason: .reason, wus_accepted: .wus_accepted, wus_unfinished: .wus_unfinished,
               wus_disputed: .wus_disputed, tasks_accepted: (.tasks_accepted // 0),

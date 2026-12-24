@@ -100,8 +100,14 @@ const now = __m_lib_util.now;
 // D1 database helpers, settings, event logging, alerts, and assignment completion (Layer 2).
 
 
-const LIVE = ['dispatched', 'running', 'collecting'];
-const LIVE_SQL = LIVE.map(x => `'${x}'`).join(',');
+// draining: nothing is left to claim, the last tasks of the run are ending.  The fork can already get its next run.
+const ACTIVE = ['dispatched', 'running'];
+const CLAIMABLE = [...ACTIVE, 'draining'];
+const LIVE = [...CLAIMABLE, 'collecting'];
+const inSql = xs => xs.map(x => `'${x}'`).join(',');
+const ACTIVE_SQL = inSql(ACTIVE);
+const CLAIMABLE_SQL = inSql(CLAIMABLE);
+const LIVE_SQL = inSql(LIVE);
 const MAX_DEADLINE_HOURS = 24;
 const DEFAULT_INTERVAL_MIN = 5;
 const PRUNE_AFTER_MS = 6 * 3600 * 1000;
@@ -126,9 +132,15 @@ function resetDbCaches() {
   indexedDbs = new WeakSet();
 }
 
-/** Ensure secondary indexes and range-counter columns exist once per isolate (idempotent). */
+// Raise this when ensureIndexes changes, so that it runs once more.
+const DB_VERSION = '2';
+
+/** Bring an existing database up to date (idempotent).  An isolate that finds the version in place does one read. */
 async function ensureIndexes(env) {
   if (!env?.DB || typeof env.DB.batch !== 'function' || indexedDbs.has(env.DB)) return;
+  try {
+    if ((await one(env, 'SELECT v FROM settings WHERE k = ?', 'db_version'))?.v === DB_VERSION) { indexedDbs.add(env.DB); return; }
+  } catch { /* old database */ }
   let ok = true;
   try {
     await env.DB.batch([
@@ -170,7 +182,16 @@ async function ensureIndexes(env) {
       if (!/duplicate column/i.test(String(e?.message || e))) ok = false;
     }
   }
-  if (ok) indexedDbs.add(env.DB);
+  // The old rule was one live assignment per fork.  A run that drains or is being collected no longer blocks its fork.
+  try {
+    await env.DB.batch([
+      q(env, `CREATE UNIQUE INDEX IF NOT EXISTS one_active_assignment_per_fork ON assignments(repo) WHERE state IN (${ACTIVE_SQL})`),
+      q(env, 'DROP INDEX IF EXISTS one_live_assignment_per_fork'),
+    ]);
+  } catch { ok = false; }
+  if (!ok) return;
+  try { await exec(env, 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', 'db_version', DB_VERSION); } catch { /* tried again by the next isolate */ }
+  indexedDbs.add(env.DB);
 }
 
 async function getSettings(env) {
@@ -205,28 +226,6 @@ async function casSetting(env, k, transform, maxRetries = 8) {
   return null;
 }
 
-/** Acquire a short-lived D1 lease in settings; returns lease token on success or null if held. */
-async function acquireLease(env, k, token, ttlMs = 45000) {
-  const t = now(env);
-  const val = `${token}:${t + ttlMs}`;
-  const ins = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
-  if (ins?.meta?.changes) return val;
-  const row = await one(env, 'SELECT v FROM settings WHERE k = ?', k);
-  if (!row || !row.v) {
-    const ins2 = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
-    return ins2?.meta?.changes ? val : null;
-  }
-  const exp = Number(String(row.v).split(':').pop()) || 0;
-  if (exp > t) return null;
-  const upd = await exec(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', val, k, row.v);
-  return upd?.meta?.changes ? val : null;
-}
-
-async function releaseLease(env, k, val) {
-  if (!val) return;
-  try { await exec(env, 'DELETE FROM settings WHERE k = ? AND v = ?', k, val); } catch { /* ignore */ }
-}
-
 function campaignUrls(env, settings) {
   const id = settings && CAMPAIGN_ID_RE.test(settings.campaign || '') ? settings.campaign : null;
   if (!id) return { campaignUrl: env.CAMPAIGN_URL, statusUrl: env.STATUS_URL };
@@ -256,16 +255,16 @@ async function alert(env, kind, detail, force = false) {
   return r.ok;
 }
 
-/** range_quorum: two owners disagree.  A count above the one already seen pauses the scheduler and
- *  alerts; after the operator resumes, only further conflicts pause it again. */
-async function noteConflicts(env, campaign, count, set) {
-  const key = `conflicts_seen:${campaign}`;
+/** The range audit runs random chunks again (vol-audit.yml).  A mismatch above the number already seen pauses the
+ *  scheduler and alerts; after the operator resumes, only a further mismatch pauses it again. */
+async function noteAuditMismatches(env, campaign, count, set) {
+  const key = `audit_mismatches_seen:${campaign}`;
   if (!Number.isInteger(count) || count <= Number(set[key] || 0)) return false;
   await setSetting(env, key, count);
   await setSetting(env, 'paused', '1');
-  const msg = `QUORUM CONFLICT: ${count} range(s) of campaign ${campaign} have two different answers; scheduler paused (see conflicts.ndjson)`;
-  await log(env, 'conflict', msg);
-  try { await alert(env, 'conflict', msg, true); } catch { /* an alert never stops the controller */ }
+  const msg = `AUDIT MISMATCH: ${count} chunk(s) of campaign ${campaign} gave another answer when run again; scheduler paused (see audits.ndjson)`;
+  await log(env, 'audit', msg);
+  try { await alert(env, 'audit', msg, true); } catch { /* an alert never stops the controller */ }
   return true;
 }
 
@@ -279,14 +278,276 @@ async function log(env, kind, detail) {
 /** Close an assignment and immediately free its live_wus, collecting, and progress rows. */
 async function finish(env, id, state, outcome, extra = []) {
   await env.DB.batch([
-    q(env, 'UPDATE assignments SET state = ?, outcome = ?, finished = ? WHERE id = ?', state, JSON.stringify(outcome || {}), iso(now(env)), id),
+    q(env, `UPDATE assignments SET state = ?, outcome = ?, finished = ? WHERE id = ? AND state IN (${LIVE_SQL})`, state, JSON.stringify(outcome || {}), iso(now(env)), id),
     q(env, 'DELETE FROM live_wus WHERE assignment = ?', id),
     q(env, 'DELETE FROM collecting WHERE assignment = ?', id),
     q(env, 'DELETE FROM progress WHERE assignment = ?', id),
     ...extra,
   ]);
 }
-return { LIVE: LIVE, LIVE_SQL: LIVE_SQL, MAX_DEADLINE_HOURS: MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN: DEFAULT_INTERVAL_MIN, PRUNE_AFTER_MS: PRUNE_AFTER_MS, PRUNE_EVERY_MS: PRUNE_EVERY_MS, ALERT_KINDS: ALERT_KINDS, ALERT_GAP_MS: ALERT_GAP_MS, q: q, one: one, rows: rows, exec: exec, resetDbCaches: resetDbCaches, ensureIndexes: ensureIndexes, getSettings: getSettings, setSetting: setSetting, casSetting: casSetting, acquireLease: acquireLease, releaseLease: releaseLease, campaignUrls: campaignUrls, alert: alert, noteConflicts: noteConflicts, log: log, finish: finish };
+return { ACTIVE: ACTIVE, CLAIMABLE: CLAIMABLE, LIVE: LIVE, ACTIVE_SQL: ACTIVE_SQL, CLAIMABLE_SQL: CLAIMABLE_SQL, LIVE_SQL: LIVE_SQL, MAX_DEADLINE_HOURS: MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN: DEFAULT_INTERVAL_MIN, PRUNE_AFTER_MS: PRUNE_AFTER_MS, PRUNE_EVERY_MS: PRUNE_EVERY_MS, ALERT_KINDS: ALERT_KINDS, ALERT_GAP_MS: ALERT_GAP_MS, q: q, one: one, rows: rows, exec: exec, resetDbCaches: resetDbCaches, ensureIndexes: ensureIndexes, getSettings: getSettings, setSetting: setSetting, casSetting: casSetting, campaignUrls: campaignUrls, alert: alert, noteAuditMismatches: noteAuditMismatches, log: log, finish: finish };
+})();
+// --- lib/intervals.mjs ---
+const __m_lib_intervals = (() => {
+// Pure liquid prefix-interval helpers for range mode (Layer 1: zero internal imports).
+
+const MAX_RANGE_INTERVALS = 64; // hard cap on intervals per range dispatch
+
+function parseRanges(raw) {
+  const out = [];
+  for (const item of raw || []) {
+    if (Array.isArray(item) && item.length === 2) {
+      const a = Number(item[0]), b = Number(item[1]);
+      if (Number.isInteger(a) && Number.isInteger(b) && b > a) out.push([a, b]);
+    } else if (typeof item === 'string' && item.includes(':')) {
+      const [as, bs] = item.split(':');
+      const a = Number(as), b = Number(bs);
+      if (Number.isInteger(a) && Number.isInteger(b) && b > a) out.push([a, b]);
+    }
+  }
+  out.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const merged = [];
+  for (const [a, b] of out) {
+    if (merged.length && a <= merged[merged.length - 1][1]) {
+      if (b > merged[merged.length - 1][1]) merged[merged.length - 1][1] = b;
+    } else {
+      merged.push([a, b]);
+    }
+  }
+  return merged;
+}
+
+function subtractRanges(base, sub) {
+  const b = parseRanges(base);
+  const s = parseRanges(sub);
+  if (!b.length || !s.length) return b;
+  const out = [];
+  let j = 0;
+  for (let [lo, hi] of b) {
+    while (j < s.length && s[j][1] <= lo) j++;
+    let k = j;
+    while (k < s.length && s[k][0] < hi) {
+      if (s[k][0] > lo) out.push([lo, s[k][0]]);
+      lo = Math.max(lo, s[k][1]);
+      if (lo >= hi) break;
+      k++;
+    }
+    if (lo < hi) out.push([lo, hi]);
+  }
+  return out;
+}
+
+function intersectRanges(a, b) {
+  const pa = parseRanges(a);
+  if (!pa.length) return [];
+  const pb = parseRanges(b);
+  if (!pb.length) return [];
+  return subtractRanges(pa, subtractRanges(pa, pb));
+}
+
+function rangeLen(ivs) {
+  let s = 0;
+  for (const [a, b] of ivs || []) {
+    if (b > a) s += b - a;
+  }
+  return s;
+}
+
+/** Hole-first range allocation: take small leftover holes whole (smallest first) before slicing
+ *  large intervals, strictly capped at `maxSegments` intervals per dispatch. */
+function takeRanges(pool, want, maxSegments = MAX_RANGE_INTERVALS) {
+  const norm = parseRanges(pool);
+  let rem = Math.max(0, Math.floor(want));
+  const cap = Math.max(1, Math.floor(maxSegments || MAX_RANGE_INTERVALS));
+  const taken = [];
+  const leftover = [];
+  if (rem <= 0 || !norm.length) return { taken, rest: norm };
+
+  const indexed = norm.map((iv, idx) => ({ lo: iv[0], hi: iv[1], len: iv[1] - iv[0], idx }));
+  const consumed = new Set();
+  for (const item of indexed.slice().sort((a, b) => a.len - b.len || a.lo - b.lo)) {
+    if (taken.length >= cap || rem <= 0) break;
+    if (item.len <= rem) {
+      taken.push([item.lo, item.hi]);
+      consumed.add(item.idx);
+      rem -= item.len;
+    }
+  }
+  for (const item of indexed) {
+    if (consumed.has(item.idx)) continue;
+    if (rem <= 0 || taken.length >= cap) {
+      leftover.push([item.lo, item.hi]);
+      continue;
+    }
+    const take = Math.min(rem, item.len);
+    taken.push([item.lo, item.lo + take]);
+    rem -= take;
+    if (item.lo + take < item.hi) leftover.push([item.lo + take, item.hi]);
+  }
+  taken.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  leftover.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return { taken, rest: leftover };
+}
+
+/** Compute a `nBins`-bin coverage strip of [0, total) classifying each bin as:
+ *  'verified' (green), 'live' (blue), or 'open' (amber hole). */
+function coverageBins(total, remaining, liveIvs = [], nBins = 100) {
+  const T = Math.max(0, Number(total) || 0);
+  if (T <= 0 || nBins <= 0) return [];
+  const rem = parseRanges(remaining);
+  const live = parseRanges(liveIvs);
+  const free = subtractRanges(rem, live);
+  const overlapLen = (ivs, a, b) => {
+    let sum = 0;
+    for (const [x, y] of ivs) {
+      if (y <= a) continue;
+      if (x >= b) break;
+      sum += Math.min(b, y) - Math.max(a, x);
+    }
+    return sum;
+  };
+  const bins = [];
+  for (let i = 0; i < nBins; i++) {
+    const a = Math.floor((i * T) / nBins);
+    const b = Math.max(a + 1, Math.floor(((i + 1) * T) / nBins));
+    const span = Math.min(b, T) - a;
+    if (span <= 0) {
+      bins.push('verified');
+      continue;
+    }
+    const oFree = overlapLen(free, a, Math.min(b, T));
+    const oLive = overlapLen(live, a, Math.min(b, T));
+    if (oFree > 0) bins.push('open');
+    else if (oLive > 0) bins.push('live');
+    else bins.push('verified');
+  }
+  return bins;
+}
+return { MAX_RANGE_INTERVALS: MAX_RANGE_INTERVALS, parseRanges: parseRanges, subtractRanges: subtractRanges, intersectRanges: intersectRanges, rangeLen: rangeLen, takeRanges: takeRanges, coverageBins: coverageBins };
+})();
+// --- lib/alloc.mjs ---
+const __m_lib_alloc = (() => {
+const parseRanges = __m_lib_intervals.parseRanges;
+const rangeLen = __m_lib_intervals.rangeLen;
+const subtractRanges = __m_lib_intervals.subtractRanges;
+const takeRanges = __m_lib_intervals.takeRanges;
+// Range-mode allocation arithmetic (Layer 1: pure).
+//
+// An assignment's `wus` lists its task ranges in the order they are handed out: the first `claim_cursor` tasks
+// have been given to its VMs, the rest wait.  Waiting tasks of a run that claims may be moved to another run.  A run
+// whose cursor is 0 either has not started or works through its whole slice without claiming, so it keeps its slice.
+// A lane is one claimer: a core of a VM (vol-run.yml), or a whole VM of an older vol-run.yml.
+
+
+const VMS_PER_RUN = 20;
+const MAX_CLAIM_S = 3600;       // a chunk is one row of the ledger, and what one lane loses if it is stopped
+const MIN_CLAIM_S = 60;         // a claim costs a few seconds, so shorter ones waste time
+const FIRST_CLAIM_LIMIT_S = 600;       // speed unknown: come back after ten minutes with what is not done
+const RUN_START_S = 180;               // from the dispatch of a run to its first claim
+const MAX_STEAL_SEGMENTS = 16;
+
+/** The ranges of an assignment row in hand-out order (not sorted; only neighbours that touch are merged). */
+function orderedRanges(raw) {
+  const out = [];
+  for (const item of raw || []) {
+    const [iv] = parseRanges([item]);
+    if (!iv) continue;
+    const last = out[out.length - 1];
+    if (last && last[1] === iv[0]) last[1] = iv[1];
+    else out.push(iv);
+  }
+  return out;
+}
+
+const tokens = ivs => ivs.map(([lo, hi]) => `${lo}:${hi}`);
+
+/** Tasks number `from` to `to` of ranges in hand-out order. */
+function sliceOrdered(ivs, from, to) {
+  const out = [];
+  let pos = 0;
+  for (const [lo, hi] of ivs) {
+    const a = lo + Math.max(0, from - pos), b = lo + Math.min(hi - lo, to - pos);
+    if (b > a) out.push([a, b]);
+    pos += hi - lo;
+  }
+  return out;
+}
+
+/** An assignments row with its ranges read: {ivs, total, cursor, given, waiting}. */
+function readRow(row) {
+  let ivs = [];
+  try { ivs = orderedRanges(JSON.parse(row.wus || '[]')); } catch { ivs = []; }
+  const total = rangeLen(ivs);
+  const cursor = Math.min(total, Math.max(0, Math.floor(Number(row.claim_cursor) || 0)));
+  return { ...row, ivs, total, cursor, given: sliceOrdered(ivs, 0, cursor), waiting: total - cursor };
+}
+
+/** The ranges that vol-collect may accept from a run: what was handed to its VMs. */
+function collectable(row) {
+  const r = readRow(row);
+  return tokens(r.cursor > 0 ? parseRanges(r.given) : r.ivs);
+}
+
+const claims = r => r.cursor > 0 && r.state !== 'collecting';
+
+/** Tasks that no assignment holds.  What a finished run had not handed out is free at once. */
+function freeRanges(remaining, accepted, live) {
+  const held = live.flatMap(r => (r.state === 'collecting' && r.cursor > 0 ? r.given : r.ivs));
+  return subtractRanges(remaining || [], [...held, ...accepted]);
+}
+
+/** Tasks waiting in runs that claim, except in the run `selfId`. */
+const waitingElsewhere = (live, selfId = null) =>
+  live.filter(r => r.id !== selfId && claims(r)).reduce((s, r) => s + r.waiting, 0);
+
+/** The measured speed of these runs in tasks per VM-second, or null. */
+function vmRate(live) {
+  let tasks = 0, secs = 0;
+  for (const r of live) { tasks += Number(r.tasks_done) || 0; secs += Number(r.cpu_secs) || 0; }
+  return tasks > 0 && secs > 0 ? tasks / secs : null;
+}
+
+/**
+ * How much a lane gets: {n, limit}.  Guided self-scheduling: half of an even share of everything that waits, so
+ * claims shrink towards the end of a campaign and all lanes finish together.  `rate` is in tasks per lane-second.
+ * `limit` is the time after which the lane stops and gives back what it has not done, so a wrong guess of the
+ * speed or a heavy task costs nothing but another claim.
+ */
+function claimSize({ waiting, lanes, rate = null, left = Infinity }) {
+  const L = Math.max(1, lanes);
+  if (!(rate > 0)) return { n: Math.max(1, Math.ceil(waiting / (8 * L))), limit: Math.max(1, Math.min(FIRST_CLAIM_LIMIT_S, left)) };
+  const fairS = waiting / (2 * L) / rate;
+  const secs = Math.max(1, Math.min(MAX_CLAIM_S, left, Math.max(MIN_CLAIM_S, fairS)));
+  return { n: Math.max(1, Math.round(secs * rate)), limit: Math.max(1, Math.ceil(Math.min(1.5 * secs, left))) };
+}
+
+/**
+ * About `want` tasks for a run: free ones if there are any, else the far end of the run with the most waiting tasks
+ * (at least half of them stay, unless fewer than `want` would be taken).  {taken, victim: {id, wus, cursor, keep, left}},
+ * or null.
+ */
+function planBlock({ free, live, selfId = null, want, maxSegments = MAX_STEAL_SEGMENTS }) {
+  if (free.length) return { taken: takeRanges(free, want, maxSegments).taken, victim: null };
+  let v = null;
+  for (const r of live) if (r.id !== selfId && claims(r) && r.waiting > (v?.waiting || 0)) v = r;
+  if (!v) return null;
+  const keep = v.total - Math.min(v.waiting, want, Math.max(1, Math.floor(v.waiting / 2)));
+  return {
+    taken: sliceOrdered(v.ivs, keep, v.total),
+    victim: { id: v.id, wus: v.wus, keep, left: JSON.stringify(tokens(sliceOrdered(v.ivs, 0, keep))) },
+  };
+}
+
+/** Would another run help with tasks that wait in the live runs, or are they done before it has started? */
+function worthJoining(live) {
+  const active = live.filter(claims);
+  const waiting = waitingElsewhere(live);
+  if (!waiting) return false;
+  const rate = vmRate(active);
+  if (!(rate > 0)) return waiting > active.length * VMS_PER_RUN * 8;
+  return waiting / (rate * VMS_PER_RUN * active.length) > RUN_START_S * (active.length + 1);
+}
+return { VMS_PER_RUN: VMS_PER_RUN, MAX_CLAIM_S: MAX_CLAIM_S, MIN_CLAIM_S: MIN_CLAIM_S, orderedRanges: orderedRanges, tokens: tokens, sliceOrdered: sliceOrdered, readRow: readRow, collectable: collectable, freeRanges: freeRanges, waitingElsewhere: waitingElsewhere, vmRate: vmRate, claimSize: claimSize, planBlock: planBlock, worthJoining: worthJoining };
 })();
 // --- infra/github.mjs ---
 const __m_infra_github = (() => {
@@ -295,10 +556,12 @@ const bytesToB64url = __m_lib_util.bytesToB64url;
 const enc = __m_lib_util.enc;
 const iso = __m_lib_util.iso;
 const now = __m_lib_util.now;
+const collectable = __m_lib_alloc.collectable;
 const exec = __m_infra_db.exec;
 const log = __m_infra_db.log;
 const one = __m_infra_db.one;
 // GitHub App JWT, installation tokens, API client, and fork/run operations (Layer 2).
+
 
 
 
@@ -507,8 +770,11 @@ async function ensureOwnFork(env) {
   } catch { /* non-fatal */ }
 }
 
+/** The inputs of vol-collect.  Of a range assignment only what was handed to its VMs may be accepted. */
 function collectInputs(a, runId) {
-  return { fork: a.repo, run_id: String(runId), assignment: a.id, campaign: a.campaign, wus: JSON.parse(a.wus).join(',') };
+  const wus = JSON.parse(a.wus);
+  const given = wus.some(x => typeof x === 'string' && x.includes(':')) ? collectable(a) : wus;
+  return { fork: a.repo, run_id: String(runId), assignment: a.id, campaign: a.campaign, wus: given.join(',') };
 }
 
 async function dispatchCollect(env, a, runId) {
@@ -652,189 +918,6 @@ async function tokenUser(env, request) {
 }
 return { OIDC_ISSUER: OIDC_ISSUER, JWKS_URL: JWKS_URL, AUDIENCE: AUDIENCE, ADMIN_COOKIE: ADMIN_COOKIE, resetAuthCaches: resetAuthCaches, signatureOk: signatureOk, verifyOidc: verifyOidc, accessUser: accessUser, tokenCookieValue: tokenCookieValue, tokenUser: tokenUser };
 })();
-// --- lib/intervals.mjs ---
-const __m_lib_intervals = (() => {
-// Pure liquid prefix-interval helpers for range mode (Layer 1: zero internal imports).
-
-const MAX_RANGE_INTERVALS = 64; // hard cap on intervals per range dispatch
-
-function parseRanges(raw) {
-  const out = [];
-  for (const item of raw || []) {
-    if (Array.isArray(item) && item.length === 2) {
-      const a = Number(item[0]), b = Number(item[1]);
-      if (Number.isInteger(a) && Number.isInteger(b) && b > a) out.push([a, b]);
-    } else if (typeof item === 'string' && item.includes(':')) {
-      const [as, bs] = item.split(':');
-      const a = Number(as), b = Number(bs);
-      if (Number.isInteger(a) && Number.isInteger(b) && b > a) out.push([a, b]);
-    }
-  }
-  out.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-  const merged = [];
-  for (const [a, b] of out) {
-    if (merged.length && a <= merged[merged.length - 1][1]) {
-      if (b > merged[merged.length - 1][1]) merged[merged.length - 1][1] = b;
-    } else {
-      merged.push([a, b]);
-    }
-  }
-  return merged;
-}
-
-function subtractRanges(base, sub) {
-  const b = parseRanges(base);
-  const s = parseRanges(sub);
-  if (!b.length || !s.length) return b;
-  const out = [];
-  let j = 0;
-  for (let [lo, hi] of b) {
-    while (j < s.length && s[j][1] <= lo) j++;
-    let k = j;
-    while (k < s.length && s[k][0] < hi) {
-      if (s[k][0] > lo) out.push([lo, s[k][0]]);
-      lo = Math.max(lo, s[k][1]);
-      if (lo >= hi) break;
-      k++;
-    }
-    if (lo < hi) out.push([lo, hi]);
-  }
-  return out;
-}
-
-function intersectRanges(a, b) {
-  const pa = parseRanges(a);
-  if (!pa.length) return [];
-  const pb = parseRanges(b);
-  if (!pb.length) return [];
-  return subtractRanges(pa, subtractRanges(pa, pb));
-}
-
-function rangeLen(ivs) {
-  let s = 0;
-  for (const [a, b] of ivs || []) {
-    if (b > a) s += b - a;
-  }
-  return s;
-}
-
-/** Deterministically slice [startOffset, endOffset) in flattened task-index space out of `ivs`. */
-function sliceRangesByOffset(ivs, startOffset, endOffset) {
-  const norm = parseRanges(ivs);
-  const start = Math.max(0, Math.floor(Number(startOffset) || 0));
-  const end = Math.max(start, Math.floor(Number(endOffset) || 0));
-  if (end <= start || !norm.length) return [];
-  const out = [];
-  let pos = 0;
-  for (const [lo, hi] of norm) {
-    const len = hi - lo;
-    if (pos + len <= start) {
-      pos += len;
-      continue;
-    }
-    if (pos >= end) break;
-    const s = lo + Math.max(0, start - pos);
-    const e = lo + Math.min(len, end - pos);
-    if (e > s) out.push([s, e]);
-    pos += len;
-  }
-  return out;
-}
-
-/** Hole-first range allocation: take small leftover holes whole (smallest first) before slicing
- *  large intervals, strictly capped at `maxSegments` intervals per dispatch. */
-function takeRanges(pool, want, maxSegments = MAX_RANGE_INTERVALS) {
-  const norm = parseRanges(pool);
-  let rem = Math.max(0, Math.floor(want));
-  const cap = Math.max(1, Math.floor(maxSegments || MAX_RANGE_INTERVALS));
-  const taken = [];
-  const leftover = [];
-  if (rem <= 0 || !norm.length) return { taken, rest: norm };
-
-  const indexed = norm.map((iv, idx) => ({ lo: iv[0], hi: iv[1], len: iv[1] - iv[0], idx }));
-  const consumed = new Set();
-  for (const item of indexed.slice().sort((a, b) => a.len - b.len || a.lo - b.lo)) {
-    if (taken.length >= cap || rem <= 0) break;
-    if (item.len <= rem) {
-      taken.push([item.lo, item.hi]);
-      consumed.add(item.idx);
-      rem -= item.len;
-    }
-  }
-  for (const item of indexed) {
-    if (consumed.has(item.idx)) continue;
-    if (rem <= 0 || taken.length >= cap) {
-      leftover.push([item.lo, item.hi]);
-      continue;
-    }
-    const take = Math.min(rem, item.len);
-    taken.push([item.lo, item.lo + take]);
-    rem -= take;
-    if (item.lo + take < item.hi) leftover.push([item.lo + take, item.hi]);
-  }
-  taken.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  leftover.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return { taken, rest: leftover };
-}
-
-/** Second-run allocation (range_quorum 2): up to `want` tasks of the pending chunks [lo, hi, owner]
- *  whose first run was not by `owner`, leaving out the intervals in `excluded`.  The intervals taken
- *  are NOT merged across chunks: a run of the fork then ends where each chunk ends, so that its rows
- *  tile the chunk. */
-function takePending(pending, owner, excluded, want, maxSegments = MAX_RANGE_INTERVALS) {
-  const me = String(owner || '').toLowerCase();
-  const out = [];
-  let used = parseRanges(excluded);
-  let rem = Math.max(0, Math.floor(want));
-  for (const p of Array.isArray(pending) ? pending : []) {
-    if (!Array.isArray(p) || String(p[2] || '').toLowerCase() === me) continue;
-    for (const [lo, hi] of subtractRanges(parseRanges([[p[0], p[1]]]), used)) {
-      if (rem <= 0 || out.length >= maxSegments) return out;
-      const end = Math.min(hi, lo + rem);
-      out.push([lo, end]);
-      used = parseRanges([...used, [lo, end]]);
-      rem -= end - lo;
-    }
-  }
-  return out;
-}
-
-/** Compute a `nBins`-bin coverage strip of [0, total) classifying each bin as:
- *  'verified' (green), 'live' (blue), or 'open' (amber hole). */
-function coverageBins(total, remaining, liveIvs = [], nBins = 100) {
-  const T = Math.max(0, Number(total) || 0);
-  if (T <= 0 || nBins <= 0) return [];
-  const rem = parseRanges(remaining);
-  const live = parseRanges(liveIvs);
-  const free = subtractRanges(rem, live);
-  const overlapLen = (ivs, a, b) => {
-    let sum = 0;
-    for (const [x, y] of ivs) {
-      if (y <= a) continue;
-      if (x >= b) break;
-      sum += Math.min(b, y) - Math.max(a, x);
-    }
-    return sum;
-  };
-  const bins = [];
-  for (let i = 0; i < nBins; i++) {
-    const a = Math.floor((i * T) / nBins);
-    const b = Math.max(a + 1, Math.floor(((i + 1) * T) / nBins));
-    const span = Math.min(b, T) - a;
-    if (span <= 0) {
-      bins.push('verified');
-      continue;
-    }
-    const oFree = overlapLen(free, a, Math.min(b, T));
-    const oLive = overlapLen(live, a, Math.min(b, T));
-    if (oFree > 0) bins.push('open');
-    else if (oLive > 0) bins.push('live');
-    else bins.push('verified');
-  }
-  return bins;
-}
-return { MAX_RANGE_INTERVALS: MAX_RANGE_INTERVALS, parseRanges: parseRanges, subtractRanges: subtractRanges, intersectRanges: intersectRanges, rangeLen: rangeLen, sliceRangesByOffset: sliceRangesByOffset, takeRanges: takeRanges, takePending: takePending, coverageBins: coverageBins };
-})();
 // --- lib/sizing.mjs ---
 const __m_lib_sizing = (() => {
 const rows = __m_infra_db.rows;
@@ -847,7 +930,6 @@ const DEFAULT_MAX_PARTS_PER_RUN = 2048;
 const HARD_MAX_PARTS_PER_RUN = 2048;
 const MAX_WUS_PER_RUN = 512;
 const CORES_PER_FORK = 80;
-const DEFAULT_RANGE_BOOTSTRAP_BUDGET = 10000;
 
 function partsOf(c, wus) {
   const out = [];
@@ -938,181 +1020,130 @@ async function estimateAssignmentWus(env, campaign, wuSize, fallbackWus, targetM
     targetParts: targetParts === null ? null : Math.round(targetParts),
   };
 }
-
-/** Estimate a fork's 1.5x expected 5-hour task budget from recent completed range assignments. */
-async function estimateRangeBudget(env, campaign, repo) {
-  const recent = await rows(env, `SELECT repo, created, finished, outcome FROM assignments
-    WHERE campaign = ? AND state = 'done' AND finished IS NOT NULL ORDER BY finished DESC LIMIT 30`, campaign);
-  const computeRate = list => {
-    let tasks = 0, secs = 0;
-    for (const row of list) {
-      let out;
-      try { out = JSON.parse(row.outcome || '{}'); } catch { continue; }
-      const ta = Number(out.tasks_accepted) || 0;
-      const dt = (Date.parse(row.finished) - Date.parse(row.created)) / 1000;
-      if (ta > 0 && Number.isFinite(dt) && dt >= 60) {
-        tasks += ta;
-        secs += dt;
-      }
-    }
-    return secs > 0 ? tasks / secs : null;
-  };
-  const repoRate = computeRate(recent.filter(r => String(r.repo).toLowerCase() === String(repo).toLowerCase()));
-  const fleetRate = repoRate ?? computeRate(recent);
-  if (!(fleetRate > 0)) return DEFAULT_RANGE_BOOTSTRAP_BUDGET;
-  return Math.max(1, Math.ceil(fleetRate * 5 * 3600 * 1.5));
-}
-return { DEFAULT_TARGET_RUN_MIN: DEFAULT_TARGET_RUN_MIN, MAX_TARGET_RUN_MIN: MAX_TARGET_RUN_MIN, DEFAULT_MAX_PARTS_PER_RUN: DEFAULT_MAX_PARTS_PER_RUN, HARD_MAX_PARTS_PER_RUN: HARD_MAX_PARTS_PER_RUN, MAX_WUS_PER_RUN: MAX_WUS_PER_RUN, CORES_PER_FORK: CORES_PER_FORK, DEFAULT_RANGE_BOOTSTRAP_BUDGET: DEFAULT_RANGE_BOOTSTRAP_BUDGET, partsOf: partsOf, orderHint: orderHint, maxAssignmentWus: maxAssignmentWus, estimateAssignmentWus: estimateAssignmentWus, estimateRangeBudget: estimateRangeBudget };
+return { DEFAULT_TARGET_RUN_MIN: DEFAULT_TARGET_RUN_MIN, MAX_TARGET_RUN_MIN: MAX_TARGET_RUN_MIN, DEFAULT_MAX_PARTS_PER_RUN: DEFAULT_MAX_PARTS_PER_RUN, HARD_MAX_PARTS_PER_RUN: HARD_MAX_PARTS_PER_RUN, MAX_WUS_PER_RUN: MAX_WUS_PER_RUN, CORES_PER_FORK: CORES_PER_FORK, partsOf: partsOf, orderHint: orderHint, maxAssignmentWus: maxAssignmentWus, estimateAssignmentWus: estimateAssignmentWus };
 })();
-// --- lib/velocity.mjs ---
-const __m_lib_velocity = (() => {
-// Adaptive per-fork Dual-EWMA velocity estimation and heterogeneous slice budgeting (Layer 1).
+// --- handlers/pool.mjs ---
+const __m_handlers_pool = (() => {
+const now = __m_lib_util.now;
+const randomId = __m_lib_util.randomId;
+const intersectRanges = __m_lib_intervals.intersectRanges;
+const parseRanges = __m_lib_intervals.parseRanges;
+const rangeLen = __m_lib_intervals.rangeLen;
+const freeRanges = __m_lib_alloc.freeRanges;
+const readRow = __m_lib_alloc.readRow;
+const LIVE_SQL = __m_infra_db.LIVE_SQL;
+const campaignUrls = __m_infra_db.campaignUrls;
+const casSetting = __m_infra_db.casSetting;
+const q = __m_infra_db.q;
+const setSetting = __m_infra_db.setSetting;
+const getJson = __m_infra_github.getJson;
+// The task pool of a range campaign (Layer 3): one consistent read of who holds what, and atomic changes of it.
+//
+// No lock is held.  Every change of which run holds which task goes through moveStatements(): the first statement of
+// the batch replaces a random token (settings `alloc:<campaign>`) that was read together with the rows, and the others
+// act only if it did.  Of two passes that planned from the same rows, one therefore changes nothing and plans again.
 
-const SOFT_LIMIT_H = 5.0; // 300m
-const CORES_PER_VM = 4;
-const ALPHA_RATE = 0.35;
-const ALPHA_VAR = 0.25;
-const ALPHA_EFF = 0.30;
-const SAFETY_Z = 1.0;
-// What a run without history may take beyond its fair share of all forks. The run is not capped at this: it gets at
-// least its fair share, hands it out by claims (callbacks.mjs caps the first ones), and returns what it has not done.
-const DEFAULT_BOOTSTRAP_CAP = 10000;
 
-const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-/** Pure EWMA state update called inside callbacks.mjs `collected()`. */
-function updateForkVelocity(fork, camp, tel) {
-  const { tasks = 0, nodes = 0, core_s = 0, vm_cv = null, mean_eff = null } = tel || {};
-  if (!Number.isFinite(core_s) || !Number.isFinite(tasks) || core_s < 600 || tasks <= 0) return null; // skip <10 core-min aborted/empty/non-finite runs
 
-  const obsTasksCh = tasks / (core_s / 3600);
-  const obsMnodesCs = Number.isFinite(nodes) && nodes > 0 ? (nodes / 1e6) / core_s : null;
-  const obsCv = vm_cv != null && Number.isFinite(vm_cv) ? clamp(vm_cv, 0.03, 0.35) : null;
-  const obsEff = mean_eff != null && Number.isFinite(mean_eff) ? clamp(mean_eff, 0.50, 0.98) : null;
 
-  // Hardware speed (Mnodes/core-s) persists across campaigns
-  let ewmaMnodes = Number.isFinite(fork?.ewma_mnodes_cs) && fork.ewma_mnodes_cs > 0 ? fork.ewma_mnodes_cs : null;
-  if (obsMnodesCs != null) {
-    ewmaMnodes = !(ewmaMnodes > 0)
-      ? obsMnodesCs
-      : ALPHA_RATE * clamp(obsMnodesCs, 0.5 * ewmaMnodes, 2.0 * ewmaMnodes) + (1 - ALPHA_RATE) * ewmaMnodes;
-  }
 
-  // Task velocity resets on campaign change
-  const sameCamp = fork?.ewma_campaign === camp && (fork?.ewma_samples || 0) > 0 && Number.isFinite(fork?.ewma_tasks_ch) && fork.ewma_tasks_ch > 0;
-  const prevTasks = sameCamp ? fork.ewma_tasks_ch : null;
-  const ewmaTasks = prevTasks == null
-    ? obsTasksCh
-    : ALPHA_RATE * clamp(obsTasksCh, 0.5 * prevTasks, 2.0 * prevTasks) + (1 - ALPHA_RATE) * prevTasks;
+const STATUS_AGE_MS = 60 * 1000;
+const STALE_WINDOW_MS = 15 * 60 * 1000;
 
-  const prevCv = sameCamp && Number.isFinite(fork?.ewma_cv) ? fork.ewma_cv : 0.10;
-  const ewmaCv = obsCv == null ? prevCv : ALPHA_VAR * obsCv + (1 - ALPHA_VAR) * prevCv;
+let statusMemo = new Map();
+function resetPoolCaches() { statusMemo = new Map(); }
 
-  const prevEff = Number.isFinite(fork?.ewma_eff) ? fork.ewma_eff : 0.90;
-  const ewmaEff = obsEff == null ? prevEff : ALPHA_EFF * obsEff + (1 - ALPHA_EFF) * prevEff;
+/** status.json of a campaign, at most `maxAge` ms old.  Throws if it cannot be read. */
+async function campaignStatus(env, campaign, maxAge = STATUS_AGE_MS) {
+  const t = now(env);
+  const hit = statusMemo.get(campaign);
+  if (hit && hit.db === env.DB && t - hit.t < maxAge) return hit.st;
+  const st = await getJson(campaignUrls(env, { campaign }).statusUrl, env);
+  statusMemo.set(campaign, { t, db: env.DB, st });
+  return st;
+}
 
+const parse = (s, dflt) => { try { return JSON.parse(s) ?? dflt; } catch { return dflt; } };
+
+/** Live runs, settings and one lane record of a campaign, read in one transaction. */
+async function snapshot(env, campaign, assignment = '', lane = -1) {
+  const keys = ['alloc', 'pool', 'accepted_ranges', 'ledger_seen'].map(k => `${k}:${campaign}`);
+  const [rs, ss, ls] = await env.DB.batch([
+    q(env, `SELECT id, repo, state, wus, claim_cursor, tasks_done, cpu_secs, requests, created FROM assignments
+            WHERE campaign = ? AND state IN (${LIVE_SQL})`, campaign),
+    q(env, 'SELECT k, v FROM settings WHERE k IN (?, ?, ?, ?, ?)', 'paused', ...keys),
+    q(env, 'SELECT status FROM jobs WHERE assignment = ? AND job_id = ?', assignment, lane),
+  ]);
+  const set = Object.fromEntries(ss.results.map(x => [x.k, x.v]));
   return {
-    ewma_campaign: camp,
-    ewma_tasks_ch: ewmaTasks,
-    ewma_mnodes_cs: ewmaMnodes,
-    ewma_cv: ewmaCv,
-    ewma_eff: ewmaEff,
-    ewma_samples: sameCamp ? (fork.ewma_samples || 0) + 1 : 1,
+    live: rs.results.map(readRow),
+    paused: set.paused === '1',
+    alloc: set[keys[0]] ?? null,
+    pool: Number(set[keys[1]]) || 0,       // free tasks at the last look; only sizes depend on it
+    accepted: parseRanges(parse(set[keys[2]], [])),
+    seen: parse(set[keys[3]], null),
+    lane: ls.results[0]?.status ?? null,
   };
 }
 
-/** Per-fork slice budget (tasks) replacing fleet-wide `estPerFork * 1.5` in scheduler.mjs. */
-function budgetForkSlices(idleForks, camp, remLen, statusTotals, opts = {}) {
-  if (!idleForks.length || remLen <= 0) return new Map();
+/** A status.json older than one already used would show accepted tasks as open again. */
+const isStale = (env, snap, st) =>
+  Boolean(snap.seen) && now(env) - snap.seen.at < STALE_WINDOW_MS && Number(st.covered_tasks) < snap.seen.covered;
 
-  const allForks = Array.isArray(opts.allForks) && opts.allForks.length ? opts.allForks : idleForks;
-  const bootstrapCap = Number.isFinite(opts.bootstrapCap) && opts.bootstrapCap > 0 ? opts.bootstrapCap : DEFAULT_BOOTSTRAP_CAP;
-
-  // Campaign-wide nodes/task (if any work done on this campaign) for hardware-projected cold starts
-  const campDoneTasks = statusTotals?.done || 0;
-  const campNodes = statusTotals?.total_nodes || 0;
-  const nodesPerTask = campDoneTasks > 0 && campNodes > 0 ? campNodes / campDoneTasks : null;
-
-  const knownRates = allForks
-    .filter(f => f.ewma_campaign === camp && Number.isFinite(f.ewma_tasks_ch) && f.ewma_tasks_ch > 0)
-    .map(f => f.ewma_tasks_ch)
-    .sort((a, b) => a - b);
-  const fleetPrior = knownRates.length ? knownRates[knownRates.length >> 1] : null;
-
-  // Estimate each fork's effective 5h capacity C_f and steady-state target B_f
-  const caps = idleForks.map(f => {
-    const maxJobs = clamp(f.max_jobs ?? 20, 1, 20);
-    const eff = clamp(f.ewma_eff ?? 0.90, 0.50, 0.98);
-    const cv = clamp(f.ewma_cv ?? 0.10, 0.03, 0.35);
-    const same = f.ewma_campaign === camp && (f.ewma_samples || 0) > 0 && Number.isFinite(f.ewma_tasks_ch) && f.ewma_tasks_ch > 0;
-
-    // Hardware projection for Sprint-1 of a new campaign
-    const hwProj = (Number.isFinite(f.ewma_mnodes_cs) && f.ewma_mnodes_cs > 0 && nodesPerTask)
-      ? (3.6e9 * f.ewma_mnodes_cs) / nodesPerTask
-      : null;
-
-    let rateCh;
-    if (same) {
-      const priorW = f.ewma_samples < 5 ? Math.pow(0.5, f.ewma_samples) : 0;
-      const anchor = fleetPrior ?? hwProj ?? f.ewma_tasks_ch;
-      rateCh = (1 - priorW) * f.ewma_tasks_ch + priorW * anchor;
-    } else if (hwProj != null) {
-      rateCh = hwProj * 0.85; // calibrated cold start
-    } else if (fleetPrior != null) {
-      rateCh = fleetPrior * 0.85;
-    } else {
-      rateCh = null; // Sprint 1 of campaign with zero history -> fall back to proportional share
-    }
-
-    const effCoreH = maxJobs * CORES_PER_VM * SOFT_LIMIT_H * eff;
-    const targetFrac = clamp(1 / (1 + SAFETY_Z * cv), 0.78, 0.91);
-    const cap5h = rateCh != null ? rateCh * effCoreH : null;
-    const steady = cap5h != null ? Math.max(maxJobs, Math.round(cap5h * targetFrac)) : null;
-    return { repo: f.repo, maxJobs, cap5h, steady };
-  });
-
-  // Fallback on very first sprint of brand-new campaign: proportional to max_jobs. A lone idle fork gets its share among
-  // all active forks, and no more than bootstrapCap beyond that
-  if (caps.every(c => c.cap5h == null)) {
-    const sumJobs = caps.reduce((s, c) => s + c.maxJobs, 0);
-    const allJobs = Math.max(sumJobs, allForks.reduce((s, f) => s + clamp(f.max_jobs ?? 20, 1, 20), 0));
-    let left = remLen;
-    const out = new Map();
-    for (const c of caps) {
-      if (left <= 0) { out.set(c.repo, 0); continue; }
-      const share = Math.ceil((remLen * c.maxJobs) / Math.max(1, sumJobs));
-      const fair = Math.ceil((remLen * c.maxJobs) / Math.max(1, allJobs));
-      const want = Math.max(c.maxJobs, fair, Math.min(bootstrapCap, share));
-      const alloc = Math.min(left, Math.max(1, want));
-      out.set(c.repo, alloc);
-      left -= alloc;
-    }
-    return out;
+/** The free tasks, or null if status.json cannot be read or is out of date. */
+async function freeNow(env, campaign, snap, given = null) {
+  if (given) return isStale(env, snap, given) ? null : given.open === false ? [] : freeRanges(given.remaining, snap.accepted, snap.live);
+  for (const age of [STATUS_AGE_MS, 5000]) {      // before "nothing is left", look again
+    let st;
+    try { st = await campaignStatus(env, campaign, age); } catch { return null; }
+    if (isStale(env, snap, st)) continue;
+    const free = st.open === false ? [] : freeRanges(st.remaining, snap.accepted, snap.live);
+    if (free.length || age === 5000) return free;
   }
-
-  const totalCap5h = caps.reduce((s, c) => s + (c.cap5h ?? 0), 0);
-  const endgame = remLen <= totalCap5h;
-
-  const budgets = new Map();
-  let left = remLen;
-  for (let i = 0; i < caps.length; i++) {
-    const c = caps[i];
-    if (left <= 0) { budgets.set(c.repo, 0); continue; }
-    let want;
-    if (endgame) {
-      want = i === caps.length - 1
-        ? left
-        : Math.ceil(remLen * ((c.cap5h ?? 0) / Math.max(1, totalCap5h)));
-    } else {
-      want = c.steady ?? Math.ceil(remLen / Math.max(allForks.length, caps.length));
-    }
-    const alloc = Math.min(left, Math.max(1, want));
-    budgets.set(c.repo, alloc);
-    left -= alloc;
-  }
-  return budgets;
+  return null;
 }
-return { updateForkVelocity: updateForkVelocity, budgetForkSlices: budgetForkSlices };
+
+/** Forget accepted ranges that status.json now shows as done, and remember how far this status.json was. */
+async function trimAccepted(env, campaign, st) {
+  const key = `accepted_ranges:${campaign}`;
+  let trimmed = false;
+  await casSetting(env, key, prev => {
+    const acc = parseRanges(parse(prev, []));
+    const open = intersectRanges(acc, st.remaining || []);
+    trimmed = rangeLen(open) < rangeLen(acc);
+    if (!trimmed) return prev;
+    return open.length ? JSON.stringify(open) : null;
+  });
+  if (trimmed && Number.isInteger(st.covered_tasks)) {
+    await setSetting(env, `ledger_seen:${campaign}`, JSON.stringify({ covered: st.covered_tasks, at: now(env) }));
+  }
+}
+
+/**
+ * The first statements of a batch that moves tasks, and the condition [sql, ...args] for the statements after them.
+ * `poolLeft` is the number of tasks that stay free (null: unchanged).
+ */
+function moveStatements(env, campaign, snap, victim, poolLeft) {
+  const key = `alloc:${campaign}`, token = randomId();
+  const mine = ['EXISTS (SELECT 1 FROM settings WHERE k = ? AND v = ?)', key, token];
+  const stmts = [snap.alloc === null
+    ? q(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', key, token)
+    : q(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', token, key, snap.alloc)];
+  if (poolLeft !== null) {
+    stmts.push(q(env, `INSERT INTO settings (k, v) SELECT ?, ? WHERE ${mine[0]} ON CONFLICT(k) DO UPDATE SET v = excluded.v`,
+      `pool:${campaign}`, String(poolLeft), key, token));
+  }
+  if (!victim) return { stmts, when: mine };
+  // tasks below `keep` stay where they are, so claims of the victim that go no further are not disturbed
+  stmts.push(q(env, `UPDATE assignments SET wus = ? WHERE id = ? AND wus = ? AND COALESCE(claim_cursor, 0) <= ? AND ${mine[0]}`,
+    victim.left, victim.id, victim.wus, victim.keep, key, token));
+  return {
+    stmts,
+    when: [`${mine[0]} AND EXISTS (SELECT 1 FROM assignments WHERE id = ? AND wus = ?)`, key, token, victim.id, victim.left],
+  };
+}
+return { resetPoolCaches: resetPoolCaches, campaignStatus: campaignStatus, snapshot: snapshot, freeNow: freeNow, trimAccepted: trimAccepted, moveStatements: moveStatements };
 })();
 // --- handlers/scheduler.mjs ---
 const __m_handlers_scheduler = (() => {
@@ -1120,11 +1151,13 @@ const iso = __m_lib_util.iso;
 const now = __m_lib_util.now;
 const randomId = __m_lib_util.randomId;
 const MAX_RANGE_INTERVALS = __m_lib_intervals.MAX_RANGE_INTERVALS;
-const intersectRanges = __m_lib_intervals.intersectRanges;
-const parseRanges = __m_lib_intervals.parseRanges;
-const subtractRanges = __m_lib_intervals.subtractRanges;
-const takePending = __m_lib_intervals.takePending;
-const takeRanges = __m_lib_intervals.takeRanges;
+const rangeLen = __m_lib_intervals.rangeLen;
+const VMS_PER_RUN = __m_lib_alloc.VMS_PER_RUN;
+const collectable = __m_lib_alloc.collectable;
+const freeRanges = __m_lib_alloc.freeRanges;
+const planBlock = __m_lib_alloc.planBlock;
+const tokens = __m_lib_alloc.tokens;
+const worthJoining = __m_lib_alloc.worthJoining;
 const DEFAULT_MAX_PARTS_PER_RUN = __m_lib_sizing.DEFAULT_MAX_PARTS_PER_RUN;
 const DEFAULT_TARGET_RUN_MIN = __m_lib_sizing.DEFAULT_TARGET_RUN_MIN;
 const HARD_MAX_PARTS_PER_RUN = __m_lib_sizing.HARD_MAX_PARTS_PER_RUN;
@@ -1132,23 +1165,21 @@ const estimateAssignmentWus = __m_lib_sizing.estimateAssignmentWus;
 const maxAssignmentWus = __m_lib_sizing.maxAssignmentWus;
 const orderHint = __m_lib_sizing.orderHint;
 const partsOf = __m_lib_sizing.partsOf;
-const budgetForkSlices = __m_lib_velocity.budgetForkSlices;
+const ACTIVE_SQL = __m_infra_db.ACTIVE_SQL;
+const CLAIMABLE_SQL = __m_infra_db.CLAIMABLE_SQL;
 const DEFAULT_INTERVAL_MIN = __m_infra_db.DEFAULT_INTERVAL_MIN;
 const LIVE_SQL = __m_infra_db.LIVE_SQL;
 const MAX_DEADLINE_HOURS = __m_infra_db.MAX_DEADLINE_HOURS;
 const PRUNE_AFTER_MS = __m_infra_db.PRUNE_AFTER_MS;
 const PRUNE_EVERY_MS = __m_infra_db.PRUNE_EVERY_MS;
-const acquireLease = __m_infra_db.acquireLease;
 const campaignUrls = __m_infra_db.campaignUrls;
-const casSetting = __m_infra_db.casSetting;
 const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
 const getSettings = __m_infra_db.getSettings;
 const log = __m_infra_db.log;
-const noteConflicts = __m_infra_db.noteConflicts;
+const noteAuditMismatches = __m_infra_db.noteAuditMismatches;
 const one = __m_infra_db.one;
 const q = __m_infra_db.q;
-const releaseLease = __m_infra_db.releaseLease;
 const rows = __m_infra_db.rows;
 const setSetting = __m_infra_db.setSetting;
 const cancelRun = __m_infra_github.cancelRun;
@@ -1160,7 +1191,13 @@ const gh = __m_infra_github.gh;
 const installationToken = __m_infra_github.installationToken;
 const ownerPaused = __m_infra_github.ownerPaused;
 const syncFork = __m_infra_github.syncFork;
+const campaignStatus = __m_handlers_pool.campaignStatus;
+const freeNow = __m_handlers_pool.freeNow;
+const moveStatements = __m_handlers_pool.moveStatements;
+const snapshot = __m_handlers_pool.snapshot;
+const trimAccepted = __m_handlers_pool.trimAccepted;
 // Scheduler, stuck-state recovery, collect queue management, and D1 pruning (Layer 3).
+
 
 
 
@@ -1174,31 +1211,50 @@ const COLLECT_RETRY_MS = 20 * 60 * 1000;
 const MAX_COLLECT_DISPATCHES = 3;
 const MAX_COLLECT_IN_FLIGHT = 2;
 const STUCK_MS = 30 * 60 * 1000;
-// range_quorum: a range collected this recently is not given out for its second run, because
-// status.json may not show that run yet.
-const PENDING_SETTLE_MS = 15 * 60 * 1000;
+const COLLECT_ERROR_RETRY_MS = 5 * 60 * 1000;
+const MAX_COLLECT_AGE_MS = 24 * 3600 * 1000;
+// a range run ends by itself: up to 30 min in GitHub's queue, 340 min for a VM, then the result job and its collection
+const RANGE_DEADLINE_HOURS = 8;
+const MAX_ENDING_RUNS = 2;      // draining or collecting runs of a fork that do not keep it from a new one
+const LANES_PER_VM = 4;
+const PLAN_TRIES = 6;
+
+/** Start vol-collect for an assignment whose `collecting` row still shows `seen` starts.  If GitHub does not take the
+ *  request, the row waits in the queue again: the signed result stays there, and it is hours of work. */
+async function startCollect(env, a, seen) {
+  const mine = await exec(env, 'UPDATE collecting SET since = ?, dispatches = ? WHERE assignment = ? AND dispatches = ?',
+    iso(now(env)), seen + 1, a.id, seen);
+  if (!mine.meta?.changes) return null;      // another pass has just started it
+  const status = await dispatchCollect(env, a, a.run_id);
+  if (status !== 204) {
+    await exec(env, 'UPDATE collecting SET dispatches = ?, since = ? WHERE assignment = ?', seen, iso(now(env) + (seen ? -COLLECT_RETRY_MS : 0) + COLLECT_ERROR_RETRY_MS), a.id);
+    await log(env, 'error', `could not start vol-collect for ${a.repo} (status ${status}); it is tried again`);
+  }
+  return status;
+}
 
 async function drainCollectQueue(env) {
   const activeRow = await one(env, `SELECT COUNT(*) AS n FROM collecting WHERE dispatches > 0`);
   const inFlight = Number(activeRow?.n) || 0;
   if (inFlight >= MAX_COLLECT_IN_FLIGHT) return 0;
-  const queued = await rows(env, `SELECT a.id, a.campaign, a.repo, a.wus, a.run_id
+  const queued = await rows(env, `SELECT a.id, a.campaign, a.repo, a.wus, a.claim_cursor, a.state, a.run_id
                                   FROM collecting c JOIN assignments a ON a.id = c.assignment
-                                  WHERE c.dispatches = 0 AND a.state = 'collecting'
-                                  ORDER BY c.since ASC LIMIT ?`, MAX_COLLECT_IN_FLIGHT - inFlight);
+                                  WHERE c.dispatches = 0 AND a.state = 'collecting' AND c.since <= ?
+                                  ORDER BY c.since ASC LIMIT ?`, iso(now(env)), MAX_COLLECT_IN_FLIGHT - inFlight);
   let started = 0;
   for (const a of queued) {
-    await exec(env, 'UPDATE collecting SET since = ?, dispatches = 1 WHERE assignment = ?', iso(now(env)), a.id);
-    const status = await dispatchCollect(env, a, a.run_id);
-    if (status !== 204) {
-      await finish(env, a.id, 'failed', { reason: `collect dispatch status ${status}` });
-      await log(env, 'error', `could not start queued vol-collect for ${a.repo} (status ${status})`);
-    } else {
-      started++;
-      await log(env, 'run', `${a.repo}: dequeued run ${a.run_id} for collecting`);
-    }
+    if (await startCollect(env, a, 0) !== 204) continue;
+    started++;
+    await log(env, 'run', `${a.repo}: run ${a.run_id} is being collected`);
   }
   return started;
+}
+
+/** The collector reported an error of its own: collect once more in a few minutes.  False if that was the last try. */
+async function retryCollect(env, a) {
+  const r = await exec(env, 'UPDATE collecting SET since = ? WHERE assignment = ? AND dispatches BETWEEN 1 AND ?',
+    iso(now(env) - COLLECT_RETRY_MS + COLLECT_ERROR_RETRY_MS), a.id, MAX_COLLECT_DISPATCHES - 1);
+  return Boolean(r.meta?.changes);
 }
 
 async function runCompleted(env, a, run) {
@@ -1209,7 +1265,8 @@ async function runCompleted(env, a, run) {
     return;
   }
   if (run.conclusion === 'cancelled' || run.conclusion === 'failure') {
-    let hasResult = false;
+    // only a clear answer that there is no result ends it here; otherwise vol-collect looks itself
+    let hasResult = true;
     try {
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (f) {
@@ -1218,9 +1275,9 @@ async function runCompleted(env, a, run) {
         if (ar.status === 200 && Array.isArray(ar.data?.artifacts)) {
           const totalCount = Number.isInteger(ar.data.total_count) ? ar.data.total_count : ar.data.artifacts.length;
           hasResult = totalCount > 0 && ar.data.artifacts.some(x => x.name === 'result' && !x.expired);
-        }
-      }
-    } catch { hasResult = false; }
+        } else if (ar.status === 404) hasResult = false;
+      } else hasResult = false;
+    } catch { /* not known */ }
     if (!hasResult) {
       const reason = run.conclusion === 'cancelled' ? 'run cancelled' : 'run failure (no result artifact)';
       await finish(env, a.id, 'failed', { reason });
@@ -1228,29 +1285,12 @@ async function runCompleted(env, a, run) {
       return;
     }
   }
-  const activeRow = await one(env, `SELECT COUNT(*) AS n FROM collecting WHERE dispatches > 0`);
-  const inFlight = Number(activeRow?.n) || 0;
-  if (inFlight >= MAX_COLLECT_IN_FLIGHT) {
-    await env.DB.batch([
-      q(env, `UPDATE assignments SET state = 'collecting' WHERE id = ?`, a.id),
-      q(env, `INSERT INTO collecting (assignment, since, dispatches) VALUES (?, ?, 0)
-              ON CONFLICT(assignment) DO UPDATE SET since = excluded.since, dispatches = 0`, a.id, iso(now(env))),
-    ]);
-    await log(env, 'run', `${a.repo}: run ${run.id} ended (${run.conclusion}), queued for collecting (${inFlight}/${MAX_COLLECT_IN_FLIGHT} in flight)`);
-    return;
-  }
   await env.DB.batch([
-    q(env, `UPDATE assignments SET state = 'collecting' WHERE id = ?`, a.id),
-    q(env, `INSERT INTO collecting (assignment, since, dispatches) VALUES (?, ?, 1)
-            ON CONFLICT(assignment) DO UPDATE SET since = excluded.since, dispatches = 1`, a.id, iso(now(env))),
+    q(env, `UPDATE assignments SET state = 'collecting' WHERE id = ? AND state IN (${CLAIMABLE_SQL})`, a.id),
+    q(env, `INSERT OR IGNORE INTO collecting (assignment, since, dispatches) VALUES (?, ?, 0)`, a.id, iso(now(env))),
   ]);
-  const status = await dispatchCollect(env, a, run.id);
-  if (status !== 204) {
-    await finish(env, a.id, 'failed', { reason: `collect dispatch status ${status}` });
-    await log(env, 'error', `could not start vol-collect for ${a.repo} (status ${status})`);
-  } else {
-    await log(env, 'run', `${a.repo}: run ${run.id} ended (${run.conclusion}), collecting`);
-  }
+  await log(env, 'run', `${a.repo}: run ${run.id} ended (${run.conclusion})`);
+  await drainCollectQueue(env);
 }
 
 async function partCosts(env, campaign) {
@@ -1263,16 +1303,19 @@ async function partCosts(env, campaign) {
     .map(x => [x.R, x.s]);
 }
 
-async function unstick(env, t) {
+/** Recover what lost webhooks and failed calls left behind.  `poll`: also ask GitHub about each long run. */
+async function unstick(env, t, poll = true) {
   const stuck = iso(t - STUCK_MS);
-  for (const a of await rows(env, `SELECT id, repo, run_id FROM assignments WHERE state = 'dispatched' AND created < ?`, stuck)) {
+  for (const a of await rows(env, `SELECT id, repo, run_id FROM assignments WHERE state = 'dispatched' AND created < ?
+      AND NOT EXISTS (SELECT 1 FROM assignments b WHERE b.repo = assignments.repo AND b.id != assignments.id AND b.state = 'draining')`, stuck)) {
+    // (while an earlier run of the fork drains, its VMs may still hold the 20 places)
     await finish(env, a.id, 'expired', { reason: 'the run did not start' });
     await exec(env, `UPDATE forks SET state = 'paused', suspended_reason = ?, updated = ? WHERE lower(repo) = lower(?) AND state = 'active'`,
       'the run did not start', iso(t), a.repo);
     await log(env, 'expired', `${a.repo}: assignment ${a.id.slice(0, 8)} did not start within 30 minutes`);
     await cancelRun(env, a);
   }
-  for (const a of await rows(env, `SELECT id, campaign, repo, wus, run_id FROM assignments WHERE state = 'running' AND run_id IS NOT NULL AND created < ?`, stuck)) {
+  if (poll) for (const a of await rows(env, `SELECT id, campaign, repo, wus, run_id FROM assignments WHERE state IN ('running', 'draining') AND run_id IS NOT NULL AND created < ?`, stuck)) {
     try {
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (!f) continue;
@@ -1285,11 +1328,16 @@ async function unstick(env, t) {
       }
     } catch { /* tried again at the next pass */ }
   }
-  const rowsC = await rows(env, `SELECT a.id, a.campaign, a.repo, a.wus, a.run_id, c.since, c.dispatches FROM assignments a
+  const rowsC = await rows(env, `SELECT a.id, a.campaign, a.repo, a.wus, a.claim_cursor, a.state, a.run_id, a.created, c.since, c.dispatches FROM assignments a
                                  LEFT JOIN collecting c ON c.assignment = a.id WHERE a.state = 'collecting'`);
   for (const a of rowsC) {
     if (!a.since) {
-      await exec(env, 'INSERT OR IGNORE INTO collecting (assignment, since, dispatches) VALUES (?, ?, 1)', a.id, iso(t));
+      await exec(env, 'INSERT OR IGNORE INTO collecting (assignment, since, dispatches) VALUES (?, ?, 0)', a.id, iso(t));
+      continue;
+    }
+    if (t - Date.parse(a.created) > MAX_COLLECT_AGE_MS) {
+      await finish(env, a.id, 'failed', { reason: 'could not be collected within a day' });
+      await log(env, 'error', `${a.repo}: run ${a.run_id} could not be collected within a day`);
       continue;
     }
     if (a.dispatches === 0) continue;
@@ -1299,9 +1347,8 @@ async function unstick(env, t) {
       await log(env, 'error', `${a.repo}: collect did not finish`);
       continue;
     }
-    await exec(env, 'UPDATE collecting SET since = ?, dispatches = dispatches + 1 WHERE assignment = ?', iso(t), a.id);
-    const status = await dispatchCollect(env, a, a.run_id);
-    await log(env, 'run', `${a.repo}: collect started again (start ${a.dispatches + 1} of ${MAX_COLLECT_DISPATCHES}, status ${status})`);
+    const status = await startCollect(env, a, a.dispatches);
+    if (status === 204) await log(env, 'run', `${a.repo}: collect started again (start ${a.dispatches + 1} of ${MAX_COLLECT_DISPATCHES}, status ${status})`);
   }
   try { await drainCollectQueue(env); } catch { /* retried on next pass */ }
 }
@@ -1339,39 +1386,91 @@ async function prune(env) {
   return { skipped: false };
 }
 
-/** The first campaign of the queue (settings.queue) that still has tasks nobody holds, or null. */
+/** The first campaign of the queue (settings.queue) that has work for another run, or null. */
 async function nextInQueue(env, set) {
   for (const id of String(set.queue || '').split(',').filter(Boolean)) {
     let st;
-    try { st = await getJson(campaignUrls(env, { campaign: id }).statusUrl, env); }
+    try { st = await campaignStatus(env, id, 0); }
     catch (e) { await log(env, 'error', `scheduler: queued campaign ${id}: ${e.message}`); continue; }
+    if (st.open === false) continue;
     if (st.mode !== 'range') {
       if ((st.need0 || []).length) return id;
       continue;
     }
-    const held = [];
-    for (const row of await rows(env, `SELECT wus FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, id)) {
-      try { held.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
-    }
-    try { held.push(...parseRanges(JSON.parse(set[`accepted_ranges:${id}`] || '[]'))); } catch { /* ignore */ }
-    if (subtractRanges(st.remaining || [], held).length) return id;
+    if (!(st.remaining || []).length) continue;
+    const snap = await snapshot(env, id);
+    if (freeRanges(st.remaining, snap.accepted, snap.live).length || worthJoining(snap.live)) return id;
   }
+  return null;
+}
+
+/** Close what is overdue and recover what is stuck.  Runs while the scheduler is paused too. */
+async function housekeeping(env, t, poll) {
+  // a collecting assignment has its own limits (unstick)
+  for (const a of await rows(env, `SELECT id, repo, run_id FROM assignments WHERE state IN (${CLAIMABLE_SQL}) AND deadline < ?`, iso(t))) {
+    await finish(env, a.id, 'expired', { reason: 'deadline passed' });
+    await log(env, 'expired', `${a.repo}: assignment ${a.id.slice(0, 8)} passed its deadline`);
+    await cancelRun(env, a);
+  }
+  await unstick(env, t, poll);
+  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND ((COALESCE(suspended_reason, '') LIKE 'Actions are off%' AND updated < ?) OR (suspended_reason = 'the run did not start' AND updated < ?) OR updated < ?)`,
+    iso(t), iso(t - ACTIONS_RETRY_MS), iso(t - STUCK_MS), iso(t - PAUSE_RETRY_MS));
+}
+
+/**
+ * Record a new run of fork `f` with its first tasks, one for each lane: vol-run.yml starts as many VMs as these need.
+ * It takes everything else with POST /claim, so a run that has not started yet, or never does, holds next to nothing.
+ * With nothing free the tasks come from what waits in the live runs, if a run is worth starting for that.
+ * Returns {id, wus, tasks} or null.
+ */
+async function newRangeRun(env, c, st, f, maxVms, hours, reasons) {
+  // GitHub runs 20 jobs of an account at a time.  An earlier run of the fork that is still ending needs one for its
+  // result; without it, that run would wait for hours.  The main repository also collects and audits.
+  const main = String(f.repo).toLowerCase() === String(env.REPO || '').toLowerCase();
+  const vms = Math.max(1, Math.min(maxVms, VMS_PER_RUN - (f.ending ? 1 : 0) - (main ? 2 : 0)));
+  for (let i = 0; i < PLAN_TRIES; i++) {
+    const snap = await snapshot(env, c.id);
+    const free = await freeNow(env, c.id, snap, st);
+    if (free === null) { reasons.push(`${f.repo}: status.json is older than one already used`); return null; }
+    const nFree = rangeLen(free);
+    if (!nFree && !worthJoining(snap.live)) break;
+    const plan = planBlock({ free, live: snap.live, want: vms * LANES_PER_VM, maxSegments: MAX_RANGE_INTERVALS });
+    if (!plan) break;
+    const made = { id: randomId(), wus: tokens(plan.taken), tasks: rangeLen(plan.taken) };
+    const move = moveStatements(env, c.id, snap, plan.victim, plan.victim ? 0 : nFree - made.tasks);
+    try {
+      const res = await env.DB.batch([
+        ...move.stmts,
+        q(env, `INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests)
+          SELECT ?, ?, ?, ?, 'dispatched', ?, ?, 1, 0 WHERE ${move.when[0]}`,
+          made.id, c.id, f.repo, JSON.stringify(made.wus), iso(now(env)), iso(now(env) + hours * 3600 * 1000), ...move.when.slice(1)),
+      ]);
+      if (res[res.length - 1].meta.changes) return made;
+    } catch (e) {      // the fork got a run from another pass
+      reasons.push(`${f.repo}: range insert error (${String(e?.message || e).slice(0, 120)})`);
+      return null;
+    }
+  }
+  reasons.push(`${f.repo}: no open tasks left`);
   return null;
 }
 
 async function schedule(env, opts = {}) {
   const set = await getSettings(env);
   const t = now(env);
-  if ((opts.cron || opts.event) && set.paused === '1') return { assigned: 0, skipped: 'paused' };
+  if ((opts.cron || opts.event) && set.paused === '1') {
+    await housekeeping(env, t, !opts.event);
+    return { assigned: 0, skipped: 'paused' };
+  }
   if (opts.cron) {
     const every = Math.max(5, Number(set.interval_min) || DEFAULT_INTERVAL_MIN);
     const last = Date.parse(String(set.last_pass || '').split(' ')[0]);
     if (Number.isFinite(last) && t - last < every * 60 * 1000 - 30 * 1000) return { assigned: 0, skipped: 'interval' };
   }
   try { await setSetting(env, 'last_pass', `${iso(t)} ${opts.cron ? 'cron' : 'manual'}`); } catch { /* old database */ }
-  // With a queue, each pass serves the first campaign that has open tasks, so no fork waits for the last
-  // runs of a shorter length, and tasks of a failed run are picked up again.  With nothing open anywhere the
-  // pass goes on with the current campaign, which still expires and collects the live runs.
+  await housekeeping(env, t, !opts.event);
+  // With a queue, each pass serves the first campaign that has work, so no fork waits for the last runs of a
+  // shorter length, and tasks of a failed run are picked up again.
   if (!opts.campaign && !opts.dry && set.queue) {
     const next = await nextInQueue(env, set);
     if (next && next !== set.campaign) {
@@ -1384,9 +1483,9 @@ async function schedule(env, opts = {}) {
   let c, st;
   try { [c, st] = await Promise.all([getJson(campaignUrl, env), getJson(statusUrl, env)]); }
   catch (e) { await log(env, 'error', `scheduler: ${e.message}`); return { assigned: 0, error: e.message }; }
-  if (!opts.dry && await noteConflicts(env, c.id, st.conflict_count, set)) return { assigned: 0, skipped: 'paused' };
-  // range_quorum: need0 is always empty in range mode, and done means confirmed
-  const allSettled = st.range_quorum === 2
+  if (!opts.dry && await noteAuditMismatches(env, c.id, st.audit_mismatches, set)) return { assigned: 0, skipped: 'paused' };
+  // in range mode need0 and need1 are always empty: the ledger says when every task is done
+  const allSettled = st.mode === 'range'
     ? Boolean(st.complete)
     : Array.isArray(st.need0) && !st.need0.length && !(st.need1 || []).length;
   if (!opts.dry && allSettled && !set[`done_alerted:${c.id}`]) {
@@ -1397,107 +1496,52 @@ async function schedule(env, opts = {}) {
     await log(env, 'error', 'scheduler: the campaign has no runner block');
     return { assigned: 0, error: 'no runner block' };
   }
+  if (c.open === false) return { assigned: 0, reasons: [`campaign ${c.id} is closed`] };   // its results would be refused
   const heldRows = await rows(env, 'SELECT wu FROM accepted WHERE campaign = ?', c.id);
   const held = new Set(heldRows.map(x => x.wu));
   if (held.size > 0) {
     await exec(env, 'DELETE FROM accepted WHERE campaign = ? AND wu NOT IN (SELECT value FROM json_each(?))', c.id, JSON.stringify(st.need0));
   }
   const r = { ...c.runner };
+  const isRange = c.mode === 'range' && Number(c.total_tasks) >= 1;
   const maxParts = Number(set.max_parts_per_run) >= 1 ? Math.min(Math.floor(Number(set.max_parts_per_run)), HARD_MAX_PARTS_PER_RUN) : DEFAULT_MAX_PARTS_PER_RUN;
   if (Number(set.assignment_wus) >= 1) r.assignment_wus = Math.min(Math.floor(Number(set.assignment_wus)), maxAssignmentWus(c, HARD_MAX_PARTS_PER_RUN));
+  if (isRange) r.deadline_hours = Math.max(Number(r.deadline_hours) || 0, RANGE_DEADLINE_HOURS);
   if (Number(set.deadline_hours) > 0) r.deadline_hours = Math.min(Number(set.deadline_hours), MAX_DEADLINE_HOURS);
-
-  for (const a of await rows(env, `SELECT id, repo, run_id FROM assignments WHERE state IN ('dispatched','running','collecting') AND deadline < ?`, iso(t))) {
-    await finish(env, a.id, 'expired', { reason: 'deadline passed' });
-    await log(env, 'expired', `${a.repo}: assignment ${a.id.slice(0, 8)} passed its deadline`);
-    await cancelRun(env, a);
-  }
-  await unstick(env, t);
-  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND ((COALESCE(suspended_reason, '') LIKE 'Actions are off%' AND updated < ?) OR updated < ?)`, iso(t), iso(t - ACTIONS_RETRY_MS), iso(t - PAUSE_RETRY_MS));
   await ensureOwnFork(env);
 
   const forks = await rows(env, `
     SELECT f.installation_id, f.repo, f.state, f.default_branch,
-           f.ewma_campaign, f.ewma_tasks_ch, f.ewma_mnodes_cs, f.ewma_cv, f.ewma_eff, f.ewma_samples,
            (SELECT MAX(created) FROM assignments a WHERE a.repo = f.repo) AS last_served,
-           (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.created > ?) AS runs_today
+           (SELECT COUNT(*) FROM assignments a WHERE a.repo = f.repo AND a.state IN (${LIVE_SQL})) AS ending
     FROM forks f
     WHERE f.state IN ('active', 'needs_sync', 'owner_paused')
-      AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.repo = f.repo AND a.state IN ('dispatched','running','collecting'))
-    ORDER BY last_served IS NOT NULL, last_served, f.installation_id`, iso(t - 24 * 3600 * 1000));
+      AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.repo = f.repo AND a.state IN (${ACTIVE_SQL}))
+    ORDER BY last_served IS NOT NULL, last_served, f.installation_id`);
   let assigned = 0;
   const reasons = [];
   if (!forks.length) reasons.push('no idle active forks');
 
-  const isRange = c.mode === 'range' && Number(c.total_tasks) >= 1;
-  const leaseKey = isRange ? `sched_lock:${c.id}` : null;
-  const leaseVal = leaseKey ? await acquireLease(env, leaseKey, randomId()) : null;
-  if (leaseKey && !leaseVal) {
-    return { assigned: 0, reasons: ['range scheduler busy'] };
-  }
-  try {
   const readTaken = async () => new Set((await rows(env, 'SELECT wu FROM live_wus WHERE campaign = ?', c.id)).map(x => x.wu));
   let taken = isRange ? new Set() : await readTaken();
-  let freeRangePool = [];
-  const isQuorum = isRange && st.range_quorum === 2;
-  let notForSecondRun = [];
-  if (isRange) {
-    const liveRangeRows = await rows(env, `SELECT wus FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, c.id);
-    const liveIvs = [];
-    for (const row of liveRangeRows) {
-      try { liveIvs.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
-    }
-    const accKey = `accepted_ranges:${c.id}`;
-    let accActive = [];
-    await casSetting(env, accKey, prevStr => {
-      let accRaw = [];
-      try { accRaw = parseRanges(JSON.parse(prevStr || '[]')); } catch { accRaw = []; }
-      accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
-      if (!accRaw.length) return prevStr;
-      return accActive.length ? JSON.stringify(accActive) : null;
-    });
-    freeRangePool = subtractRanges(subtractRanges(st.remaining || [], liveIvs), accActive);
-    if (isQuorum) {
-      notForSecondRun = [...liveIvs];
-      const recent = await rows(env, `SELECT wus FROM assignments WHERE campaign = ? AND state = 'done' AND finished > ?`,
-        c.id, iso(t - PENDING_SETTLE_MS));
-      for (const row of recent) {
-        try { notForSecondRun.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
-      }
-    }
-  }
-  // tasks run so far, each run counted once (total_nodes counts both runs under range_quorum)
-  const runTasks = isQuorum ? (st.covered_tasks ?? 0) + (st.done ?? 0) : st.done ?? st.covered_tasks ?? 0;
-  let secondBudgets = null;
+  if (isRange) await trimAccepted(env, c.id, st);
 
   let costs = null;
   const useStride = !isRange && !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
-  const freeOpenCount = isRange ? freeRangePool.reduce((s, [a, b]) => s + (b - a), 0) : st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
-  const totalActiveRows = await rows(env, `SELECT repo, ewma_campaign, ewma_tasks_ch FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
-  const totalActiveForks = Math.max(forks.length, totalActiveRows.length);
-  const sizing = opts.dry || isRange
-    ? { wus: r.assignment_wus }
-    : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts);
-  r.assignment_wus = sizing.wus;
-  let remForks = (useStride || isRange) ? forks.length : 1;
-  const stTotalNodes = st.total_nodes ?? st.totals?.nodes
-    ?? (st.nodes && typeof st.nodes === 'object' ? Object.values(st.nodes).reduce((s, v) => s + (Number(v) || 0), 0) : 0);
-  const rangeBudgets = isRange
-    ? budgetForkSlices(
-        forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
-        c.id,
-        freeRangePool.reduce((s, [a, b]) => s + (b - a), 0),
-        { done: isQuorum ? runTasks : st.done ?? st.covered_tasks ?? st.accepted ?? 0, total_nodes: stTotalNodes },
-        { allForks: totalActiveRows.map(fk => ({ ...fk, max_jobs: r.max_jobs ?? 20 })) },
-      )
-    : null;
+  const totalActiveRow = await one(env, `SELECT COUNT(*) AS n FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
+  const totalActiveForks = Math.max(1, forks.length, Number(totalActiveRow?.n) || 0);
+  if (!opts.dry && !isRange) {
+    const open = st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
+    r.assignment_wus = (await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, open, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts)).wus;
+  }
+  let remForks = useStride ? forks.length : 1;
 
   for (const f of forks) {
     if (opts.only && f.repo.toLowerCase() !== String(opts.only).toLowerCase()) continue;
-    const useFairDiv = useStride || isRange;
-    const strideNow = useFairDiv ? Math.max(1, remForks) : 1;
-    if (useFairDiv && remForks > 0) remForks--;
+    const strideNow = useStride ? Math.max(1, remForks) : 1;
+    if (useStride && remForks > 0) remForks--;
+    if (f.ending >= MAX_ENDING_RUNS) { reasons.push(`${f.repo}: ${f.ending} runs are still ending`); continue; }
 
     if (!opts.only && set[`backoff:${f.repo}`]) {
       try {
@@ -1571,36 +1615,7 @@ async function schedule(env, opts = {}) {
 
     let made = null;
     if (isRange) {
-      const remTasks = freeRangePool.reduce((s, [a, b]) => s + (b - a), 0);
-      let slice, rest = freeRangePool;
-      const second = remTasks <= 0 && isQuorum;
-      if (second) {
-        // no never-run task is free: run another owner's unconfirmed chunks again
-        const pendingLen = (st.pending || []).reduce((s, [a, b]) => s + (b - a), 0);
-        if (secondBudgets === null) {
-          secondBudgets = budgetForkSlices(forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
-            c.id, pendingLen, { done: runTasks, total_nodes: stTotalNodes });
-        }
-        const share = Math.max(1, secondBudgets.get(f.repo) || Math.ceil(pendingLen / forks.length));
-        slice = takePending(st.pending, f.repo.split('/')[0], notForSecondRun, share, MAX_RANGE_INTERVALS);
-      } else {
-        if (remTasks <= 0) { reasons.push(`${f.repo}: no open tasks left`); continue; }
-        const share = Math.min(remTasks, Math.max(1, rangeBudgets?.get(f.repo) ?? Math.ceil(remTasks / Math.max(1, strideNow))));
-        ({ taken: slice, rest } = takeRanges(freeRangePool, share, MAX_RANGE_INTERVALS));
-      }
-      if (!slice.length) { reasons.push(`${f.repo}: no open tasks left`); continue; }
-      const rangeTokens = slice.map(([a, b]) => `${a}:${b}`);
-      const id = randomId();
-      const created = iso(now(env));
-      try {
-        await exec(env, `INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests) VALUES (?, ?, ?, ?, 'dispatched', ?, ?, 1, 0)`,
-          id, c.id, f.repo, JSON.stringify(rangeTokens), created, iso(now(env) + r.deadline_hours * 3600 * 1000));
-        made = { id, wus: rangeTokens, tasks: slice.reduce((s, [a, b]) => s + (b - a), 0), second };
-        freeRangePool = rest;
-        if (second) notForSecondRun = [...notForSecondRun, ...slice];
-      } catch (e) {
-        reasons.push(`${f.repo}: range insert error (${String(e?.message || e).slice(0, 120)})`);
-      }
+      made = await newRangeRun(env, c, st, f, Number(r.max_jobs) || VMS_PER_RUN, r.deadline_hours, reasons);
     } else {
       for (let attempt = 0; attempt < 3 && !made; attempt++) {
         if (attempt > 0) taken = await readTaken();
@@ -1655,16 +1670,17 @@ async function schedule(env, opts = {}) {
       } catch (e) { return { status: 0, data: { message: e.message }, retryAfterMs: 0 }; }
     };
     let res = await send();
-    if (res.status === 429 || res.status >= 500) res = await send();
+    const transient = x => x.status === 0 || x.status === 429 || x.status >= 500;    // 0: the request itself failed
+    if (transient(res)) res = await send();
     if (res.status === 204) {
       assigned++;
       if (set[`backoff:${f.repo}`]) await setSetting(env, `backoff:${f.repo}`, '');
       if (isRange) {
-        await log(env, 'dispatch', `${f.repo}: ${made.second ? 'second-run' : 'liquid'} slice ${made.tasks.toLocaleString()} tasks (1/${forks.length}: ${made.wus.slice(0, 4).join(',')}${made.wus.length > 4 ? ',…' : ''})`);
+        await log(env, 'dispatch', `${f.repo}: slice ${made.tasks.toLocaleString()} tasks (${c.id}: ${made.wus.slice(0, 4).join(',')}${made.wus.length > 4 ? ',…' : ''})`);
       } else {
         await log(env, 'dispatch', `${f.repo}: ${opts.dry ? 'dry run, campaign ' + c.id + ', ' : ''}work units ${made.wus.join(',')}`);
       }
-    } else if (res.status === 429 || res.status >= 500) {
+    } else if (transient(res)) {
       const prev = (() => { try { return JSON.parse(set[`backoff:${f.repo}`] || '{}'); } catch { return {}; } })();
       const tries = (Number(prev.tries) || 0) + 1;
       const baseMs = Math.min(3600 * 1000, 5 * 60 * 1000 * Math.pow(2, Math.min(tries - 1, 4)));
@@ -1689,11 +1705,8 @@ async function schedule(env, opts = {}) {
     }
   }
   return { assigned, reasons };
-  } finally {
-    if (leaseKey && leaseVal) await releaseLease(env, leaseKey, leaseVal);
-  }
 }
-return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, PENDING_SETTLE_MS: PENDING_SETTLE_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, nextInQueue: nextInQueue, schedule: schedule };
+return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, COLLECT_ERROR_RETRY_MS: COLLECT_ERROR_RETRY_MS, MAX_COLLECT_AGE_MS: MAX_COLLECT_AGE_MS, RANGE_DEADLINE_HOURS: RANGE_DEADLINE_HOURS, drainCollectQueue: drainCollectQueue, retryCollect: retryCollect, runCompleted: runCompleted, unstick: unstick, prune: prune, nextInQueue: nextInQueue, schedule: schedule };
 })();
 // --- handlers/webhooks.mjs ---
 const __m_handlers_webhooks = (() => {
@@ -1702,6 +1715,7 @@ const iso = __m_lib_util.iso;
 const json = __m_lib_util.json;
 const now = __m_lib_util.now;
 const LIVE = __m_infra_db.LIVE;
+const LIVE_SQL = __m_infra_db.LIVE_SQL;
 const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
 const log = __m_infra_db.log;
@@ -1747,7 +1761,7 @@ async function registerInstallation(env, installationId, fullNames) {
 }
 
 async function releaseFork(env, repo, why) {
-  for (const a of await rows(env, `SELECT id FROM assignments WHERE repo = ? AND state IN ('dispatched','running','collecting')`, repo)) {
+  for (const a of await rows(env, `SELECT id FROM assignments WHERE repo = ? AND state IN (${LIVE_SQL})`, repo)) {
     await finish(env, a.id, 'failed', { reason: why });
   }
 }
@@ -1871,8 +1885,62 @@ async function webhook(request, env, ctx) {
 }
 return { webhook: webhook };
 })();
+// --- lib/velocity.mjs ---
+const __m_lib_velocity = (() => {
+// Per-fork speed from the telemetry of collected runs (Layer 1).  It sizes the first claims of a run in a campaign
+// that is already measured (callbacks.mjs, priorRate); the balance between forks does not depend on it.
+
+const ALPHA_RATE = 0.35;
+const ALPHA_VAR = 0.25;
+const ALPHA_EFF = 0.30;
+
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+/** Pure EWMA state update called inside callbacks.mjs `collected()`. */
+function updateForkVelocity(fork, camp, tel) {
+  const { tasks = 0, nodes = 0, core_s = 0, vm_cv = null, mean_eff = null } = tel || {};
+  if (!Number.isFinite(core_s) || !Number.isFinite(tasks) || core_s < 600 || tasks <= 0) return null; // skip <10 core-min aborted/empty/non-finite runs
+
+  const obsTasksCh = tasks / (core_s / 3600);
+  const obsMnodesCs = Number.isFinite(nodes) && nodes > 0 ? (nodes / 1e6) / core_s : null;
+  const obsCv = vm_cv != null && Number.isFinite(vm_cv) ? clamp(vm_cv, 0.03, 0.35) : null;
+  const obsEff = mean_eff != null && Number.isFinite(mean_eff) ? clamp(mean_eff, 0.50, 0.98) : null;
+
+  // Hardware speed (Mnodes/core-s) persists across campaigns
+  let ewmaMnodes = Number.isFinite(fork?.ewma_mnodes_cs) && fork.ewma_mnodes_cs > 0 ? fork.ewma_mnodes_cs : null;
+  if (obsMnodesCs != null) {
+    ewmaMnodes = !(ewmaMnodes > 0)
+      ? obsMnodesCs
+      : ALPHA_RATE * clamp(obsMnodesCs, 0.5 * ewmaMnodes, 2.0 * ewmaMnodes) + (1 - ALPHA_RATE) * ewmaMnodes;
+  }
+
+  // Task velocity resets on campaign change
+  const sameCamp = fork?.ewma_campaign === camp && (fork?.ewma_samples || 0) > 0 && Number.isFinite(fork?.ewma_tasks_ch) && fork.ewma_tasks_ch > 0;
+  const prevTasks = sameCamp ? fork.ewma_tasks_ch : null;
+  const ewmaTasks = prevTasks == null
+    ? obsTasksCh
+    : ALPHA_RATE * clamp(obsTasksCh, 0.5 * prevTasks, 2.0 * prevTasks) + (1 - ALPHA_RATE) * prevTasks;
+
+  const prevCv = sameCamp && Number.isFinite(fork?.ewma_cv) ? fork.ewma_cv : 0.10;
+  const ewmaCv = obsCv == null ? prevCv : ALPHA_VAR * obsCv + (1 - ALPHA_VAR) * prevCv;
+
+  const prevEff = Number.isFinite(fork?.ewma_eff) ? fork.ewma_eff : 0.90;
+  const ewmaEff = obsEff == null ? prevEff : ALPHA_EFF * obsEff + (1 - ALPHA_EFF) * prevEff;
+
+  return {
+    ewma_campaign: camp,
+    ewma_tasks_ch: ewmaTasks,
+    ewma_mnodes_cs: ewmaMnodes,
+    ewma_cv: ewmaCv,
+    ewma_eff: ewmaEff,
+    ewma_samples: sameCamp ? (fork.ewma_samples || 0) + 1 : 1,
+  };
+}
+return { updateForkVelocity: updateForkVelocity };
+})();
 // --- handlers/callbacks.mjs ---
 const __m_handlers_callbacks = (() => {
+const CAMPAIGN_ID_RE = __m_lib_util.CAMPAIGN_ID_RE;
 const ID_RE = __m_lib_util.ID_RE;
 const iso = __m_lib_util.iso;
 const json = __m_lib_util.json;
@@ -1880,29 +1948,36 @@ const now = __m_lib_util.now;
 const sameSecret = __m_lib_util.sameSecret;
 const parseRanges = __m_lib_intervals.parseRanges;
 const rangeLen = __m_lib_intervals.rangeLen;
-const sliceRangesByOffset = __m_lib_intervals.sliceRangesByOffset;
 const subtractRanges = __m_lib_intervals.subtractRanges;
-const takeRanges = __m_lib_intervals.takeRanges;
-const getJson = __m_infra_github.getJson;
+const VMS_PER_RUN = __m_lib_alloc.VMS_PER_RUN;
+const claimSize = __m_lib_alloc.claimSize;
+const planBlock = __m_lib_alloc.planBlock;
+const readRow = __m_lib_alloc.readRow;
+const sliceOrdered = __m_lib_alloc.sliceOrdered;
+const tokens = __m_lib_alloc.tokens;
+const vmRate = __m_lib_alloc.vmRate;
+const waitingElsewhere = __m_lib_alloc.waitingElsewhere;
 const updateForkVelocity = __m_lib_velocity.updateForkVelocity;
+const ACTIVE = __m_infra_db.ACTIVE;
+const CLAIMABLE = __m_infra_db.CLAIMABLE;
+const CLAIMABLE_SQL = __m_infra_db.CLAIMABLE_SQL;
 const LIVE = __m_infra_db.LIVE;
-const LIVE_SQL = __m_infra_db.LIVE_SQL;
-const acquireLease = __m_infra_db.acquireLease;
 const alert = __m_infra_db.alert;
-const campaignUrls = __m_infra_db.campaignUrls;
 const casSetting = __m_infra_db.casSetting;
 const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
 const getSettings = __m_infra_db.getSettings;
 const log = __m_infra_db.log;
-const noteConflicts = __m_infra_db.noteConflicts;
+const noteAuditMismatches = __m_infra_db.noteAuditMismatches;
 const one = __m_infra_db.one;
 const q = __m_infra_db.q;
-const releaseLease = __m_infra_db.releaseLease;
-const rows = __m_infra_db.rows;
 const setSetting = __m_infra_db.setSetting;
 const WORKFLOW_PATH = __m_infra_github.WORKFLOW_PATH;
 const verifyOidc = __m_infra_auth.verifyOidc;
+const freeNow = __m_handlers_pool.freeNow;
+const moveStatements = __m_handlers_pool.moveStatements;
+const snapshot = __m_handlers_pool.snapshot;
+const retryCollect = __m_handlers_scheduler.retryCollect;
 const drainCollectQueue = __m_handlers_scheduler.drainCollectQueue;
 const schedule = __m_handlers_scheduler.schedule;
 // POST /progress, POST /claim (OIDC from fork VMs), and POST /collected (bearer token from vol-collect) (Layer 3).
@@ -1915,11 +1990,12 @@ const schedule = __m_handlers_scheduler.schedule;
 
 
 
+
 const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
-const CLAIM_CAS_RETRIES = 16;
-const FIRST_CLAIM_TASKS = 10000;
-// collect is given an assignment's ranges as one input of at most 128 intervals
-const MAX_ASSIGNMENT_INTERVALS = 120;
+const CLAIM_TRIES = 12;
+const CORES_PER_VM = 4;
+const WAIT_S = 30;
+const WAIT_FOR_START_MS = 10 * 60 * 1000;
 
 const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
 const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(x)) : 0);
@@ -1943,152 +2019,143 @@ async function verifyVmRequest(request, env, allowedStates = LIVE) {
   if (!ref.startsWith(`${repo}/${WORKFLOW_PATH}@`)) return { err: json({ error: 'wrong workflow' }, 403) };
   if (claims.runner_environment !== 'github-hosted') return { err: json({ error: 'runner is not github-hosted' }, 403) };
   if (!allowedStates.includes(a.state)) return { err: json({ error: 'assignment is not live' }, 409) };
-  return { a, b };
+  const runId = /^\d{1,20}$/.test(String(claims.run_id || '')) ? Number(claims.run_id) : null;
+  return { a, b, runId };
+}
+
+const NONCE_RE = /^[0-9a-f]{16,32}$/;
+const pause = (env, ms) => new Promise(r => setTimeout(r, env.CLOCK ? 0 : ms));
+const secs3 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(1e9, Math.round(x * 1000) / 1000) : 0);
+
+/** Tasks per VM-second from finished runs of this campaign, or null. */
+async function priorRate(env, campaign) {
+  const r = await one(env, 'SELECT AVG(ewma_tasks_ch) AS x FROM forks WHERE ewma_campaign = ? AND ewma_tasks_ch > 0', campaign);
+  return r?.x > 0 ? (r.x * CORES_PER_VM) / 3600 : null;
 }
 
 /**
- * Work for a run whose own slice is used up: tasks nobody holds, else the far end of the slice with the most
- * unclaimed tasks (at most half of it).  They become this assignment's tasks, already claimed, so no run waits while
- * another still has work queued, whatever the forks' speeds or the binary.  Returns the ranges, or null if there is
- * nothing to take, or 'busy' if the scheduler or another claim holds the campaign.
+ * POST /claim: the next tasks for one lane of a run.
+ *
+ *   {assignment, lane, nonce, lanes, left, undone, stop, done_tasks, done_nodes, done_secs}
+ *
+ * lane    number of the lane in the run; nonce: new for each request, the same when it is sent again.  The answer to
+ *         a lane's last request is kept (table jobs), so an answer that got lost is given again.
+ * lanes   lanes per VM; left: seconds until the lane stops
+ * undone  tasks of the lane's last answer that it has not run.  They wait again and may go to any run.
+ * stop    the lane takes nothing more
+ *
+ * Answer: {ok, ranges, tasks, remaining, done, limit, wait}.  limit: seconds after which the lane should come back
+ * even if tasks are left.  wait: nothing now, ask again in so many seconds.  An older vol-run.yml sends {assignment,
+ * want} instead and needs only ranges and done.
  */
-async function moreWork(env, a, reqTasks) {
-  const set = await getSettings(env);
-  const lockKey = `sched_lock:${a.campaign}`;
-  const lock = await acquireLease(env, lockKey, `claim:${a.id}:${now(env)}:${Math.random()}`);
-  if (!lock) return 'busy';
-  try {
-    const urls = campaignUrls(env, { campaign: a.campaign });
-    let c, st;
-    try { [c, st] = await Promise.all([getJson(urls.campaignUrl, env), getJson(urls.statusUrl, env)]); }
-    catch { return null; }
-    // a second run of a chunk must come from another owner: the scheduler decides that
-    if (c.id !== a.campaign || st.mode !== 'range' || Number(c.range_quorum) >= 2) return null;
-
-    const live = await rows(env, `SELECT id, wus, claim_cursor FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, a.campaign);
-    const rangesOf = row => { try { return parseRanges(JSON.parse(row.wus || '[]')); } catch { return []; } };
-    const mine = live.find(x => x.id === a.id);
-    if (!mine) return null;
-    const stmts = [];
-    let taken = [];
-
-    if (set.paused !== '1') {
-      let accepted = [];
-      try { accepted = parseRanges(JSON.parse(set[`accepted_ranges:${a.campaign}`] || '[]')); } catch { accepted = []; }
-      const free = subtractRanges(st.remaining || [], [...live.flatMap(rangesOf), ...accepted]);
-      taken = takeRanges(free, reqTasks, 4).taken;
-    }
-    if (!taken.length) {
-      // only from a run that claims (claim_cursor > 0): one that does not is working on its whole slice
-      let victim = null, left = 1;
-      for (const x of live) {
-        const unclaimed = rangeLen(rangesOf(x)) - (Number(x.claim_cursor) || 0);
-        if (x.id !== a.id && Number(x.claim_cursor) > 0 && unclaimed > left) { victim = x; left = unclaimed; }
-      }
-      if (!victim) return null;
-      const ivs = rangesOf(victim);
-      const total = rangeLen(ivs);
-      const keep = total - Math.min(reqTasks, Math.floor(left / 2));
-      taken = sliceRangesByOffset(ivs, keep, total);
-      // offsets below `keep` are unchanged, so the victim's cursor still points at the same tasks
-      stmts.push(q(env, `UPDATE assignments SET wus = ? WHERE id = ? AND COALESCE(claim_cursor, 0) <= ?`,
-        JSON.stringify(sliceRangesByOffset(ivs, 0, keep).map(([lo, hi]) => `${lo}:${hi}`)), victim.id, keep));
-    }
-    if (!taken.length) return null;
-    const merged = parseRanges([...rangesOf(mine), ...taken]);
-    if (merged.length > MAX_ASSIGNMENT_INTERVALS) return null;
-    if (stmts.length) {
-      // the victim first: if it claimed past `keep` meanwhile, nothing is moved
-      const r = await stmts[0].run();
-      if (!r.meta?.changes) return 'busy';
-    }
-    await exec(env, 'UPDATE assignments SET wus = ?, claim_cursor = ?, requests = requests + 1 WHERE id = ?',
-      JSON.stringify(merged.map(([lo, hi]) => `${lo}:${hi}`)), rangeLen(merged), a.id);
-    return taken;
-  } finally {
-    await releaseLease(env, lockKey, lock);
-  }
-}
-
-async function claim(request, env) {
-  const auth = await verifyVmRequest(request, env, ['dispatched', 'running']);
+async function claim(request, env, ctx) {
+  const auth = await verifyVmRequest(request, env, CLAIMABLE);
   if (auth.err) return auth.err;
-  const { a, b } = auth;
-  let assigned;
-  try { assigned = parseRanges(JSON.parse(a.wus || '[]')); } catch { assigned = []; }
-  let total = rangeLen(assigned);
-  if (total <= 0) return json({ error: 'not a range assignment' }, 400);
+  const { a, b, runId } = auth;
+  if (!readRow(a).total) return json({ error: 'not a range assignment' }, 400);
+  const nonce = Number.isInteger(b.lane) && b.lane >= 0 && b.lane < 1024 && NONCE_RE.test(String(b.nonce)) ? b.nonce : null;
+  const lane = nonce ? b.lane : -1;
+  const perVm = nonce ? Math.min(64, Math.max(1, int0(b.lanes))) : 1;
+  const left = nonce && Number.isFinite(b.left) ? Math.max(1, b.left) : Infinity;
+  const report = [int0(b.done_tasks), int0(b.done_nodes), secs3(b.done_secs)];
+  const COUNT = `tasks_done = COALESCE(tasks_done, 0) + ?, nodes_done = COALESCE(nodes_done, 0) + ?,
+        cpu_secs = COALESCE(cpu_secs, 0) + ?, requests = requests + 1, run_id = COALESCE(run_id, ?)`;
 
-  const doneTasks = int0(b.done_tasks);
-  const doneNodes = int0(b.done_nodes);
-  const doneSecs = int0(b.done_secs);
-  const want = int0(b.want);
-  // A VM's first claim has no `want` yet (no speed measured): the 20 VMs of a run get at most FIRST_CLAIM_TASKS
-  // between them, and later claims are sized from the measured speed.
-  const defaultChunk = Math.max(1, Math.min(Math.ceil(total / 160), FIRST_CLAIM_TASKS / 20));
-  const maxClaim = Math.max(1, Math.ceil(total / 10));
-  const reqTasks = want > 0 ? Math.max(1, Math.min(want, maxClaim)) : defaultChunk;
+  for (let attempt = 0; attempt < CLAIM_TRIES; attempt++) {
+    if (attempt) await pause(env, 20 + Math.random() * 60 * Math.min(attempt, 5));
+    const snap = await snapshot(env, a.campaign, a.id, lane);
+    const me = snap.live.find(r => r.id === a.id);
+    if (!me || !CLAIMABLE.includes(me.state)) return json({ error: 'assignment is not live' }, 409);
+    if ((Number(me.requests) || 0) >= MAX_REQUESTS_PER_ASSIGNMENT) return json({ error: 'rate limit' }, 429);
+    let last = null;
+    try { last = nonce && snap.lane ? JSON.parse(snap.lane) : null; } catch { last = null; }
+    if (last?.nonce === nonce && nonce) return json(last.answer);
 
-  let row = a;
-  for (let attempt = 0; attempt < CLAIM_CAS_RETRIES; attempt++) {
-    if (attempt > 0) {
-      row = await one(env, 'SELECT state, claim_cursor, requests, wus FROM assignments WHERE id = ?', a.id);
+    // what the lane gives back: only tasks of its own last answer
+    let undone = nonce && Array.isArray(b.undone) ? parseRanges(b.undone.slice(0, 256)) : [];
+    if (undone.length && (subtractRanges(undone, last?.answer?.ranges || []).length || subtractRanges(undone, me.given).length)) undone = [];
+    let ivs = me.ivs, cursor = me.cursor;
+    if (undone.length) {
+      const given = subtractRanges(me.given, undone);
+      cursor = rangeLen(given);
+      ivs = [...given, ...undone, ...sliceOrdered(me.ivs, me.cursor, me.total)];
     }
-    if (!row || (row.state !== 'dispatched' && row.state !== 'running')) {
-      return json({ error: 'assignment is not live' }, 409);
-    }
-    if ((Number(row.requests) || 0) >= MAX_REQUESTS_PER_ASSIGNMENT) {
-      return json({ error: 'rate limit' }, 429);
-    }
-    const cur = Math.max(0, Math.floor(Number(row.claim_cursor) || 0));
-    try { assigned = parseRanges(JSON.parse(row.wus || '[]')); } catch { assigned = []; }
-    total = rangeLen(assigned);
-    if (cur >= total) {
-      const more = await moreWork(env, a, reqTasks);
-      if (more === 'busy') return json({ error: 'contended, retry' }, 503, { 'Retry-After': '1' });
-      const upd = await exec(env, `UPDATE assignments SET
-          tasks_done = COALESCE(tasks_done, 0) + ?,
-          nodes_done = COALESCE(nodes_done, 0) + ?,
-          cpu_secs = COALESCE(cpu_secs, 0) + ?,
-          requests = requests + 1
-        WHERE id = ? AND state IN ('dispatched', 'running') AND requests < ?`,
-        doneTasks, doneNodes, doneSecs, a.id, MAX_REQUESTS_PER_ASSIGNMENT);
-      if (!upd.meta?.changes) {
-        const curRow = await one(env, 'SELECT state, requests FROM assignments WHERE id = ?', a.id);
-        if (!curRow || (curRow.state !== 'dispatched' && curRow.state !== 'running')) {
-          return json({ error: 'assignment is not live' }, 409);
-        }
-        return json({ error: 'rate limit' }, 429);
+    const own = me.total - cursor;
+
+    const runs = Math.max(1, snap.live.filter(r => ACTIVE.includes(r.state)).length);
+    const lanes = runs * VMS_PER_RUN * perVm;
+    const waiting = own + waitingElsewhere(snap.live, a.id) + snap.pool;
+    const speed = vmRate([me]) || vmRate(snap.live) || await priorRate(env, a.campaign);
+    const size = claimSize({ waiting, lanes, rate: speed ? speed / perVm : null, left });
+    const want = nonce ? size.n : int0(b.want) > 0 ? Math.min(int0(b.want), size.n) : size.n;
+
+    // the usual case, one statement: many lanes do this at the same time without disturbing each other
+    if (own > 0 && !undone.length && !b.stop) {
+      const n = Math.min(want, own);
+      const r = await one(env, `UPDATE assignments SET claim_cursor = COALESCE(claim_cursor, 0) + ?,
+          state = CASE WHEN state = 'dispatched' THEN 'running' ELSE state END, ${COUNT}
+        WHERE id = ? AND state IN (${CLAIMABLE_SQL}) AND wus = ? AND COALESCE(claim_cursor, 0) + ? <= ? AND requests < ?
+        RETURNING claim_cursor`, n, ...report, runId, a.id, me.wus, n, me.total, MAX_REQUESTS_PER_ASSIGNMENT);
+      if (!r) continue;
+      const answer = {
+        ok: true, ranges: tokens(sliceOrdered(me.ivs, r.claim_cursor - n, r.claim_cursor)), tasks: n,
+        remaining: me.total - r.claim_cursor, done: false, limit: size.limit,
+      };
+      if (nonce) {
+        await exec(env, `INSERT INTO jobs (assignment, job_id, status) VALUES (?, ?, ?)
+          ON CONFLICT(assignment, job_id) DO UPDATE SET status = excluded.status`, a.id, lane, JSON.stringify({ nonce, answer }));
       }
-      if (more) {
-        return json({ ok: true, ranges: more.map(([lo, hi]) => `${lo}:${hi}`), tasks: rangeLen(more), remaining: 0, done: false });
+      return json(answer);
+    }
+
+    // the run's own tasks are used up, or the lane gives tasks back: everything changes in one batch or not at all
+    let move = { stmts: [], when: ['1 = 1'] };
+    let wait = 0;
+    if (!own && !b.stop) {
+      const free = snap.paused ? [] : await freeNow(env, a.campaign, snap);
+      const block = Math.max(want, Math.ceil(((free ? rangeLen(free) : 0)) / (2 * runs)));
+      const plan = planBlock({ free: free || [], live: snap.live, selfId: a.id, want: block });
+      if (plan) {
+        ivs = [...ivs, ...plan.taken];
+        move = moveStatements(env, a.campaign, snap, plan.victim, plan.victim ? (free ? 0 : null) : rangeLen(free) - rangeLen(plan.taken));
+      } else if (free === null || snap.live.some(r => r.id !== a.id && ACTIVE.includes(r.state) && !r.cursor
+          && now(env) - Date.parse(r.created) < WAIT_FOR_START_MS)) {
+        wait = WAIT_S;    // the ledger cannot be read, or a run that is starting still holds its whole slice
       }
-      return json({ ok: true, ranges: [], tasks: 0, remaining: 0, done: true });
     }
-    const next = Math.min(total, cur + reqTasks);
-    const used = await exec(env, `UPDATE assignments SET
-        claim_cursor = ?,
-        state = CASE WHEN state = 'dispatched' THEN 'running' ELSE state END,
-        tasks_done = COALESCE(tasks_done, 0) + ?,
-        nodes_done = COALESCE(nodes_done, 0) + ?,
-        cpu_secs = COALESCE(cpu_secs, 0) + ?,
-        requests = requests + 1
-      WHERE id = ?
-        AND state IN ('dispatched', 'running')
-        AND COALESCE(claim_cursor, 0) = ?
-        AND wus = ?
-        AND requests < ?`,
-      next, doneTasks, doneNodes, doneSecs, a.id, cur, row.wus, MAX_REQUESTS_PER_ASSIGNMENT);
-    if (used.meta?.changes) {
-      const slice = sliceRangesByOffset(assigned, cur, next);
-      return json({
-        ok: true,
-        ranges: slice.map(([lo, hi]) => `${lo}:${hi}`),
-        tasks: next - cur,
-        remaining: total - next,
-        done: false,
-      });
+    const n = b.stop ? 0 : Math.min(want, rangeLen(ivs) - cursor);
+    const next = cursor + n;
+    const done = !n && !wait;
+    const answer = {
+      ok: true, ranges: tokens(sliceOrdered(ivs, cursor, next)), tasks: n, remaining: rangeLen(ivs) - next, done,
+      ...(n ? { limit: size.limit } : {}), ...(wait ? { wait } : {}),
+    };
+    // given tasks are kept sorted and merged, so the list stays short
+    const wus = JSON.stringify(tokens([...parseRanges(sliceOrdered(ivs, 0, next)), ...sliceOrdered(ivs, next, rangeLen(ivs))]));
+    const state = done && ACTIVE.includes(me.state) ? 'draining' : me.state === 'dispatched' ? 'running' : me.state;
+    // The lane's record is written first and names this request, so the row changes for no other request.  (Two lanes
+    // can plan the very same change; a condition on the changed row itself would let both of them believe they made it.)
+    let when = move.when;
+    const record = JSON.stringify({ nonce, answer });
+    const stmts = [...move.stmts];
+    if (nonce) {
+      stmts.push(q(env, `INSERT INTO jobs (assignment, job_id, status) SELECT ?, ?, ?
+        WHERE COALESCE((SELECT status FROM jobs WHERE assignment = ? AND job_id = ?), '') = ?
+          AND EXISTS (SELECT 1 FROM assignments WHERE id = ? AND state = ? AND wus = ? AND COALESCE(claim_cursor, 0) = ? AND requests < ?)
+          AND ${move.when[0]}
+        ON CONFLICT(assignment, job_id) DO UPDATE SET status = excluded.status`,
+        a.id, lane, record, a.id, lane, snap.lane ?? '',
+        a.id, me.state, me.wus, me.cursor, MAX_REQUESTS_PER_ASSIGNMENT, ...move.when.slice(1)));
+      when = ['EXISTS (SELECT 1 FROM jobs WHERE assignment = ? AND job_id = ? AND status = ?)', a.id, lane, record];
     }
+    stmts.push(q(env, `UPDATE assignments SET wus = ?, claim_cursor = ?, state = ?, ${COUNT}
+      WHERE id = ? AND state = ? AND wus = ? AND COALESCE(claim_cursor, 0) = ? AND requests < ? AND ${when[0]}`,
+      wus, next, state, ...report, runId, a.id, me.state, me.wus, me.cursor, MAX_REQUESTS_PER_ASSIGNMENT, ...when.slice(1)));
+    const res = await env.DB.batch(stmts);
+    if (!res[res.length - 1].meta.changes) continue;
+    // every lane finds nothing now, so the fork can get its next run while the last tasks end
+    if (state === 'draining' && me.state !== 'draining' && ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true }));
+    return json(answer);
   }
   return json({ error: 'contended, retry' }, 503, { 'Retry-After': '1' });
 }
@@ -2096,8 +2163,8 @@ async function claim(request, env) {
 async function progress(request, env) {
   const auth = await verifyVmRequest(request, env, LIVE);
   if (auth.err) return auth.err;
-  const { a, b } = auth;
-  const used = await exec(env, 'UPDATE assignments SET requests = requests + 1 WHERE id = ? AND requests < ?', a.id, MAX_REQUESTS_PER_ASSIGNMENT);
+  const { a, b, runId } = auth;
+  const used = await exec(env, 'UPDATE assignments SET requests = requests + 1, run_id = COALESCE(run_id, ?) WHERE id = ? AND requests < ?', runId, a.id, MAX_REQUESTS_PER_ASSIGNMENT);
   if (!used.meta?.changes) return json({ error: 'rate limit' }, 429);
 
   const t = iso(now(env));
@@ -2111,8 +2178,8 @@ async function progress(request, env) {
         tasks_done = COALESCE(tasks_done, 0) + ?,
         nodes_done = COALESCE(nodes_done, 0) + ?,
         cpu_secs = COALESCE(cpu_secs, 0) + ?
-      WHERE id = ? AND state IN ('dispatched', 'running')`,
-      int0(b.tasks), int0(b.nodes), int0(b.secs), a.id);
+      WHERE id = ? AND state IN (${CLAIMABLE_SQL})`,
+      int0(b.tasks), int0(b.nodes), secs3(b.secs), a.id);
   } else if (b.event === 'bin_done') {
     const items = [];
     if (Array.isArray(b.done)) {
@@ -2167,15 +2234,26 @@ async function collected(request, env, ctx) {
   if (!m || !env.COLLECTOR_TOKEN || !(await sameSecret(m[1], env.COLLECTOR_TOKEN))) return json({ error: 'unauthorized' }, 401);
   let b;
   try { b = JSON.parse(await request.text()); } catch { return json({ error: 'bad json' }, 400); }
+  if (b?.audit) {     // from vol-audit.yml: a chunk that was run again gave another answer
+    if (!CAMPAIGN_ID_RE.test(String(b.audit.campaign))) return json({ error: 'bad campaign' }, 400);
+    return json({ ok: true, paused: await noteAuditMismatches(env, b.audit.campaign, b.audit.mismatches, await getSettings(env)) });
+  }
   if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
   const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
   if (!a) return json({ error: 'unknown assignment' }, 404);
-  if (Number.isInteger(b.conflicts) && b.conflicts > 0) await noteConflicts(env, a.campaign, b.conflicts, await getSettings(env));
-  if (!LIVE.includes(a.state)) return json({ ok: true, ignored: `assignment is ${a.state}` });
   const list = x => (Array.isArray(x) ? x.filter(Number.isInteger) : []);
   const rangesAcc = Array.isArray(b.ranges_accepted)
     ? b.ranges_accepted.filter(r => Array.isArray(r) && r.length === 2 && Number.isInteger(r[0]) && Number.isInteger(r[1]) && r[1] > r[0])
     : [];
+  if (b.status === 'accepted' && rangesAcc.length) {
+    // first of all, so that no pass sees these tasks as neither held nor done; also for a run given up meanwhile
+    await casSetting(env, `accepted_ranges:${a.campaign}`, prevStr => {
+      let prev = [];
+      try { prev = parseRanges(JSON.parse(prevStr || '[]')); } catch { prev = []; }
+      return JSON.stringify(parseRanges([...prev, ...rangesAcc]));
+    });
+  }
+  if (!LIVE.includes(a.state)) return json({ ok: true, ignored: `assignment is ${a.state}` });
   const tasksAcc = Number.isInteger(b.tasks_accepted) && b.tasks_accepted > 0 ? b.tasks_accepted : rangesAcc.reduce((s, [lo, hi]) => s + (hi - lo), 0);
   const outcome = {
     status: b.status,
@@ -2189,14 +2267,6 @@ async function collected(request, env, ctx) {
     const rawWus = JSON.parse(a.wus || '[]');
     const isRangeAsg = Array.isArray(rawWus) && rawWus.some(x => typeof x === 'string' && x.includes(':'));
     if (isRangeAsg) {
-      if (rangesAcc.length) {
-        const setKey = `accepted_ranges:${a.campaign}`;
-        await casSetting(env, setKey, prevStr => {
-          let prev = [];
-          try { prev = parseRanges(JSON.parse(prevStr || '[]')); } catch { prev = []; }
-          return JSON.stringify(parseRanges([...prev, ...rangesAcc]));
-        });
-      }
       const extra = [];
       try {
         const forkRow = await one(env, 'SELECT ewma_campaign, ewma_tasks_ch, ewma_mnodes_cs, ewma_cv, ewma_eff, ewma_samples FROM forks WHERE lower(repo) = lower(?)', a.repo);
@@ -2249,6 +2319,9 @@ async function collected(request, env, ctx) {
     await exec(env, `UPDATE forks SET state = 'suspended', suspended_reason = ?, updated = ? WHERE lower(repo) = lower(?)`,
       outcome.reason || 'result refused', iso(now(env)), a.repo);
     await log(env, 'refused', `${a.repo}: ${outcome.reason}`);
+  } else if (b.status === 'error' && await retryCollect(env, a)) {
+    // our own failure: the signed result is still there, and it is hours of work
+    await log(env, 'run', `${a.repo}: collection failed (${outcome.reason}); it is tried again`);
   } else {
     await finish(env, a.id, 'failed', outcome);
     await log(env, 'error', `${a.repo}: collection failed (${outcome.reason})`);
@@ -2379,7 +2452,8 @@ async function status(env) {
     : [];
   const jobRows = liveIds.length
     ? await rows(env, `SELECT assignment, status, COUNT(*) AS n FROM jobs
-                       WHERE assignment IN (SELECT value FROM json_each(?)) GROUP BY assignment, status`, liveIdsJson)
+                       WHERE assignment IN (SELECT value FROM json_each(?))
+                         AND status IN ('queued', 'in_progress', 'completed') GROUP BY assignment, status`, liveIdsJson)
     : [];
   const partsOfId = new Map(), jobsOfId = new Map();
   for (const p of partRows) {
@@ -2600,7 +2674,6 @@ const now = __m_lib_util.now;
 const coverageBins = __m_lib_intervals.coverageBins;
 const parseRanges = __m_lib_intervals.parseRanges;
 const DEFAULT_MAX_PARTS_PER_RUN = __m_lib_sizing.DEFAULT_MAX_PARTS_PER_RUN;
-const DEFAULT_RANGE_BOOTSTRAP_BUDGET = __m_lib_sizing.DEFAULT_RANGE_BOOTSTRAP_BUDGET;
 const DEFAULT_TARGET_RUN_MIN = __m_lib_sizing.DEFAULT_TARGET_RUN_MIN;
 const HARD_MAX_PARTS_PER_RUN = __m_lib_sizing.HARD_MAX_PARTS_PER_RUN;
 const estimateAssignmentWus = __m_lib_sizing.estimateAssignmentWus;
@@ -2768,8 +2841,7 @@ async function state(env) {
     activeCamp = camp || null;
     const isRange = camp && camp.mode === 'range' && Number(camp.total_tasks) >= 1;
     const totalUnits = isRange ? Number(camp.total_tasks) : (st.n_wus || 0);
-    // range_quorum: done means confirmed by two owners
-      const doneUnits = isRange ? Number(st.range_quorum === 2 ? st.done || 0 : st.covered_tasks || st.accepted || 0) : (st.accepted || 0);
+    const doneUnits = isRange ? Number(st.covered_tasks || st.accepted || 0) : (st.accepted || 0);
     const left = Math.max(0, totalUnits - doneUnits);
     const openCount = isRange ? (st.remaining || []).reduce((s, [a, b]) => s + (b - a), 0) : (st.need0 || []).length;
     pace = {
@@ -2797,8 +2869,6 @@ async function state(env) {
         open_intervals: remIvs.length,
         total_tasks: totalUnits,
         covered_tasks: doneUnits,
-        slice_cap: DEFAULT_RANGE_BOOTSTRAP_BUDGET,
-        per_fork_tasks: activeForks > 0 ? Math.ceil(openCount / activeForks) : openCount,
         target_run_minutes: targetMin,
       };
     } else if (camp && camp.id) {
@@ -2919,6 +2989,7 @@ const HARD_MAX_PARTS_PER_RUN = __m_lib_sizing.HARD_MAX_PARTS_PER_RUN;
 const MAX_TARGET_RUN_MIN = __m_lib_sizing.MAX_TARGET_RUN_MIN;
 const maxAssignmentWus = __m_lib_sizing.maxAssignmentWus;
 const LIVE = __m_infra_db.LIVE;
+const LIVE_SQL = __m_infra_db.LIVE_SQL;
 const MAX_DEADLINE_HOURS = __m_infra_db.MAX_DEADLINE_HOURS;
 const alert = __m_infra_db.alert;
 const campaignUrls = __m_infra_db.campaignUrls;
@@ -3077,7 +3148,7 @@ async function command(env, who, body) {
     }
     case 'assignment': {
       if (!ID_RE.test(body.id || '')) return { error: 'bad assignment id' };
-      const a = await one(env, 'SELECT id, campaign, repo, state, run_id, wus FROM assignments WHERE id = ?', body.id);
+      const a = await one(env, 'SELECT id, campaign, repo, state, run_id, wus, claim_cursor FROM assignments WHERE id = ?', body.id);
       if (!a) return { error: 'no such assignment' };
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (body.action === 'cancel') {
@@ -3186,7 +3257,7 @@ async function command(env, who, body) {
     }
     case 'cancel-all': {
       await setSetting(env, 'paused', '1');
-      const live = await rows(env, `SELECT id, repo, run_id, state FROM assignments WHERE state IN ('dispatched', 'running', 'collecting')`);
+      const live = await rows(env, `SELECT id, repo, run_id, state FROM assignments WHERE state IN (${LIVE_SQL})`);
       let cancelled = 0;
       for (const a of live) {
         if (a.run_id) {
@@ -3637,7 +3708,7 @@ function pill(text, cls) { return el('span', text, 'pill ' + (cls || 'mute')); }
 function stateCls(s) {
   if (s === 'active' || s === 'done' || s === 'accepted') return 'ok';
   if (s === 'failed' || s === 'suspended' || s === 'expired' || s === 'removed') return 'bad';
-  if (s === 'running' || s === 'dispatched' || s === 'collecting') return 'acc';
+  if (s === 'running' || s === 'dispatched' || s === 'draining' || s === 'collecting') return 'acc';
   return 'warn';
 }
 function forkHealth(f) {
@@ -3872,8 +3943,7 @@ async function refresh(fresh) {
       if (sz.mode === 'range') {
         const forksTxt = (sz.active_forks || 0) + ' active fork' + (sz.active_forks === 1 ? '' : 's');
         const oiTxt = 'Open Intervals: ' + (sz.open_intervals ?? 0);
-        const capTxt = sz.slice_cap ? 'Slice Cap: ' + Number(sz.slice_cap).toLocaleString() : '';
-        $('sizinginfo').textContent = 'Liquid range mode · ' + forksTxt + ' · ' + oiTxt + (capTxt ? ' · ' + capTxt : '') + ' · ' + (sz.open_wus ?? 0).toLocaleString() + ' / ' + (sz.total_tasks ?? 0).toLocaleString() + ' tasks left → ' + (sz.per_fork_tasks ?? 0).toLocaleString() + ' tasks/fork';
+        $('sizinginfo').textContent = 'Liquid range mode · ' + forksTxt + ' · ' + oiTxt + ' · ' + (sz.open_wus ?? 0).toLocaleString() + ' / ' + (sz.total_tasks ?? 0).toLocaleString() + ' tasks left';
       } else {
         const forksTxt = (sz.active_forks || 0) + ' active fork' + (sz.active_forks === 1 ? '' : 's') + ', ' + (sz.open_wus ?? '?') + ' open WUs';
         const capTxt = sz.max_parts ? ', cap ' + sz.max_parts + ' parts/fork' : '';
@@ -3942,7 +4012,7 @@ async function refresh(fresh) {
     const liveProg = s.live_progress || {};
     let liveCount = 0;
     for (const a of s.assignments) {
-      if (['dispatched', 'running', 'collecting'].includes(a.state)) {
+      if (['dispatched', 'running', 'draining', 'collecting'].includes(a.state)) {
         liveCount++;
         liveByRepo.set(String(a.repo).toLowerCase(), a);
       }
@@ -4185,7 +4255,7 @@ async function refresh(fresh) {
       stTd.append(pill(a.state + (why ? ': ' + why : ''), stateCls(a.state)));
       const actTd = el('td');
       const btns = el('div', undefined, 'btns');
-      if (['dispatched', 'running', 'collecting'].includes(a.state)) {
+      if (['dispatched', 'running', 'draining', 'collecting'].includes(a.state)) {
         btns.append(button('Cancel', b => confirm('Cancel this assignment? Its run is cancelled and its work units return.') && cmd({ cmd: 'assignment', id: a.id, action: 'cancel' }, undefined, b)));
       }
       if (a.run_id && (a.state === 'collecting' || a.state === 'failed')) {
@@ -4435,6 +4505,7 @@ const resetGithubCaches = __m_infra_github.resetGithubCaches;
 const resetAuthCaches = __m_infra_auth.resetAuthCaches;
 const prune = __m_handlers_scheduler.prune;
 const schedule = __m_handlers_scheduler.schedule;
+const resetPoolCaches = __m_handlers_pool.resetPoolCaches;
 const webhook = __m_handlers_webhooks.webhook;
 const claim = __m_handlers_callbacks.claim;
 const collected = __m_handlers_callbacks.collected;
@@ -4466,8 +4537,10 @@ const resetAdminCaches = __m_admin_index.resetAdminCaches;
 
 
 
+
 function resetCaches() {
   resetDbCaches();
+  resetPoolCaches();
   resetGithubCaches();
   resetAuthCaches();
   resetStatusCaches();
@@ -4491,7 +4564,7 @@ const __default = {
       if (request.method !== 'POST') return json({ error: 'not found' }, 404);
       if (pathname === '/webhook') { await ensureIndexes(env); return await webhook(request, env, ctx); }
       if (pathname === '/progress') { await ensureIndexes(env); return await progress(request, env); }
-      if (pathname === '/claim') { await ensureIndexes(env); return await claim(request, env); }
+      if (pathname === '/claim') { await ensureIndexes(env); return await claim(request, env, ctx); }
       if (pathname === '/collected') { await ensureIndexes(env); return await collected(request, env, ctx); }
       return json({ error: 'not found' }, 404);
     } catch (e) {
@@ -4507,7 +4580,7 @@ const __default = {
     })());
   },
 };
-return { resetCaches: resetCaches, resetAdminCaches: resetAdminCaches, alert: __m_infra_db.alert, campaignUrls: __m_infra_db.campaignUrls, pkcs1ToPkcs8: __m_infra_github.pkcs1ToPkcs8, appJwt: __m_infra_github.appJwt, verifyOidc: __m_infra_auth.verifyOidc, orderHint: __m_lib_sizing.orderHint, maxAssignmentWus: __m_lib_sizing.maxAssignmentWus, parseRanges: __m_lib_intervals.parseRanges, subtractRanges: __m_lib_intervals.subtractRanges, intersectRanges: __m_lib_intervals.intersectRanges, takeRanges: __m_lib_intervals.takeRanges, sliceRangesByOffset: __m_lib_intervals.sliceRangesByOffset, coverageBins: __m_lib_intervals.coverageBins, prune: __m_handlers_scheduler.prune, schedule: __m_handlers_scheduler.schedule, default: __default };
+return { resetCaches: resetCaches, resetAdminCaches: resetAdminCaches, alert: __m_infra_db.alert, campaignUrls: __m_infra_db.campaignUrls, pkcs1ToPkcs8: __m_infra_github.pkcs1ToPkcs8, appJwt: __m_infra_github.appJwt, verifyOidc: __m_infra_auth.verifyOidc, orderHint: __m_lib_sizing.orderHint, maxAssignmentWus: __m_lib_sizing.maxAssignmentWus, parseRanges: __m_lib_intervals.parseRanges, subtractRanges: __m_lib_intervals.subtractRanges, intersectRanges: __m_lib_intervals.intersectRanges, takeRanges: __m_lib_intervals.takeRanges, coverageBins: __m_lib_intervals.coverageBins, prune: __m_handlers_scheduler.prune, schedule: __m_handlers_scheduler.schedule, default: __default };
 })();
-export const { resetCaches, resetAdminCaches, alert, campaignUrls, pkcs1ToPkcs8, appJwt, verifyOidc, orderHint, maxAssignmentWus, parseRanges, subtractRanges, intersectRanges, takeRanges, sliceRangesByOffset, coverageBins, prune, schedule } = __m_worker;
+export const { resetCaches, resetAdminCaches, alert, campaignUrls, pkcs1ToPkcs8, appJwt, verifyOidc, orderHint, maxAssignmentWus, parseRanges, subtractRanges, intersectRanges, takeRanges, coverageBins, prune, schedule } = __m_worker;
 export default __m_worker.default;

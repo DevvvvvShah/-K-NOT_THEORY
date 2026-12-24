@@ -22,12 +22,13 @@ CREATE TABLE IF NOT EXISTS forks (
 );
 
 -- One row per set of work units given to a fork.
--- state: dispatched, running, collecting, done, failed, expired.
+-- state: dispatched, running, draining (range mode: nothing left to claim, the last tasks are ending),
+-- collecting, done, failed, expired.
 CREATE TABLE IF NOT EXISTS assignments (
   id TEXT PRIMARY KEY,                 -- random 128-bit hex string
   campaign TEXT,
   repo TEXT,
-  wus TEXT,                            -- JSON list of work units
+  wus TEXT,                            -- JSON list of work units, or of ranges "lo:hi" in hand-out order
   state TEXT,
   created TEXT,
   deadline TEXT,
@@ -40,13 +41,15 @@ CREATE TABLE IF NOT EXISTS assignments (
   tasks_done INTEGER DEFAULT 0,        -- range-mode atomic counter: completed tasks
   nodes_done INTEGER DEFAULT 0,        -- range-mode atomic counter: total nodes
   cpu_secs INTEGER DEFAULT 0,          -- range-mode atomic counter: total elapsed seconds
-  claim_cursor INTEGER DEFAULT 0       -- range-mode work-stealing cursor in flattened wus space
+  claim_cursor INTEGER DEFAULT 0       -- range mode: how many tasks of wus, in their order, have been handed out
 );
 
--- A fork has at most one live assignment. The database enforces it, so that two cron runs
--- at the same time cannot give one fork two assignments.
-CREATE UNIQUE INDEX IF NOT EXISTS one_live_assignment_per_fork ON assignments(repo)
-  WHERE state IN ('dispatched', 'running', 'collecting');
+-- A fork has at most one active assignment. The database enforces it, so that two cron runs
+-- at the same time cannot give one fork two assignments. A draining or collecting one does not block the fork.
+-- Migration: the Worker (infra/db.mjs, ensureIndexes) makes this index in an existing database and drops the
+-- former one_live_assignment_per_fork; nothing has to be done by hand.
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_assignment_per_fork ON assignments(repo)
+  WHERE state IN ('dispatched', 'running');
 
 -- A work unit is in at most one live assignment. The assignment row and its live_wus rows are
 -- inserted in one batch, so a duplicate work unit makes the whole batch fail and nothing is inserted.
@@ -88,7 +91,8 @@ CREATE TABLE IF NOT EXISTS progress (
   PRIMARY KEY (assignment, R)
 );
 
--- The jobs of a run, from the workflow_job webhook (only for a run whose id is known from the workflow_run webhook). status: queued, in_progress, completed.
+-- Range mode: the last answer of POST /claim to each lane of a run (job_id = lane, status = JSON), so that a
+-- repeated request gets the same tasks. The workflow_job webhook that filled this table before is ignored now.
 CREATE TABLE IF NOT EXISTS jobs (
   assignment TEXT,
   job_id INTEGER,

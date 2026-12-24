@@ -9,6 +9,7 @@ import { ensureIndexes, resetDbCaches } from './infra/db.mjs';
 import { resetGithubCaches } from './infra/github.mjs';
 import { resetAuthCaches } from './infra/auth.mjs';
 import { prune, schedule } from './handlers/scheduler.mjs';
+import { resetPoolCaches } from './handlers/pool.mjs';
 import { webhook } from './handlers/webhooks.mjs';
 import { claim, collected, progress } from './handlers/callbacks.mjs';
 import { badge, cachedStatus, resetStatusCaches } from './handlers/status.mjs';
@@ -18,12 +19,13 @@ export { alert, campaignUrls } from './infra/db.mjs';
 export { pkcs1ToPkcs8, appJwt } from './infra/github.mjs';
 export { verifyOidc } from './infra/auth.mjs';
 export { orderHint, maxAssignmentWus } from './lib/sizing.mjs';
-export { parseRanges, subtractRanges, intersectRanges, takeRanges, sliceRangesByOffset, coverageBins } from './lib/intervals.mjs';
+export { parseRanges, subtractRanges, intersectRanges, takeRanges, coverageBins } from './lib/intervals.mjs';
 export { prune, schedule } from './handlers/scheduler.mjs';
 export { resetAdminCaches };
 
 export function resetCaches() {
   resetDbCaches();
+  resetPoolCaches();
   resetGithubCaches();
   resetAuthCaches();
   resetStatusCaches();
@@ -47,7 +49,7 @@ export default {
       if (request.method !== 'POST') return json({ error: 'not found' }, 404);
       if (pathname === '/webhook') { await ensureIndexes(env); return await webhook(request, env, ctx); }
       if (pathname === '/progress') { await ensureIndexes(env); return await progress(request, env); }
-      if (pathname === '/claim') { await ensureIndexes(env); return await claim(request, env); }
+      if (pathname === '/claim') { await ensureIndexes(env); return await claim(request, env, ctx); }
       if (pathname === '/collected') { await ensureIndexes(env); return await collected(request, env, ctx); }
       return json({ error: 'not found' }, 404);
     } catch (e) {

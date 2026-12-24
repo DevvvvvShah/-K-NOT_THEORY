@@ -455,8 +455,8 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
     """
     if expected_campaign is not None and c.id != expected_campaign:
         return refuse([f"campaign {c.id!r} does not match expected {expected_campaign!r}"])
-    if not c.open:
-        return refuse([f"campaign {c.id} is closed"])
+    if not c.open:      # closed while the run was going on: not the fork's fault
+        return Outcome(False, f"campaign {c.id} is closed", error=True)
     if not FORK_RE.match(fork):
         return refuse(["bad fork name"])
     if not re.fullmatch(r"[0-9]{1,20}", run_id):
@@ -530,10 +530,9 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
         if not verified:
             return Outcome(True, "no ranges completed")
         out = Outcome(True)
-        total_nodes = 0
-        total_elapsed_s = 0.0
+        recs: list[dict] = []
         for v in verified:
-            ledger.append_range({
+            recs.append({
                 "lo": v["lo"], "hi": v["hi"], "canon": v["canon"],
                 "account": owner, "fork": fork, "run_id": run_id, "assignment": assignment,
                 "source_commit": S, "check42_sha256": result["check42_sha256"],
@@ -551,6 +550,7 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
             })
             out.tasks_accepted += (v["hi"] - v["lo"])
             out.ranges_accepted.append([v["lo"], v["hi"]])
+        ledger.append_ranges(recs)
         raw_tel = result.get("telemetry")
         if isinstance(raw_tel, dict) and isinstance(raw_tel.get("core_s"), (int, float)):
             vm_cv = raw_tel.get("vm_cv")

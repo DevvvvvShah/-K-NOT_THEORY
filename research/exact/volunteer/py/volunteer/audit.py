@@ -150,13 +150,16 @@ def record_range_audit(
     audit_attestation_sha256: str = "",
     merkle_proof: list | None = None,
     epoch: int | None = None,
+    audit_exit: int = 0,
+    audit_build: str = "",
 ) -> dict:
     """Append a range audit record to audits.ndjson and log a conflict on mismatch."""
     orig_wsha = str(orig.get("words_sha256") or "")
     orig_nodes = int(orig.get("nodes") or 0)
     orig_wc = int(orig.get("words_count") if orig.get("words_count") is not None else (orig.get("words") or 0))
     match = (
-        orig_wsha == audit_words_sha256
+        audit_exit == 0
+        and orig_wsha == audit_words_sha256
         and orig_nodes == int(audit_nodes)
         and orig_wc == int(audit_words_count)
     )
@@ -183,6 +186,10 @@ def record_range_audit(
         "audit_attestation_sha256": str(audit_attestation_sha256 or ""),
         "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    if audit_exit:
+        rec["audit_exit"] = int(audit_exit)      # the run stopped, for example on an arithmetic overflow
+    if audit_build:
+        rec["audit_build"] = audit_build
     if epoch is not None:
         rec["epoch"] = int(epoch)
     if merkle_proof is not None:
