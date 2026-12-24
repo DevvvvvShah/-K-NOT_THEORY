@@ -199,7 +199,10 @@ def sumOver (F : (ν → Q) → ℕ) : List ν → (ν → Q) → ℕ
 /-- the crossing names of a code, each once -/
 def names (G : List (GEv ν)) : List ν := (G.map GEv.cid).dedup
 
-/-- the number of colourings of a signed Gauss code by the quandle `Q` -/
+/-- the number of colourings of a signed Gauss code by the quandle `Q`
+
+References (from memory, not confirmed): R. H. Crowell, R. H. Fox, *Introduction to Knot Theory*, 1963 (Fox
+colourings); D. Joyce, *J. Pure Appl. Algebra* 23 (1982) 37-65, and S. V. Matveev, *Mat. Sb.* 119 (1982) (quandles). -/
 def colG (R : Type) [Quandle R] [Fintype R] [DecidableEq R] [Inhabited R] (G : List (GEv ν)) : ℕ :=
   sumOver (fun oc : ν → R => gtr oc G) (names G) (fun _ => default)
 

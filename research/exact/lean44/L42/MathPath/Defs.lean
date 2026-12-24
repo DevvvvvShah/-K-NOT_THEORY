@@ -30,11 +30,18 @@ def ArcMove (σ h : ℚ) (l l' : List Pt) : Prop :=
   ∃ (X Y : List Pt) (a b c : Pt), l = X ++ a :: b :: Y ∧ l' = X ++ a :: c :: b :: Y ∧
     ArcSimple l ∧ ArcSimple l' ∧ tri a b c ∩ aset l = seg a b ∧ ∀ x ∈ l', h ≤ σ * hz x
 
-/-- the arc from `X` through `l` to `Y` is unknotted in the half-space -/
+/-- the arc from `X` through `l` to `Y` is unknotted in the half-space
+
+Used to state primeness (`PlanePrime`).  Reference for primeness: W. B. R. Lickorish, *An Introduction to Knot
+Theory*, GTM 175, Springer 1997, ch. 2 (book confirmed; chapter not checked). -/
 def ArcTrivial (σ h : ℚ) (X : Pt) (l : List Pt) (Y : Pt) : Prop :=
   Relation.EqvGen (ArcMove σ h) (X :: (l ++ [Y])) [X, Y]
 
-/-- primeness of the knot type of `P`, for planes -/
+/-- primeness of the knot type of `P`, for planes
+
+Reference for primeness: W. B. R. Lickorish, *An Introduction to Knot Theory*, GTM 175, Springer 1997, ch. 2
+(book confirmed; chapter not checked).  That a textbook prime knot satisfies `PlanePrime` is a paper argument, not
+proved in Lean: see `research/exact/u2rs/DEFINITIONS.md`. -/
 def PlanePrime (P : List Pt) : Prop :=
   ∀ f, IsSym f → ∀ (X Y : Pt) (up lo : List Pt) (h : ℚ),
     Simple (X :: (up ++ Y :: lo)) → Equiv (X :: (up ++ Y :: lo)) (P.map (symMat f)) →
@@ -85,7 +92,11 @@ def TopHypQ6 (T : List ℕ → Prop) (t : L42.Target) : Prop :=
     L42.Col.diagram D w = some cs → L42.Col.colCount qa.1 cs ∈ qa.2
 
 /-- Colour.lean: the colour counts are knot invariants.  (Allowed counts exceed the unknot's p^k: a diagram without
-    crossings has `colCount` 1 by convention.) -/
+    crossings has `colCount` 1 by convention.)
+
+References for the invariance (from memory, not confirmed): R. H. Crowell, R. H. Fox, *Introduction to Knot
+Theory*, 1963 (Fox
+colourings); D. Joyce, *J. Pure Appl. Algebra* 23 (1982) 37-65, and S. V. Matveev, *Mat. Sb.* 119 (1982) (quandles). -/
 def ColourStmt : Prop :=
   ∀ (t : L42.Target) (w0 : List ℕ), IsPolygon w0 →
     (∀ qa ∈ t.qs, LQValid qa.1 ∧ refCheck qa.1 qa.2 w0 = true ∧ ∀ v ∈ qa.2, qa.1.p ^ qa.1.k < v) →

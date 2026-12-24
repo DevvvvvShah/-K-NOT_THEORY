@@ -35,19 +35,30 @@ import Lean42.Polygon
 
 namespace Lean42
 
-/-- A Delta-move at the first edge of the polygon (Burde-Zieschang Definition 1.6 and Remark). -/
+/-- A Delta-move at the first edge of the polygon (Burde-Zieschang Definition 1.6 and Remark).
+
+Reference: G. Burde, H. Zieschang, *Knots*, 2nd ed., de Gruyter 2003, Definition 1.6
+(definition number checked as cited in lecture notes). -/
 def DeltaMove (P Q : List Pt) : Prop :=
   ∃ (a b c : Pt) (R : List Pt), P = a :: b :: R ∧ Q = a :: c :: b :: R ∧
     Simple P ∧ Simple Q ∧ tri a b c ∩ pset P = seg a b
 
-/-- The generating relation of `Equiv`. -/
+/-- The generating relation of `Equiv`.
+
+Reference: G. Burde, H. Zieschang, *Knots*, 2nd ed., de Gruyter 2003, Definitions 1.6 and 1.7
+(numbers checked as cited in lecture notes).  Rotation, reversal and translation of the vertex list are added here. -/
 inductive Step : List Pt → List Pt → Prop
   | delta {P Q : List Pt} : DeltaMove P Q → Step P Q
   | rot (P : List Pt) : Step P (P.rotate 1)
   | rev (P : List Pt) : Step P P.reverse
   | trans (P : List Pt) (t : Pt) : Step P (P.map (· + t))
 
-/-- Equivalence of polygons (Burde-Zieschang Definition 1.7, plus the trivial moves above). -/
+/-- Equivalence of polygons (Burde-Zieschang Definition 1.7, plus the trivial moves above).
+
+Reference: G. Burde, H. Zieschang, *Knots*, 2nd ed., de Gruyter 2003, Definition 1.7 (number checked
+as cited in lecture notes).  Δ-equivalence equals PL isotopy: the same, Proposition 1.10 (number not confirmed).
+Polygons here are over ℚ; that rational and real Δ-equivalence of rational polygons agree is a perturbation argument,
+not proved in Lean. -/
 def Equiv (P Q : List Pt) : Prop := Relation.EqvGen Step P Q
 
 namespace Equiv

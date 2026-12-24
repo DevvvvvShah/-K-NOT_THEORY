@@ -84,6 +84,11 @@ def vset (w : List Nat) : List V3 := (verts w).take w.length
 /-- letter number i (only used with i < n) -/
 def dir (w : List Nat) (i : Nat) : Nat := w.getD i 0
 
+/-- A self-avoiding closed walk on the simple cubic lattice, letters 0..5.
+
+No textbook reference is claimed for this definition.  On minimal lattice polygons: Y. Diao, *J. Knot Theory
+Ramifications* 2 (1993) 413-425 (trefoil: 24 steps; result checked, volume and pages from memory);
+R. Scharein et al., *J. Phys. A* 42 (2009) 475006. -/
 def IsPolygon (w : List Nat) : Prop :=
   4 ≤ w.length ∧ (∀ d ∈ w, d < 6) ∧ vtx w w.length = 0 ∧ (vset w).Nodup
 

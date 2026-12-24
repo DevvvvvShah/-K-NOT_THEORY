@@ -126,7 +126,10 @@ def gevs (a b : ℚ) (es : List Edge) : List (GEv CName) :=
 def ParDistinct (a b : ℚ) (es : List Edge) : Prop :=
   ∀ e ∈ es, ((evOn a b es e).map Prod.fst).Nodup
 
-/-- the number of colourings of the polygon `L` by the quandle `R` for the direction (a, b) -/
+/-- the number of colourings of the polygon `L` by the quandle `R` for the direction (a, b)
+
+References (from memory, not confirmed): R. H. Crowell, R. H. Fox, *Introduction to Knot Theory*, 1963 (Fox
+colourings); D. Joyce, *J. Pure Appl. Algebra* 23 (1982) 37-65, and S. V. Matveev, *Mat. Sb.* 119 (1982) (quandles). -/
 def colP (R : Type) [Quandle R] [Fintype R] [DecidableEq R] [Inhabited R] (a b : ℚ) (L : List Pt) : ℕ :=
   colG R (gevs a b (edges L))
 

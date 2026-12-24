@@ -307,7 +307,10 @@ theorem col_translate (Q : Type) [Quandle Q] [Fintype Q] [DecidableEq Q] (t : Pt
 /-! ## The invariant: the pair of colouring counts of the two orientations -/
 
 /-- `inv Q L`: the multiset `{col Q L, col Q L.reverse}`; it does not depend on the orientation
-    of the polygon, so reversal invariance is automatic. -/
+    of the polygon, so reversal invariance is automatic.
+
+References (from memory, not confirmed): R. H. Crowell, R. H. Fox, *Introduction to Knot Theory*, 1963 (Fox
+colourings); D. Joyce, *J. Pure Appl. Algebra* 23 (1982) 37-65, and S. V. Matveev, *Mat. Sb.* 119 (1982) (quandles). -/
 def inv (Q : Type) [Quandle Q] [Fintype Q] [DecidableEq Q] (L : List Pt) : Multiset ℕ :=
   col Q L ::ₘ {col Q L.reverse}
 

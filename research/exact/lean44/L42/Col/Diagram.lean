@@ -184,7 +184,10 @@ def arcAt (us : List EPt) (p : EPt) : Nat :=
 /-! ## Linear Alexander quandles and colourings -/
 
 /-- the quandle (Z/p)^k with x |> y = T x + (I - T) y; `T` is the list of the k rows of T, entries in
-    [0, p) -/
+    [0, p)
+
+References (from memory, not confirmed): R. H. Crowell, R. H. Fox, *Introduction to Knot Theory*, 1963 (Fox
+colourings); D. Joyce, *J. Pure Appl. Algebra* 23 (1982) 37-65, and S. V. Matveev, *Mat. Sb.* 119 (1982) (quandles). -/
 structure LQ where
   p : Nat
   k : Nat
@@ -235,7 +238,10 @@ def allVecs : Nat → Nat → List (List Nat)
 /-- x solves every row modulo p -/
 def solvesB (p : Nat) (R : List (List Nat)) (x : List Nat) : Bool := R.all fun r => dotN r x % p == 0
 
-/-- the number of colourings of the diagram with crossings cs by the quandle q -/
+/-- the number of colourings of the diagram with crossings cs by the quandle q
+
+References (from memory, not confirmed): R. H. Crowell, R. H. Fox, *Introduction to Knot Theory*, 1963 (Fox
+colourings); D. Joyce, *J. Pure Appl. Algebra* 23 (1982) 37-65, and S. V. Matveev, *Mat. Sb.* 119 (1982) (quandles). -/
 def colCount (q : LQ) (cs : List Crossing) : Nat :=
   ((allVecs (q.k * cs.length) q.p).filter (solvesB q.p (qRows q cs))).length
 

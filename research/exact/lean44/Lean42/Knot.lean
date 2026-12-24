@@ -30,7 +30,10 @@ import Lean42.Flip
 namespace Lean42
 open Lean42.Spec
 
-/-- the class of words whose polygon is equivalent to a lattice-symmetric image of `P` -/
+/-- the class of words whose polygon is equivalent to a lattice-symmetric image of `P`
+
+The words whose polygon is `Equiv` to a lattice-symmetric image of `P`, so the mirror image is included.
+No separate reference; for the equivalence see `Equiv` (G. Burde, H. Zieschang, *Knots*, 2nd ed., de Gruyter 2003). -/
 def KnotType (P : List Pt) (w : List ℕ) : Prop :=
   IsPolygon w ∧ ∃ f, IsSym f ∧ Equiv (wpoly w) (P.map (symMat f))
 

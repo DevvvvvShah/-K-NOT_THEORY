@@ -54,7 +54,10 @@ theorem lact_inv {k p : ℕ} (M N : Fin k → Fin k → ZMod p)
 theorem lact_fix {k p : ℕ} (M : Fin k → Fin k → ZMod p) (x : Fin k → ZMod p) : lact M x x = x := by
   simp only [lact]; abel
 
-/-- `x ◃ y = (1 - T) x + T y` -/
+/-- `x ◃ y = (1 - T) x + T y`
+
+References (from memory, not confirmed): R. H. Crowell, R. H. Fox, *Introduction to Knot Theory*, 1963 (Fox
+colourings); D. Joyce, *J. Pure Appl. Algebra* 23 (1982) 37-65, and S. V. Matveev, *Mat. Sb.* 119 (1982) (quandles). -/
 instance (q : L42.Col.LQ) (S : Fin q.k → Fin q.k → ZMod q.p) (hS : LQInv q S) :
     Quandle (LinQ q S hS) where
   act x y := lact (tM q) x y

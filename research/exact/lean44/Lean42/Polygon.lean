@@ -49,7 +49,10 @@ def pset (L : List Pt) : Set Pt := {x | ∃ e ∈ edges L, x ∈ seg e.1 e.2}
 def PairOK (e e' : Pt × Pt) : Prop :=
   ∀ x, x ∈ seg e.1 e.2 → x ∈ seg e'.1 e'.2 → (x = e.1 ∨ x = e.2) ∧ (x = e'.1 ∨ x = e'.2)
 
-/-- `L` is a simple closed polygon. -/
+/-- `L` is a simple closed polygon.
+
+A simple closed polygon in ℚ³: the side condition of `DeltaMove` (see there for the reference).  No separate
+reference. -/
 def Simple (L : List Pt) : Prop :=
   3 ≤ L.length ∧ L.Nodup ∧ ∀ e ∈ edges L, ∀ e' ∈ edges L, e ≠ e' → PairOK e e'
 
