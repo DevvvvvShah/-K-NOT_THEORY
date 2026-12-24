@@ -153,7 +153,7 @@ theorem search_finds (W : WalkAlive) {c : u2rs.cfg.Cfg} {s s1 s2 : Srch} (hc : O
     (hτ : Lean42.Spec.TauOK w) (hW : WordHyps c w) : wordInOut w s2 := by
   have hN : w.length ≤ 50 := by have := hc.n.2; omega
   obtain ⟨hI, hco, hrl, -⟩ := start_node hS hN (by rw [(ready_new hc h0).2]; exact hNc) (ready_new hc h0).1 (by rw [(ready_new hc h0).2]; exact hW) h1
-  refine dfs_finds treeFacts (walkFacts W) hS hN hτ (closing_finds hS hN) (w.length - 1) s1 s2 _ _ hI .root (by show 0 + 0 + (w.length - 1 + 1) = w.length; have := hS.1.1; omega) hco ?_ h2
+  refine dfs_finds treeFacts (walkFacts W) hS hN hτ (closing_finds hS hN hτ) (w.length - 1) s1 s2 _ _ hI .root (by show 0 + 0 + (w.length - 1 + 1) = w.length; have := hS.1.1; omega) hco ?_ h2
   intro occ st _ _ hlt
   rw [hrl] at hlt; omega
 
@@ -290,7 +290,7 @@ theorem NodeInv.flags {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : 
     inv := inv_congr h.inv rfl h.inv.nobs_rng
     tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, wsl := h.wsl,
     plane := U2rs.Plane.planeAt_congr h.plane rfl rfl h.rel.hH h.rel.hT (by have := h.rel.hHT; omega) (fun _ _ _ => rfl), clean := h.clean.congr rfl rfl, obs_len := h.obs_len
-    pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray, tst := h.tst
+    pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray.mono rfl (le_refl _) (fun _ _ => rfl), tst := h.tst
     gw := h.gw, wi := h.wi, ends := h.ends }
 
 /-- **`collect_prefixes` collects the task of every surviving word.** -/
@@ -329,7 +329,7 @@ theorem run_prefix_finds (W : WalkAlive) {s0 s_run : Srch} {pre : Slice Std.I32}
   have ei : i1.val = (k : Int) := by
     have hl : (Slice.len pre).val = k := by rw [Slice.len_val]; exact ht.1
     rw [← Aeneas.Std.Result.ok_injective hi1, usize_hcast_i32 _ (by rw [hl]; omega), hl]
-  refine dfs_finds treeFacts (walkFacts W) hS hN hτ (closing_finds hS hN) (w.length - 1) _ s_run _ _
+  refine dfs_finds treeFacts (walkFacts W) hS hN hτ (closing_finds hS hN hτ) (w.length - 1) _ s_run _ _
     (hI.flags s1.split_depth i1 v1 s1.collect_on s1.collected) .root (by show 0 + 0 + (w.length - 1 + 1) = w.length; have := hS.1.1; omega) hco ?_ hrun
   intro occ st hp _ hlt
   change _ < i1.val at hlt
@@ -392,38 +392,18 @@ theorem campaign_finds (W : WalkAlive) {c : u2rs.cfg.Cfg} (hc : Opts c) {s0 s_co
   exact run_prefix_finds W hr.1 hrun hS hN (by rw [hr.2]; exact hNc) hτ (k := split.val.toNat) (by omega)
     (by rw [hp]; exact hT) (by rw [hr.2]; exact hW)
 
-/-- the options that `main.rs` sets for the command line of vol-run.yml (`gwv`, `walkc`, `w3ent`, `w3nb` are checked
-there and are not fields) -/
-theorem campaign_options {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
-    Campaign { c with
-      n := 48#i32, mstonly := true, reduce := false, tour := false, tau := 0#i32, aot := true, aotm := true,
-      alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true, walk_lo := 8#i32, walk_hi := 26#i32, w3inc := 2#i32,
-      gwlim := 100000#u64 } := by
-  unfold u2rs.cfg.Cfg.new at h
-  rw [← Aeneas.Std.Result.ok_injective h]
-  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  constructor <;> first
-    | rfl
-    | (intro h; rw [show (false = true) = False by simp] at h; exact h.elim)
-    | (intro h; simp at h)
-    | (show u2rs.cfg.GWKU.val ≤ 10
-       unfold u2rs.cfg.GWKU
-       decide)
-    | (show (26 : Int) ≤ 32
-       decide)
-    | (refine ⟨?_, ?_⟩ <;> decide)
-    | (show (26 : Int) + 2 ≤ 48 ∨ (26 : Int) < 8
-       decide)
-
-/-- the configuration of `campaign_options_fast`, with the length `n`, the walk bound `hi` and the obligation count `gk` free -/
+/-- every flag that `--preset rcFast` sets (`main.rs`), with the length `n`, the walk bound `hi` and the obligation
+count `gk` free -/
 def optsCfg (c : u2rs.cfg.Cfg) (n hi : Std.I32) (gk : Std.Usize) : u2rs.cfg.Cfg :=
   { c with
-      n := n, mstonly := true, reduce := true, tour := true, hkk := 5#i32, hkw := true, tau := 0#i32, aot := true, aotm := true,
-      alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true, walk_lo := 8#i32, walk_hi := hi, w3inc := 2#i32, aotc := true, aotp := true, ax1d := true, pre1 := true,
-      gwlim := 100000#u64, face := true, cycleaf := true, gwk := gk, gwsel := 2#i32, crank := true, lib := true }
+      n := n, mstonly := true, reduce := true, tour := true, hkk := 5#i32, hkw := true, tau := 1#i32, tauz := true,
+      tauax := true, aot := true, aotm := true, alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true,
+      walk_lo := 8#i32, walk_hi := hi, w3inc := 2#i32, aotc := true, aotp := true, ax1d := true, pre1 := true,
+      gwlim := 100000#u64, face := true, cycleaf := true, gwk := gk, gwsel := 2#i32, crank := true, lib := true,
+      prime := true, stair := true, plane4 := true }
 
-/-- `Opts` is satisfiable for every length `n` from 6 to 50, every walk bound `hi <= 32` that keeps the walk away from the
-first tail letter (`hi + 2 <= n` or `hi < 8`) and every `gwk <= 10` -/
+/-- `Opts` is satisfiable with every rule of `rcFast` on, for every length `n` from 6 to 50, every walk bound
+`hi <= 32` that keeps the walk away from the first tail letter (`hi + 2 <= n` or `hi < 8`) and every `gwk <= 10` -/
 theorem opts_any_n {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) (n hi : Std.I32) (gk : Std.Usize)
     (hn : 6 ≤ n.val ∧ n.val ≤ 50) (hh : hi.val ≤ 32) (hw : hi.val + 2 ≤ n.val ∨ hi.val < 8) (hg : gk.val ≤ 10) :
     Opts (optsCfg c n hi gk) := by
@@ -432,44 +412,24 @@ theorem opts_any_n {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) (n hi : Std.
   constructor <;> first
     | rfl
     | (intro _; show (5 : Int) ≤ 8; decide)
-    | (intro h; exact Bool.noConfusion h)
     | exact hn
     | exact hh
     | exact hw
     | exact hg
 
-/-- `Opts` with every covered `rcFast` addition on can be met: it does not make the theorem empty -/
-theorem campaign_options_fast {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
-    Opts { c with
-      n := 48#i32, mstonly := true, reduce := true, tour := true, hkk := 5#i32, hkw := true, tau := 0#i32, aot := true, aotm := true,
-      alt := 4#i32, adapt := 1#i32, split := 12#i32, walk := true, walk_lo := 8#i32, walk_hi := 31#i32, w3inc := 2#i32, aotc := true, aotp := true, ax1d := true, pre1 := true,
-      gwlim := 100000#u64, face := true, cycleaf := true, gwk := 7#usize, gwsel := 2#i32, crank := true, lib := true } :=
-  opts_any_n h 48#i32 31#i32 7#usize (by decide) (by decide) (by decide) (by decide)
-
-example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 48#i32 26#i32 7#usize) :=
+/-- the options of `--preset rcFast` at `N = 48`: `walk_hi = N/2 + 6`, `gwk = 7` -/
+example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 48#i32 30#i32 7#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
-example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 48#i32 30#i32 8#usize) :=
+/-- the options of `--preset rcFast` at `N = 50`: `gwk = 8` -/
+example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 50#i32 31#i32 8#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
-example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 50#i32 31#i32 10#usize) :=
-  opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
-/-- the walk bound `rcFast` sets at `N = 52` (`N/2 + 6`); the length itself is still capped at 50 by `Opts.n` -/
+/-- the walk bound and `gwk` that `rcFast` sets at `N = 52`; the length itself is still capped at 50 by `Opts.n` -/
 example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 50#i32 32#i32 9#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
-example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 8#i32 6#i32 1#usize) :=
+/-- the walk bound at `N = 36` -/
+example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 36#i32 24#i32 7#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
 example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 6#i32 5#i32 9#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
-
-/-- `Opts` also with `-prime -stair -plane4` on top of `-face -aotc -aotp` and the rest of `optsCfg`: every flag of
-`--preset rcFast` but `-tau` -/
-theorem opts_prime_any_n {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) (n hi : Std.I32) (gk : Std.Usize)
-    (hn : 6 ≤ n.val ∧ n.val ≤ 50) (hh : hi.val ≤ 32) (hw : hi.val + 2 ≤ n.val ∨ hi.val < 8) (hg : gk.val ≤ 10) :
-    Opts { optsCfg c n hi gk with prime := true, stair := true, plane4 := true } :=
-  have o := opts_any_n h n hi gk hn hh hw hg
-  { o with stair := fun _ => rfl, plane4 := rfl }
-
-example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) :
-    Opts { optsCfg c 48#i32 31#i32 8#usize with prime := true, stair := true, plane4 := true } :=
-  opts_prime_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
 
 end U2rs.Refine

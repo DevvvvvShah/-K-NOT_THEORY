@@ -200,7 +200,7 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
     rw [hv] at e1
     rw [iadd_inv hnx, e1]
   have hP := fun x sv s2 => U2rs.Plane.planeAt_step (t := t) (sv := sv) (s2 := s2) (H := st1.H) (T := st1.T) hN x
-    hI.word.prime hI.cfg.stair hI.rel hI.good hI.inv.occ_len hI.inv.cinf_len hI.plane hge hdr hauN hr
+    hI.word.prime (fun _ => hI.cfg.stair) hI.rel hI.good hI.inv.occ_len hI.inv.cinf_len hI.plane hge hdr hauN hr
     (Or.inl ⟨rfl, e1H, e1T, hdn.symm⟩) hfrom hnxd hpin'
   have a3 : Std.Array Std.I32 3#usize := Std.Array.repeat 3#usize 0#i32
   have hP0 := hP s.st ⟨0#i32, 0#i32, 0#usize, 0#i32, a3, a3, a3, 0#i32, 0#i32⟩ s
@@ -224,7 +224,7 @@ theorem body_head (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   have hnxv := nx_eq hdr hfv (hdE_ge hI).1 hi0 hi1 hnx
   have hauv : au.val = ax (Lean42.Spec.dir w st.H) := by rw [← hau', au_eq hdr hi2, hdn]
   rw [hdn] at hnxv
-  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_head W hS hN hI1 hge hd hauv hnxv ht hr hends hst hG1 hpush hPA htests
+  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_head W hS hN hI1 hτ hge hd hauv hnxv ht hr hends hst hG1 hpush hPA htests
   have P := push_inv _ 0#i32 d t nx au hI1.inv.occ_len hI1.inv.cinf_len hpush
   have X := push_extra _ 0#i32 d t nx au hpush
   have hch : ChildOf s sc t d := by
@@ -310,7 +310,7 @@ theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
     rw [hv] at e1
     rw [iadd_inv hnx, e1]
   have hP := fun x sv s2 => U2rs.Plane.planeAt_step (t := t) (sv := sv) (s2 := s2) (H := st1.H) (T := st1.T) hN x
-    hI.word.prime hI.cfg.stair hI.rel hI.good hI.inv.occ_len hI.inv.cinf_len hI.plane hge hdr hauN hr
+    hI.word.prime (fun _ => hI.cfg.stair) hI.rel hI.good hI.inv.occ_len hI.inv.cinf_len hI.plane hge hdr hauN hr
     (Or.inr ⟨rfl, e1H, e1T, by rw [hdn]; exact (rv_rv _).symm⟩) hfrom hnxd hpin'
   have a3 : Std.Array Std.I32 3#usize := Std.Array.repeat 3#usize 0#i32
   have hP0 := hP s.st ⟨0#i32, 0#i32, 0#usize, 0#i32, a3, a3, a3, 0#i32, 0#i32⟩ s
@@ -336,7 +336,7 @@ theorem body_tail (W : WalkFacts) {w : List Nat} {s s_out : Srch} {occ : _root_.
   have hdx : (d ^^^ 1#i32).val = (Lean42.Spec.dir w (w.length - st.T - 1) : Int) := by
     rw [xor1_rv d hdr.1 (by omega), hdn, rv_rv]
   rw [hdn] at hnxv
-  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_tail W hS hN hI1 hge hdx he6 hdr.1 hauv hnxv ht hr hends hst hG1 hpush hPA htests
+  obtain ⟨hb, ⟨st1x, hxH, hxT, hNI⟩, hK, -⟩ := tests_tail W hS hN hI1 hτ hge hdx he6 hdr.1 hauv hnxv ht hr hends hst hG1 hpush hPA htests
   have P := push_inv _ 1#i32 d t nx au hI1.inv.occ_len hI1.inv.cinf_len hpush
   have X := push_extra _ 1#i32 d t nx au hpush
   have hch : ChildOf s sc t d := by

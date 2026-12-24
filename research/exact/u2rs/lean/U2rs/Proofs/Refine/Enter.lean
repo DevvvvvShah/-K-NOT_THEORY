@@ -1,5 +1,7 @@
 import U2rs.Proofs.Refine.WsLen
 import U2rs.Proofs.Refine.Step
+import U2rs.Proofs.Refine.Upd2Tau
+import U2rs.Proofs.Tau.Plane
 
 /-! # `step_body` at the letter of `w` enters the child node of `w` -/
 
@@ -16,7 +18,7 @@ theorem nodeInv_st {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42
     tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, wsl := h.wsl,
     plane := U2rs.Plane.planeAt_congr h.plane rfl rfl h.rel.hH h.rel.hT (by have := h.rel.hHT; omega) (fun _ _ _ => rfl), clean := h.clean.congr rfl rfl, obs_len := h.obs_len
     pend_len := h.pend_len, nobs := h.nobs, npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup
-    ray := h.ray, tst := h.tst, gw := h.gw, wi := h.wi, ends := h.ends }
+    ray := h.ray.mono rfl (le_refl _) (fun _ _ => rfl), tst := h.tst, gw := h.gw, wi := h.wi, ends := h.ends }
 
 theorem nodeCore_planeOnly {w : List Nat} {s s1 : Srch} {occ : _root_.Array Bool} {st : L42.St}
     (h : NodeCore w s occ st) (e : U2rs.Plane.PlaneOnly s s1) : NodeCore w s1 occ st := by
@@ -31,7 +33,7 @@ theorem nodeCore_planeOnly {w : List Nat} {s s1 : Srch} {occ : _root_.Array Bool
   exact { good := h.good, rel := rel_congr h.rel rfl, inv := inv_congr h.inv rfl h.inv.nobs_rng
           tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, wsl := h.wsl
           clean := h.clean.congr rfl rfl, obs_len := h.obs_len, pend_len := h.pend_len, nobs := h.nobs
-          npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray, tst := h.tst, gw := h.gw, wi := h.wi
+          npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray.mono rfl (le_refl _) (fun _ _ => rfl), tst := h.tst, gw := h.gw, wi := h.wi
           ends := h.ends }
 
 theorem nodeCore_st {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeCore w s occ st)
@@ -39,7 +41,7 @@ theorem nodeCore_st {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L4
   { good := h.good, rel := rel_congr h.rel rfl, inv := inv_congr h.inv rfl h.inv.nobs_rng
     tinv := h.tinv, oinv := h.oinv, la := h.la, fa := h.fa, cfg := h.cfg, word := h.word, wsl := h.wsl
     clean := h.clean.congr rfl rfl, obs_len := h.obs_len, pend_len := h.pend_len, nobs := h.nobs
-    npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray, tst := h.tst, gw := h.gw, wi := h.wi
+    npend := h.npend, pend := h.pend, lt := h.lt, nodup := h.nodup, ray := h.ray.mono rfl (le_refl _) (fun _ _ => rfl), tst := h.tst, gw := h.gw, wi := h.wi
     ends := h.ends }
 
 theorem clean_push {s s2 : Srch} {n : Nat} (h : CinfClean s) (hn : n < 131072)
@@ -57,7 +59,7 @@ theorem pre1_accepts {w : List Nat} {s s2 : Srch} {occ0 occ1 : _root_.Array Bool
     (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hI : NodeCore w s occ0 st) (hc : Opts s2.c)
     (hR : Rel s2 occ1 st1 w.length) (hG : L42.SP.Good w occ1 st1) (hsub : st.H ≤ st1.H ∧ st1.H ≤ st.H + 1 ∧ st.T ≤ st1.T ∧
       st1.T ≤ st.T + 1) (hobs : s2.obs = s.obs) (hpend : s2.pend = s.pend) (hnpend : s2.npend = s.npend)
-    (hray : s2.rayidx.val = -1)
+    (hray : U2rs.Tau.RayOk s2)
     (hhd : s2.hd.val = (st1.hdE : Int)) (htl : s2.tl.val = (st1.tlE : Int))
     (s1 : Srch) (e1 : s1 = { s2 with nlo := s1.nlo, nhi := s1.nhi, cdef := s1.cdef, gw := s1.gw, st := s1.st })
     (hcd : ∀ q < 3, (s1.cdef.val[q]!).val ≤ U2rs.Travel.gq w st1.H st1.T q)
@@ -81,8 +83,8 @@ theorem pre1_accepts {w : List Nat} {s s2 : Srch} {occ0 occ1 : _root_.Array Bool
   have hpl : s1.pend.val.length = 58 := by
     have e3 : s1.pend = s.pend := by rw [e1]; exact hpend
     rw [e3]; exact hI.pend_len
-  obtain ⟨hpre, -⟩ := gapOK (li := i) (np := n) (P := st.pend) hN1 (by omega)
-    (by rw [en]; exact le_trans hI.npend (by omega)) hPR hgap (by rw [e1]; exact hray)
+  obtain ⟨hpre, -⟩ := U2rs.Tau.gapOK_ray (li := i) (np := n) (P := st.pend) hN1 (by omega)
+    (by rw [en]; exact le_trans hI.npend (by omega)) hPR hgap (hray.mono (by rw [e1]) (by rw [e1]) (fun q _ => by rw [e1]))
   have hs := U2rs.Travel.pre1_ok_spec s1 w st1.H st1.T i n hN1 hpre
     (fun _ => hcd)
   rw [h, WP.spec_ok] at hs
@@ -130,7 +132,7 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     (hst : L42.headStep occ w.length st dn (w.length - st.H - st.T) false false false = some st1)
     (hG : L42.SP.Good w (occ.set! st1.hdE true) st1)
     (hRC : Rel sC (occ.set! (L42.mv st.hdE dn) true) st1 w.length) (hIC : Inv sC) (laC : LaOk sC st1) (faC : FaOk sC st1)
-    (hcC : Opts sC.c) (hwC : WordHyps sC.c w) (hwsC : sC.ws.val.length = 58) (hplC : U2rs.Plane.PlaneAt w sC st1.H st1.T)
+    (hcC : Opts sC.c) (hwC : WordHyps sC.c w) (hτ : Lean42.Spec.TauOK w) (cc : sC.c = s.c) (ct : sC.tst = s.tst) (hwsC : sC.ws.val.length = 58) (hplC : U2rs.Plane.PlaneAt w sC st1.H st1.T)
     (hclC : CinfClean sC) (c2 : sC.obs = s.obs) (c3 : sC.nobs = s.nobs)
     (c4 : sC.pend = s.pend) (c5 : sC.npend = s.npend) (c8 : sC.rayidx = s.rayidx) (c9 : sC.zr4 = s.zr4) (hgwC : GwReach sC.gw)
     (xhd : sC.hd.val = (st1.hdE : Int)) (xtl : sC.tl.val = (st1.tlE : Int))
@@ -173,7 +175,17 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     rw [List.length_append, List.length_drop, List.length_reverse, hI.rel.hp_len, hI.rel.tp_len]; omega
   have hbL1 : st1.backL = dn :: st.backL := backL_cons_hd ehd etd
   have hbV1 : st1.backV = nxn :: st.backV := by unfold L42.St.backV; rw [ehp, etp]; rfl
-  obtain ⟨s4, nn4, Q, e4, hI4, hF4, hPR4, hLt4, hnn4, he4, hQ⟩ := upd2Mid_head_pre sC hIC st occ nxn dn
+  have h6 : 6 ≤ w.length := by have := hcC.n.1; have := hRC.hN; omega
+  have hch : ∀ a, a < 3 → U2rs.Plane.chainS sC a = U2rs.Plane.chainOf w a st1.H st1.T :=
+    fun a ha => U2rs.Plane.chain_of_rel hRC hG hS (by omega) ha
+  have hPI := hplC.2 hcC.prime
+  have hTN : U2rs.Tau.TauNode sC w st1.H st1.T :=
+    have N := tnode_of hS hN hRC hG xhd xtl
+    { toFaceNode := U2rs.Face.faceNode_of_rel hRC hIC hG rfl, hd := N.hhd, tl := N.htl }
+  have hZ := U2rs.Tau.zrHyp_of_inv (hwC.prime hcC.prime) h6 hPI hch
+  have hrayC : U2rs.Tau.RayOk sC := hI.ray.mono c8 (by rw [c3]) (fun q _ => by rw [c2])
+  have htsC : U2rs.Tau.TstAt sC (st.H + st.T) := hI.tst.congr c9 (by rw [ct])
+  obtain ⟨s4, nn4, Q, e4, hI4, hF4, hPR4, hLt4, hnn4, he4, hray4, hz4, hts4, hQ⟩ := upd2Mid_head_pre sC hIC st occ nxn dn
     (st.pend.filter fun ob => !(ob.contains nxn)) P1 P2 li nx ofa ola r1 t1 nn a v hd6
     (by rw [hli]; exact hI.rel.hH) hnx (by rw [hCnh, eH]; push_cast; rfl) (by rw [hCnt, eT]) (by omega) ht1
     (by have := hRC.backL_get 0 (by omega)
@@ -223,13 +235,23 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     (fun hc => ⟨hwC.lib hc, by
       have h := U2rs.Lib.libNode_of_rel hRC hIC hG rfl
       rwa [eH, eT] at h⟩)
-    (by rw [hcC.tau]; rfl) _ hupd
+    hcC.tau (by rw [← eH, ← eT]; exact hTN) hS hτ hN (by rw [hr1]; push_cast; ring)
+    (fun _ _ => by rw [← eH, ← eT]; exact hZ) hrayC htsC _ hupd
+  have hPA4 : U2rs.Plane.PlaneAt w (U2rs.Tau.tauPut sC s4) st1.H st1.T := by
+    refine ⟨fun h => absurd (show sC.c.prime = false from h) (by rw [hcC.prime]; decide), fun _ => ?_⟩
+    have g : s4.gw = { sC.gw with wi_ok := a } := by
+      have k := congrArg (fun z : Srch => z.gw) he4
+      exact k
+    refine U2rs.Tau.inv_of_zrHyp_tauPut (self2 := { sC with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := s4.gw })
+      hPI (by rw [eH, eT]; exact hz4 hcC.tauz hcC.stair) rfl ?_ hch
+    refine he4.trans ?_
+    simp only [U2rs.Tau.tauPut, g]
   have hupd := e4
   rw [show st.H + 1 = st1.H from eH.symm, show st.T = st1.T from eT.symm] at hQ
   obtain ⟨hGx, hfx, hax⟩ := good_ext (occ := occ) (nx := nxn) hS hN (by omega) hG hQ
   have hends1 : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T := by
     rw [eH, eT]; intro h; exact ⟨by omega, hends (by omega)⟩
-  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := sC) (st1 := { st1 with pend := st1.pend ++ Q }) (P2 := P2 ++ Q) hS hN (by omega) hGx
+  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := U2rs.Tau.tauPut sC s4) (st1 := { st1 with pend := st1.pend ++ Q }) (P2 := P2 ++ Q) hS hN (by omega) hGx
     { hRC with } hT1 hO1
     (fun ob hob => by
       rcases List.mem_append.1 hob with h | h
@@ -237,10 +259,10 @@ theorem upd_head (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
       · obtain ⟨x, rfl, -⟩ := hQ ob h
         exact ⟨by simp, by simp⟩)
     laC faC hcC hwC
-    hclC hobl hpdl xhd xtl
-    (by rw [c8]; exact hI.ray) (U2rs.Tau.TstOk.zero (by rw [c9]; exact hI.tst.off hI.cfg.tau)) hgwC hends1 (by show t1.val = st1.H + st1.T; omega) (by show st1.H + st1.T + 1 ≤ w.length; omega)
-    (by show 1 ≤ st1.H + st1.T; omega) hwsC hplC hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
-    (by rw [← ha]; exact he4) (fun ob hob => by
+    (hclC.congr rfl rfl) hobl hpdl xhd xtl
+    hray4 (by show U2rs.Tau.TstAt s4 (st1.H + st1.T); rw [show st1.H + st1.T = t1.val by omega]; exact hts4) hgwC hends1 (by show t1.val = st1.H + st1.T; omega) (by show st1.H + st1.T + 1 ≤ w.length; omega)
+    (by show 1 ≤ st1.H + st1.T; omega) hwsC hPA4 hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
+    (by rw [show (U2rs.Tau.tauPut sC s4).gw = sC.gw from rfl, ← ha]; exact he4) (fun ob hob => by
       rcases List.mem_append.1 hob with h | h
       · exact List.mem_append_left _ (hP2 ob h)
       · exact List.mem_append_right _ h)
@@ -251,7 +273,7 @@ set_option maxHeartbeats 1000000 in
 /-- the tests after a head push with the letter of `w` -/
 theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
     {d t r nx : Std.I32} {au : Std.Usize} {sv : u2rs.search.StepSave} {b fchg : Bool}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hI : NodeCore w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hI : NodeCore w s occ st) (hτ : Lean42.Spec.TauOK w) (hge : st.H + st.T + 2 ≤ w.length)
     (hd : d.val = (Lean42.Spec.dir w st.H : Int)) (hau : au.val = ax (Lean42.Spec.dir w st.H))
     (hnx : nx.val = (L42.mv st.hdE (Lean42.Spec.dir w st.H) : Int))
     (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (w.length - st.H - st.T : Int))
@@ -304,11 +326,11 @@ theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
     (fun _ => by rw [kgw]; exact hwi)
     (fun x hx => by
       have hwd : WordHyps s2.c w := by rw [kc]; exact hI.word
-      have hfp := U2rs.Plane.planeAt_face hS hN hwd.face hwd.prime hcfg2.plane4 (Or.inl rfl) hR2 hI2 hG hPA
+      have hfp := U2rs.Plane.planeAt_face hS hN hwd.face hwd.prime (hcfg2.plane4.trans hcfg2.prime.symm) (Or.inl rfl) hR2 hI2 hG hPA
         (by rw [hr, eH, eT]; push_cast; ring) hx
       obtain ⟨nlo, nhi, cdef, e, -⟩ := U2rs.Plane.face_frame_any hx
       exact ⟨hfp.1, by rw [e], by rw [e], hfp.2⟩)
-    (fun s1 e1 hq i n b1 hi hn h => pre1_accepts hS hN hI hcfg2 hR2 hG (by omega) kobs kpend knpend (by rw [kray]; exact hI.ray)
+    (fun s1 e1 hq i n b1 hi hn h => pre1_accepts hS hN hI hcfg2 hR2 hG (by omega) kobs kpend knpend (hI.ray.mono kray (by rw [knobs]) (fun q _ => by rw [kobs]))
       (by rw [X.hd, hR2.hH, show (60 + (st1.H : Int)).toNat = 60 + st1.H by omega]; exact hR2.hdE_eq)
       (by rw [X.tl, hR2.hT, show (60 - (st1.T : Int)).toNat = 60 - st1.T by omega]; exact hR2.tlE_eq)
       s1 e1 (U2rs.Plane.planeAt_cdef hq.2.2 (by have := hG.gap; omega)
@@ -321,7 +343,7 @@ theorem tests_head (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   obtain ⟨f1, f2, f3, f4⟩ := upd_head W
     (sC := { s2 with nlo := nlo, nhi := nhi, cdef := cdef, gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
     hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
-    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 (by show WordHyps s2.c w; rw [kc]; exact hI.word)
+    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 (by show WordHyps s2.c w; rw [kc]; exact hI.word) hτ kc (by show s2.tst = s.tst; rw [show s2 = _ from P.frame])
     (by show s2.ws.val.length = 58; rw [U2rs.Ws.push_len hpush]; exact hI.wsl) (U2rs.Plane.planeAt_congr hQ.2.2 rfl rfl hR2.hH hR2.hT (by omega) (fun _ _ _ => rfl)) (hcl2.congr rfl rfl) kobs knobs kpend knpend kray (by show s2.zr4 = s.zr4; rw [show s2 = _ from P.frame])
     (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hB.2.2.2.2, hau])
     (by rw [hr1, hr]) hupd
@@ -337,7 +359,7 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     (hst : L42.tailStep occ w.length st dn (w.length - st.H - st.T) false false false = some st1)
     (hG : L42.SP.Good w (occ.set! st1.tlE true) st1)
     (hRC : Rel sC (occ.set! (L42.back st.tlE dn) true) st1 w.length) (hIC : Inv sC) (laC : LaOk sC st1) (faC : FaOk sC st1)
-    (hcC : Opts sC.c) (hwC : WordHyps sC.c w) (hwsC : sC.ws.val.length = 58) (hplC : U2rs.Plane.PlaneAt w sC st1.H st1.T)
+    (hcC : Opts sC.c) (hwC : WordHyps sC.c w) (hτ : Lean42.Spec.TauOK w) (cc : sC.c = s.c) (ct : sC.tst = s.tst) (hwsC : sC.ws.val.length = 58) (hplC : U2rs.Plane.PlaneAt w sC st1.H st1.T)
     (hclC : CinfClean sC) (c2 : sC.obs = s.obs) (c3 : sC.nobs = s.nobs)
     (c4 : sC.pend = s.pend) (c5 : sC.npend = s.npend) (c8 : sC.rayidx = s.rayidx) (c9 : sC.zr4 = s.zr4) (hgwC : GwReach sC.gw)
     (xhd : sC.hd.val = (st1.hdE : Int)) (xtl : sC.tl.val = (st1.tlE : Int))
@@ -380,7 +402,17 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     rw [List.length_append, List.length_drop, List.length_reverse, hI.rel.hp_len, hI.rel.tp_len]; omega
   have hfL1 : st1.fwdL = dn :: st.fwdL := fwdL_cons_td ehd etd
   have hfV1 : st1.fwdV = nxn :: st.fwdV := by unfold L42.St.fwdV; rw [ehp, etp]; rfl
-  obtain ⟨s4, nn4, Q, e4, hI4, hF4, hPR4, hLt4, hnn4, he4, hQ⟩ := upd2Mid_tail_pre sC hIC st occ nxn dn
+  have h6 : 6 ≤ w.length := by have := hcC.n.1; have := hRC.hN; omega
+  have hch : ∀ a, a < 3 → U2rs.Plane.chainS sC a = U2rs.Plane.chainOf w a st1.H st1.T :=
+    fun a ha => U2rs.Plane.chain_of_rel hRC hG hS (by omega) ha
+  have hPI := hplC.2 hcC.prime
+  have hTN : U2rs.Tau.TauNode sC w st1.H st1.T :=
+    have N := tnode_of hS hN hRC hG xhd xtl
+    { toFaceNode := U2rs.Face.faceNode_of_rel hRC hIC hG rfl, hd := N.hhd, tl := N.htl }
+  have hZ := U2rs.Tau.zrHyp_of_inv (hwC.prime hcC.prime) h6 hPI hch
+  have hrayC : U2rs.Tau.RayOk sC := hI.ray.mono c8 (by rw [c3]) (fun q _ => by rw [c2])
+  have htsC : U2rs.Tau.TstAt sC (st.H + st.T) := hI.tst.congr c9 (by rw [ct])
+  obtain ⟨s4, nn4, Q, e4, hI4, hF4, hPR4, hLt4, hnn4, he4, hray4, hz4, hts4, hQ⟩ := upd2Mid_tail_pre sC hIC st occ nxn dn
     (st.pend.filter fun ob => !(ob.contains nxn)) P1 P2 li nx ofa ola r1 t1 nn a v hd6
     (by rw [hli, hI.rel.hT]) hnx (by rw [hCnh, eH]) (by rw [hCnt, eT]; push_cast; rfl) (by omega) ht1
     (by have := hRC.fwdL_get 0 (by omega)
@@ -430,13 +462,23 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
     (fun hc => ⟨hwC.lib hc, by
       have h := U2rs.Lib.libNode_of_rel hRC hIC hG rfl
       rwa [eH, eT] at h⟩)
-    (by rw [hcC.tau]; rfl) _ hupd
+    hcC.tau (by rw [← eH, ← eT]; exact hTN) hS hτ hN (by rw [hr1]; push_cast; ring)
+    (fun _ _ => by rw [← eH, ← eT]; exact hZ) hrayC htsC _ hupd
+  have hPA4 : U2rs.Plane.PlaneAt w (U2rs.Tau.tauPut sC s4) st1.H st1.T := by
+    refine ⟨fun h => absurd (show sC.c.prime = false from h) (by rw [hcC.prime]; decide), fun _ => ?_⟩
+    have g : s4.gw = { sC.gw with wi_ok := a } := by
+      have k := congrArg (fun z : Srch => z.gw) he4
+      exact k
+    refine U2rs.Tau.inv_of_zrHyp_tauPut (self2 := { sC with obs := s4.obs, nobs := s4.nobs, pend := s4.pend, gw := s4.gw })
+      hPI (by rw [eH, eT]; exact hz4 hcC.tauz hcC.stair) rfl ?_ hch
+    refine he4.trans ?_
+    simp only [U2rs.Tau.tauPut, g]
   have hupd := e4
   rw [show st.H = st1.H from eH.symm, show st.T + 1 = st1.T from eT.symm] at hQ
   obtain ⟨hGx, hfx, hax⟩ := good_ext (occ := occ) (nx := nxn) hS hN (by omega) hG hQ
   have hends1 : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T := by
     rw [eH, eT]; intro h; exact ⟨hends (by omega), by omega⟩
-  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := sC) (st1 := { st1 with pend := st1.pend ++ Q }) (P2 := P2 ++ Q) hS hN (by omega) hGx
+  obtain ⟨r1b, r2b, r3b, r4b⟩ := tail_node W (s2 := U2rs.Tau.tauPut sC s4) (st1 := { st1 with pend := st1.pend ++ Q }) (P2 := P2 ++ Q) hS hN (by omega) hGx
     { hRC with } hT1 hO1
     (fun ob hob => by
       rcases List.mem_append.1 hob with h | h
@@ -444,10 +486,10 @@ theorem upd_tail (W : WalkFacts) {w : List Nat} {s sC s3 : Srch} {occ : _root_.A
       · obtain ⟨x, rfl, -⟩ := hQ ob h
         exact ⟨by simp, by simp⟩)
     laC faC hcC hwC
-    hclC hobl hpdl xhd xtl
-    (by rw [c8]; exact hI.ray) (U2rs.Tau.TstOk.zero (by rw [c9]; exact hI.tst.off hI.cfg.tau)) hgwC hends1 (by show t1.val = st1.H + st1.T; omega) (by show st1.H + st1.T + 1 ≤ w.length; omega)
-    (by show 1 ≤ st1.H + st1.T; omega) hwsC hplC hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
-    (by rw [← ha]; exact he4) (fun ob hob => by
+    (hclC.congr rfl rfl) hobl hpdl xhd xtl
+    hray4 (by show U2rs.Tau.TstAt s4 (st1.H + st1.T); rw [show st1.H + st1.T = t1.val by omega]; exact hts4) hgwC hends1 (by show t1.val = st1.H + st1.T; omega) (by show st1.H + st1.T + 1 ≤ w.length; omega)
+    (by show 1 ≤ st1.H + st1.T; omega) hwsC hPA4 hI4 hF4 hPR4 hLt4 (by omega) hI4.nobs_rng
+    (by rw [show (U2rs.Tau.tauPut sC s4).gw = sC.gw from rfl, ← ha]; exact he4) (fun ob hob => by
       rcases List.mem_append.1 hob with h | h
       · exact List.mem_append_left _ (hP2 ob h)
       · exact List.mem_append_right _ h)
@@ -458,7 +500,7 @@ set_option maxHeartbeats 1000000 in
 /-- the tests after a tail push with the letter of `w` -/
 theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_.Array Bool} {st st1 : L42.St}
     {e : Nat} {d t r nx : Std.I32} {au : Std.Usize} {sv : u2rs.search.StepSave} {b fchg : Bool}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hI : NodeCore w s occ st) (hge : st.H + st.T + 2 ≤ w.length)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hI : NodeCore w s occ st) (hτ : Lean42.Spec.TauOK w) (hge : st.H + st.T + 2 ≤ w.length)
     (hd : (d ^^^ 1#i32).val = (e : Int)) (hd6 : e < 6) (hd0 : 0 ≤ d.val) (hau : au.val = ax e)
     (hnx : nx.val = (L42.back st.tlE e : Int))
     (ht : t.val = (st.H + st.T : Int)) (hr : r.val = (w.length - st.H - st.T : Int))
@@ -510,11 +552,11 @@ theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
     (fun h => absurd h (by decide))
     (fun x hx => by
       have hwd : WordHyps s2.c w := by rw [kc]; exact hI.word
-      have hfp := U2rs.Plane.planeAt_face hS hN hwd.face hwd.prime hcfg2.plane4 (Or.inr rfl) hR2 hI2 hG hPA
+      have hfp := U2rs.Plane.planeAt_face hS hN hwd.face hwd.prime (hcfg2.plane4.trans hcfg2.prime.symm) (Or.inr rfl) hR2 hI2 hG hPA
         (by rw [hr, eH, eT]; push_cast; ring) hx
       obtain ⟨nlo, nhi, cdef, e, -⟩ := U2rs.Plane.face_frame_any hx
       exact ⟨hfp.1, by rw [e], by rw [e], hfp.2⟩)
-    (fun s1 e1 hq i n b1 hi hn h => pre1_accepts hS hN hI hcfg2 hR2 hG (by omega) kobs kpend knpend (by rw [kray]; exact hI.ray)
+    (fun s1 e1 hq i n b1 hi hn h => pre1_accepts hS hN hI hcfg2 hR2 hG (by omega) kobs kpend knpend (hI.ray.mono kray (by rw [knobs]) (fun q _ => by rw [kobs]))
       (by rw [X.hd, hR2.hH, show (60 + (st1.H : Int)).toNat = 60 + st1.H by omega]; exact hR2.hdE_eq)
       (by rw [X.tl, hR2.hT, show (60 - (st1.T : Int)).toNat = 60 - st1.T by omega]; exact hR2.tlE_eq)
       s1 e1 (U2rs.Plane.planeAt_cdef hq.2.2 (by have := hG.gap; omega)
@@ -527,7 +569,7 @@ theorem tests_tail (W : WalkFacts) {w : List Nat} {s s2 s3 : Srch} {occ : _root_
   obtain ⟨f1, f2, f3, f4⟩ := upd_tail W
     (sC := { s2 with nlo := nlo, nhi := nhi, cdef := cdef, gw := { s2.gw with cand_row := q, cand_off := o, cand_len := l, cand_t := u }, st := x })
     hS hN hI hge hd6 hnx hnxlt hends hst hG0 (rel_congr hR2 rfl)
-    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 (by show WordHyps s2.c w; rw [kc]; exact hI.word)
+    (inv_congr hI2 rfl hI2.nobs_rng) hla1 hfa1 hcfg2 (by show WordHyps s2.c w; rw [kc]; exact hI.word) hτ kc (by show s2.tst = s.tst; rw [show s2 = _ from P.frame])
     (by show s2.ws.val.length = 58; rw [U2rs.Ws.push_len hpush]; exact hI.wsl) (U2rs.Plane.planeAt_congr hQ.2.2 rfl rfl hR2.hH hR2.hT (by omega) (fun _ _ _ => rfl)) (hcl2.congr rfl rfl) kobs knobs kpend knpend kray (by show s2.zr4 = s.zr4; rw [show s2 = _ from P.frame])
     (GwReach.cand q o l u (by rw [kgw]; exact hI.gw)) xhd xtl hli (by rw [hofa, hau])
     (by rw [hr1, hr]) hupd

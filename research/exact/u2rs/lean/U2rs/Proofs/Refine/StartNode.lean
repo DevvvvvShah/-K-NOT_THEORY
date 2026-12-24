@@ -531,8 +531,8 @@ theorem start_node {w : List Nat} {s s' : Srch} (hS : Lean42.Spec.Survive w) (hN
     pend := by rw [f11]; intro k hk; change k < (a.val[0]!).val at hk; rw [ea] at hk; omega
     lt := by rw [f11]; intro k hk; change k < (a.val[0]!).val at hk; rw [ea] at hk; omega
     nodup := U2rsLeaf.init_PendNodup
-    ray := by rw [f12]; decide
-    tst := U2rs.Tau.TstOk.zero fz
+    ray := ⟨Or.inl (by rw [f12]; decide), fun h => absurd h (by rw [f12]; decide), fun h => absurd h (by rw [f12]; decide)⟩
+    tst := U2rs.Tau.TstAt.zero fz
     gw := by rw [f6]; exact hr.gw
     wi := by intro h; rw [f6] at h; change s.gw.wi_ok.val[0]! = true at h; rw [hr.wi] at h; exact absurd h (by decide)
     ends := fun h => by simp at h }

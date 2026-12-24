@@ -21,17 +21,19 @@ namespace U2rs.Refine
 open U2rs
 
 /-- what the refinement needs of the options.  Fields not listed here are free: the theorems hold for every value.
-Options of `--preset rcFast` that are still pinned off here are not covered (see `Refine/PROGRESS.md`). -/
+The rules of `--preset rcFast` that are options of their own (`-face`, `-reduce`, `-lib`, ...) are free too. -/
 structure Opts (c : u2rs.cfg.Cfg) : Prop where
   /-- the length (`Rel.hN` ties it to the length of the word); 6 is what the reducer proof needs -/
   n : 6 ≤ c.n.val ∧ c.n.val ≤ 50
   alt : c.alt = 4#i32
   adapt : c.adapt = 1#i32
-  tau : c.tau = 0#i32
+  tau : c.tau = 1#i32
+  tauz : c.tauz = true
+  tauax : c.tauax = true
   aot : c.aot = true
-  /-- `-prime` is covered together with `-stair` and `-plane4` -/
-  stair : c.prime = true → c.stair = true
-  plane4 : c.plane4 = c.prime
+  prime : c.prime = true
+  stair : c.stair = true
+  plane4 : c.plane4 = true
   /-- `-gwk K` at most `GWKMAX = 10`; any `-gwsel` -/
   gwk : c.gwk.val ≤ 10
   /-- `-hk K` with `K <= 8` when `-tour` is on (`main.rs` rejects a larger one) -/
@@ -44,24 +46,6 @@ structure Opts (c : u2rs.cfg.Cfg) : Prop where
   walk_hi_n : c.walk_hi.val + 2 ≤ c.n.val ∨ c.walk_hi.val < 8
   gwlim : c.gwlim = 100000#u64
 
-/-- the options of the campaign: `Opts` (what the refinement needs) with every `rcFast` addition off -/
-structure Campaign (c : u2rs.cfg.Cfg) : Prop extends Opts c where
-  n48 : c.n = 48#i32
-  prime : c.prime = false
-  cycleaf : c.cycleaf = false
-  face : c.face = false
-  reduce : c.reduce = false
-  gwk6 : c.gwk = u2rs.cfg.GWKU
-  gwsel : c.gwsel = 0#i32
-  walk_hi26 : c.walk_hi = 26#i32
-  aotc : c.aotc = false
-  aotp : c.aotp = false
-  ax1d : c.ax1d = false
-  pre1 : c.pre1 = false
-  tour : c.tour = false
-  crank : c.crank = false
-  lib : c.lib = false
-
 /-- the hypotheses on the representative word, one per option of `rcFast` that needs one; each is asked for only when
 the option is on -/
 structure WordHyps (c : u2rs.cfg.Cfg) (w : List Nat) : Prop where
@@ -71,11 +55,6 @@ structure WordHyps (c : u2rs.cfg.Cfg) (w : List Nat) : Prop where
   crank : c.crank = true → U2rs.Face.FaceWord w
   lib : c.lib = true → U2rs.Lib.LibWord w
   prime : c.prime = true → U2rs.Plane.PrimeWord w
-
-theorem Campaign.wordHyps {c : u2rs.cfg.Cfg} (h : Campaign c) (w : List Nat) : WordHyps c w :=
-  ⟨fun e => absurd e (by rw [h.cycleaf]; decide), fun e => absurd e (by rw [h.reduce]; decide),
-    fun e => absurd e (by rw [h.face]; decide), fun e => absurd e (by rw [h.crank]; decide),
-    fun e => absurd e (by rw [h.lib]; decide), fun e => absurd e (by rw [h.prime]; decide)⟩
 
 /-- `cinf` has its 131072 entries and no scratch bits; `cobl` has its 131072 entries, all zero -/
 structure CinfClean (s : Srch) : Prop where
@@ -105,6 +84,35 @@ def wiRow (g : u2rs.gw3.Gw) (j : Nat) : Bool × Std.U32 := (g.wi_ok.val[j]!, g.w
 def WiOk (w : List Nat) (H t : Nat) (g : u2rs.gw3.Gw) : Prop :=
   g.wi_ok.val[t]! = true → (g.wi_dead.val[t]!).val.testBit (Lean42.Spec.dir w H) = false
 
+/-- `Aot.PendRel` without `no_ray`: the walk search does not read `rayidx` but for counters, and with `-tau 1` a
+pending obligation may be the ray obligation -/
+structure WalkPendRel (s : Srch) (li np : Std.Usize) (pl : List L42.Ob) : Prop where
+  hli : li.val < s.pend.val.length
+  hnp : np.val ≤ 224
+  nodup : U2rsLeaf.PendNodup pl
+  hoi0 : ∀ k < np.val, 0 ≤ ((s.pend.val[li.val]!).val[k]!).val
+  hoi1 : ∀ k < np.val, ((s.pend.val[li.val]!).val[k]!).val.toNat < s.obs.val.length
+  ob_cnt_le : ∀ k < np.val,
+    (s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).cnt.val ≤ 56
+  ob_site_ok : ∀ k < np.val,
+    ∀ u < (s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).cnt.val,
+      0 ≤ ((s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).site.val[u]!).val ∧
+      ((s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).site.val[u]!).val < 131072
+  ob_c1_ok : ∀ k < np.val,
+    (s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).cnt.val = 1 →
+      ((s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).c1.val[0]!).val =
+        L42.cx ((s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).site.val[0]!).val.toNat ∧
+      ((s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).c1.val[1]!).val =
+        L42.cy ((s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).site.val[0]!).val.toNat ∧
+      ((s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).c1.val[2]!).val =
+        L42.cz ((s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).site.val[0]!).val.toNat
+  ob_mask_ok : ∀ k < np.val,
+    MaskOk (s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!)
+  ob_sub : ∀ k < np.val,
+    ∃ C ∈ pl, ∀ p ∈ C,
+      ∃ u < (s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).cnt.val,
+        ((s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!).site.val[u]!).val.toNat = p
+
 /-- everything known when the campaign run calls `gwalk3` at a node of the word `w` -/
 structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.St) (r1 : Std.I32)
     (li nn : Std.Usize) : Prop where
@@ -118,12 +126,11 @@ structure AtWalk (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42.S
   gw : GwReach s.gw
   hd : s.hd.val = (st.hdE : Int)
   tl : s.tl.val = (st.tlE : Int)
-  ray : s.rayidx.val = -1
   hli : li.val = st.H + st.T
   hr1 : r1.val = (w.length - st.H - st.T : Int)
   range : 8 ≤ r1.val ∧ r1.val ≤ 32
   ends : 1 ≤ st.H ∧ 1 ≤ st.T
-  pend : Aot.PendRel s li nn st.pend
+  pend : WalkPendRel s li nn st.pend
   /-- `update2` clears the flag of the row before the walk; without this, a walk that stops early could leave an old
   row with any letters -/
   wi : s.gw.wi_ok.val[st.H + st.T]! = false
@@ -171,9 +178,9 @@ structure NodeCore (w : List Nat) (s : Srch) (occ : _root_.Array Bool) (st : L42
   pend : PendRel s.obs s.pend (st.H + st.T) (s.npend.val[st.H + st.T]!).val st.pend
   lt : PendLtNobs s.pend (st.H + st.T) (s.npend.val[st.H + st.T]!).val s.nobs.val
   nodup : U2rsLeaf.PendNodup st.pend
-  ray : s.rayidx.val = -1
+  ray : U2rs.Tau.RayOk s
   /-- `zr4` is set only when the tau state of this depth is decided (`step_pop` restores `cdef` only if `zr4` changed) -/
-  tst : U2rs.Tau.TstOk s (st.H + st.T)
+  tst : U2rs.Tau.TstAt s (st.H + st.T)
   gw : GwReach s.gw
   wi : WiOk w st.H (st.H + st.T) s.gw
   /-- the first four letters go to the head and the tail in turn -/
@@ -248,8 +255,8 @@ theorem fine_set {occ : _root_.Array Bool} {nx : Nat} (h : nx < occ.size) (a b R
   simp only [occ'_set h]
 
 theorem aot_pendRel {s : Srch} {li nn : Std.Usize} {P : List (List Nat)} (hl : li.val < s.pend.val.length)
-    (hnn : nn.val ≤ 224) (hnd : U2rsLeaf.PendNodup P) (hray : s.rayidx.val = -1)
-    (h : PendRel s.obs s.pend li.val nn.val P) : Aot.PendRel s li nn P := by
+    (hnn : nn.val ≤ 224) (hnd : U2rsLeaf.PendNodup P)
+    (h : PendRel s.obs s.pend li.val nn.val P) : WalkPendRel s li nn P := by
   have wf : ∀ k < nn.val, 0 ≤ ((s.pend.val[li.val]!).val[k]!).val ∧
       ((s.pend.val[li.val]!).val[k]!).val.toNat < s.obs.val.length ∧
       ObWF (s.obs.val[((s.pend.val[li.val]!).val[k]!).val.toNat]!) ∧
@@ -264,7 +271,6 @@ theorem aot_pendRel {s : Srch} {li nn : Std.Usize} {P : List (List Nat)} (hl : l
     hli := hl, hnp := hnn, nodup := hnd
     hoi0 := fun k hk => (wf k hk).1
     hoi1 := fun k hk => (wf k hk).2.1
-    no_ray := fun k hk => by have := (wf k hk).1; rw [hray]; omega
     ob_cnt_le := fun k hk => (wf k hk).2.2.1.cnt_le
     ob_site_ok := fun k hk u hu => by
       obtain ⟨a, b⟩ := (wf k hk).2.2.1.site_ok u hu

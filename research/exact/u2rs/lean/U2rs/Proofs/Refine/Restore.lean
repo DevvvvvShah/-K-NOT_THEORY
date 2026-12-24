@@ -159,30 +159,18 @@ theorem tail_frame {s4 s' : Srch} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} 
       · rw [if_neg ht] at h
         exact direct h
 
-/-- what one run of `upd_tau` does, for either value of `-tau`: `tauPut` and the obligation tables only, rows
-other than `t` of the tau state are kept, and `cdef` changes only if `zr4` does -/
+/-- what one run of `upd_tau` does with `-tau 1`: `tauPut` and the obligation tables only, rows other than `t` of
+the tau state are kept, and `cdef` changes only if `zr4` does -/
 structure TauAny (s : Srch) (t : Std.Usize) (s' : Srch) : Prop where
   frame : s' = { U2rs.Tau.tauPut s s' with obs := s'.obs, pend := s'.pend, nobs := s'.nobs }
   rows : ∀ j : Nat, j ≠ t.val → s'.tst.val[j]! = s.tst.val[j]!
   obl : ∀ (n0 : Nat) (s0 : Srch), OblKeep n0 t.val s0 s → OblKeep n0 t.val s0 s'
-  inv : U2rs.Tau.TstOk s (t.val - 1) → U2rs.Tau.TstOk s' t.val ∧ (s'.zr4 = s.zr4 → s'.cdef = s.cdef)
+  inv : U2rs.Tau.TstAt s (t.val - 1) → U2rs.Tau.TstAt s' t.val ∧ (s'.zr4 = s.zr4 → s'.cdef = s.cdef)
 
 theorem upd_tau_any {s s' : Srch} {t nn : Std.Usize} {r1 : Std.I32} {b : Bool × Std.Usize}
-    (h01 : s.c.tau = 0#i32 ∨ s.c.tau = 1#i32) (h : u2rs.search.Search.upd_tau s t r1 nn = ok (b, s')) :
-    TauAny s t s' := by
-  rcases h01 with h0 | h1
-  · have e := ok_post (upd_tau_off s t r1 nn (by rw [h0]; rfl)) h
-    rw [Prod.mk.injEq] at e
-    obtain ⟨-, rfl⟩ := e
-    refine ⟨rfl, fun _ _ => rfl, fun _ _ k => k, fun hp => ⟨?_, fun _ => rfl⟩⟩
-    intro hz
-    exact absurd h0 (hp hz).1
-  · have k := U2rs.Tau.upd_tau_shape (by rw [h1]; decide) h
-    have c' : s'.c = s.c := by rw [k.frame]; rfl
-    refine ⟨k.frame, k.rows, k.obl, fun hp => ?_⟩
-    have hp' : U2rs.Tau.TstAt s (t.val - 1) := fun hz => (hp hz).2
-    obtain ⟨a, b⟩ := U2rs.Tau.tstAt_step h1 hp' h
-    exact ⟨fun hz => ⟨by rw [c', h1]; decide, a hz⟩, b⟩
+    (h1 : s.c.tau = 1#i32) (h : u2rs.search.Search.upd_tau s t r1 nn = ok (b, s')) : TauAny s t s' := by
+  have k := U2rs.Tau.upd_tau_shape (by rw [h1]; decide) h
+  exact ⟨k.frame, k.rows, k.obl, fun hp => U2rs.Tau.tstAt_step h1 hp h⟩
 
 /-- the walk memory across `step_tests`, from any clean state -/
 theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave}
@@ -261,7 +249,7 @@ theorem tests_gw {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave
         have hc3 : Opts s3.c := by rw [(pk s3 k3).1]; exact hc
         obtain ⟨⟨⟨ok4, nn4⟩, y4⟩, h4c, hu⟩ := ok_bind_inv hu
         have k3' : PreKeep s0 y4 := by
-          have f := (upd_tau_any (by rw [hc3.tau]; exact Or.inl rfl) h4c).frame
+          have f := (upd_tau_any hc3.tau h4c).frame
           unfold PreKeep at k3 ⊢
           rw [f]; exact k3
         change (if ok4 = true then _ else ok (false, y4)) = ok (b, s') at hu
@@ -351,11 +339,11 @@ theorem pre_pend {s : Srch} {nx : Std.I32} {t : Std.Usize} {a v nn} (h : upd2Pre
 theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepSave}
     {b fchg : Bool} {s' : Srch} (hc : Opts s.c) (hcl : CinfClean s) (hg : GwReach s.gw)
     (h0 : 0 ≤ s.nh.val) (h1 : 0 ≤ s.nt.val) (hn : sv.nobs = s.nobs) (hz : sv.svcd = s.cdef) (hzr : sv.szr4 = s.zr4)
-    (hts : U2rs.Tau.TstOk s ((s.nh.val + s.nt.val).toNat - 1))
+    (hts : U2rs.Tau.TstAt s ((s.nh.val + s.nt.val).toNat - 1))
     (h : u2rs.search.Search.step_tests s side d t r nx sv = ok ((b, fchg), s')) :
     TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code ∧ U2rs.Plane.PlaneKeep s s' ∧
       (∀ j : Nat, j ≠ (s.nh.val + s.nt.val).toNat → s'.tst.val[j]! = s.tst.val[j]!) ∧
-      (b = true → U2rs.Tau.TstOk s' (s.nh.val + s.nt.val).toNat) := by
+      (b = true → U2rs.Tau.TstAt s' (s.nh.val + s.nt.val).toNat) := by
   obtain ⟨nlo, nhi, cdef, q, o, l, u, x, sC, eC, hcd, hcase⟩ := tests_any hc h
   have cC : Core { s with cdef := cdef } sC := by rw [eC]; rfl
   have tC : Tabs s sC := by rw [eC]; rfl
@@ -365,10 +353,10 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
   have fin : ∀ {T : Nat} (x : Srch), (T : Int) = s.nh.val + s.nt.val →
       Core (U2rs.Tau.tauPut { s with cdef := cdef } x) s' → (s'.zr4 = s.zr4 → s'.cdef = cdef) →
       OblKeep s.nobs.val T s s' → (∀ j, j ≠ T → s'.npend.val[j]! = s.npend.val[j]!) →
-      (∀ j : Nat, j ≠ T → s'.tst.val[j]! = s.tst.val[j]!) → (b = true → U2rs.Tau.TstOk s' T) →
+      (∀ j : Nat, j ≠ T → s'.tst.val[j]! = s.tst.val[j]!) → (b = true → U2rs.Tau.TstAt s' T) →
       TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code ∧ U2rs.Plane.PlaneKeep s s' ∧
         (∀ j : Nat, j ≠ (s.nh.val + s.nt.val).toNat → s'.tst.val[j]! = s.tst.val[j]!) ∧
-        (b = true → U2rs.Tau.TstOk s' (s.nh.val + s.nt.val).toNat) := by
+        (b = true → U2rs.Tau.TstAt s' (s.nh.val + s.nt.val).toNat) := by
     intro T x hT a hcdz k n rows hok
     have hTn : (s.nh.val + s.nt.val).toNat = T := by omega
     unfold Core U2rs.Tau.tauPut at a
@@ -397,7 +385,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
       OblKeep s.nobs.val T s s' → (∀ j, j ≠ T → s'.npend.val[j]! = s.npend.val[j]!) → b = false →
       TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code ∧ U2rs.Plane.PlaneKeep s s' ∧
         (∀ j : Nat, j ≠ (s.nh.val + s.nt.val).toNat → s'.tst.val[j]! = s.tst.val[j]!) ∧
-        (b = true → U2rs.Tau.TstOk s' (s.nh.val + s.nt.val).toNat) := by
+        (b = true → U2rs.Tau.TstAt s' (s.nh.val + s.nt.val).toNat) := by
     intro T hT a k n hb
     have a' := a
     unfold Core at a'
@@ -433,7 +421,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
         OblKeep s.nobs.val t1.val s y →
         TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code ∧ U2rs.Plane.PlaneKeep s s' ∧
         (∀ j : Nat, j ≠ (s.nh.val + s.nt.val).toNat → s'.tst.val[j]! = s.tst.val[j]!) ∧
-        (b = true → U2rs.Tau.TstOk s' (s.nh.val + s.nt.val).toNat) := by
+        (b = true → U2rs.Tau.TstAt s' (s.nh.val + s.nt.val).toNat) := by
       intro y hy a b' c
       have h' := Aeneas.Std.Result.ok_injective hy
       rw [Prod.mk.injEq] at h'
@@ -480,7 +468,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
         simp only [Prod.mk.injEq] at w3
         have hc3 : Opts s3.c := by rw [w3.1]; exact hc
         obtain ⟨⟨⟨ok4, nn4⟩, y4⟩, h4c, hu⟩ := ok_bind_inv hu
-        have A := upd_tau_any (by rw [hc3.tau]; exact Or.inl rfl) h4c
+        have A := upd_tau_any hc3.tau h4c
         have w3f := A.frame
         have w3' := w3
         obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, z3, -, cd3, -, -, -, -, -, -, -, -, -, -, -, tst3⟩ := w3'
@@ -488,7 +476,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
         have I := A.inv (by
           have et : t1.val - 1 = (s.nh.val + s.nt.val).toNat - 1 := by omega
           rw [et]
-          exact hts.congr z3 c3eq (by rw [tst3]))
+          exact hts.congr z3 (by rw [tst3]))
         have cy : Core (U2rs.Tau.tauPut { s with cdef := cdef } y4) y4 := by
           have w := w3
           unfold Core U2rs.Tau.tauPut
@@ -510,7 +498,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
         have done4 : Core y4 s' → s'.npend = y4.npend → OblKeep s.nobs.val t1.val s s' →
             TestsFrame s sv fchg s' ∧ s'.collected = s.collected ∧ s'.code = s.code ∧ U2rs.Plane.PlaneKeep s s' ∧
         (∀ j : Nat, j ≠ (s.nh.val + s.nt.val).toNat → s'.tst.val[j]! = s.tst.val[j]!) ∧
-        (b = true → U2rs.Tau.TstOk s' (s.nh.val + s.nt.val).toNat) := by
+        (b = true → U2rs.Tau.TstAt s' (s.nh.val + s.nt.val).toNat) := by
           intro cz nz oz
           have c := cz
           unfold Core at c
@@ -518,7 +506,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
           obtain ⟨cc, -, -, -, -, -, -, -, -, -, -, -, -, zz, -, zc, -, -, -, -, -, -, -, -, -, -, -, zt⟩ := c
           refine fin y4 ht1 (cy.trans cz) (fun e => by rw [zc]; exact cdz (zz ▸ e)) oz
             (fun j _ => by rw [nz, n4]; show sC.npend.val[j]! = _; rw [nC])
-            (fun j hj => by rw [zt]; exact rows4 j hj) (fun _ => I.1.congr zz cc (by rw [zt]))
+            (fun j hj => by rw [zt]; exact rows4 j hj) (fun _ => I.1.congr zz (by rw [zt]))
         change (if ok4 = true then _ else ok (false, y4)) = _ at hu
         cases ok4 with
         | false =>
@@ -563,7 +551,7 @@ theorem tests_frame {s : Srch} {side d t r nx : Std.I32} {sv : u2rs.search.StepS
         simp only [Prod.mk.injEq] at c'
         obtain ⟨cc, -, -, -, -, -, -, -, -, -, -, -, -, zz, -, zc, -, -, -, -, -, -, -, -, -, -, -, zt⟩ := c'
         exact fin y4 ht1 (cy.trans c) (fun e => by rw [zc]; exact cdz (zz ▸ e)) (o4.tabs z2) np
-          (fun j hj => by rw [zt]; exact rows4 j hj) (fun _ => I.1.congr zz cc (by rw [zt]))
+          (fun j hj => by rw [zt]; exact rows4 j hj) (fun _ => I.1.congr zz (by rw [zt]))
 
 /-! ## The recursion -/
 
@@ -587,7 +575,7 @@ structure PreOk (s : Srch) : Prop where
   gw : GwReach s.gw
   /-- between walks `cinf` has no scratch bits and `cobl` is zero -/
   walkClean : CinfClean s
-  tst : U2rs.Tau.TstOk s (s.nh.val + s.nt.val).toNat
+  tst : U2rs.Tau.TstAt s (s.nh.val + s.nt.val).toNat
 
 /-- what an `ok` run keeps -/
 structure Kept (s s' : Srch) : Prop where
@@ -605,7 +593,7 @@ theorem Kept.refl {s : Srch} (h : GwReach s.gw) : Kept s s :=
 theorem Kept.pre {s s' : Srch} (h : Kept s s') (hs : PreOk s) : PreOk s' :=
   ⟨hs.node.restore h.res, by rw [h.res.c]; exact hs.cfg, h.gw, hs.walkClean.congr h.res.cinf h.res.cobl, by
     rw [h.res.nh, h.res.nt]
-    exact hs.tst.congr h.res.zr4 h.res.c (h.tst _ (by have := hs.node.nh0; have := hs.node.nt0; omega))⟩
+    exact hs.tst.congr h.res.zr4 (h.tst _ (by have := hs.node.nh0; have := hs.node.nt0; omega))⟩
 
 theorem Kept.trans {a b c : Srch} (h1 : Kept a b) (h2 : Kept b c) : Kept a c :=
   ⟨h1.res.trans h2.res, h2.gw, fun j hj hle => (h2.rows j hj (by rw [h1.res.nh, h1.res.nt]; exact hle)).trans (h1.rows j hj hle),
@@ -721,9 +709,9 @@ theorem kept_sound :
         have := P.frame; unfold PushFrame at this; rw [show s2 = _ from this]; exact ⟨rfl, rfl⟩
       have eT : (s2.nh.val + s2.nt.val).toNat = (s.nh.val + s.nt.val).toNat + 1 := by
         have := hN.nh0; have := hN.nt0; omega
-      have hts2 : U2rs.Tau.TstOk s2 ((s2.nh.val + s2.nt.val).toNat - 1) := by
+      have hts2 : U2rs.Tau.TstAt s2 ((s2.nh.val + s2.nt.val).toNat - 1) := by
         rw [eT, Nat.add_sub_cancel]
-        exact hP.tst.congr kz.1 kc (by rw [kz.2])
+        exact hP.tst.congr kz.1 (by rw [kz.2])
       obtain ⟨hT, tco, tcd, tpl, trows, tok⟩ := tests_frame hc2 hcl2 hg2 kh kt (ksv.1.trans kn.symm)
         (ksv.2.2.2.1.trans kcd.symm) (ksv.2.2.2.2.1.trans (by rw [show s2 = _ from P.frame])) hts2 htests
       obtain ⟨hg3, hr3⟩ := tests_gw hc2 hcl2 hg2 kh kt htests

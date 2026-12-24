@@ -43,19 +43,19 @@ theorem Log.trans {a b c : Srch} (h1 : Log a b) (e : b.nh = a.nh ∧ b.nt = a.nt
 (`Main.dfs_restore_sound`) and keeps the walk rows of the nodes above -/
 structure TreeFacts : Prop where
   body : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c →
-    GwReach s.gw → CinfClean s → U2rs.Tau.TstOk s (s.nh.val + s.nt.val).toNat →
+    GwReach s.gw → CinfClean s → U2rs.Tau.TstAt s (s.nh.val + s.nt.val).toNat →
     u2rs.search.Search.step_body s side d t r = ok s' → DfsRestore s s' ∧ Log s s'
   from_ : ∀ s side t r d s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c →
-    GwReach s.gw → CinfClean s → U2rs.Tau.TstOk s (s.nh.val + s.nt.val).toNat →
+    GwReach s.gw → CinfClean s → U2rs.Tau.TstAt s (s.nh.val + s.nt.val).toNat →
     u2rs.search.Search.dfs_from s side t r d = ok s' → DfsRestore s s' ∧ Log s s'
-  dfs : ∀ s s', NodeOk s → Opts s.c → GwReach s.gw → CinfClean s → U2rs.Tau.TstOk s (s.nh.val + s.nt.val).toNat →
+  dfs : ∀ s s', NodeOk s → Opts s.c → GwReach s.gw → CinfClean s → U2rs.Tau.TstAt s (s.nh.val + s.nt.val).toNat →
     u2rs.search.Search.dfs s = ok s' → DfsRestore s s'
   plane : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c →
-    GwReach s.gw → CinfClean s → U2rs.Tau.TstOk s (s.nh.val + s.nt.val).toNat →
+    GwReach s.gw → CinfClean s → U2rs.Tau.TstAt s (s.nh.val + s.nt.val).toNat →
     u2rs.search.Search.step_body s side d t r = ok s' → U2rs.Plane.PlaneKeep s s'
   /-- the walk memory, and the rows of the tau state of this depth and above, are kept -/
   gw : ∀ s side d t r s', (side = 0#i32 ∨ side = 1#i32) → t.val = s.nh.val + s.nt.val → NodeOk s → Opts s.c → GwReach s.gw → CinfClean s →
-    U2rs.Tau.TstOk s (s.nh.val + s.nt.val).toNat → u2rs.search.Search.step_body s side d t r = ok s' →
+    U2rs.Tau.TstAt s (s.nh.val + s.nt.val).toNat → u2rs.search.Search.step_body s side d t r = ok s' →
     GwReach s'.gw ∧ (∀ j : Nat, j < 58 → (j : Int) ≤ s.nh.val + s.nt.val → wiRow s'.gw j = wiRow s.gw j) ∧
       ∀ j : Nat, (j : Int) ≤ s.nh.val + s.nt.val → s'.tst.val[j]! = s.tst.val[j]!
 
@@ -63,7 +63,7 @@ theorem Opts.inScope {c : u2rs.cfg.Cfg} (_ : Opts c) : InScope c := trivial
 
 /-- the hypothesis of `TreeFacts` on the tau state at a node -/
 theorem NodeInv.tstOk {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St} (h : NodeInv w s occ st) :
-    U2rs.Tau.TstOk s (s.nh.val + s.nt.val).toNat := by
+    U2rs.Tau.TstAt s (s.nh.val + s.nt.val).toNat := by
   have hH := h.rel.hH
   have hT := h.rel.hT
   rw [show (s.nh.val + s.nt.val).toNat = st.H + st.T by omega]
@@ -131,8 +131,13 @@ theorem NodeInv.restore {w : List Nat} {s s' : Srch} {occ : _root_.Array Bool} {
       exact ⟨by rw [hpent]; exact h0, h1', by rw [e]; exact h2, by rw [e]; exact h3⟩
     lt := by rw [hn, hR.nobs]; intro k hk; rw [hpent]; exact h.lt k hk
     nodup := h.nodup
-    ray := by rw [hR.rayidx]; exact h.ray
-    tst := h.tst.congr hR.zr4 hR.c (hts _ (by omega))
+    ray := h.ray.mono hR.rayidx (by rw [hR.nobs]) (fun q hq => by
+      by_cases hl : q < s.obs.val.length
+      · have hl' : q < s'.obs.val.length := by rw [hR.obs_len]; exact hl
+        rw [gb _ _ hl', gb _ _ hl]; exact hR.obs_old q hl' hl hq
+      · rw [List.getElem!_eq_getElem?_getD, List.getElem!_eq_getElem?_getD,
+          List.getElem?_eq_none (by rw [hR.obs_len]; omega), List.getElem?_eq_none (by omega)])
+    tst := h.tst.congr hR.zr4 (hts _ (by omega))
     gw := hg
     wi := by unfold WiOk; rw [hrow.1, hrow.2]; exact h.wi
     ends := h.ends }
@@ -354,9 +359,9 @@ theorem from_visit (T : TreeFacts) {w : List Nat} {occ : _root_.Array Bool} {st 
         · rw [if_neg hlt] at hs1; exact hs1
       have hR := T.body s side d0 t r s1 hside htn hI.nodeOk hI.cfg hI.gw hI.clean hI.tstOk hb
       have hg := T.gw s side d0 t r s1 hside htn hI.nodeOk hI.cfg hI.gw hI.clean hI.tstOk hb
-      have hts : U2rs.Tau.TstOk s1 (s1.nh.val + s1.nt.val).toNat := by
+      have hts : U2rs.Tau.TstAt s1 (s1.nh.val + s1.nt.val).toNat := by
         rw [hR.1.nh, hR.1.nt]
-        exact hI.tstOk.congr hR.1.zr4 hR.1.c (hg.2.2 _ (by have := hI.nodeOk.nh0; have := hI.nodeOk.nt0; omega))
+        exact hI.tstOk.congr hR.1.zr4 (hg.2.2 _ (by have := hI.nodeOk.nh0; have := hI.nodeOk.nt0; omega))
       exact ⟨s, s1, hI, ⟨DfsRestore.refl s, Log.refl s⟩, hb,
         T.from_ s1 side t r d1 s_out hside (by rw [hR.1.nh, hR.1.nt]; exact htn) (hI.nodeOk.restore hR.1)
           (by rw [hR.1.c]; exact hI.cfg) hg.1 (hI.clean.congr hR.1.cinf hR.1.cobl) hts hok⟩

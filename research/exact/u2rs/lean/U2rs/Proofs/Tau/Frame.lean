@@ -1,4 +1,8 @@
-import U2rs.Proofs.Refine.OblKeep
+import U2rs.Proofs.Refine.OblBase
+import U2rs.Proofs.Tau.Inv
+import U2rs.Proofs.PSpec
+import U2rs.Proofs.Masks
+import U2rs.Proofs.Update2
 /-! # `upd_tau` with `-tau 1`: what it keeps, from any state
 
 (The companion fact for `leaf` is `U2rs.Plane.leaf_keeps_any`, in Plane/Undo.lean.) -/
@@ -259,7 +263,8 @@ theorem upd_tau_shape {s s' : Srch} {t nn : Std.Usize} {r1 : Std.I32} {b : Bool 
         rw [h7'] at this
         apply hc; rw [h7', WP.spec_ok]
         exact this.2.1
-      have := ok_post hs h7'
+      rw [h7', WP.spec_ok] at hs
+      have := hs
       omega
     have added : ∀ (y : Srch), y.obs = back2 o3 → y.nobs = i7 → y.pend = back3 (back4 i6) →
         ∀ (n0 : Nat) (s0 : Srch), OblKeep n0 t.val s0 s → OblKeep n0 t.val s0 y := by
@@ -317,9 +322,6 @@ theorem upd_tau_obl {n0 : Nat} {s0 x y : Srch} {t nn : Std.Usize} {r1 : Std.I32}
     have h' := Aeneas.Std.Result.ok_injective hh
     rw [Prod.mk.injEq] at h'
     rw [← h'.2]; exact h
-
-/-- `zr4` is set only when row `j` of the tau state is decided -/
-def TstAt (s : Srch) (j : Nat) : Prop := s.zr4 ≠ 0#i32 → s.tst.val[j]! ≠ (-1)#i32
 
 /-- what `tests_frame` and the recursion need: the invariant goes from row t - 1 to row t, and `cdef` changes only if `zr4` does -/
 theorem tstAt_step {s s' : Srch} {t nn : Std.Usize} {r1 : Std.I32} {b : Bool × Std.Usize} (ht : s.c.tau = 1#i32)

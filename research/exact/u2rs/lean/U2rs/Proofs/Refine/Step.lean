@@ -1,6 +1,7 @@
 import U2rs.Proofs.Refine.GapOK
 import U2rs.Proofs.Refine.Node
 import U2rs.Proofs.Refine.FaceWGen
+import U2rs.Proofs.Tau.Ray
 
 /-! # One step of the Rust search at a node of the word `w`
 
@@ -211,7 +212,7 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     (hT : L42.TreeL42.TInv st1) (hO : U2rsLeaf.OInv (occ0.set! nx true) st1) (hnd : U2rsLeaf.PendNodup st1.pend)
     (hla : LaOk s2 st1) (hfa : FaOk s2 st1) (hc : Opts s2.c) (hwd : WordHyps s2.c w) (hcl : CinfClean s2)
     (hol : s2.obs.val.length = 224) (hpl : s2.pend.val.length = 58)
-    (hhd : s2.hd.val = (st1.hdE : Int)) (htl : s2.tl.val = (st1.tlE : Int)) (hray : s2.rayidx.val = -1) (hts : U2rs.Tau.TstOk s2 (st1.H + st1.T))
+    (hhd : s2.hd.val = (st1.hdE : Int)) (htl : s2.tl.val = (st1.tlE : Int)) (hray : U2rs.Tau.RayOk s4) (hts : U2rs.Tau.TstAt s4 (st1.H + st1.T))
     (hgw : GwReach s2.gw) (hends : 2 ≤ st1.H + st1.T → 1 ≤ st1.H ∧ 1 ≤ st1.T)
     (ht : t.val = st1.H + st1.T) (hge : st1.H + st1.T + 1 ≤ w.length) (h1le : 1 ≤ st1.H + st1.T) (hws2 : s2.ws.val.length = 58) (hpl2 : U2rs.Plane.PlaneAt w s2 st1.H st1.T)
     (hI4 : Inv s4) (hF : Update2Frame s2 s4 t.val) (hPR : PendRel s4.obs s4.pend t.val nn4.val P2)
@@ -265,9 +266,9 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
     U2rs.Plane.planeAt_congr hPl4 rfl rfl hR4.hH hR4.hT (by omega) (fun _ _ _ => rfl)
   have hch_np : ∀ a, a < 3 → U2rs.Plane.chainS s_np a = U2rs.Plane.chainOf w a st1.H st1.T :=
     fun a ha => U2rs.Plane.chain_of_rel hR_np hG hS (by omega) ha
-  obtain ⟨hpre, hmul⟩ := gapOK (li := t) (np := nn4) (P := st1.pend) hN_np
+  obtain ⟨hpre, hmul⟩ := U2rs.Tau.gapOK_ray (li := t) (np := nn4) (P := st1.pend) hN_np
     (by show t.val < s4.pend.val.length; omega) (by omega) hPR1 hgap_closed
-    (by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray)
+    (hray.mono rfl (le_refl _) (fun _ _ => rfl))
   have hcdef : s_np.c.aotc = true → ∀ q < 3, (s_np.cdef.val[q]!).val ≤ U2rs.Travel.gq w st1.H st1.T q :=
     fun _ => U2rs.Plane.planeAt_cdef hPl_np (by omega) hch_np
   have hplane : s_np.c.aotp = true → s_np.c.prime = true → ∀ q < 3, U2rs.Travel.PlaneState s_np w st1.H st1.T q := by
@@ -322,8 +323,8 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
         show PendLtNobs s4.pend (st1.H + st1.T) ((s4.npend.set t nn4).val[st1.H + st1.T]!).val s4.nobs.val
         rw [ent, ← ht]; exact hLt
       nodup := hnd
-      ray := by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray
-      tst := hts.congr hF.zr4 hF.c (by rw [he])
+      ray := hray.mono rfl (le_refl _) (fun _ _ => rfl)
+      tst := hts.congr rfl rfl
       gw := hg
       wi := hwg
       ends := hends }
@@ -390,15 +391,13 @@ theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root
       clean := hcl4.congr rfl rfl, gw := hgw4
       hd := by show s4.hd.val = _; rw [hF.hd]; exact hhd
       tl := by show s4.tl.val = _; rw [hF.tl]; exact htl
-      ray := by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray
       hli := ht, hr1 := hr1, range := ⟨hlo', hhi'⟩
       ends := hends (by
         have a : r1.val ≤ s5.c.walk_hi.val := hhi
         have b := hc4.walk_hi_n
         have e := hR4.hN
         omega)
-      pend := aot_pendRel (by show t.val < s4.pend.val.length; omega) (by omega) hnd
-        (by show s4.rayidx.val = -1; rw [hF.rayidx]; exact hray) hPR1
+      pend := aot_pendRel (by show t.val < s4.pend.val.length; omega) (by omega) hnd hPR1
       wi := by show s4.gw.wi_ok.val[_]! = false; rw [hwi4 _ (by omega), if_pos ht.symm]
       low := ⟨hl1 0 (by omega), hl1 1 (by omega), hl1 2 (by omega)⟩ }
     obtain ⟨hb, hwi⟩ := W.alive w s5 _ st1 r1 t nn4 _ s3 hAW hw

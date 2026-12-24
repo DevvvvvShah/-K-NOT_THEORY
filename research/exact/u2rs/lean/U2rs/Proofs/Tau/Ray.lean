@@ -44,23 +44,6 @@ theorem up_of_plane4 {w : List Nat} (hs : Survive w) (h6 : 6 ≤ w.length) (h4 :
   have e2 : crd 2 (vtx w 0) = 0 := flat 0 (by omega)
   omega
 
-/-- the ray obligation, if there is one, is below `nobs` and lies on the line y = z = 0 -/
-structure RayOk (s : Srch) : Prop where
-  rng : s.rayidx.val = -1 ∨ (0 ≤ s.rayidx.val ∧ s.rayidx.val < s.nobs.val)
-  line : 0 ≤ s.rayidx.val → ∀ u < (s.obs.val[s.rayidx.val.toNat]!).cnt.val,
-    L42.cy ((s.obs.val[s.rayidx.val.toNat]!).site.val[u]!).val.toNat = 0 ∧
-    L42.cz ((s.obs.val[s.rayidx.val.toNat]!).site.val[u]!).val.toNat = 0
-  c1 : 0 ≤ s.rayidx.val → ((s.obs.val[s.rayidx.val.toNat]!).c1.val[1]!).val = 0 ∧
-    ((s.obs.val[s.rayidx.val.toNat]!).c1.val[2]!).val = 0
-
-theorem RayOk.mono {s s' : Srch} (h : RayOk s) (e : s'.rayidx = s.rayidx) (hn : s.nobs.val ≤ s'.nobs.val)
-    (ho : ∀ q < s.nobs.val, s'.obs.val[q]! = s.obs.val[q]!) : RayOk s' := by
-  have key : 0 ≤ s.rayidx.val → s'.obs.val[s.rayidx.val.toNat]! = s.obs.val[s.rayidx.val.toNat]! := fun h0 =>
-    ho _ (by rcases h.rng with h1 | h1 <;> omega)
-  refine ⟨by rw [e]; rcases h.rng with h1 | h1 <;> omega, ?_, ?_⟩
-  · rw [e]; intro h0; rw [key h0]; exact h.line h0
-  · rw [e]; intro h0; rw [key h0]; exact h.c1 h0
-
 theorem rayOk_added {s : Srch} {w : List Nat} {H T t nn : Nat} {p : (Bool × Std.Usize) × Srch}
     (h : Added s w H T t nn p) : RayOk p.2 := by
   have e : p.2.rayidx.val.toNat = s.nobs.val := by rw [h.rayidx]; simp
@@ -195,6 +178,7 @@ theorem upd2Rest_tau (s self2 : Srch) (side li e : Std.I32) (t nn2 : Std.Usize) 
     (hobl : self2.obs.val.length = 224) (ht : t.val < self2.pend.val.length) (hnn2 : nn2.val ≤ 224)
     (hT : TauNode s w H T) (hs : Survive w) (hτ : TauOK w) (hlen : w.length ≤ 50) (htHT : t.val = H + T)
     (hr1 : r1.val = (w.length - H - T : Int)) (hzr : s.c.tauz = true → s.c.stair = true → ZrHyp s w H T) (hray : RayOk s)
+    (htau : s.c.tau = 1#i32) (hts : TstAt s (t.val - 1))
     (hcw : s.c.crank = true → U2rs.Face.FaceWord w)
     (hlw : s.c.lib = true → U2rs.Lib.LibWord w ∧ U2rs.Lib.LibNode s w H T)
     (hstep : (side.val = 0 ∧ li.val = (H : Int) - 1 ∧ 1 ≤ H) ∨ (side.val = 1 ∧ li.val = -(T : Int) ∧ 1 ≤ T))
@@ -213,7 +197,7 @@ theorem upd2Rest_tau (s self2 : Srch) (side li e : Std.I32) (t nn2 : Std.Usize) 
       Update2Frame (tauPut s s5) s5 t.val ∧ PendRel s5.obs s5.pend t.val nn5.val (P2 ++ Q) ∧
       PendLtNobs s5.pend t.val nn5.val s5.nobs.val ∧ nn5.val ≤ 224 ∧
       s5 = { tauPut self2 s5 with obs := s5.obs, nobs := s5.nobs, pend := s5.pend } ∧
-      RayOk s5 ∧ (s.c.tauz = true → s.c.stair = true → ZrHyp s5 w H T) ∧
+      RayOk s5 ∧ TstAt s5 t.val ∧ (s.c.tauz = true → s.c.stair = true → ZrHyp s5 w H T) ∧
       (¬ (s.c.tauz = true ∧ s.c.stair = true) → s5.zr4 = s.zr4 ∧ s5.nhi = s.nhi ∧ s5.cdef = s.cdef) ∧
       ∀ ob ∈ Q, ∃ x, ob = [x] ∧ L42.SP.Gap w H T x) := by
   have hg := hT.gap
@@ -331,7 +315,9 @@ theorem upd2Rest_tau (s self2 : Srch) (side li e : Std.I32) (t nn2 : Std.Usize) 
       have := hFr3.nobs_ge
       have := hFr3.obs_len
       omega))
+  have htst3 : TstAt self3 (t.val - 1) := hts.congr hFr3.zr4 (by rw [e3])
   refine PSpec.bind (fun y hy => ?_)
+  have htz := (tstAt_step (by rw [hFr3.c]; exact htau) htst3 hy).1
   have h4 := upd_tau_pspec self3 w H T t r1 nn3 hT3 hs hτ hlen htHT ht1 hr1 hnn3 hobl3 hI3.nobs_rng ht3
     (fun a b => hzr3 (by rw [← hFr3.c]; exact a) (by rw [← hFr3.c]; exact b)) y hy
   obtain ⟨⟨ok4, nn4⟩, self4⟩ := y
@@ -487,7 +473,7 @@ theorem upd2Rest_tau (s self2 : Srch) (side li e : Std.I32) (t nn2 : Std.Usize) 
   have eput : ∀ x : Srch, tauPut x self5 = tauPut x self4 := by
     intro x; unfold tauPut; rw [w1, w2, w3, w4, w5, w6, w7]
   refine ⟨self5, nn5, Qc ++ Qt ++ Ql, hr, hI5, by rw [eput]; exact hFr5,
-    by simpa only [List.append_assoc] using hPR5, hLt5, hnn5, ?_, hray5, ?_, ?_, ?_⟩
+    by simpa only [List.append_assoc] using hPR5, hLt5, hnn5, ?_, hray5, htz.congr w5 (by rw [w1]), ?_, ?_, ?_⟩
   · rw [eput]
     have a := hf3
     have b := hfr4
