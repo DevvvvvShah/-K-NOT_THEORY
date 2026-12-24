@@ -9,7 +9,7 @@
   "44": "N44-rc",
   "46": "N46-rc",
   "48": "N48-rc",
-  "50": "N50-prime",
+  "50": "N50-rc",
   "52": "N52-rc"
  },
  "total_tasks": {
@@ -36,8 +36,8 @@
    "sha256": "b89f67737b895bb2f5d01a1403860e005ac16f26a6e68316fdb526a6fe55f4cb"
   },
   "check42": {
-   "url": null,
-   "sha256": null
+   "url": "https://github.com/chai314/-K-NOT_THEORY/releases/download/check42-f27080fa6774/check42-f27080fa6774",
+   "sha256": "175cf7a7ab642c575d32aa7e94f5c0ea8982d68d8f4efff0f1c4dc4a03cafb37"
   }
  },
  "split": {

@@ -8,13 +8,13 @@ related_targets: []
 # Surface: /compute/ (web/index.html)
 
 Mode: operate. Audience: volunteers watching their fork, and visitors deciding to join (equal weight).
-Task: see which forks are computing, on what (campaign, work units, parts), at which stage, for how long; find your own fork; join in three steps.
-Constraints: static page; /status every 15 s only while visible; status.json every 3 min; all motion client side; estimates labelled.
+Task: see which forks are computing, on what, at which stage, for how long; find your own fork; join in three steps.
+Constraints: static page; /status every 15 s only while visible; status.json every 3 min per campaign in use; all motion client side; progress shown is what runs reported, never an estimate.
 
 ## Direction contract
-THESIS: The search is a stage race and the page is its live timing. It refuses the category dashboard of KPI tiles and a card per run; runs are riders on one shared course and rows in a timing sheet.
-OWN-WORLD: Asphalt band (#1b1f22) for the race situation, road-marking yellow (#f4c400) as the committed course colour, warm light grey ground (#eeece6) for the timing sheets, fork colours as team colours. Barlow (highway-sign grotesque) for text, Barlow Condensed with tabular figures for every clock and number. Thin rules, dense rows, no cards.
-STORY: The visitor sees at once how many forks are on course and where each is; reads the timing sheet for what each run is tackling; finds their own fork by typing a name; sees the classification; joins in three steps.
-FIRST VIEWPORT: Top bar (wordmark, live status, links Your fork / Join / Paper). Under it the asphalt race-situation strip: one horizontal course with five gates (Sent, Setup, Compute, Check, Saved), each live run a rider disc in its team colour placed by stage and estimated progress, with four timing numbers under it. Below, the live timing sheet starts; the Your fork panel sits to its right. Primary action: the username field, then Join.
-FORM: Live timing graphics of a cycling stage race (candidate 7 of 7 on my list); seed:97ffd7d5944ef75a. Signature move: the race-situation course strip; riders glide to new positions on each poll (exponential ease-out); a finished time check flashes yellow once.
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+THESIS: The whole search is one race circuit in daylight, every task a slot on the asphalt, every run a car at the front of what it has reported. It refuses the dark telemetry dashboard and the KPI tile row.
+OWN-WORLD: Heritage livery at page scale: powder blue, papaya and navy fields that each own a whole region, white timing sheet, one saturated colour per fork. Mona Sans, extra wide and heavy for names and figures, normal width for text. Square corners, no cards, no hairline grids.
+STORY: The visitor drops into a live race broadcast; learns the state of the search from the paint, the boards beside the road and the commentators; picks a driver or rides along; joins in three steps. Nothing else is on the page.
+FIRST VIEWPORT: Papaya bar. Left, a white timing sheet: headline count of forks on track, one sentence, the driver list. Right, the circuit on powder blue to the window edge, verified stretch painted white, cars on their slices. Primary action: a driver row; Join sits in the bar.
+FORM: Race broadcast with an automatic director. seed: none (pinned) "I want something F1 themed", "taking laps around the track", "the camera to zoom in, zoom out, switch from car to car, switch to first person POV". Signature move: from the whole circuit into a car's cockpit on the same track, with the live figures as things you drive past.
+FINISH: "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"

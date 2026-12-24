@@ -57,6 +57,7 @@ in Lean. Composite targets (names with `#`) keep `P = 0`, and the campaign loade
 | `py/tests/` | the Python tests, including the shell steps of the workflows |
 | `web/` | the live page, published at `/compute/` (`index.html`, `style.css`, `js/board.js`, `js/config.js`, the knot drawings) |
 | `web/tests/e2e.cjs` | the page test (Chromium, fixture servers) |
+| `web/tests/track.test.mjs` | the circuit is a trefoil, nothing stands on the road, the commentators have lines |
 
 The ledger lives on the branch `vol/ledger`, under `volunteer/ledger/<campaign>/`. It holds `credit.ndjson` (work units delivered by fork runs), `conflicts.ndjson` and
 `attestations/<sha256>.json` (the verified attestation of every recorded run). Each line of
@@ -68,5 +69,6 @@ The ledger lives on the branch `vol/ledger`, under `volunteer/ledger/<campaign>/
 cd research/exact/volunteer/py && python3 -m pytest -q tests
 node --test research/exact/volunteer/controller/worker.test.mjs     # Node 22 or later (uses node:sqlite)
 node research/exact/volunteer/controller/bundle.mjs && BUNDLE=1 node --test research/exact/volunteer/controller/worker.test.mjs
+node --test research/exact/volunteer/web/tests/track.test.mjs
 node research/exact/volunteer/web/tests/e2e.cjs                     # needs Playwright and Chromium
 ```
