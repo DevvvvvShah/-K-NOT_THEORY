@@ -129,6 +129,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item E phase 4 (unbuilt): `Opts` has tau = 1, tauz, tauax, prime, stair, plane4; `Refine/Upd2Tau.lean` and `Refine/OblBase.lean` are new (import cycle otherwise). Sweep running.
 - Item E phase 3, `claude/uproof-e` (with `claude/issues` cbe9f7b3 merged): restore side takes `-tau` 0 or 1 (`TstOk` in the node invariant, `tst` rows kept, `InScope` empty); `lake build U2rs`, bridge `lake build` pass.
 - G, first step: `bridge/Bridge/Kernel.lean` proves `kernelFinds` from `Opts`; `lower_bound_of_campaigns` no longer assumes
   anything about the kernel (bridge builds, standard axioms). Still `tau = 0` and N <= 50, as `Opts` is.
