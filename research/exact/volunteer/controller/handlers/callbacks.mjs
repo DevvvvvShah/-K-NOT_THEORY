@@ -1,19 +1,20 @@
 // POST /progress, POST /claim (OIDC from fork VMs), and POST /collected (bearer token from vol-collect) (Layer 3).
 
 import { ID_RE, iso, json, now, sameSecret } from '../lib/util.mjs';
-import { parseRanges, rangeLen, sliceRangesByOffset, subtractRanges, takeRanges } from '../lib/intervals.mjs';
-import { getJson } from '../infra/github.mjs';
+import { parseRanges, rangeLen, subtractRanges } from '../lib/intervals.mjs';
+import { VMS_PER_RUN, claimSize, planBlock, readRow, sliceOrdered, tokens, vmRate, waitingElsewhere } from '../lib/alloc.mjs';
 import { updateForkVelocity } from '../lib/velocity.mjs';
-import { LIVE, LIVE_SQL, acquireLease, alert, campaignUrls, casSetting, exec, finish, getSettings, log, one, q, releaseLease, rows, setSetting } from '../infra/db.mjs';
+import { ACTIVE, CLAIMABLE, CLAIMABLE_SQL, LIVE, alert, casSetting, exec, finish, log, one, q, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH } from '../infra/github.mjs';
 import { verifyOidc } from '../infra/auth.mjs';
-import { drainCollectQueue, schedule } from './scheduler.mjs';
+import { freeNow, moveStatements, snapshot } from './pool.mjs';
+import { retryCollect, drainCollectQueue, schedule } from './scheduler.mjs';
 
 const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
-const CLAIM_CAS_RETRIES = 16;
-const FIRST_CLAIM_TASKS = 10000;
-// collect is given an assignment's ranges as one input of at most 128 intervals
-const MAX_ASSIGNMENT_INTERVALS = 120;
+const CLAIM_TRIES = 12;
+const CORES_PER_VM = 4;
+const WAIT_S = 30;
+const WAIT_FOR_START_MS = 10 * 60 * 1000;
 
 const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
 const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(x)) : 0);
@@ -37,151 +38,143 @@ async function verifyVmRequest(request, env, allowedStates = LIVE) {
   if (!ref.startsWith(`${repo}/${WORKFLOW_PATH}@`)) return { err: json({ error: 'wrong workflow' }, 403) };
   if (claims.runner_environment !== 'github-hosted') return { err: json({ error: 'runner is not github-hosted' }, 403) };
   if (!allowedStates.includes(a.state)) return { err: json({ error: 'assignment is not live' }, 409) };
-  return { a, b };
+  const runId = /^\d{1,20}$/.test(String(claims.run_id || '')) ? Number(claims.run_id) : null;
+  return { a, b, runId };
+}
+
+const NONCE_RE = /^[0-9a-f]{16,32}$/;
+const pause = (env, ms) => new Promise(r => setTimeout(r, env.CLOCK ? 0 : ms));
+const secs3 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(1e9, Math.round(x * 1000) / 1000) : 0);
+
+/** Tasks per VM-second from finished runs of this campaign, or null. */
+async function priorRate(env, campaign) {
+  const r = await one(env, 'SELECT AVG(ewma_tasks_ch) AS x FROM forks WHERE ewma_campaign = ? AND ewma_tasks_ch > 0', campaign);
+  return r?.x > 0 ? (r.x * CORES_PER_VM) / 3600 : null;
 }
 
 /**
- * Work for a run whose own slice is used up: tasks nobody holds, else the far end of the slice with the most
- * unclaimed tasks (at most half of it).  They become this assignment's tasks, already claimed, so no run waits while
- * another still has work queued, whatever the forks' speeds or the binary.  Returns the ranges, or null if there is
- * nothing to take, or 'busy' if the scheduler or another claim holds the campaign.
+ * POST /claim: the next tasks for one lane of a run.
+ *
+ *   {assignment, lane, nonce, lanes, left, undone, stop, done_tasks, done_nodes, done_secs}
+ *
+ * lane    number of the lane in the run; nonce: new for each request, the same when it is sent again.  The answer to
+ *         a lane's last request is kept (table jobs), so an answer that got lost is given again.
+ * lanes   lanes per VM; left: seconds until the lane stops
+ * undone  tasks of the lane's last answer that it has not run.  They wait again and may go to any run.
+ * stop    the lane takes nothing more
+ *
+ * Answer: {ok, ranges, tasks, remaining, done, limit, wait}.  limit: seconds after which the lane should come back
+ * even if tasks are left.  wait: nothing now, ask again in so many seconds.  An older vol-run.yml sends {assignment,
+ * want} instead and needs only ranges and done.
  */
-async function moreWork(env, a, reqTasks) {
-  const set = await getSettings(env);
-  const lockKey = `sched_lock:${a.campaign}`;
-  const lock = await acquireLease(env, lockKey, `claim:${a.id}:${now(env)}:${Math.random()}`);
-  if (!lock) return 'busy';
-  try {
-    const urls = campaignUrls(env, { campaign: a.campaign });
-    let c, st;
-    try { [c, st] = await Promise.all([getJson(urls.campaignUrl, env), getJson(urls.statusUrl, env)]); }
-    catch { return null; }
-    if (c.id !== a.campaign || st.mode !== 'range') return null;
-
-    const live = await rows(env, `SELECT id, wus, claim_cursor FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, a.campaign);
-    const rangesOf = row => { try { return parseRanges(JSON.parse(row.wus || '[]')); } catch { return []; } };
-    const mine = live.find(x => x.id === a.id);
-    if (!mine) return null;
-    const stmts = [];
-    let taken = [];
-
-    if (set.paused !== '1') {
-      let accepted = [];
-      try { accepted = parseRanges(JSON.parse(set[`accepted_ranges:${a.campaign}`] || '[]')); } catch { accepted = []; }
-      const free = subtractRanges(st.remaining || [], [...live.flatMap(rangesOf), ...accepted]);
-      taken = takeRanges(free, reqTasks, 4).taken;
-    }
-    if (!taken.length) {
-      // only from a run that claims (claim_cursor > 0): one that does not is working on its whole slice
-      let victim = null, left = 1;
-      for (const x of live) {
-        const unclaimed = rangeLen(rangesOf(x)) - (Number(x.claim_cursor) || 0);
-        if (x.id !== a.id && Number(x.claim_cursor) > 0 && unclaimed > left) { victim = x; left = unclaimed; }
-      }
-      if (!victim) return null;
-      const ivs = rangesOf(victim);
-      const total = rangeLen(ivs);
-      const keep = total - Math.min(reqTasks, Math.floor(left / 2));
-      taken = sliceRangesByOffset(ivs, keep, total);
-      // offsets below `keep` are unchanged, so the victim's cursor still points at the same tasks
-      stmts.push(q(env, `UPDATE assignments SET wus = ? WHERE id = ? AND COALESCE(claim_cursor, 0) <= ?`,
-        JSON.stringify(sliceRangesByOffset(ivs, 0, keep).map(([lo, hi]) => `${lo}:${hi}`)), victim.id, keep));
-    }
-    if (!taken.length) return null;
-    const merged = parseRanges([...rangesOf(mine), ...taken]);
-    if (merged.length > MAX_ASSIGNMENT_INTERVALS) return null;
-    if (stmts.length) {
-      // the victim first: if it claimed past `keep` meanwhile, nothing is moved
-      const r = await stmts[0].run();
-      if (!r.meta?.changes) return 'busy';
-    }
-    await exec(env, 'UPDATE assignments SET wus = ?, claim_cursor = ?, requests = requests + 1 WHERE id = ?',
-      JSON.stringify(merged.map(([lo, hi]) => `${lo}:${hi}`)), rangeLen(merged), a.id);
-    return taken;
-  } finally {
-    await releaseLease(env, lockKey, lock);
-  }
-}
-
-export async function claim(request, env) {
-  const auth = await verifyVmRequest(request, env, ['dispatched', 'running']);
+export async function claim(request, env, ctx) {
+  const auth = await verifyVmRequest(request, env, CLAIMABLE);
   if (auth.err) return auth.err;
-  const { a, b } = auth;
-  let assigned;
-  try { assigned = parseRanges(JSON.parse(a.wus || '[]')); } catch { assigned = []; }
-  let total = rangeLen(assigned);
-  if (total <= 0) return json({ error: 'not a range assignment' }, 400);
+  const { a, b, runId } = auth;
+  if (!readRow(a).total) return json({ error: 'not a range assignment' }, 400);
+  const nonce = Number.isInteger(b.lane) && b.lane >= 0 && b.lane < 1024 && NONCE_RE.test(String(b.nonce)) ? b.nonce : null;
+  const lane = nonce ? b.lane : -1;
+  const perVm = nonce ? Math.min(64, Math.max(1, int0(b.lanes))) : 1;
+  const left = nonce && Number.isFinite(b.left) ? Math.max(1, b.left) : Infinity;
+  const report = [int0(b.done_tasks), int0(b.done_nodes), secs3(b.done_secs)];
+  const COUNT = `tasks_done = COALESCE(tasks_done, 0) + ?, nodes_done = COALESCE(nodes_done, 0) + ?,
+        cpu_secs = COALESCE(cpu_secs, 0) + ?, requests = requests + 1, run_id = COALESCE(run_id, ?)`;
 
-  const doneTasks = int0(b.done_tasks);
-  const doneNodes = int0(b.done_nodes);
-  const doneSecs = int0(b.done_secs);
-  const want = int0(b.want);
-  // A VM's first claim has no `want` yet (no speed measured): the 20 VMs of a run get at most FIRST_CLAIM_TASKS
-  // between them, and later claims are sized from the measured speed.
-  const defaultChunk = Math.max(1, Math.min(Math.ceil(total / 160), FIRST_CLAIM_TASKS / 20));
-  const maxClaim = Math.max(1, Math.ceil(total / 10));
-  const reqTasks = want > 0 ? Math.max(1, Math.min(want, maxClaim)) : defaultChunk;
+  for (let attempt = 0; attempt < CLAIM_TRIES; attempt++) {
+    if (attempt) await pause(env, 20 + Math.random() * 60 * Math.min(attempt, 5));
+    const snap = await snapshot(env, a.campaign, a.id, lane);
+    const me = snap.live.find(r => r.id === a.id);
+    if (!me || !CLAIMABLE.includes(me.state)) return json({ error: 'assignment is not live' }, 409);
+    if ((Number(me.requests) || 0) >= MAX_REQUESTS_PER_ASSIGNMENT) return json({ error: 'rate limit' }, 429);
+    let last = null;
+    try { last = nonce && snap.lane ? JSON.parse(snap.lane) : null; } catch { last = null; }
+    if (last?.nonce === nonce && nonce) return json(last.answer);
 
-  let row = a;
-  for (let attempt = 0; attempt < CLAIM_CAS_RETRIES; attempt++) {
-    if (attempt > 0) {
-      row = await one(env, 'SELECT state, claim_cursor, requests, wus FROM assignments WHERE id = ?', a.id);
+    // what the lane gives back: only tasks of its own last answer
+    let undone = nonce && Array.isArray(b.undone) ? parseRanges(b.undone.slice(0, 256)) : [];
+    if (undone.length && subtractRanges(undone, last?.answer?.ranges || []).length) undone = [];
+    let ivs = me.ivs, cursor = me.cursor;
+    if (undone.length) {
+      const given = subtractRanges(me.given, undone);
+      cursor = rangeLen(given);
+      ivs = [...given, ...undone, ...sliceOrdered(me.ivs, me.cursor, me.total)];
     }
-    if (!row || (row.state !== 'dispatched' && row.state !== 'running')) {
-      return json({ error: 'assignment is not live' }, 409);
-    }
-    if ((Number(row.requests) || 0) >= MAX_REQUESTS_PER_ASSIGNMENT) {
-      return json({ error: 'rate limit' }, 429);
-    }
-    const cur = Math.max(0, Math.floor(Number(row.claim_cursor) || 0));
-    try { assigned = parseRanges(JSON.parse(row.wus || '[]')); } catch { assigned = []; }
-    total = rangeLen(assigned);
-    if (cur >= total) {
-      const more = await moreWork(env, a, reqTasks);
-      if (more === 'busy') return json({ error: 'contended, retry' }, 503, { 'Retry-After': '1' });
-      const upd = await exec(env, `UPDATE assignments SET
-          tasks_done = COALESCE(tasks_done, 0) + ?,
-          nodes_done = COALESCE(nodes_done, 0) + ?,
-          cpu_secs = COALESCE(cpu_secs, 0) + ?,
-          requests = requests + 1
-        WHERE id = ? AND state IN ('dispatched', 'running') AND requests < ?`,
-        doneTasks, doneNodes, doneSecs, a.id, MAX_REQUESTS_PER_ASSIGNMENT);
-      if (!upd.meta?.changes) {
-        const curRow = await one(env, 'SELECT state, requests FROM assignments WHERE id = ?', a.id);
-        if (!curRow || (curRow.state !== 'dispatched' && curRow.state !== 'running')) {
-          return json({ error: 'assignment is not live' }, 409);
-        }
-        return json({ error: 'rate limit' }, 429);
+    const own = me.total - cursor;
+
+    const runs = Math.max(1, snap.live.filter(r => ACTIVE.includes(r.state)).length);
+    const lanes = runs * VMS_PER_RUN * perVm;
+    const waiting = own + waitingElsewhere(snap.live, a.id) + snap.pool;
+    const speed = vmRate([me]) || vmRate(snap.live) || await priorRate(env, a.campaign);
+    const size = claimSize({ waiting, lanes, rate: speed ? speed / perVm : null, left });
+    const want = nonce ? size.n : int0(b.want) > 0 ? Math.min(int0(b.want), size.n) : size.n;
+
+    // the usual case, one statement: many lanes do this at the same time without disturbing each other
+    if (own > 0 && !undone.length && !b.stop) {
+      const n = Math.min(want, own);
+      const r = await one(env, `UPDATE assignments SET claim_cursor = COALESCE(claim_cursor, 0) + ?,
+          state = CASE WHEN state = 'dispatched' THEN 'running' ELSE state END, ${COUNT}
+        WHERE id = ? AND state IN (${CLAIMABLE_SQL}) AND wus = ? AND COALESCE(claim_cursor, 0) + ? <= ? AND requests < ?
+        RETURNING claim_cursor`, n, ...report, runId, a.id, me.wus, n, me.total, MAX_REQUESTS_PER_ASSIGNMENT);
+      if (!r) continue;
+      const answer = {
+        ok: true, ranges: tokens(sliceOrdered(me.ivs, r.claim_cursor - n, r.claim_cursor)), tasks: n,
+        remaining: me.total - r.claim_cursor, done: false, limit: size.limit,
+      };
+      if (nonce) {
+        await exec(env, `INSERT INTO jobs (assignment, job_id, status) VALUES (?, ?, ?)
+          ON CONFLICT(assignment, job_id) DO UPDATE SET status = excluded.status`, a.id, lane, JSON.stringify({ nonce, answer }));
       }
-      if (more) {
-        return json({ ok: true, ranges: more.map(([lo, hi]) => `${lo}:${hi}`), tasks: rangeLen(more), remaining: 0, done: false });
+      return json(answer);
+    }
+
+    // the run's own tasks are used up, or the lane gives tasks back: everything changes in one batch or not at all
+    let move = { stmts: [], when: ['1 = 1'] };
+    let wait = 0;
+    if (!own && !b.stop) {
+      const free = snap.paused ? [] : await freeNow(env, a.campaign, snap);
+      const block = Math.max(want, Math.ceil(((free ? rangeLen(free) : 0)) / (2 * runs)));
+      const plan = planBlock({ free: free || [], live: snap.live, selfId: a.id, want: block });
+      if (plan) {
+        ivs = [...ivs, ...plan.taken];
+        move = moveStatements(env, a.campaign, snap, plan.victim, plan.victim ? (free ? 0 : null) : rangeLen(free) - rangeLen(plan.taken));
+      } else if (free === null || snap.live.some(r => r.id !== a.id && ACTIVE.includes(r.state) && !r.cursor
+          && now(env) - Date.parse(r.created) < WAIT_FOR_START_MS)) {
+        wait = WAIT_S;    // the ledger cannot be read, or a run that is starting still holds its whole slice
       }
-      return json({ ok: true, ranges: [], tasks: 0, remaining: 0, done: true });
     }
-    const next = Math.min(total, cur + reqTasks);
-    const used = await exec(env, `UPDATE assignments SET
-        claim_cursor = ?,
-        state = CASE WHEN state = 'dispatched' THEN 'running' ELSE state END,
-        tasks_done = COALESCE(tasks_done, 0) + ?,
-        nodes_done = COALESCE(nodes_done, 0) + ?,
-        cpu_secs = COALESCE(cpu_secs, 0) + ?,
-        requests = requests + 1
-      WHERE id = ?
-        AND state IN ('dispatched', 'running')
-        AND COALESCE(claim_cursor, 0) = ?
-        AND wus = ?
-        AND requests < ?`,
-      next, doneTasks, doneNodes, doneSecs, a.id, cur, row.wus, MAX_REQUESTS_PER_ASSIGNMENT);
-    if (used.meta?.changes) {
-      const slice = sliceRangesByOffset(assigned, cur, next);
-      return json({
-        ok: true,
-        ranges: slice.map(([lo, hi]) => `${lo}:${hi}`),
-        tasks: next - cur,
-        remaining: total - next,
-        done: false,
-      });
+    const n = b.stop ? 0 : Math.min(want, rangeLen(ivs) - cursor);
+    const next = cursor + n;
+    const done = !n && !wait;
+    const answer = {
+      ok: true, ranges: tokens(sliceOrdered(ivs, cursor, next)), tasks: n, remaining: rangeLen(ivs) - next, done,
+      ...(n ? { limit: size.limit } : {}), ...(wait ? { wait } : {}),
+    };
+    // given tasks are kept sorted and merged, so the list stays short
+    const wus = JSON.stringify(tokens([...parseRanges(sliceOrdered(ivs, 0, next)), ...sliceOrdered(ivs, next, rangeLen(ivs))]));
+    const state = done && ACTIVE.includes(me.state) ? 'draining' : me.state === 'dispatched' ? 'running' : me.state;
+    // The lane's record is written first and names this request, so the row changes for no other request.  (Two lanes
+    // can plan the very same change; a condition on the changed row itself would let both of them believe they made it.)
+    let when = move.when;
+    const record = JSON.stringify({ nonce, answer });
+    const stmts = [...move.stmts];
+    if (nonce) {
+      stmts.push(q(env, `INSERT INTO jobs (assignment, job_id, status) SELECT ?, ?, ?
+        WHERE COALESCE((SELECT status FROM jobs WHERE assignment = ? AND job_id = ?), '') = ?
+          AND EXISTS (SELECT 1 FROM assignments WHERE id = ? AND state = ? AND wus = ? AND COALESCE(claim_cursor, 0) = ? AND requests < ?)
+          AND ${move.when[0]}
+        ON CONFLICT(assignment, job_id) DO UPDATE SET status = excluded.status`,
+        a.id, lane, record, a.id, lane, snap.lane ?? '',
+        a.id, me.state, me.wus, me.cursor, MAX_REQUESTS_PER_ASSIGNMENT, ...move.when.slice(1)));
+      when = ['EXISTS (SELECT 1 FROM jobs WHERE assignment = ? AND job_id = ? AND status = ?)', a.id, lane, record];
     }
+    stmts.push(q(env, `UPDATE assignments SET wus = ?, claim_cursor = ?, state = ?, ${COUNT}
+      WHERE id = ? AND state = ? AND wus = ? AND COALESCE(claim_cursor, 0) = ? AND requests < ? AND ${when[0]}`,
+      wus, next, state, ...report, runId, a.id, me.state, me.wus, me.cursor, MAX_REQUESTS_PER_ASSIGNMENT, ...when.slice(1)));
+    const res = await env.DB.batch(stmts);
+    if (!res[res.length - 1].meta.changes) continue;
+    // every lane finds nothing now, so the fork can get its next run while the last tasks end
+    if (state === 'draining' && me.state !== 'draining' && ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true }));
+    return json(answer);
   }
   return json({ error: 'contended, retry' }, 503, { 'Retry-After': '1' });
 }
@@ -189,8 +182,8 @@ export async function claim(request, env) {
 export async function progress(request, env) {
   const auth = await verifyVmRequest(request, env, LIVE);
   if (auth.err) return auth.err;
-  const { a, b } = auth;
-  const used = await exec(env, 'UPDATE assignments SET requests = requests + 1 WHERE id = ? AND requests < ?', a.id, MAX_REQUESTS_PER_ASSIGNMENT);
+  const { a, b, runId } = auth;
+  const used = await exec(env, 'UPDATE assignments SET requests = requests + 1, run_id = COALESCE(run_id, ?) WHERE id = ? AND requests < ?', runId, a.id, MAX_REQUESTS_PER_ASSIGNMENT);
   if (!used.meta?.changes) return json({ error: 'rate limit' }, 429);
 
   const t = iso(now(env));
@@ -204,8 +197,8 @@ export async function progress(request, env) {
         tasks_done = COALESCE(tasks_done, 0) + ?,
         nodes_done = COALESCE(nodes_done, 0) + ?,
         cpu_secs = COALESCE(cpu_secs, 0) + ?
-      WHERE id = ? AND state IN ('dispatched', 'running')`,
-      int0(b.tasks), int0(b.nodes), int0(b.secs), a.id);
+      WHERE id = ? AND state IN (${CLAIMABLE_SQL})`,
+      int0(b.tasks), int0(b.nodes), secs3(b.secs), a.id);
   } else if (b.event === 'bin_done') {
     const items = [];
     if (Array.isArray(b.done)) {
@@ -263,11 +256,19 @@ export async function collected(request, env, ctx) {
   if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
   const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
   if (!a) return json({ error: 'unknown assignment' }, 404);
-  if (!LIVE.includes(a.state)) return json({ ok: true, ignored: `assignment is ${a.state}` });
   const list = x => (Array.isArray(x) ? x.filter(Number.isInteger) : []);
   const rangesAcc = Array.isArray(b.ranges_accepted)
     ? b.ranges_accepted.filter(r => Array.isArray(r) && r.length === 2 && Number.isInteger(r[0]) && Number.isInteger(r[1]) && r[1] > r[0])
     : [];
+  if (b.status === 'accepted' && rangesAcc.length) {
+    // first of all, so that no pass sees these tasks as neither held nor done; also for a run given up meanwhile
+    await casSetting(env, `accepted_ranges:${a.campaign}`, prevStr => {
+      let prev = [];
+      try { prev = parseRanges(JSON.parse(prevStr || '[]')); } catch { prev = []; }
+      return JSON.stringify(parseRanges([...prev, ...rangesAcc]));
+    });
+  }
+  if (!LIVE.includes(a.state)) return json({ ok: true, ignored: `assignment is ${a.state}` });
   const tasksAcc = Number.isInteger(b.tasks_accepted) && b.tasks_accepted > 0 ? b.tasks_accepted : rangesAcc.reduce((s, [lo, hi]) => s + (hi - lo), 0);
   const outcome = {
     status: b.status,
@@ -281,14 +282,6 @@ export async function collected(request, env, ctx) {
     const rawWus = JSON.parse(a.wus || '[]');
     const isRangeAsg = Array.isArray(rawWus) && rawWus.some(x => typeof x === 'string' && x.includes(':'));
     if (isRangeAsg) {
-      if (rangesAcc.length) {
-        const setKey = `accepted_ranges:${a.campaign}`;
-        await casSetting(env, setKey, prevStr => {
-          let prev = [];
-          try { prev = parseRanges(JSON.parse(prevStr || '[]')); } catch { prev = []; }
-          return JSON.stringify(parseRanges([...prev, ...rangesAcc]));
-        });
-      }
       const extra = [];
       try {
         const forkRow = await one(env, 'SELECT ewma_campaign, ewma_tasks_ch, ewma_mnodes_cs, ewma_cv, ewma_eff, ewma_samples FROM forks WHERE lower(repo) = lower(?)', a.repo);
@@ -341,6 +334,9 @@ export async function collected(request, env, ctx) {
     await exec(env, `UPDATE forks SET state = 'suspended', suspended_reason = ?, updated = ? WHERE lower(repo) = lower(?)`,
       outcome.reason || 'result refused', iso(now(env)), a.repo);
     await log(env, 'refused', `${a.repo}: ${outcome.reason}`);
+  } else if (b.status === 'error' && await retryCollect(env, a)) {
+    // our own failure: the signed result is still there, and it is hours of work
+    await log(env, 'run', `${a.repo}: collection failed (${outcome.reason}); it is tried again`);
   } else {
     await finish(env, a.id, 'failed', outcome);
     await log(env, 'error', `${a.repo}: collection failed (${outcome.reason})`);

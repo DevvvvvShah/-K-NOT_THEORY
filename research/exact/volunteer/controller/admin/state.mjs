@@ -3,7 +3,7 @@
 import { CAMPAIGN_ID_RE, iso, now } from '../lib/util.mjs';
 import { coverageBins, parseRanges } from '../lib/intervals.mjs';
 import {
-  DEFAULT_MAX_PARTS_PER_RUN, DEFAULT_RANGE_BOOTSTRAP_BUDGET, DEFAULT_TARGET_RUN_MIN,
+  DEFAULT_MAX_PARTS_PER_RUN, DEFAULT_TARGET_RUN_MIN,
   HARD_MAX_PARTS_PER_RUN, estimateAssignmentWus,
 } from '../lib/sizing.mjs';
 import { LIVE, campaignUrls, getSettings, rows, setSetting } from '../infra/db.mjs';
@@ -184,8 +184,6 @@ export async function state(env) {
         open_intervals: remIvs.length,
         total_tasks: totalUnits,
         covered_tasks: doneUnits,
-        slice_cap: DEFAULT_RANGE_BOOTSTRAP_BUDGET,
-        per_fork_tasks: activeForks > 0 ? Math.ceil(openCount / activeForks) : openCount,
         target_run_minutes: targetMin,
       };
     } else if (camp && camp.id) {

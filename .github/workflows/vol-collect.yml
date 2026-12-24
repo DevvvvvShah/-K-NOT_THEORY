@@ -46,7 +46,8 @@ jobs:
           ok "$IN_RUN" '^[0-9]{1,20}$' || { echo "bad run id"; exit 1; }
           ok "$IN_ASSIGNMENT" '^[0-9a-f]{32}$' || { echo "bad assignment"; exit 1; }
           ok "$IN_CAMPAIGN" '^[A-Za-z0-9-]{1,40}$' || { echo "bad campaign"; exit 1; }
-          ok "$IN_WUS" '^([0-9]+(,[0-9]+){0,511}|[0-9]+:[0-9]+(,[0-9]+:[0-9]+){0,127})$' || { echo "bad work units"; exit 1; }
+          # a run that took over tasks of others can have many ranges; GitHub allows 65535 characters for all inputs
+          [ "${#IN_WUS}" -le 65000 ] && ok "$IN_WUS" '^([0-9]+(,[0-9]+){0,511}|[0-9]+:[0-9]+(,[0-9]+:[0-9]+)*)$' || { echo "bad work units"; exit 1; }
           {
             echo "fork=$IN_FORK"
             echo "owner=${IN_FORK%%/*}"

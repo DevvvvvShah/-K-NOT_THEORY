@@ -62,29 +62,6 @@ export function rangeLen(ivs) {
   return s;
 }
 
-/** Deterministically slice [startOffset, endOffset) in flattened task-index space out of `ivs`. */
-export function sliceRangesByOffset(ivs, startOffset, endOffset) {
-  const norm = parseRanges(ivs);
-  const start = Math.max(0, Math.floor(Number(startOffset) || 0));
-  const end = Math.max(start, Math.floor(Number(endOffset) || 0));
-  if (end <= start || !norm.length) return [];
-  const out = [];
-  let pos = 0;
-  for (const [lo, hi] of norm) {
-    const len = hi - lo;
-    if (pos + len <= start) {
-      pos += len;
-      continue;
-    }
-    if (pos >= end) break;
-    const s = lo + Math.max(0, start - pos);
-    const e = lo + Math.min(len, end - pos);
-    if (e > s) out.push([s, e]);
-    pos += len;
-  }
-  return out;
-}
-
 /** Hole-first range allocation: take small leftover holes whole (smallest first) before slicing
  *  large intervals, strictly capped at `maxSegments` intervals per dispatch. */
 export function takeRanges(pool, want, maxSegments = MAX_RANGE_INTERVALS) {

@@ -106,7 +106,8 @@ export async function status(env) {
     : [];
   const jobRows = liveIds.length
     ? await rows(env, `SELECT assignment, status, COUNT(*) AS n FROM jobs
-                       WHERE assignment IN (SELECT value FROM json_each(?)) GROUP BY assignment, status`, liveIdsJson)
+                       WHERE assignment IN (SELECT value FROM json_each(?))
+                         AND status IN ('queued', 'in_progress', 'completed') GROUP BY assignment, status`, liveIdsJson)
     : [];
   const partsOfId = new Map(), jobsOfId = new Map();
   for (const p of partRows) {

@@ -5,7 +5,7 @@ import {
   DEFAULT_MAX_PARTS_PER_RUN, HARD_MAX_PARTS_PER_RUN, MAX_TARGET_RUN_MIN, maxAssignmentWus,
 } from '../lib/sizing.mjs';
 import {
-  LIVE, MAX_DEADLINE_HOURS, alert, campaignUrls, exec, finish, getSettings, log, one, rows, setSetting,
+  LIVE, LIVE_SQL, MAX_DEADLINE_HOURS, alert, campaignUrls, exec, finish, getSettings, log, one, rows, setSetting,
 } from '../infra/db.mjs';
 import {
   appJwt, checkFork, collectInputs, forkCurrent, getJson, gh, installationToken, ownToken, syncFork,
@@ -143,7 +143,7 @@ export async function command(env, who, body) {
     }
     case 'assignment': {
       if (!ID_RE.test(body.id || '')) return { error: 'bad assignment id' };
-      const a = await one(env, 'SELECT id, campaign, repo, state, run_id, wus FROM assignments WHERE id = ?', body.id);
+      const a = await one(env, 'SELECT id, campaign, repo, state, run_id, wus, claim_cursor FROM assignments WHERE id = ?', body.id);
       if (!a) return { error: 'no such assignment' };
       const f = await one(env, 'SELECT installation_id FROM forks WHERE lower(repo) = lower(?)', a.repo);
       if (body.action === 'cancel') {
@@ -252,7 +252,7 @@ export async function command(env, who, body) {
     }
     case 'cancel-all': {
       await setSetting(env, 'paused', '1');
-      const live = await rows(env, `SELECT id, repo, run_id, state FROM assignments WHERE state IN ('dispatched', 'running', 'collecting')`);
+      const live = await rows(env, `SELECT id, repo, run_id, state FROM assignments WHERE state IN (${LIVE_SQL})`);
       let cancelled = 0;
       for (const a of live) {
         if (a.run_id) {

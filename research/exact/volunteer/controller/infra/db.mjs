@@ -2,8 +2,14 @@
 
 import { CAMPAIGN_ID_RE, iso, now } from '../lib/util.mjs';
 
-export const LIVE = ['dispatched', 'running', 'collecting'];
-export const LIVE_SQL = LIVE.map(x => `'${x}'`).join(',');
+// draining: nothing is left to claim, the last tasks of the run are ending.  The fork can already get its next run.
+export const ACTIVE = ['dispatched', 'running'];
+export const CLAIMABLE = [...ACTIVE, 'draining'];
+export const LIVE = [...CLAIMABLE, 'collecting'];
+const inSql = xs => xs.map(x => `'${x}'`).join(',');
+export const ACTIVE_SQL = inSql(ACTIVE);
+export const CLAIMABLE_SQL = inSql(CLAIMABLE);
+export const LIVE_SQL = inSql(LIVE);
 export const MAX_DEADLINE_HOURS = 24;
 export const DEFAULT_INTERVAL_MIN = 5;
 export const PRUNE_AFTER_MS = 6 * 3600 * 1000;
@@ -28,9 +34,15 @@ export function resetDbCaches() {
   indexedDbs = new WeakSet();
 }
 
-/** Ensure secondary indexes and range-counter columns exist once per isolate (idempotent). */
+// Raise this when ensureIndexes changes, so that it runs once more.
+const DB_VERSION = '2';
+
+/** Bring an existing database up to date (idempotent).  An isolate that finds the version in place does one read. */
 export async function ensureIndexes(env) {
   if (!env?.DB || typeof env.DB.batch !== 'function' || indexedDbs.has(env.DB)) return;
+  try {
+    if ((await one(env, 'SELECT v FROM settings WHERE k = ?', 'db_version'))?.v === DB_VERSION) { indexedDbs.add(env.DB); return; }
+  } catch { /* old database */ }
   let ok = true;
   try {
     await env.DB.batch([
@@ -72,7 +84,16 @@ export async function ensureIndexes(env) {
       if (!/duplicate column/i.test(String(e?.message || e))) ok = false;
     }
   }
-  if (ok) indexedDbs.add(env.DB);
+  // The old rule was one live assignment per fork.  A run that drains or is being collected no longer blocks its fork.
+  try {
+    await env.DB.batch([
+      q(env, `CREATE UNIQUE INDEX IF NOT EXISTS one_active_assignment_per_fork ON assignments(repo) WHERE state IN (${ACTIVE_SQL})`),
+      q(env, 'DROP INDEX IF EXISTS one_live_assignment_per_fork'),
+    ]);
+  } catch { ok = false; }
+  if (!ok) return;
+  try { await exec(env, 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', 'db_version', DB_VERSION); } catch { /* tried again by the next isolate */ }
+  indexedDbs.add(env.DB);
 }
 
 export async function getSettings(env) {
@@ -105,28 +126,6 @@ export async function casSetting(env, k, transform, maxRetries = 8) {
     }
   }
   return null;
-}
-
-/** Acquire a short-lived D1 lease in settings; returns lease token on success or null if held. */
-export async function acquireLease(env, k, token, ttlMs = 45000) {
-  const t = now(env);
-  const val = `${token}:${t + ttlMs}`;
-  const ins = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
-  if (ins?.meta?.changes) return val;
-  const row = await one(env, 'SELECT v FROM settings WHERE k = ?', k);
-  if (!row || !row.v) {
-    const ins2 = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
-    return ins2?.meta?.changes ? val : null;
-  }
-  const exp = Number(String(row.v).split(':').pop()) || 0;
-  if (exp > t) return null;
-  const upd = await exec(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', val, k, row.v);
-  return upd?.meta?.changes ? val : null;
-}
-
-export async function releaseLease(env, k, val) {
-  if (!val) return;
-  try { await exec(env, 'DELETE FROM settings WHERE k = ? AND v = ?', k, val); } catch { /* ignore */ }
 }
 
 export function campaignUrls(env, settings) {
@@ -181,7 +180,7 @@ export async function log(env, kind, detail) {
 /** Close an assignment and immediately free its live_wus, collecting, and progress rows. */
 export async function finish(env, id, state, outcome, extra = []) {
   await env.DB.batch([
-    q(env, 'UPDATE assignments SET state = ?, outcome = ?, finished = ? WHERE id = ?', state, JSON.stringify(outcome || {}), iso(now(env)), id),
+    q(env, `UPDATE assignments SET state = ?, outcome = ?, finished = ? WHERE id = ? AND state IN (${LIVE_SQL})`, state, JSON.stringify(outcome || {}), iso(now(env)), id),
     q(env, 'DELETE FROM live_wus WHERE assignment = ?', id),
     q(env, 'DELETE FROM collecting WHERE assignment = ?', id),
     q(env, 'DELETE FROM progress WHERE assignment = ?', id),
