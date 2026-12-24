@@ -35,6 +35,7 @@ class TestCli(TempDirCase):
         fake = lambda kind: {"url": f"https://github.com/chai314/-K-NOT_THEORY/releases/download/{kind}-x/{kind}-x",
                              "sha256": "b" * 64}
         pin["by_n"]["54"] = {"u2rs": fake("u2rs"), "check42": fake("check42")}
+        pin["by_n"]["56"] = {"u2rs": fake("u2rs"), "check42": fake("check42")}
         pin_file = self.tmp / "rcfast.json"
         pin_file.write_text(json.dumps(pin))
         pin_no_c42 = self.tmp / "rcfast-no-c42.json"
@@ -49,18 +50,18 @@ class TestCli(TempDirCase):
         self.assertEqual(code, 0, err)
         res = json.loads(stdout)
         # the targets of length 54 give N = 52 something to search
-        want = ["N36-rc", "N38-rc", "N40-rc", "N42-rc", "N44-rc", "N46-rc", "N48-rc", "N50-rc", "N52-rc", "N54-rc"]
+        want = ["N36-rc", "N38-rc", "N40-rc", "N42-rc", "N44-rc", "N46-rc", "N48-rc", "N50-rc", "N52-rc", "N54-rc", "N56-rc"]
         self.assertEqual(res["queue"], ",".join(want))
         made = [camp.load(out / cid / "campaign.json") for cid in want]
         self.assertEqual(len({c.runner["u2rs"]["sha256"] for c in made}), 2)   # N = 54 has its own binaries
         # the shared checker knows targets up to 54; only the campaign with its own checker lists longer ones
         self.assertEqual({c.N: max(t["L"] for t in c.targets) <= 54 for c in made}[52], True)
-        self.assertEqual(max(t["L"] for t in made[-1].targets), 56)
-        self.assertEqual([c.N for c in made], list(range(36, 55, 2)))
+        self.assertEqual(max(t["L"] for t in made[-1].targets), 58)
+        self.assertEqual([c.N for c in made], list(range(36, 57, 2)))
         self.assertTrue(all(c.P == 1 and c.mode == "range" and c.runner["preset"] == "rcFast" for c in made))
         # up to N = 46 the split is 10, about 22k tasks; above it the preset's 12
         self.assertEqual({c.N: c.runner.get("split") for c in made},
-                         {36: None, 38: None, 40: 10, 42: 10, 44: 10, 46: 10, 48: None, 50: None, 52: None, 54: 13})
+                         {36: None, 38: None, 40: 10, 42: 10, 44: 10, 46: 10, 48: None, 50: None, 52: None, 54: 13, 56: 14})
         # a second run changes nothing
         self.assertEqual(json.loads(run_cli(*args)[1])["made"], [])
         # a campaign on another binary is refused, and nothing else is written

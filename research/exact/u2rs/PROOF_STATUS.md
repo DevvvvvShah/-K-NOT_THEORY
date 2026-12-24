@@ -5,10 +5,10 @@ This file is the single source of truth. Update it in place; do not append new "
 ## Top theorems (axioms: propext, Classical.choice, Quot.sound)
 | Theorem | Where | Says |
 |---|---|---|
-| `Refine.campaign_misses_nothing_opts` | lean/U2rs/Proofs/WalkFinish/GapWalk.lean | every length from 6 to 54 (`c.n`), any split from 1 to n-1, `Opts c`, `WordHyps c w`: some listed task outputs `w` in every returning run |
+| `Refine.campaign_misses_nothing_opts` | lean/U2rs/Proofs/WalkFinish/GapWalk.lean | every length from 6 to 56 (`c.n`), any split from 1 to n-1, `Opts c`, `WordHyps c w`: some listed task outputs `w` in every returning run |
 | `U2rsBridge.campaign_finds_prime_knot` | bridge/ (`cd bridge && lake build`) | the same, for a word of any prime knot type of shortest length `c.n` |
-| `U2rsBridge.lower_bound_of_finished` | bridge/Bridge/Bound.lean | a finished campaign (`Finished c split t`) at every even n from 6 to below `t.L` gives the bound `t.L` (`t.L <= 56`) |
-| `U2rsBridge.lower_bound_of_search` | bridge/Bridge/Campaign.lean | **the statement to quote**: a knot that is `PlanePrime` (every textbook prime knot is) and not the unknot, `L <= 56`: if at every even n from 8 to below `L` a range campaign ran to the end and no output word is the knot or its mirror image, no polygon of the knot is shorter than `L` |
+| `U2rsBridge.lower_bound_of_finished` | bridge/Bridge/Bound.lean | a finished campaign (`Finished c split t`) at every even n from 6 to below `t.L` gives the bound `t.L` (`t.L <= 58`) |
+| `U2rsBridge.lower_bound_of_search` | bridge/Bridge/Campaign.lean | **the statement to quote**: a knot that is `PlanePrime` (every textbook prime knot is) and not the unknot, `L <= 58`: if at every even n from 8 to below `L` a range campaign ran to the end and no output word is the knot or its mirror image, no polygon of the knot is shorter than `L` |
 | `U2rsBridge.lower_bound_of_campaigns` | bridge/Bridge/Campaign.lean | the range-campaign form; no hypothesis about the kernel (`Bridge/Kernel.lean`, `kernelFinds` from `Opts`) |
 
 `Opts` has every rule of `--preset rcFast` on or free: it requires `tau = 1`, `tauz`, `tauax`, `prime`, `stair` and
@@ -18,14 +18,14 @@ no longer covered by the top theorem.  `Refine.opts_any_n` (Refine/Top.lean) sho
 every flag of the preset on, with examples at N = 6, 36, 48, 50 and 52 (N = 52: walk_hi 32, gwk 9, split 12).  With -prime
 the word hypothesis `WordHyps.prime` (`Plane.PrimeWord`) is asked; the bridge derives it from `AllRules`.
 
-Lengths and `walk_hi`: `Opts` asks 6 <= n <= 54 and `walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (the walk must
+Lengths and `walk_hi`: `Opts` asks 6 <= n <= 56 and `walk_hi_n`: `walk_hi + 2 <= n` or `walk_hi < 8` (the walk must
 not run before the first tail letter is placed).  With rcFast (`walk_hi = n/2 + 6`):
 - n = 16 to 52: the condition holds.
 - n = 8, 10, 12, 14: it fails, so these rcFast runs are NOT covered.  At n = 8 the walk cannot run at depth 1
   (`r = 7 < 8`), so only the form of the condition excludes it.  At 10, 12, 14 the walk does run with an empty tail;
   the proof is expected to go through (`t0 = -1`) but is not done.
 - n = 4, 6: no surviving word exists (`L42.SP.survive_len8`), so there is nothing to find.
-- n above 52: not covered (`n <= 52`).  The lower-bound theorems allow `t.L <= 56`.
+- n above 52: not covered (`n <= 52`).  The lower-bound theorems allow `t.L <= 58`.
 
 ## What the live campaigns need (chai314/main, vol/ledger) and is still missing
 | Campaign | Flags | Missing |
@@ -42,7 +42,7 @@ Protocol.lean).
 ## The final statement, and what stays trusted
 `U2rsBridge.lower_bound_of_campaigns (t : Target) (w0)`: if `w0` is a polygon (`IsPolygon w0`), its knot type is prime
 for planes (`PlanePrime (wpoly w0)`), the reference passes the quandle check (`RefOK t w0`), `t.qs` is not empty,
-`t.L <= 56`, and every even `n` from 8 to below `t.L` has a finished range campaign (`FinishedRange n t`, with a
+`t.L <= 58`, and every even `n` from 8 to below `t.L` has a finished range campaign (`FinishedRange n t`, with a
 non-empty task list), then every polygon word of that knot type has length at least `t.L`.  Only the campaigns,
 `PlanePrime` and the reference check are assumptions about the world.  `PlanePrime` is not proved for any knot.
 

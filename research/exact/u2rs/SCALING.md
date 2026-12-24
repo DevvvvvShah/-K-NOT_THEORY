@@ -1,6 +1,7 @@
 # Raising the length limit
 
-The theorems cover search lengths `N <= 54` (target lengths `L <= 56`).  Raised from 52 by setting `maxN`, capping
+The theorems cover search lengths `N <= 56` (target lengths `L <= 58`).  56 needed one more change, the maths box
+(`InB`, `z <= 28`), and is the last length the arrays (`MAXN = 56`) hold.  Previously:  Raised from 52 by setting `maxN`, capping
 `rcFast`'s `walk_hi` at 32 in `main.rs`, and two proof fixes; the rows below were written at 52.  `N` is even.
 
 ## The one place

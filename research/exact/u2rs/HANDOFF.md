@@ -3,16 +3,16 @@
 This branch is `chai314` `main` (`42b6e9b6`) plus the additions below.  It is meant to be merged into `main` as it is.
 This file is the PR description: **whoever commits updates it.**
 
-## What to implement (PR 27: N = 54)
-`main` already has PR 26 (proof, rcFast pin, scheduler, targets of length 54).  This branch adds N = 54.
+## What to implement (PR 27: N = 54 and 56)
+`main` already has PR 26 (proof, rcFast pin, scheduler, targets of length 54).  This branch adds N = 54 and 56.
 
 - [ ] **1. Merge** `claude/n54` into `main`.
-- [ ] **2. Build the N = 54 binaries** from the merged `main` with `vol-build`: a `u2rs` (the released `a5a24329` one
+- [ ] **2. Build the binaries for N = 54 and 56** (one build serves both) from the merged `main` with `vol-build`: a `u2rs` (the released `a5a24329` one
   rejects 54) and a `check42` (it knows only the targets it was built with).  Put their url and sha256 into
-  `volunteer/pins/rcfast.json` under `by_n` -> `"54"`.  Leave `runner.u2rs` and `runner.check42` alone.
+  `volunteer/pins/rcfast.json` under `by_n` -> `"54"` and `"56"`.  Leave `runner.u2rs` and `runner.check42` alone.
 - [ ] **3. Make the campaign**: `vol-campaign`, spec `{"action":"pin","id":"rcfast"}`.  It makes `N54-rc`
-  (1,298,236 tasks, split 13) and keeps the others.
-- [ ] **4. Queue** `N54-rc` after `N52-rc`, and watch its first runs: the longest task is estimated at about 3 hours of
+  (1,298,236 tasks, split 13) and `N56-rc` (5,006,691 tasks, split 14), and keeps the others.
+- [ ] **4. Queue** `N54-rc` after `N52-rc`, then `N56-rc`, and watch its first runs: the longest task is estimated at about 3 hours of
   one core, extrapolated from N = 50, against a 5-hour run.  A task longer than a run never finishes.
 
 **A bound of 56 needs every even length from 8 to 54 tested against the 40 targets of length 56.**  The campaigns up
@@ -20,7 +20,9 @@ to N = 52 use a `check42` that does not know them, so those lengths need a new r
 checking with the new `check42`, if the archive has them.  Bounds up to 54 are not affected.
 
 `walk_hi` is capped at 32 (`main.rs`): the walk packs its counts 5 bits each.  It changes speed only.
-Six knots of length 54 and five of length 56 are left out: no linear quandle separates them from a shorter knot.
+N = 56 is roughly five times N = 54: an estimated 400,000 core-hours, about two months at the fleet rate measured on
+N = 48.  A bound of 58 (10 targets) needs every even length from 8 to 56 tested against them.
+Six knots of length 54, five of length 56 and one of length 58 are left out: no linear quandle separates them from a shorter knot.
 
 **The account is on Cloudflare's Free plan.**  Limits per invocation, read on 24 Dec 2026 from Cloudflare's D1 and
 Workers limits pages: 50 external subrequests, 1,000 D1 queries (a `batch()` counts as one), 10 ms CPU.  A pass that

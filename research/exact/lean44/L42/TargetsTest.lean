@@ -124,7 +124,17 @@ def reps : List (String × String) := [
   ("10_162", "eeeenuuuwwwsseddddnnuuuwssseennnneedsswwnnwwsseuuuwwdddd"),
   ("10_163", "uueseesdddnnnnuussswsuunndddddeeuuuuwnwdwssdeeeennwwwwsw"),
   ("10_164", "nneeeesddwwsswuueunnnnddsssseenennwwsuuuwwdddddeesuuuwww"),
-  ("10_165", "eesddnnnueeesswwwwsuunennndddessuuuuwwdddddeeeuuunwwwwss")]
+  ("10_165", "eesddnnnueeesswwwwsuunennndddessuuuuwwdddddeeeuuunwwwwss"),
+  ("9_18", "nneesuuseeddwnnuwwsddddeeuuneesswwwwsuueennedddnwwsssuunww"),
+  ("9_23", "uueeeseennwwusswddddeenuuuunnddwsssswwnnnddeesuseennwwwsww"),
+  ("9_25", "nddeeessssuunnnnuusswdddddeeuuwswwnnnuuseeeddwwddnnuususww"),
+  ("9_38", "nneeesddennwwwuuussddddeenuuesswwsuunnddnnnddssussseuunwww"),
+  ("9_39", "eeeueeddwwddnnuusuuuwwddddeeessuwuuwnnndeessssdwwnnnnwwsus"),
+  ("10_3", "nnueesseeddwwwddeednnuusssuunnuuwwdddeeeddwwdssuunnnuussww"),
+  ("10_5", "nneeseuuwwddddeeddssuuunnnuuwsssddnnnddsseesswwnuneeuuwwww"),
+  ("10_17", "eeneeuuwwwddddeednnuusssuunnuwussddnnnddsssddnnueeuuwwwwss"),
+  ("10_135", "nneenneesssddnnwuuuwwddessseeennwwdwsswsuuunnddddeeuuuswww"),
+  ("10_144", "nneeesdsdwdssuunnnnedddsssuuwwuuunnddddeeennwuwsseeusuwwww")]
 
 /-- every regular diagram of the representative, along the test directions, has an allowed count for
     every quandle of the target, and at least one direction is regular -/
