@@ -1,0 +1,353 @@
+// The world in 3D: circuit, bridges, scenery, cars, sky. Plain WebGL 2, flat colours, one camera for every shot, so the
+// picture can go from the whole circuit into a cockpit without a cut. Scenery grows out of the ground as the camera
+// comes down. The road's colours come from Paint; boards, gantries and the words on the road carry the live figures.
+
+import { NAVY, PAPAYA, SKY, WHITE, clamp, mix, rgb, size } from './draw.js';
+import { POINTS, SAMPLES, LENGTH, HALF, KERB, at, beside, clearance } from './track.js';
+import { SIGNS, BOARDS, GANTRIES, ROAD_WORDS, BALLOONS, TREES, drawBoard, drawBeam, drawRoadWords, drawSign, drawPoster } from './scenery.js';
+import { TOYS, FANS, POSTERS, person, plane, planeMesh } from './shenanigans.js';
+import { TREFOIL } from './knot.js';
+
+const GROUND = -.6, INNER = 9, HAZE = '#d6ebf6', GRASS = '#69b870';
+const TINT = 128;                          // alpha that means: multiply by the car's colour
+
+const SOLID_V = `#version 300 es
+layout(location=0) in vec3 anchor; layout(location=1) in vec3 off; layout(location=2) in vec4 color;
+uniform mat4 vp, model; uniform float grow; uniform vec3 eye; out vec4 c; out float d;
+void main(){ vec4 w = model * vec4(anchor + off * grow, 1.); c = color; d = distance(w.xyz, eye); gl_Position = vp * w; }`;
+const SOLID_F = `#version 300 es
+precision highp float; in vec4 c; in float d; uniform vec3 tint, haze; uniform float fog; out vec4 o;
+void main(){ vec4 k = c; if (abs(k.a - .502) < .01) k = vec4(k.rgb * tint, 1.); k.rgb = mix(k.rgb, haze, fog * clamp((d - 500.) / 1500., 0., .85)); o = vec4(k.rgb * k.a, k.a); }`;
+const IMAGE_V = `#version 300 es
+layout(location=0) in vec3 anchor; layout(location=1) in vec3 off; layout(location=2) in vec2 uv;
+uniform mat4 vp, model; uniform float grow; uniform vec3 eye; out vec2 t; out float d;
+void main(){ vec4 w = model * vec4(anchor + off * grow, 1.); t = uv; d = distance(w.xyz, eye); gl_Position = vp * w; }`;
+const IMAGE_F = `#version 300 es
+precision highp float; in vec2 t; in float d; uniform sampler2D img; uniform vec3 haze; uniform float fog; out vec4 o;
+void main(){ vec4 k = texture(img, t); if (k.a < .03) discard; k.rgb = mix(k.rgb, haze * k.a, fog * clamp((d - 500.) / 1500., 0., .85)); o = k; }`;
+const GROUND_V = `#version 300 es
+layout(location=0) in vec3 anchor; uniform mat4 vp; uniform vec3 eye; out vec3 w;
+void main(){ w = vec3(anchor.xy * 9000. + eye.xy, ${GROUND.toFixed(1)}); gl_Position = vp * vec4(w, 1.); }`;
+const GROUND_F = `#version 300 es
+precision highp float; in vec3 w; uniform vec3 base, haze, eye; uniform float grow, fog; out vec4 o;
+void main(){ float d = distance(w, eye), mow = step(.5, fract((w.x + w.y * .35) / 90.)); vec3 k = base * (1. - .055 * mow * grow * clamp(1.6 - d / 900., 0., 1.)); o = vec4(mix(k, haze, fog * clamp((d - 500.) / 1700., 0., 1.)), 1.); }`;
+const SKY_V = `#version 300 es
+layout(location=0) in vec3 anchor; out vec2 p; void main(){ p = anchor.xy; gl_Position = vec4(anchor.xy, 1., 1.); }`;
+const SKY_F = `#version 300 es
+precision highp float; in vec2 p; uniform vec3 top, haze; uniform vec2 rise; out vec4 o;
+void main(){ float h = p.y * rise.x + rise.y; o = vec4(mix(haze, top, clamp(h * 2.2, 0., 1.)), 1.); }`;
+
+/** Collects flat-shaded triangles: anchor (stays), offset (grows), colour. */
+class Mesh {
+  constructor() { this.f = []; this.c = []; }
+  tri(a, b, c, color, anchor = null, alpha = 255) {
+    for (const p of [a, b, c]) { if (anchor) this.f.push(...anchor, p[0] - anchor[0], p[1] - anchor[1], p[2] - anchor[2]); else this.f.push(p[0], p[1], p[2], 0, 0, 0); this.c.push(color[0], color[1], color[2], alpha); }
+  }
+  quad(a, b, c, d, color, anchor, alpha) { this.tri(a, b, c, color, anchor, alpha); this.tri(a, c, d, color, anchor, alpha); }
+  /** A box around `o`, half sizes along heading h, across it, and from z0 to z1. `taper` narrows the front. */
+  box(o, h, len, wide, z0, z1, color, anchor, alpha, taper = 1, topTaper = 1) {
+    const ch = Math.cos(h), sh = Math.sin(h), p = (f, r, z, k) => { const w = r * wide * (f > 0 ? taper : 1) * k; return [o[0] + ch * f * len * k - sh * w, o[1] + sh * f * len * k + ch * w, o[2] + z]; };
+    const lo = [p(1, 1, z0, 1), p(1, -1, z0, 1), p(-1, -1, z0, 1), p(-1, 1, z0, 1)], hi = [p(1, 1, z1, topTaper), p(1, -1, z1, topTaper), p(-1, -1, z1, topTaper), p(-1, 1, z1, topTaper)];
+    this.quad(...hi, shade(color, 1), anchor, alpha); this.quad(...lo, shade(color, .55), anchor, alpha);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(lo[i], lo[j], hi[j], hi[i], shade(color, [.9, .74, .82, .68][i]), anchor, alpha); }
+  }
+  /** A drum with its axis across heading h. */
+  wheel(o, h, r, wide, color) {
+    const n = 12, ch = Math.cos(h), sh = Math.sin(h), p = (i, s) => { const a = i / n * 2 * Math.PI, f = Math.cos(a) * r; return [o[0] + ch * f - sh * s * wide, o[1] + sh * f + ch * s * wide, o[2] + Math.sin(a) * r]; };
+    for (let i = 0; i < n; i++) { this.quad(p(i, 1), p(i + 1, 1), p(i + 1, -1), p(i, -1), shade(color, .8 + .5 * Math.sin((i + .5) / n * 2 * Math.PI))); for (const s of [1, -1]) this.tri(p(0, s), p(i, s), p(i + 1, s), shade(color, 1.5)); }
+  }
+  /** A faceted ball. */
+  ball(o, r, rz, color, anchor, alpha, n = 7) {
+    const p = (i, j) => { const a = i / n * 2 * Math.PI + j * .4, b = (j / 4 - .5) * Math.PI; return [o[0] + Math.cos(a) * Math.cos(b) * r, o[1] + Math.sin(a) * Math.cos(b) * r, o[2] + Math.sin(b) * rz]; };
+    for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) this.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), shade(color, .72 + j * .1 + .05 * Math.cos(i / n * 2 * Math.PI - 1)), anchor, alpha);
+  }
+}
+const shade = (c, k) => c.map(v => Math.min(255, v * k));
+/** Textured quads: anchor, offset, picture coordinates. */
+class Pictures {
+  constructor() { this.f = []; }
+  quad(ps, [u0, v0, u1, v1], anchor = null) { const uv = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]]; for (const i of [0, 1, 2, 0, 2, 3]) { const p = ps[i], a = anchor || p; this.f.push(...a, p[0] - a[0], p[1] - a[1], p[2] - a[2], ...uv[i]); } }
+}
+
+const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+/** Place, turn by heading, tilt along it, and scale. */
+function place(x, y, z, h, k, tilt = 0) {
+  const c = Math.cos(h), s = Math.sin(h), ct = Math.cos(tilt), st = Math.sin(tilt);
+  return new Float32Array([c * ct * k, s * ct * k, st * k, 0, -s * k, c * k, 0, 0, -c * st * k, -s * st * k, ct * k, 0, x, y, z, 1]);
+}
+
+// ---- the picture book: one texture, one cell per board, beam, sign and road word
+const BOOK = 2048, PAGE = 3072, SIGN = 200;
+const SIGN_KINDS = [...new Set(SIGNS.map(s => s.kind)), 'pretzel'];
+/** Where a picture lives in the book: [x, y, w, h]. */
+const cell = (kind, n) => ({
+  board: [n % 5 * 402, Math.floor(n / 5) * 172, 400, 170], beam: [n % 2 * 1002, 1034 + Math.floor(n / 2) * 122, 1000, 120],
+  road: [n % 5 * 402, 1524 + Math.floor(n / 5) * 202, 400, 200], sign: [404 + n * (SIGN + 2), 1728, SIGN, SIGN],
+  poster: [n % 5 * 402, 1932 + Math.floor(n / 5) * 202, 400, 200],
+}[kind]);
+const uv = ([x, y, w, h]) => [(x + 1) / BOOK, (y + 1) / PAGE, (x + w - 1) / BOOK, (y + h - 1) / PAGE];
+
+export class Scene {
+  constructor(canvas) {
+    this.cv = canvas; this.kpis = []; this.book = new Map(); this.W = 1; this.H = 1;
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.ok = false; });
+    canvas.addEventListener('webglcontextrestored', () => this._init());
+    this._init();
+  }
+
+  _init() { try { this._build(); } catch (e) { this.ok = false; console.warn('The 3D view is not available:', e.message); } }
+  _build() {
+    const g = this.g = this.cv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.ok = !!g; if (!g) return;
+    const program = (v, f) => {
+      const p = g.createProgram();
+      for (const [type, src] of [[g.VERTEX_SHADER, v], [g.FRAGMENT_SHADER, f]]) { const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); g.attachShader(p, s); }
+      g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p));
+      const at_ = {}; for (let i = 0; i < g.getProgramParameter(p, g.ACTIVE_UNIFORMS); i++) { const n = g.getActiveUniform(p, i).name; at_[n] = g.getUniformLocation(p, n); }
+      return { p, u: at_ };
+    };
+    this.solid = program(SOLID_V, SOLID_F); this.image = program(IMAGE_V, IMAGE_F); this.ground = program(GROUND_V, GROUND_F); this.sky = program(SKY_V, SKY_F);
+    this.plain = this._upload(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), null, 6, [3]);
+    this.road = this._mesh(this._roadMesh(), true); this.shadow = this._mesh(this._shadowMesh()); this.props = this._mesh(this._propMesh()); this.far = this._mesh(this._farMesh());
+    this.carMesh = this._mesh(this._carMesh()); this.cubes = ['#ffd21f', PAPAYA, WHITE, '#4fe0b5', '#ff8ac2'].map(c => { const m = new Mesh(); m.box([0, 0, 0], 0, 1, 1, -1, 1, rgb(c)); return this._mesh(m); });
+    this.knot = this._mesh(this._knotMesh());
+    this.pictures = this._images(this._pictureQuads()); this.sprites = {}; SIGN_KINDS.forEach((k, n) => { this.sprites[k] = this._sprite(uv(cell('sign', n)), 1, 1); }); this.banner = this._sprite(uv(cell('beam', 6)), 1, .12);
+    this._toys();
+    this.wake = { buf: g.createBuffer(), col: g.createBuffer() };
+    this.tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, this.tex); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, BOOK, PAGE, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+    const aniso = g.getExtension('EXT_texture_filter_anisotropic'); if (aniso) g.texParameterf(g.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    this.book.clear(); this._write(); this.painted = null;
+    document.fonts?.ready.then(() => { this.book.clear(); this._write(); });
+  }
+  _upload(data, colors, count, sizes) {
+    const g = this.g, vao = g.createVertexArray(), buf = g.createBuffer(), stride = sizes.reduce((a, b) => a + b) * 4; let col = null;
+    g.bindVertexArray(vao); g.bindBuffer(g.ARRAY_BUFFER, buf); g.bufferData(g.ARRAY_BUFFER, data, g.STATIC_DRAW);
+    sizes.reduce((o, n, i) => { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, n, g.FLOAT, false, stride, o); return o + n * 4; }, 0);
+    if (colors) { col = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, col); g.bufferData(g.ARRAY_BUFFER, colors, g.DYNAMIC_DRAW); g.enableVertexAttribArray(2); g.vertexAttribPointer(2, 4, g.UNSIGNED_BYTE, true, 0, 0); }
+    g.bindVertexArray(null); return { vao, col, count, colors };
+  }
+  _mesh(m) { return this._upload(new Float32Array(m.f), new Uint8Array(m.c), m.f.length / 6, [3, 3]); }
+  _images(p) { return this._upload(new Float32Array(p.f), null, p.f.length / 8, [3, 3, 2]); }
+  _sprite(t, w, h) { const p = new Pictures(); p.quad([[0, -w, -h], [0, w, -h], [0, w, h], [0, -w, h]], t); return this._images(p); }
+
+  // ---- geometry
+  _roadMesh() {
+    const m = new Mesh(), P = []; this.innerAt = [];
+    for (let i = 0; i <= SAMPLES; i++) P.push(at(i / SAMPLES * LENGTH));
+    const p = (i, o, dz = 0) => { const [x, y, h, z] = P[i]; return [x - Math.sin(h) * o, y + Math.cos(h) * o, z + dz]; };
+    const W = HALF + KERB, navy = rgb('#16234a'), white = rgb(WHITE), papaya = rgb(PAPAYA), deck = rgb('#2b3b6d');
+    for (let i = 0; i < SAMPLES; i++) {
+      const j = i + 1, strip = (a, b, c, dz = 0) => m.quad(p(i, a, dz), p(j, a, dz), p(j, b, dz), p(i, b, dz), c), kerb = Math.floor(i / 3) % 2 ? white : papaya;
+      this.innerAt.push(m.c.length); strip(-INNER, INNER, white);
+      strip(-HALF, -INNER, navy); strip(INNER, HALF, navy); strip(-W, -HALF, kerb); strip(HALF, W, kerb);
+      const z = Math.max(P[i][3], P[j][3]);
+      if (z > .8) {                                                 // a floating road: sides, underside, rails
+        for (const s of [-1, 1]) { m.quad(p(i, s * W), p(j, s * W), p(j, s * W, -2.6), p(i, s * W, -2.6), deck); }
+        m.quad(p(i, -W, -2.6), p(j, -W, -2.6), p(j, W, -2.6), p(i, W, -2.6), rgb('#1b2850'));
+      }
+      if (z > 4) for (const s of [-1, 1]) { m.quad(p(i, s * (W + .3), 1.1), p(j, s * (W + .3), 1.1), p(j, s * (W + .3), 2.2), p(i, s * (W + .3), 2.2), white); if (i % 3 === 0) m.box(p(i, s * (W + .3)), P[i][2], .3, .3, 0, 2.2, navy); }
+    }
+    for (let i = 0; i < SAMPLES; i += 13) {                          // piers, where no road runs below
+      const [x, y, h, z] = P[i]; if (z < 5 || clearance(x, y, i / SAMPLES * LENGTH, 90) < 34) continue;
+      m.box([x, y, 0], h, 1.6, 3.4, GROUND, z - 4.4, rgb('#e8eef5')); m.box([x, y, 0], h, 2, 13, z - 4.4, z - 2.6, rgb('#e8eef5'));
+    }
+    // chequered line
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 10; b++) { const o = -HALF + b * 3, q = (u, v) => { const [x, y, h, z] = at(u * 3.4); return [x - Math.sin(h) * v, y + Math.cos(h) * v, z + .12]; }; m.quad(q(a - 1, o), q(a, o), q(a, o + 3), q(a - 1, o + 3), (a + b) % 2 ? white : rgb(NAVY)); }
+    return m;
+  }
+  _shadowMesh() {
+    const m = new Mesh(), W = HALF + KERB, c = rgb(NAVY), lines = rgb('#7f9fc4');
+    const p = (i, o) => { const [x, y, h, z] = at(i / SAMPLES * LENGTH), k = Math.max(0, z); return [x - Math.sin(h) * o + k * .75, y + Math.cos(h) * o + k * .9, .16]; };
+    for (let i = 0; i < SAMPLES; i++) {
+      const z = at(i / SAMPLES * LENGTH)[3];
+      if (z > 3) m.quad(p(i, -W), p(i + 1, -W), p(i + 1, W), p(i, W), c, null, 58);
+      if (i % 4 < 2) for (const o of [-INNER / 2, 0, INNER / 2]) { const q = (k, v) => { const [x, y, h, zz] = at(k / SAMPLES * LENGTH); return [x - Math.sin(h) * v, y + Math.cos(h) * v, zz + .1]; }; m.quad(q(i, o - .2), q(i + 1, o - .2), q(i + 1, o + .2), q(i, o + .2), lines, null, 110); }
+    }
+    return m;
+  }
+  _propMesh() {
+    const m = new Mesh(), navy = rgb(NAVY);
+    for (const t of TREES) {
+      const a = [t.x, t.y, GROUND];
+      if (t.cubes) { [[-4, 0, 0, PAPAYA], [4, 1, 0, WHITE], [0, 0, 7, '#ffd21f']].forEach(([dx, dy, dz, c]) => m.box([t.x + dx, t.y + dy, GROUND + dz], t.tone * 3, 3.4, 3.4, 0, 6.8, rgb(c), a)); continue; }
+      m.box(a, 0, t.r * .13, t.r * .13, 0, t.r * 1.3, rgb('#7a5a3e'), a); m.ball([t.x, t.y, GROUND + t.r * 1.9], t.r * .95, t.r, rgb(t.tone < .5 ? '#2f8750' : '#3f9a5c'), a); m.ball([t.x + t.r * .3, t.y - t.r * .2, GROUND + t.r * 2.8], t.r * .62, t.r * .7, rgb(t.tone < .5 ? '#379459' : '#49a866'), a);
+    }
+    for (const b of BOARDS) {
+      const a = [b.x, b.y, GROUND], ch = Math.cos(b.h), sh = Math.sin(b.h);
+      m.box([b.x + ch * .8, b.y + sh * .8, b.z], b.h, .7, 20.8, 5.4, 23.4, navy, a);
+      for (const s of [-13, 13]) m.box([b.x - sh * s + ch * .8, b.y + ch * s + sh * .8, 0], b.h, .6, .7, GROUND, b.z + 6, navy, a);
+    }
+    for (const q of GANTRIES) {
+      const [x, y, h, z] = at(q.s), a = [x, y, z]; m.box([x + Math.cos(h) * .8, y + Math.sin(h) * .8, z], h, .7, 21, 18, 24.2, navy, a);
+      for (const s of [-1, 1]) { const [px, py] = beside(q.s, s * 20.3); m.box([px, py, 0], h, .8, .8, GROUND, z + 24.6, navy, a); }
+    }
+    return m;
+  }
+  _farMesh() {                                                       // hills and clouds, around the eye
+    const m = new Mesh();
+    for (const [r, amp, n, c] of [[3300, 330, 5, '#a9d3d6'], [2900, 190, 9, '#83bda6']]) for (let i = 0; i < 96; i++) {
+      const p = k => { const a = k / 96 * 2 * Math.PI; return [Math.cos(a) * r, Math.sin(a) * r, amp * (.5 + .3 * Math.sin(a * n) + .2 * Math.sin(a * n * 2 + 1))]; }, a = p(i), b = p(i + 1);
+      m.quad([a[0], a[1], -40], [b[0], b[1], -40], b, a, rgb(c));
+    }
+    for (let i = 0; i < 11; i++) {
+      const a = i / 11 * 2 * Math.PI + (i % 3) * .1, z = 620 + (i * 53 % 7) * 95, k = 58 + (i % 4) * 20, X = Math.cos(a) * 3100, Y = Math.sin(a) * 3100;
+      for (const [u, v, q] of [[-1.7, -.3, .8], [0, 0, 1.25], [1.5, -.25, .95], [2.8, -.45, .6]]) for (let j = 0; j < 14; j++) { const e = w => [X - Math.sin(a) * (u + Math.cos(w / 14 * 6.2832) * q) * k, Y + Math.cos(a) * (u + Math.cos(w / 14 * 6.2832) * q) * k, z + (v + Math.sin(w / 14 * 6.2832) * q) * k]; m.tri([X - Math.sin(a) * u * k, Y + Math.cos(a) * u * k, z + v * k], e(j), e(j + 1), rgb('#f8fcff')); }
+    }
+    return m;
+  }
+  _carMesh() {                                                       // nose along x, 14 long
+    const m = new Mesh(), body = [255, 255, 255], black = rgb('#151b2e'), T = TINT;
+    m.box([-.6, 0, 0], 0, 4.6, 1.25, .55, 2.1, body, null, T, .72, .92); m.box([5, 0, 0], 0, 1.9, .82, .7, 1.45, body, null, T, .4);
+    for (const s of [-1, 1]) m.box([-1.4, s * 1.75, 0], 0, 2.3, .72, .5, 1.75, body, null, T, .7, .9);
+    m.box([-3.3, 0, 0], 0, 2.1, .42, 2, 3.2, body, null, T, 1.6, .6); m.box([6.4, 0, 0], 0, .62, 3.05, .42, .72, body, null, T); m.box([-6.1, 0, 0], 0, .55, 2.5, 2.9, 3.3, body, null, T);
+    for (const s of [-1, 1]) { m.box([-6.1, s * 2.5, 0], 0, .8, .1, 1.5, 3.5, black); m.box([6.4, s * 3.05, 0], 0, .7, .08, .35, 1.2, black); m.wheel([-4.6, s * 2.55, 1.3], 0, 1.3, .75, black); m.wheel([4, s * 2.5, 1.2], 0, 1.2, .62, black); }
+    m.ball([-.3, 0, 2.55], .62, .7, rgb(WHITE)); m.box([.95, 0, 0], 0, .12, .1, 2, 3.25, rgb(NAVY)); for (const s of [-1, 1]) m.box([0, s * .82, 0], 0, 1.2, .1, 3.05, 3.3, rgb(NAVY));
+    m.box([-6.75, 0, 0], 0, .08, .3, 1.2, 1.7, rgb('#ff2a36'));
+    return m;
+  }
+  _knotMesh() {
+    const m = new Mesh(), mid = [3.5, 3.5, .5], o = rgb(PAPAYA), pale = rgb('#ff9550');
+    TREFOIL.forEach((p, i) => { const q = TREFOIL[(i + 1) % 24], c = p.map((v, k) => (v + q[k]) / 2 - mid[k]), d = q.map((v, k) => v - p[k]), hot = i % 2 ? o : pale; if (d[2]) m.box([c[0], c[1], c[2]], 0, .17, .17, -.67, .67, hot); else m.box([c[0], c[1], c[2]], Math.atan2(d[1], d[0]), .67, .17, -.17, .17, hot); });
+    return m;
+  }
+  _pictureQuads() {
+    const p = new Pictures(), panel = (x, y, z, h, w, z0, z1, t, a) => { const sh = Math.sin(h) * w, ch = Math.cos(h) * w; p.quad([[x + sh, y - ch, z + z0], [x - sh, y + ch, z + z0], [x - sh, y + ch, z + z1], [x + sh, y - ch, z + z1]], t, a); };
+    for (const b of BOARDS) panel(b.x, b.y, b.z, b.h, 20, 6, 22.8, uv(cell('board', b.n)), [b.x, b.y, GROUND]);
+    for (const q of GANTRIES) { const [x, y, h, z] = at(q.s); panel(x, y, z, h, 20.4, 18.6, 23.6, uv(cell('beam', q.n)), [x, y, z]); }
+    for (const s of SIGNS) panel(s.x, s.y, s.z, s.h, 11, 0, 22, uv(cell('sign', SIGN_KINDS.indexOf(s.kind))), [s.x, s.y, GROUND]);
+    for (const r of ROAD_WORDS) {                                    // stretched along the road, so that a driver reads it
+      const [u0, v0, u1, v1] = uv(cell('road', r.n)), n = 12, q = (k, o) => { const [x, y, h, z] = at(r.s + k / n * 64); return [x - Math.sin(h) * o, y + Math.cos(h) * o, z + .13]; };
+      for (let k = 0; k < n; k++) p.quad([q(k, -13), q(k, 13), q(k + 1, 13), q(k + 1, -13)], [u0, mix(v1, v0, (k + 1) / n), u1, mix(v1, v0, k / n)]);
+    }
+    return p;
+  }
+
+  /** Toys, fans, the crowd and the plane: small meshes that move on their own. */
+  _toys() {
+    const make = f => { const m = new Mesh(); f(m); return this._mesh(m); }, G = GROUND, meshes = new Map();
+    const once = f => { if (!meshes.has(f)) meshes.set(f, make(f)); return meshes.get(f); };
+    this.toys = TOYS.map(t => ({ ...t, H: t.d ? t.h + t.d * Math.PI / 2 : t.h, z: t.z ?? G, mesh: once(t.make), rider: t.rider && { mesh: once(t.rider.make), moves: t.rider.moves }, top: t.top && { mesh: once(t.top.make), moves: t.top.moves } }));
+    this.crowd = Array.from({ length: 8 }, (_, k) => make(m => { for (let q = 0; q < 4; q++) for (let i = 0; i < 3; i++) if ((k * 7 + q * 3 + i) % 6) person(m, 4 + q * 5, -27 + k * 7.5 + i * 2.6 - 2, Math.PI, ['papaya', 'yellow', 'pink', 'mint', 'green', 'white'][(k * 3 + q + i * 2) % 6], 3 + q * 4); }));
+    const placard = (p, x, y, z, h, n) => { const sh = Math.sin(h) * 6.6, ch = Math.cos(h) * 6.6; p.quad([[x + sh, y - ch, z], [x - sh, y + ch, z], [x - sh, y + ch, z + 6.6], [x + sh, y - ch, z + 6.6]], uv(cell('poster', n))); };
+    this.fans = [0, 1, 2].map(k => {
+      const m = new Mesh(), p = new Pictures(), z0 = q => q.z - .4;
+      for (const f of FANS) if (f.n % 3 === k) { for (const o of [-2.6, 2.6]) person(m, f.x - Math.sin(f.h) * o, f.y + Math.cos(f.h) * o, f.h + Math.PI, f.shirt, z0(f)); m.box([f.x + Math.cos(f.h) * .4, f.y + Math.sin(f.h) * .4, z0(f)], f.h, .15, .2, 5, 10, rgb('#7a5a3e')); placard(p, f.x, f.y, z0(f) + 9, f.h, f.n); }
+      return { mesh: this._mesh(m), img: this._images(p) };
+    });
+    { const m = new Mesh(), p = new Pictures(); for (const t of TOYS) if (t.poster >= 0) { const [x, y, h, z] = beside(t.s - t.room - 46, t.d * 24.5); placard(p, x, y, z + 4, h, t.poster); m.box([x + Math.cos(h) * .5, y + Math.sin(h) * .5, z], h, .3, .4, -1, 9, rgb(NAVY)); } this.captions = { mesh: this._mesh(m), img: this._images(p) }; }
+    this.planeMesh = make(planeMesh); const b = new Pictures(), [u0, v0, u1, v1] = uv(cell('beam', 6)); b.quad([[-58, .3, -3], [-12, .3, -3], [-12, .3, 3], [-58, .3, 3]], [u1, v0, u0, v1]); b.quad([[-58, -.3, -3], [-12, -.3, -3], [-12, -.3, 3], [-58, -.3, 3]], [u0, v0, u1, v1]); this.towed = this._images(b);
+  }
+  /** Draw toys: the solid ones, or the see-through ones (glow). */
+  _play(u, draw, t, glow) {
+    const g = this.g, near = (x, y) => { const dx = x - this.eye[0], dy = y - this.eye[1]; return dx * dx + dy * dy < 640000 && dx * this.f[0] + dy * this.f[1] > -60; };
+    const put = (o, m, mesh) => { const c = Math.cos(o.H), s = Math.sin(o.H), [dx, dy, dz, dh, tilt, k] = m; g.uniformMatrix4fv(u.model, false, place(o.x + c * dx - s * dy, o.y + s * dx + c * dy, o.z + dz, o.H + dh, k * this.grow, tilt)); draw(mesh); };
+    const rest = [0, 0, 0, 0, 0, 1];
+    for (const o of this.toys) {
+      if (o.march) { if (glow) continue; const [x, y, z, h, tilt, k, roll] = o.march(t); if (near(x, y)) { g.uniformMatrix4fv(u.model, false, place(x, y, z, h, k * this.grow, tilt + roll * .4)); draw(o.mesh); } continue; }
+      if (!near(o.x, o.y)) continue;
+      if (!!o.glow === glow) put(o, o.moves ? o.moves(t) : rest, o.mesh);
+      if (glow) continue;
+      if (o.rider) put(o, o.rider.moves(t), o.rider.mesh); if (o.top) put(o, o.top.moves(t), o.top.mesh);
+      if (o.crowd) this.crowd.forEach((m, k) => put(o, [0, 0, Math.max(0, Math.sin(t * 2.4 - k * .75)) * 2.4, 0, 0, 1], m));
+    }
+    if (glow) return;
+    if (this.grow > .98) this.fans.forEach((f, k) => { g.uniformMatrix4fv(u.model, false, place(0, 0, Math.abs(Math.sin(t * 3.4 + k * 1.1)) * 1.3, 0, 1)); draw(f.mesh); });
+    if (this.grow > .98) { g.uniformMatrix4fv(u.model, false, IDENTITY); draw(this.captions.mesh); }
+    const [x, y, z, h] = plane(t); g.uniformMatrix4fv(u.model, false, place(x, y, z, h, this.grow)); draw(this.planeMesh);
+  }
+
+  // ---- what changes
+  setKpis(kpis) { this.kpis = kpis; if (this.ok) this._write(); }
+  /** Redraw the cells whose words changed. */
+  _write() {
+    const g = this.g, pad = this.pad ||= document.createElement('canvas'), k = n => this.kpis[n % Math.max(1, this.kpis.length)], line = q => (q ? `${q.big} ${q.small}` : 'PanDMONium'); let any = false;
+    const put = (kind, n, key, draw) => {
+      const [x, y, w, h] = cell(kind, n), id = kind + n; if (this.book.get(id) === key) return;
+      this.book.set(id, key); pad.width = w; pad.height = h; const c = pad.getContext('2d'); draw(c, w, h);
+      g.bindTexture(g.TEXTURE_2D, this.tex); g.texSubImage2D(g.TEXTURE_2D, 0, x, y, g.RGBA, g.UNSIGNED_BYTE, pad); any = true;
+    };
+    for (const b of BOARDS) put('board', b.n, JSON.stringify(k(b.n)) || '', (c, w, h) => drawBoard(c, w, h, k(b.n), b.n % 3));
+    for (const q of GANTRIES) { const text = q.n ? line(k(q.n * 2 - 1)) : 'PanDMONium'; put('beam', q.n, text, (c, w, h) => drawBeam(c, w, h, text, !q.n)); }
+    put('beam', 6, line(k(0)), (c, w, h) => { c.fillStyle = NAVY; c.fillRect(0, 0, w, h); drawBeam(c, w, h, line(k(0)), true); });
+    for (const r of ROAD_WORDS) put('road', r.n, JSON.stringify(k(r.n * 2)) || '', (c, w, h) => drawRoadWords(c, w, h, k(r.n * 2)));
+    POSTERS.forEach((text, n) => put('poster', n, text, (c, w, h) => drawPoster(c, w, h, text, n)));
+    SIGN_KINDS.forEach((s, n) => put('sign', n, s, c => drawSign(c, SIGN, s)));
+    if (any) { g.bindTexture(g.TEXTURE_2D, this.tex); g.generateMipmap(g.TEXTURE_2D); }
+  }
+  _paint(paint) {
+    if (!paint.dirty && this.painted === paint) return;
+    const g = this.g, c = this.road.colors; paint.dirty = false; this.painted = paint;
+    for (let i = 0; i < SAMPLES; i++) { const [r, q, b] = rgb(paint.color((i + .5) / SAMPLES)), o = this.innerAt[i]; for (let k = 0; k < 6; k++) { c[o + k * 4] = r; c[o + k * 4 + 1] = q; c[o + k * 4 + 2] = b; } }
+    g.bindBuffer(g.ARRAY_BUFFER, this.road.col); g.bufferSubData(g.ARRAY_BUFFER, 0, c);
+  }
+
+  // ---- camera: { t: [x, y, z] looked at, dist, yaw, down, focal (in picture heights), roll }
+  look(cam) {
+    const [W, H, d] = size(this.cv), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cd = Math.cos(cam.down), sd = Math.sin(cam.down);
+    const f = [cd * cy, cd * sy, -sd]; let r = [-sy, cy, 0], u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+    if (cam.roll) { const c = Math.cos(cam.roll), s = Math.sin(cam.roll), r2 = r.map((v, i) => v * c + u[i] * s), u2 = u.map((v, i) => v * c - r[i] * s); r = r2; u = u2; }
+    const eye = cam.t.map((v, i) => v - f[i] * cam.dist), near = clamp(cam.dist * .12, .8, 200), farther = 9000, sx = 2 * cam.focal * H / W, sz = 2 * cam.focal, a = (farther + near) / (farther - near), b = -2 * farther * near / (farther - near), lift = cam.lift || 0;
+    const e = [r, u, f].map(v => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]));
+    const m = new Float32Array(16);
+    for (let i = 0; i < 3; i++) { m[i * 4] = r[i] * sx; m[i * 4 + 1] = u[i] * sz + f[i] * lift; m[i * 4 + 2] = f[i] * a; m[i * 4 + 3] = f[i]; }
+    m[12] = e[0] * sx; m[13] = e[1] * sz + e[2] * lift; m[14] = e[2] * a + b; m[15] = e[2];
+    Object.assign(this, { W, H, d, eye, f, r, u, vp: m, cam }); return this;
+  }
+  /** World to screen: [x, y, distance ahead, pixels per unit], or null behind the camera. */
+  project(x, y, z) {
+    const m = this.vp, w = m[3] * x + m[7] * y + m[11] * z + m[15]; if (w < .5) return null;
+    return [(1 + (m[0] * x + m[4] * y + m[8] * z + m[12]) / w) / 2 * this.W, (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2 * this.H, w, this.cam.focal * this.H / w];
+  }
+
+  /** actors: { cars: [{x, y, z, h, tilt, k, color, hidden, wake}], debris, clock } */
+  draw(paint, actors) {
+    const g = this.g; if (!this.ok || !this.W || !this.H) return;
+    this._paint(paint);
+    const c = this.cam, near = clamp((760 - c.dist) / 420, 0, 1), grow = near * near * (3 - 2 * near), fog = grow, three = h => rgb(h).map(v => v / 255), haze = three(HAZE);
+    this.grow = grow;
+    g.viewport(0, 0, this.cv.width, this.cv.height); g.disable(g.BLEND); g.disable(g.DEPTH_TEST); g.depthMask(true); g.clear(g.DEPTH_BUFFER_BIT);
+    const use = (p, set = {}) => { g.useProgram(p.p); const u = p.u; if (u.vp) g.uniformMatrix4fv(u.vp, false, this.vp); if (u.eye) g.uniform3fv(u.eye, this.eye); if (u.haze) g.uniform3fv(u.haze, haze); if (u.fog) g.uniform1f(u.fog, set.fog ?? fog); if (u.grow) g.uniform1f(u.grow, set.grow ?? grow); if (u.model) g.uniformMatrix4fv(u.model, false, set.model || IDENTITY); return u; };
+    const draw = m => { g.bindVertexArray(m.vao); g.drawArrays(g.TRIANGLES, 0, m.count); };
+
+    let u = use(this.sky); g.uniform3fv(u.top, three('#6fb8e0')); g.uniform2f(u.rise, .5 / c.focal, -Math.tan(c.down)); draw(this.plain);
+    if (grow > 0) { use(this.solid, { fog: 0, grow: 1, model: place(this.eye[0], this.eye[1], 0, 0, 1) }); draw(this.far); }
+    g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL);
+    u = use(this.ground); const s = three(SKY), q = three(GRASS); g.uniform3f(u.base, ...s.map((v, i) => mix(v, q[i], grow))); draw(this.plain);
+    use(this.solid); draw(this.road); if (grow > 0) draw(this.props);
+    g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.depthMask(false);
+    draw(this.shadow); this._wake(actors.cars); g.depthMask(true);
+
+    u = use(this.solid);
+    for (const a of actors.cars) if (!a.hidden) { g.uniformMatrix4fv(u.model, false, place(a.x, a.y, a.z, a.h, a.k, a.tilt)); g.uniform3fv(u.tint, three(a.color)); draw(this.carMesh); }
+    const t = actors.clock;
+    if (grow > 0) { this._play(u, draw, t / 1000, false); g.depthMask(false); this._play(u, draw, t / 1000, true); g.depthMask(true); }
+    if (grow > 0) for (const b of BALLOONS) { g.uniformMatrix4fv(u.model, false, place(b.x, b.y, b.z + Math.sin(t / 1400 + b.x) * 3, t / 2600, 11 * grow)); draw(this.knot); }
+    for (const p of actors.debris) if (p.kind === 'cube') { const m = place(p.x, p.y, p.z, p.spin, 1.15, p.spin * .7); g.uniformMatrix4fv(u.model, false, m); draw(this.cubes[p.n % 5]); }
+      else if (p.kind === 'confetti') for (let i = 0; i < 7; i++) { g.uniformMatrix4fv(u.model, false, place(p.x + Math.cos(i * 2.4 + p.spin * .2) * 5, p.y + Math.sin(i * 2.4) * 5, p.z + Math.cos(i * 1.7) * 3, p.spin + i, .28, p.spin * 2 + i)); draw(this.cubes[(p.n + i) % 5]); }
+
+    if (grow > 0) {
+      const v = use(this.image); g.bindTexture(g.TEXTURE_2D, this.tex); draw(this.pictures);
+      const face = (x, y, z, k) => { const f = this.f, r = this.r, w = this.u; return new Float32Array([-f[0] * k, -f[1] * k, -f[2] * k, 0, r[0] * k, r[1] * k, r[2] * k, 0, w[0] * k, w[1] * k, w[2] * k, 0, x, y, z, 1]); };
+      g.uniform1f(v.grow, 1); if (grow > .98) { this.fans.forEach((f, k) => { g.uniformMatrix4fv(v.model, false, place(0, 0, Math.abs(Math.sin(t / 1000 * 3.4 + k * 1.1)) * 1.3, 0, 1)); draw(f.img); }); g.uniformMatrix4fv(v.model, false, IDENTITY); draw(this.captions.img); }
+      { const [x, y, z, h] = plane(t / 1000); g.uniformMatrix4fv(v.model, false, place(x, y, z, h, grow)); draw(this.towed); }
+      for (const b of BALLOONS) { g.uniformMatrix4fv(v.model, false, face(b.x, b.y, b.z - 34, 34 * grow)); draw(this.banner); }
+      for (const p of actors.debris) if (p.kind === 'pretzel') { const m = face(p.x, p.y, p.z, 3.4), a = Math.cos(p.spin * .5), b = Math.sin(p.spin * .5); for (let i = 0; i < 3; i++) { const x = m[4 + i], y = m[8 + i]; m[4 + i] = x * a + y * b; m[8 + i] = y * a - x * b; } g.uniformMatrix4fv(v.model, false, m); draw(this.sprites.pretzel); }
+    }
+    g.bindVertexArray(null);
+  }
+  /** A ribbon over the last stretch each car drove. */
+  _wake(cars) {
+    const g = this.g, f = [], c = [];
+    for (const a of cars) if (a.wake && !a.hidden && (this.cam.dist > 400 || Math.hypot(a.x - this.eye[0], a.y - this.eye[1]) < 420)) {
+      const col = rgb(a.color), wide = 2.1 * a.k, n = 6, step = 11 * Math.max(1, a.k * .6), p = (i, s) => { const [x, y, h, z] = at(a.s - i * step); return [x - Math.sin(h) * (a.side + s), y + Math.cos(h) * (a.side + s), z + .2]; };
+      for (let i = 0; i < n; i++) { const w0 = wide * (1 - i / n), w1 = wide * (1 - (i + 1) / n), al = 130 * (1 - i / n), bl = 130 * (1 - (i + 1) / n); for (const [q, w, e] of [[p(i, -w0), 0, al], [p(i, w0), 0, al], [p(i + 1, w1), 0, bl], [p(i, -w0), 0, al], [p(i + 1, w1), 0, bl], [p(i + 1, -w1), 0, bl]]) { f.push(...q, w, 0, 0); c.push(...col, e === TINT ? e + 2 : e); } }
+    }
+    if (!f.length) return;
+    const w = this.wake;
+    if (!w.vao) { w.vao = g.createVertexArray(); g.bindVertexArray(w.vao); g.bindBuffer(g.ARRAY_BUFFER, w.buf); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 3, g.FLOAT, false, 24, 0); g.enableVertexAttribArray(1); g.vertexAttribPointer(1, 3, g.FLOAT, false, 24, 12); g.bindBuffer(g.ARRAY_BUFFER, w.col); g.enableVertexAttribArray(2); g.vertexAttribPointer(2, 4, g.UNSIGNED_BYTE, true, 0, 0); }
+    g.bindVertexArray(w.vao); g.bindBuffer(g.ARRAY_BUFFER, w.buf); g.bufferData(g.ARRAY_BUFFER, new Float32Array(f), g.DYNAMIC_DRAW); g.bindBuffer(g.ARRAY_BUFFER, w.col); g.bufferData(g.ARRAY_BUFFER, new Uint8Array(c), g.DYNAMIC_DRAW);
+    g.drawArrays(g.TRIANGLES, 0, f.length / 6);
+  }
+}
