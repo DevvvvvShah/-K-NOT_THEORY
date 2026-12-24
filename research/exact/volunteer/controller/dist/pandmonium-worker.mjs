@@ -1080,6 +1080,7 @@ const syncFork = __m_infra_github.syncFork;
 
 
 const PAUSE_RETRY_MS = 6 * 3600 * 1000;
+const ACTIONS_RETRY_MS = 14 * 60 * 1000;
 const COLLECT_RETRY_MS = 20 * 60 * 1000;
 const MAX_COLLECT_DISPATCHES = 3;
 const MAX_COLLECT_IN_FLIGHT = 2;
@@ -1284,7 +1285,7 @@ async function schedule(env, opts = {}) {
     await cancelRun(env, a);
   }
   await unstick(env, t);
-  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND COALESCE(suspended_reason, '') NOT LIKE '%Actions has been disabled%' AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
+  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND ((COALESCE(suspended_reason, '') LIKE 'Actions are off%' AND updated < ?) OR updated < ?)`, iso(t), iso(t - ACTIONS_RETRY_MS), iso(t - PAUSE_RETRY_MS));
   await ensureOwnFork(env);
 
   const forks = await rows(env, `
@@ -1526,7 +1527,7 @@ async function schedule(env, opts = {}) {
   }
   return { assigned, reasons };
 }
-return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, schedule: schedule };
+return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, schedule: schedule };
 })();
 // --- handlers/webhooks.mjs ---
 const __m_handlers_webhooks = (() => {
