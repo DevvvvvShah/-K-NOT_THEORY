@@ -4,7 +4,7 @@ import { ID_RE, iso, json, now, sameSecret } from '../lib/util.mjs';
 import { parseRanges, rangeLen, sliceRangesByOffset, subtractRanges, takeRanges } from '../lib/intervals.mjs';
 import { getJson } from '../infra/github.mjs';
 import { updateForkVelocity } from '../lib/velocity.mjs';
-import { LIVE, LIVE_SQL, acquireLease, alert, campaignUrls, casSetting, exec, finish, getSettings, log, noteConflicts, one, q, releaseLease, rows, setSetting } from '../infra/db.mjs';
+import { LIVE, LIVE_SQL, acquireLease, alert, campaignUrls, casSetting, exec, finish, getSettings, log, one, q, releaseLease, rows, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH } from '../infra/github.mjs';
 import { verifyOidc } from '../infra/auth.mjs';
 import { drainCollectQueue, schedule } from './scheduler.mjs';
@@ -56,8 +56,7 @@ async function moreWork(env, a, reqTasks) {
     let c, st;
     try { [c, st] = await Promise.all([getJson(urls.campaignUrl, env), getJson(urls.statusUrl, env)]); }
     catch { return null; }
-    // a second run of a chunk must come from another owner: the scheduler decides that
-    if (c.id !== a.campaign || st.mode !== 'range' || Number(c.range_quorum) >= 2) return null;
+    if (c.id !== a.campaign || st.mode !== 'range') return null;
 
     const live = await rows(env, `SELECT id, wus, claim_cursor FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, a.campaign);
     const rangesOf = row => { try { return parseRanges(JSON.parse(row.wus || '[]')); } catch { return []; } };
@@ -264,7 +263,6 @@ export async function collected(request, env, ctx) {
   if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
   const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
   if (!a) return json({ error: 'unknown assignment' }, 404);
-  if (Number.isInteger(b.conflicts) && b.conflicts > 0) await noteConflicts(env, a.campaign, b.conflicts, await getSettings(env));
   if (!LIVE.includes(a.state)) return json({ ok: true, ignored: `assignment is ${a.state}` });
   const list = x => (Array.isArray(x) ? x.filter(Number.isInteger) : []);
   const rangesAcc = Array.isArray(b.ranges_accepted)

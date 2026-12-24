@@ -295,7 +295,6 @@ jobs:
           for attempt in 1 2 3 4 5; do
             git fetch -q --depth 1 origin vol/ledger
             git reset -q --hard origin/vol/ledger
-            # rows that can be sealed: all of them, or with range_quorum 2 the confirmed ones
             pending=$(cli sealable --campaign "$camp_json" --ledger "$W/ledger/$VOLUNTEER/ledger")
             [ "${pending:-0}" -ge 2000 ] || exit 0
             # The staged words.  "No release" means no words; any other failure waits for the next
@@ -359,16 +358,11 @@ jobs:
           CONTROLLER_URL: ${{ vars.VOL_CONTROLLER_URL }}
           TOKEN: ${{ secrets.VOL_CONTROLLER_TOKEN }}
           JOB_STATUS: ${{ job.status }}
-          CAMPAIGN: ${{ steps.check.outputs.campaign }}
         run: |
           set -uo pipefail
           [ -n "${CONTROLLER_URL:-}" ] || { echo "VOL_CONTROLLER_URL is not set"; exit 0; }
-          # range_quorum: disagreements recorded in the ledger pause the campaign
-          st="$GITHUB_WORKSPACE/ledger/$VOLUNTEER/ledger/$CAMPAIGN/status.json"
-          conflicts=$(jq -r '.conflict_count // 0' "$st" 2>/dev/null || echo 0)
-          [[ $conflicts =~ ^[0-9]+$ ]] || conflicts=0
           if [ -f work/outcome.json ] && [ "$JOB_STATUS" = success ]; then
-            jq -c --arg a "$ASSIGNMENT" --argjson conflicts "$conflicts" '{assignment: $a, conflicts: $conflicts,
+            jq -c --arg a "$ASSIGNMENT" '{assignment: $a,
               status: (if .witness then "witness" elif .accepted then "accepted" elif .error then "error" else "refused" end),
               kind: (.kind // ""), reason: .reason, wus_accepted: .wus_accepted, wus_unfinished: .wus_unfinished,
               wus_disputed: .wus_disputed, tasks_accepted: (.tasks_accepted // 0),

@@ -156,8 +156,7 @@ export async function state(env) {
     activeCamp = camp || null;
     const isRange = camp && camp.mode === 'range' && Number(camp.total_tasks) >= 1;
     const totalUnits = isRange ? Number(camp.total_tasks) : (st.n_wus || 0);
-    // range_quorum: done means confirmed by two owners
-      const doneUnits = isRange ? Number(st.range_quorum === 2 ? st.done || 0 : st.covered_tasks || st.accepted || 0) : (st.accepted || 0);
+    const doneUnits = isRange ? Number(st.covered_tasks || st.accepted || 0) : (st.accepted || 0);
     const left = Math.max(0, totalUnits - doneUnits);
     const openCount = isRange ? (st.remaining || []).reduce((s, [a, b]) => s + (b - a), 0) : (st.need0 || []).length;
     pace = {

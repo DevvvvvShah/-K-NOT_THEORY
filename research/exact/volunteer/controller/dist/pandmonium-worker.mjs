@@ -256,16 +256,16 @@ async function alert(env, kind, detail, force = false) {
   return r.ok;
 }
 
-/** range_quorum: two owners disagree.  A count above the one already seen pauses the scheduler and
- *  alerts; after the operator resumes, only further conflicts pause it again. */
-async function noteConflicts(env, campaign, count, set) {
-  const key = `conflicts_seen:${campaign}`;
+/** The range audit runs random chunks again (vol-audit.yml).  A mismatch above the number already seen pauses the
+ *  scheduler and alerts; after the operator resumes, only a further mismatch pauses it again. */
+async function noteAuditMismatches(env, campaign, count, set) {
+  const key = `audit_mismatches_seen:${campaign}`;
   if (!Number.isInteger(count) || count <= Number(set[key] || 0)) return false;
   await setSetting(env, key, count);
   await setSetting(env, 'paused', '1');
-  const msg = `QUORUM CONFLICT: ${count} range(s) of campaign ${campaign} have two different answers; scheduler paused (see conflicts.ndjson)`;
-  await log(env, 'conflict', msg);
-  try { await alert(env, 'conflict', msg, true); } catch { /* an alert never stops the controller */ }
+  const msg = `AUDIT MISMATCH: ${count} chunk(s) of campaign ${campaign} gave another answer when run again; scheduler paused (see audits.ndjson)`;
+  await log(env, 'audit', msg);
+  try { await alert(env, 'audit', msg, true); } catch { /* an alert never stops the controller */ }
   return true;
 }
 
@@ -286,7 +286,7 @@ async function finish(env, id, state, outcome, extra = []) {
     ...extra,
   ]);
 }
-return { LIVE: LIVE, LIVE_SQL: LIVE_SQL, MAX_DEADLINE_HOURS: MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN: DEFAULT_INTERVAL_MIN, PRUNE_AFTER_MS: PRUNE_AFTER_MS, PRUNE_EVERY_MS: PRUNE_EVERY_MS, ALERT_KINDS: ALERT_KINDS, ALERT_GAP_MS: ALERT_GAP_MS, q: q, one: one, rows: rows, exec: exec, resetDbCaches: resetDbCaches, ensureIndexes: ensureIndexes, getSettings: getSettings, setSetting: setSetting, casSetting: casSetting, acquireLease: acquireLease, releaseLease: releaseLease, campaignUrls: campaignUrls, alert: alert, noteConflicts: noteConflicts, log: log, finish: finish };
+return { LIVE: LIVE, LIVE_SQL: LIVE_SQL, MAX_DEADLINE_HOURS: MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN: DEFAULT_INTERVAL_MIN, PRUNE_AFTER_MS: PRUNE_AFTER_MS, PRUNE_EVERY_MS: PRUNE_EVERY_MS, ALERT_KINDS: ALERT_KINDS, ALERT_GAP_MS: ALERT_GAP_MS, q: q, one: one, rows: rows, exec: exec, resetDbCaches: resetDbCaches, ensureIndexes: ensureIndexes, getSettings: getSettings, setSetting: setSetting, casSetting: casSetting, acquireLease: acquireLease, releaseLease: releaseLease, campaignUrls: campaignUrls, alert: alert, noteAuditMismatches: noteAuditMismatches, log: log, finish: finish };
 })();
 // --- infra/github.mjs ---
 const __m_infra_github = (() => {
@@ -777,28 +777,6 @@ function takeRanges(pool, want, maxSegments = MAX_RANGE_INTERVALS) {
   return { taken, rest: leftover };
 }
 
-/** Second-run allocation (range_quorum 2): up to `want` tasks of the pending chunks [lo, hi, owner]
- *  whose first run was not by `owner`, leaving out the intervals in `excluded`.  The intervals taken
- *  are NOT merged across chunks: a run of the fork then ends where each chunk ends, so that its rows
- *  tile the chunk. */
-function takePending(pending, owner, excluded, want, maxSegments = MAX_RANGE_INTERVALS) {
-  const me = String(owner || '').toLowerCase();
-  const out = [];
-  let used = parseRanges(excluded);
-  let rem = Math.max(0, Math.floor(want));
-  for (const p of Array.isArray(pending) ? pending : []) {
-    if (!Array.isArray(p) || String(p[2] || '').toLowerCase() === me) continue;
-    for (const [lo, hi] of subtractRanges(parseRanges([[p[0], p[1]]]), used)) {
-      if (rem <= 0 || out.length >= maxSegments) return out;
-      const end = Math.min(hi, lo + rem);
-      out.push([lo, end]);
-      used = parseRanges([...used, [lo, end]]);
-      rem -= end - lo;
-    }
-  }
-  return out;
-}
-
 /** Compute a `nBins`-bin coverage strip of [0, total) classifying each bin as:
  *  'verified' (green), 'live' (blue), or 'open' (amber hole). */
 function coverageBins(total, remaining, liveIvs = [], nBins = 100) {
@@ -833,7 +811,7 @@ function coverageBins(total, remaining, liveIvs = [], nBins = 100) {
   }
   return bins;
 }
-return { MAX_RANGE_INTERVALS: MAX_RANGE_INTERVALS, parseRanges: parseRanges, subtractRanges: subtractRanges, intersectRanges: intersectRanges, rangeLen: rangeLen, sliceRangesByOffset: sliceRangesByOffset, takeRanges: takeRanges, takePending: takePending, coverageBins: coverageBins };
+return { MAX_RANGE_INTERVALS: MAX_RANGE_INTERVALS, parseRanges: parseRanges, subtractRanges: subtractRanges, intersectRanges: intersectRanges, rangeLen: rangeLen, sliceRangesByOffset: sliceRangesByOffset, takeRanges: takeRanges, coverageBins: coverageBins };
 })();
 // --- lib/sizing.mjs ---
 const __m_lib_sizing = (() => {
@@ -1123,7 +1101,6 @@ const MAX_RANGE_INTERVALS = __m_lib_intervals.MAX_RANGE_INTERVALS;
 const intersectRanges = __m_lib_intervals.intersectRanges;
 const parseRanges = __m_lib_intervals.parseRanges;
 const subtractRanges = __m_lib_intervals.subtractRanges;
-const takePending = __m_lib_intervals.takePending;
 const takeRanges = __m_lib_intervals.takeRanges;
 const DEFAULT_MAX_PARTS_PER_RUN = __m_lib_sizing.DEFAULT_MAX_PARTS_PER_RUN;
 const DEFAULT_TARGET_RUN_MIN = __m_lib_sizing.DEFAULT_TARGET_RUN_MIN;
@@ -1145,7 +1122,7 @@ const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
 const getSettings = __m_infra_db.getSettings;
 const log = __m_infra_db.log;
-const noteConflicts = __m_infra_db.noteConflicts;
+const noteAuditMismatches = __m_infra_db.noteAuditMismatches;
 const one = __m_infra_db.one;
 const q = __m_infra_db.q;
 const releaseLease = __m_infra_db.releaseLease;
@@ -1174,9 +1151,6 @@ const COLLECT_RETRY_MS = 20 * 60 * 1000;
 const MAX_COLLECT_DISPATCHES = 3;
 const MAX_COLLECT_IN_FLIGHT = 2;
 const STUCK_MS = 30 * 60 * 1000;
-// range_quorum: a range collected this recently is not given out for its second run, because
-// status.json may not show that run yet.
-const PENDING_SETTLE_MS = 15 * 60 * 1000;
 
 async function drainCollectQueue(env) {
   const activeRow = await one(env, `SELECT COUNT(*) AS n FROM collecting WHERE dispatches > 0`);
@@ -1384,9 +1358,9 @@ async function schedule(env, opts = {}) {
   let c, st;
   try { [c, st] = await Promise.all([getJson(campaignUrl, env), getJson(statusUrl, env)]); }
   catch (e) { await log(env, 'error', `scheduler: ${e.message}`); return { assigned: 0, error: e.message }; }
-  if (!opts.dry && await noteConflicts(env, c.id, st.conflict_count, set)) return { assigned: 0, skipped: 'paused' };
-  // range_quorum: need0 is always empty in range mode, and done means confirmed
-  const allSettled = st.range_quorum === 2
+  if (!opts.dry && await noteAuditMismatches(env, c.id, st.audit_mismatches, set)) return { assigned: 0, skipped: 'paused' };
+  // in range mode need0 and need1 are always empty: the ledger says when every task is done
+  const allSettled = st.mode === 'range'
     ? Boolean(st.complete)
     : Array.isArray(st.need0) && !st.need0.length && !(st.need1 || []).length;
   if (!opts.dry && allSettled && !set[`done_alerted:${c.id}`]) {
@@ -1439,8 +1413,6 @@ async function schedule(env, opts = {}) {
   const readTaken = async () => new Set((await rows(env, 'SELECT wu FROM live_wus WHERE campaign = ?', c.id)).map(x => x.wu));
   let taken = isRange ? new Set() : await readTaken();
   let freeRangePool = [];
-  const isQuorum = isRange && st.range_quorum === 2;
-  let notForSecondRun = [];
   if (isRange) {
     const liveRangeRows = await rows(env, `SELECT wus FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, c.id);
     const liveIvs = [];
@@ -1457,18 +1429,7 @@ async function schedule(env, opts = {}) {
       return accActive.length ? JSON.stringify(accActive) : null;
     });
     freeRangePool = subtractRanges(subtractRanges(st.remaining || [], liveIvs), accActive);
-    if (isQuorum) {
-      notForSecondRun = [...liveIvs];
-      const recent = await rows(env, `SELECT wus FROM assignments WHERE campaign = ? AND state = 'done' AND finished > ?`,
-        c.id, iso(t - PENDING_SETTLE_MS));
-      for (const row of recent) {
-        try { notForSecondRun.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
-      }
-    }
   }
-  // tasks run so far, each run counted once (total_nodes counts both runs under range_quorum)
-  const runTasks = isQuorum ? (st.covered_tasks ?? 0) + (st.done ?? 0) : st.done ?? st.covered_tasks ?? 0;
-  let secondBudgets = null;
 
   let costs = null;
   const useStride = !isRange && !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
@@ -1488,7 +1449,7 @@ async function schedule(env, opts = {}) {
         forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
         c.id,
         freeRangePool.reduce((s, [a, b]) => s + (b - a), 0),
-        { done: isQuorum ? runTasks : st.done ?? st.covered_tasks ?? st.accepted ?? 0, total_nodes: stTotalNodes },
+        { done: st.done ?? st.covered_tasks ?? st.accepted ?? 0, total_nodes: stTotalNodes },
         { allForks: totalActiveRows.map(fk => ({ ...fk, max_jobs: r.max_jobs ?? 20 })) },
       )
     : null;
@@ -1572,22 +1533,9 @@ async function schedule(env, opts = {}) {
     let made = null;
     if (isRange) {
       const remTasks = freeRangePool.reduce((s, [a, b]) => s + (b - a), 0);
-      let slice, rest = freeRangePool;
-      const second = remTasks <= 0 && isQuorum;
-      if (second) {
-        // no never-run task is free: run another owner's unconfirmed chunks again
-        const pendingLen = (st.pending || []).reduce((s, [a, b]) => s + (b - a), 0);
-        if (secondBudgets === null) {
-          secondBudgets = budgetForkSlices(forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
-            c.id, pendingLen, { done: runTasks, total_nodes: stTotalNodes });
-        }
-        const share = Math.max(1, secondBudgets.get(f.repo) || Math.ceil(pendingLen / forks.length));
-        slice = takePending(st.pending, f.repo.split('/')[0], notForSecondRun, share, MAX_RANGE_INTERVALS);
-      } else {
-        if (remTasks <= 0) { reasons.push(`${f.repo}: no open tasks left`); continue; }
-        const share = Math.min(remTasks, Math.max(1, rangeBudgets?.get(f.repo) ?? Math.ceil(remTasks / Math.max(1, strideNow))));
-        ({ taken: slice, rest } = takeRanges(freeRangePool, share, MAX_RANGE_INTERVALS));
-      }
+      if (remTasks <= 0) { reasons.push(`${f.repo}: no open tasks left`); continue; }
+      const share = Math.min(remTasks, Math.max(1, rangeBudgets?.get(f.repo) ?? Math.ceil(remTasks / Math.max(1, strideNow))));
+      const { taken: slice, rest } = takeRanges(freeRangePool, share, MAX_RANGE_INTERVALS);
       if (!slice.length) { reasons.push(`${f.repo}: no open tasks left`); continue; }
       const rangeTokens = slice.map(([a, b]) => `${a}:${b}`);
       const id = randomId();
@@ -1595,9 +1543,8 @@ async function schedule(env, opts = {}) {
       try {
         await exec(env, `INSERT INTO assignments (id, campaign, repo, wus, state, created, deadline, attempts, requests) VALUES (?, ?, ?, ?, 'dispatched', ?, ?, 1, 0)`,
           id, c.id, f.repo, JSON.stringify(rangeTokens), created, iso(now(env) + r.deadline_hours * 3600 * 1000));
-        made = { id, wus: rangeTokens, tasks: slice.reduce((s, [a, b]) => s + (b - a), 0), second };
+        made = { id, wus: rangeTokens, tasks: slice.reduce((s, [a, b]) => s + (b - a), 0) };
         freeRangePool = rest;
-        if (second) notForSecondRun = [...notForSecondRun, ...slice];
       } catch (e) {
         reasons.push(`${f.repo}: range insert error (${String(e?.message || e).slice(0, 120)})`);
       }
@@ -1660,7 +1607,7 @@ async function schedule(env, opts = {}) {
       assigned++;
       if (set[`backoff:${f.repo}`]) await setSetting(env, `backoff:${f.repo}`, '');
       if (isRange) {
-        await log(env, 'dispatch', `${f.repo}: ${made.second ? 'second-run' : 'liquid'} slice ${made.tasks.toLocaleString()} tasks (1/${forks.length}: ${made.wus.slice(0, 4).join(',')}${made.wus.length > 4 ? ',…' : ''})`);
+        await log(env, 'dispatch', `${f.repo}: slice ${made.tasks.toLocaleString()} tasks (1/${forks.length}: ${made.wus.slice(0, 4).join(',')}${made.wus.length > 4 ? ',…' : ''})`);
       } else {
         await log(env, 'dispatch', `${f.repo}: ${opts.dry ? 'dry run, campaign ' + c.id + ', ' : ''}work units ${made.wus.join(',')}`);
       }
@@ -1693,7 +1640,7 @@ async function schedule(env, opts = {}) {
     if (leaseKey && leaseVal) await releaseLease(env, leaseKey, leaseVal);
   }
 }
-return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, PENDING_SETTLE_MS: PENDING_SETTLE_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, nextInQueue: nextInQueue, schedule: schedule };
+return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, nextInQueue: nextInQueue, schedule: schedule };
 })();
 // --- handlers/webhooks.mjs ---
 const __m_handlers_webhooks = (() => {
@@ -1895,7 +1842,6 @@ const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
 const getSettings = __m_infra_db.getSettings;
 const log = __m_infra_db.log;
-const noteConflicts = __m_infra_db.noteConflicts;
 const one = __m_infra_db.one;
 const q = __m_infra_db.q;
 const releaseLease = __m_infra_db.releaseLease;
@@ -1962,8 +1908,7 @@ async function moreWork(env, a, reqTasks) {
     let c, st;
     try { [c, st] = await Promise.all([getJson(urls.campaignUrl, env), getJson(urls.statusUrl, env)]); }
     catch { return null; }
-    // a second run of a chunk must come from another owner: the scheduler decides that
-    if (c.id !== a.campaign || st.mode !== 'range' || Number(c.range_quorum) >= 2) return null;
+    if (c.id !== a.campaign || st.mode !== 'range') return null;
 
     const live = await rows(env, `SELECT id, wus, claim_cursor FROM assignments WHERE campaign = ? AND state IN (${LIVE_SQL})`, a.campaign);
     const rangesOf = row => { try { return parseRanges(JSON.parse(row.wus || '[]')); } catch { return []; } };
@@ -2170,7 +2115,6 @@ async function collected(request, env, ctx) {
   if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
   const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
   if (!a) return json({ error: 'unknown assignment' }, 404);
-  if (Number.isInteger(b.conflicts) && b.conflicts > 0) await noteConflicts(env, a.campaign, b.conflicts, await getSettings(env));
   if (!LIVE.includes(a.state)) return json({ ok: true, ignored: `assignment is ${a.state}` });
   const list = x => (Array.isArray(x) ? x.filter(Number.isInteger) : []);
   const rangesAcc = Array.isArray(b.ranges_accepted)
@@ -2768,8 +2712,7 @@ async function state(env) {
     activeCamp = camp || null;
     const isRange = camp && camp.mode === 'range' && Number(camp.total_tasks) >= 1;
     const totalUnits = isRange ? Number(camp.total_tasks) : (st.n_wus || 0);
-    // range_quorum: done means confirmed by two owners
-      const doneUnits = isRange ? Number(st.range_quorum === 2 ? st.done || 0 : st.covered_tasks || st.accepted || 0) : (st.accepted || 0);
+    const doneUnits = isRange ? Number(st.covered_tasks || st.accepted || 0) : (st.accepted || 0);
     const left = Math.max(0, totalUnits - doneUnits);
     const openCount = isRange ? (st.remaining || []).reduce((s, [a, b]) => s + (b - a), 0) : (st.need0 || []).length;
     pace = {

@@ -7,8 +7,7 @@ Verifies:
   2. Campaign pinning (`u2rs_sha256`, `check42_sha256`, `perm`, `perm_a == affine_multiplier(T)`).
   3. Zero quarantined counterexamples in `witnesses.ndjson`.
   4. `audits.ndjson` has zero mismatches; prints the hypergeometric `P_miss` threshold for the audits
-     that were recorded, and a Quorum-2 SDC bound (conditional: this script cannot see that a chunk
-     was run twice).
+     that were recorded.
   5. Optional `--words-archive-dir <dir>` checking the words archive of each sealed epoch against its
      header and rows, and with `--check42 <binary>` running the separation test again on every
      archived word. Unsealed rows and chunks without words are counted, not checked.
@@ -35,7 +34,7 @@ _PY_ROOT = Path(__file__).resolve().parents[1] / "py"
 if str(_PY_ROOT) not in sys.path:
     sys.path.insert(0, str(_PY_ROOT))
 
-from volunteer import attest, epochs, quorum, transition, words_archive  # noqa: E402
+from volunteer import attest, epochs, transition, words_archive  # noqa: E402
 
 
 def _read_ndjson(path: Path) -> list[dict[str, Any]]:
@@ -66,18 +65,6 @@ def min_k_caught(C: int, m: int, eps: float = 1e-6) -> int | None:
         if hypergeometric_p_miss(C, m, k) < eps:
             return k
     return None
-
-
-def quorum2_sdc_bound(C: int, lam_per_core_h: float, delta_h: float) -> float:
-    """Exact upper bound 1 - (1 - r^2)^C on >=1 undetected dual-execution SDC."""
-    if C <= 0 or lam_per_core_h <= 0.0 or delta_h <= 0.0:
-        return 0.0
-    r = lam_per_core_h * delta_h
-    r2 = r * r
-    if r2 >= 1.0:
-        return 1.0
-    # Use expm1/log1p for numerical stability at tiny r^2.
-    return -math.expm1(C * math.log1p(-r2))
 
 
 def _load_all_rows(ledger_dir: Path) -> tuple[list[dict[str, Any]], int, str, list[list[int]]]:
@@ -217,7 +204,6 @@ def verify_bundle(
     campaign_json: Path,
     *,
     emit_cert: Path | None = None,
-    lambda_sdc: float = 1e-7,
     audit_rate_override: float | None = None,
     words_archive_dir: Path | None = None,
     check42: Path | None = None,
@@ -284,16 +270,6 @@ def verify_bundle(
     remaining = transition.subtract_intervals(total_tasks, covered)
     complete = covered_tasks == total_tasks and not remaining
 
-    # With range_quorum 2 a task counts only when two owners agree on it: judged here over all rows.
-    two = int(camp.get("range_quorum") or 1) >= 2
-    confirmed_tasks = None
-    if two:
-        confirmed, _, conflicts = quorum.judge(rows)
-        errors.extend(f"range quorum: owners {', '.join(c['owners'])} disagree on [{c['lo']}, {c['hi']})"
-                      for c in conflicts)
-        confirmed_tasks = quorum.length(confirmed)
-        complete = complete and confirmed_tasks == total_tasks
-
     C = len(rows)
     total_core_h = total_core_s / 3600.0
     delta_h = (total_core_h / C) if C > 0 else 0.0
@@ -305,8 +281,6 @@ def verify_bundle(
     else:
         m, basis = 0, "none"
     min_k = min_k_caught(C, m, 1e-6)
-    # Without recorded CPU time there is no bound (a 0 here would read as "no risk").
-    q2_bound = quorum2_sdc_bound(C, lambda_sdc, delta_h) if delta_h > 0 else None
 
     if emit_cert is not None:
         if errors:
@@ -337,12 +311,7 @@ def verify_bundle(
         "witnesses": len(witnesses),
         "hypergeometric_min_k_1e6": min_k,
         "hypergeometric_basis": basis,
-        "quorum2_sdc_bound": q2_bound,
-        "quorum2_sdc_bound_assumes": "every task was run by two owners (see confirmed_tasks)" if two
-        else "every chunk was run twice independently (not checked here)",
-        "confirmed_tasks": confirmed_tasks,
         "words": words_report,
-        "lambda_sdc": lambda_sdc,
         "errors": errors,
     }
 
@@ -352,7 +321,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ledger-dir", required=True, help="Path to research/exact/volunteer/ledger/<ID>")
     p.add_argument("--campaign-json", required=True, help="Path to research/exact/volunteer/campaigns/<ID>/campaign.json")
     p.add_argument("--emit-lean-cert", help="Optional output path for generated L42/Cert<ID>.lean")
-    p.add_argument("--lambda-sdc", type=float, default=1e-7, help="Assumed SDC rate per core-hour (default: 1e-7)")
     p.add_argument("--audit-rate", type=float, help="Assume this audit rate for the hypergeometric bound when audits.ndjson is empty")
     p.add_argument("--words-archive-dir", help="directory with the downloaded epoch-NNNN-words.bin.zst release assets")
     p.add_argument("--check42", help="check42 binary that re-runs the separation test on the archived words")
@@ -362,7 +330,6 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.ledger_dir),
         Path(args.campaign_json),
         emit_cert=Path(args.emit_lean_cert) if args.emit_lean_cert else None,
-        lambda_sdc=args.lambda_sdc,
         audit_rate_override=args.audit_rate,
         words_archive_dir=Path(args.words_archive_dir) if args.words_archive_dir else None,
         check42=Path(args.check42).resolve() if args.check42 else None,

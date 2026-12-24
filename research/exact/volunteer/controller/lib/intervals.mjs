@@ -121,28 +121,6 @@ export function takeRanges(pool, want, maxSegments = MAX_RANGE_INTERVALS) {
   return { taken, rest: leftover };
 }
 
-/** Second-run allocation (range_quorum 2): up to `want` tasks of the pending chunks [lo, hi, owner]
- *  whose first run was not by `owner`, leaving out the intervals in `excluded`.  The intervals taken
- *  are NOT merged across chunks: a run of the fork then ends where each chunk ends, so that its rows
- *  tile the chunk. */
-export function takePending(pending, owner, excluded, want, maxSegments = MAX_RANGE_INTERVALS) {
-  const me = String(owner || '').toLowerCase();
-  const out = [];
-  let used = parseRanges(excluded);
-  let rem = Math.max(0, Math.floor(want));
-  for (const p of Array.isArray(pending) ? pending : []) {
-    if (!Array.isArray(p) || String(p[2] || '').toLowerCase() === me) continue;
-    for (const [lo, hi] of subtractRanges(parseRanges([[p[0], p[1]]]), used)) {
-      if (rem <= 0 || out.length >= maxSegments) return out;
-      const end = Math.min(hi, lo + rem);
-      out.push([lo, end]);
-      used = parseRanges([...used, [lo, end]]);
-      rem -= end - lo;
-    }
-  }
-  return out;
-}
-
 /** Compute a `nBins`-bin coverage strip of [0, total) classifying each bin as:
  *  'verified' (green), 'live' (blue), or 'open' (amber hole). */
 export function coverageBins(total, remaining, liveIvs = [], nBins = 100) {

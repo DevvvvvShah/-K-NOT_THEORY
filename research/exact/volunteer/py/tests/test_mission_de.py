@@ -64,7 +64,6 @@ def _make_range_campaign(total_tasks: int = 1000, perm: str = "affine-phi-v1") -
         wu_size=4,
         targets=[{"name": "8_1", "L": 50}, {"name": "8_2", "L": 50}],
         quorum=2,
-        range_quorum=1,  # these tests cover single-pass sealing
         audit_rate=0.05,
         audit_parts=2,
         ringer_rate=0.01,
@@ -338,12 +337,11 @@ class TestEpochs(TempDirCase):
         (ldir / "active.ndjson").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
         epochs.seal_epoch_if_needed(ldir, epoch_size=2)
         cert_out = Path(self.tmp) / "CertTEST_RANGE.lean"
-        res = vpb.verify_bundle(ldir, camp_path, emit_cert=cert_out, lambda_sdc=1e-7)
+        res = vpb.verify_bundle(ldir, camp_path, emit_cert=cert_out)
         self.assertTrue(res["ok"])
         self.assertTrue(res["complete"])
         self.assertEqual(res["covered_tasks"], 40)
         self.assertEqual(res["perm_a"], pa)
-        self.assertLess(res["quorum2_sdc_bound"], 1e-10)
         compile_cert(self, cert_out, "L42.CertTEST_RANGE")
 
     def test_lean_cert_with_a_gap_does_not_compile(self) -> None:

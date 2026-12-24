@@ -510,23 +510,6 @@ the transition, so nothing already recorded is lost.
   10 minutes) and, per assignment, `repo`, `campaign`, `run_id`, `finished`, and per part `since` (when it last
   changed state).
 
-### Range quorum (campaign field `range_quorum`)
-
-Absent or 1: nothing changes (the field `quorum` of older campaigns is not enforced in range mode).
-2 (mode `range` only; set it when the campaign is made):
-
-- A task range is done when two different fork owners agree on it: rows with the same ends report the
-  same `words_sha256` and `nodes`, or rows of other owners tile a row exactly and their `words_sum256`
-  and `nodes` add up to its values (`py/volunteer/quorum.py`).
-- `status.json`: `done` counts confirmed tasks; `covered_tasks` and `remaining` keep their meaning;
-  `pending` lists `[lo, hi, owner]` still to be run by another owner.
-- Only confirmed rows are sealed into epochs; both runs are credited.
-- When no never-run range is free, the controller gives pending chunks to another owner.
-- A disagreement is never confirmed. It goes to `conflicts.ndjson`, pauses the scheduler and calls
-  `ALERT_WEBHOOK`. Resolving it is manual.
-- Set `min_commit` to a commit whose `vol-run.yml` and pinned `u2rs` send `words_sum256`.
-- At least two owners are needed for the campaign to finish.
-
 ### Surviving words
 
 `vol-run.yml` uploads an artifact `words` (one file `<words_sha256>.txt` per chunk). `vol-collect.yml`

@@ -158,16 +158,16 @@ export async function alert(env, kind, detail, force = false) {
   return r.ok;
 }
 
-/** range_quorum: two owners disagree.  A count above the one already seen pauses the scheduler and
- *  alerts; after the operator resumes, only further conflicts pause it again. */
-export async function noteConflicts(env, campaign, count, set) {
-  const key = `conflicts_seen:${campaign}`;
+/** The range audit runs random chunks again (vol-audit.yml).  A mismatch above the number already seen pauses the
+ *  scheduler and alerts; after the operator resumes, only a further mismatch pauses it again. */
+export async function noteAuditMismatches(env, campaign, count, set) {
+  const key = `audit_mismatches_seen:${campaign}`;
   if (!Number.isInteger(count) || count <= Number(set[key] || 0)) return false;
   await setSetting(env, key, count);
   await setSetting(env, 'paused', '1');
-  const msg = `QUORUM CONFLICT: ${count} range(s) of campaign ${campaign} have two different answers; scheduler paused (see conflicts.ndjson)`;
-  await log(env, 'conflict', msg);
-  try { await alert(env, 'conflict', msg, true); } catch { /* an alert never stops the controller */ }
+  const msg = `AUDIT MISMATCH: ${count} chunk(s) of campaign ${campaign} gave another answer when run again; scheduler paused (see audits.ndjson)`;
+  await log(env, 'audit', msg);
+  try { await alert(env, 'audit', msg, true); } catch { /* an alert never stops the controller */ }
   return true;
 }
 

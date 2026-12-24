@@ -64,7 +64,7 @@ def cmd_campaign_new(a: argparse.Namespace) -> int:
         if a.perm:
             runner["perm"] = a.perm
     c = camp.new(a.id, a.N, a.P, a.wu_size, a.targets, a.repo, runner=runner,
-                 mode=a.mode, total_tasks=a.total_tasks, range_quorum=a.range_quorum)
+                 mode=a.mode, total_tasks=a.total_tasks)
     camp.save(c, out)
     print(f"wrote {out}", file=sys.stderr)
     print(json.dumps({"id": c.id, "N": c.N, "P": c.P, "M": c.M, "wu_size": c.wu_size, "runner": runner is not None}))
@@ -145,8 +145,6 @@ def cmd_campaign_update(a: argparse.Namespace) -> int:
         c.mode = a.mode
     if a.total_tasks is not None:
         c.total_tasks = a.total_tasks
-    if a.range_quorum is not None:
-        c.range_quorum = a.range_quorum
     if a.repo:
         c.repo = a.repo
     if a.targets:
@@ -166,14 +164,12 @@ def cmd_transition(a: argparse.Namespace) -> int:
     if a.compact_if_needed and c.mode == "range":
         from volunteer import epochs
         sealed = epochs.seal_epoch_if_needed(
-            ledger.dir, epoch_size=a.epoch_size, range_quorum=camp.range_quorum_of(vars(c)),
+            ledger.dir, epoch_size=a.epoch_size,
             words_dir=Path(a.words_dir) if a.words_dir else None,
             archive_dir=Path(a.archive_dir) if a.archive_dir else None)
         if sealed:
             print(f"sealed {len(sealed)} epoch(s) up to {sealed[-1]['epoch']}", file=sys.stderr)
     state, status = _decide(c, ledger, _secret_from_env(required=False))
-    for x in status.get("range_conflicts") or []:
-        ledger.record_range_conflict(x["lo"], x["hi"], x["owners"])
     ledger.write_state(state)
     ledger.write_status(status)
     if c.mode == "range":
@@ -191,7 +187,7 @@ def cmd_sealable(a: argparse.Namespace) -> int:
     from volunteer import epochs
     c = camp.load(a.campaign)
     ledger = Ledger(Path(a.ledger), c.id)
-    print(epochs.sealable(ledger.dir, camp.range_quorum_of(vars(c))))
+    print(epochs.sealable(ledger.dir))
     return 0
 
 
@@ -322,7 +318,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--perm", choices=["identity", "affine-phi-v1"], help="u2rs task permutation mode")
     s.add_argument("--mode", choices=["wu", "range"], help="campaign mode (wu or range)")
     s.add_argument("--total-tasks", type=int, help="total prefix tasks T (for mode=range)")
-    s.add_argument("--range-quorum", type=int, choices=[1, 2], help="2: range tasks need two agreeing owners")
     s.add_argument("--out", required=True, help="directory; the campaign goes to DIR/<id>/campaign.json")
     s.set_defaults(func=cmd_campaign_new)
 
@@ -349,7 +344,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--perm", choices=["identity", "affine-phi-v1"])
     s.add_argument("--mode", choices=["wu", "range"])
     s.add_argument("--total-tasks", type=int)
-    s.add_argument("--range-quorum", type=int, choices=[1, 2])
     s.add_argument("--targets", help="optional L42/Targets.lean to refresh campaign targets when pinning a new check42")
     s.add_argument("--open", choices=["yes", "no"])
     s.set_defaults(func=cmd_campaign_update)
