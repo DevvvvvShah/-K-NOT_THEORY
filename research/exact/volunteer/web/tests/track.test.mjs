@@ -6,8 +6,11 @@ import assert from 'node:assert/strict';
 import { POINTS, SAMPLES, LENGTH, HALF, KERB, Race } from '../js/track.js';
 import { TREFOIL } from '../js/knot.js';
 import { BOARDS, SIGNS, GANTRIES } from '../js/scenery.js';
-import { TOYS, FANS } from '../js/shenanigans.js';
-import { SPOTTED, commentary } from '../js/talk.js';
+import { TOYS, SLOTS, FANS, STAGE, POSTERS, recast } from '../js/shenanigans.js';
+import { ACTS } from '../js/acts.js';
+import { MOODS, TURNS } from '../js/moods.js';
+import { SPOTTED, SCENES, DUELS, WEATHER, SAGAS, BETS } from '../js/script.js';
+import { commentary } from '../js/talk.js';
 
 function crossings() {
   const out = [];
@@ -32,7 +35,7 @@ test('the circuit is a trefoil', () => {
 });
 test('bridges leave room for the cars below', () => { for (const x of crossings()) assert.ok(Math.abs(x.zi - x.zj) > 19.5, `${x.zi} and ${x.zj}`); });
 test('nothing stands on the road', () => {
-  for (const o of [...BOARDS, ...SIGNS, ...FANS, ...TOYS.filter(t => t.room)]) for (const p of POINTS) assert.ok(Math.hypot(p[0] - o.x, p[1] - o.y) > HALF + KERB + 3 || Math.abs(p[2] - o.z) > 12, `${o.kind || 'board'} at ${o.s}`);
+  for (const o of [...BOARDS, ...SIGNS, ...FANS, ...SLOTS]) for (const p of POINTS) assert.ok(Math.hypot(p[0] - o.x, p[1] - o.y) > HALF + KERB + 3 || Math.abs(p[2] - o.z) > 12, `${o.kind || 'board'} at ${o.s}`);
   for (const g of GANTRIES) for (const x of crossings()) for (const k of [x.i, x.j]) assert.ok(Math.abs(k / SAMPLES * LENGTH - g.s) > 60, 'no gantry under a bridge');
   assert.ok(BOARDS.length >= 16);
 });
@@ -45,10 +48,32 @@ test('a faster run laps faster, and cars pass each other', () => {
   let passes = 0; for (let i = 0; i < 60 * 90; i++) { r.step(1 / 60); passes += r.events.splice(0).filter(e => e.by.id === 'b').length; }
   const laps = id => r.get(id).laps; assert.ok(laps('b') > laps('a') && laps('a') >= 3); assert.equal(laps('c'), 0); assert.ok(passes >= 1);
 });
+const FACTS = { camp: 'N48', activeCamp: 'N48', unit: 'task', total: 10, verified: 4, vms: 3, nodes: 1e9, perDay: 5, eta: 3, queue: [], steps: 48, targets: 3, forks: 1, radio: [], cars: [{ owner: 'a', rate: 100, share: .5, started: true, label: '1 of 2 tasks', lit: 3, lights: 20 }] };
+const good = l => { for (const q of [].concat(l)) if (q !== null) assert.ok(typeof q === 'string' && !/undefined|NaN|null/.test(q) && q.length < 135, String(q)); };
 test('every toy and sign has something to be said about it, and the commentators do not run dry', () => {
-  for (const o of [...TOYS, ...SIGNS]) assert.ok(SPOTTED[o.id]?.length >= 2, o.id);
-  const facts = { camp: 'N48', activeCamp: 'N48', unit: 'task', total: 10, verified: 4, vms: 3, nodes: 1e9, perDay: 5, eta: 3, queue: [], steps: 48, targets: 3, forks: 1, radio: [], cars: [{ owner: 'a', rate: 100, share: .5, started: true, label: '1 of 2 tasks' }] };
-  const lines = new Set(); for (let i = 0; i < 60; i++) for (const l of commentary(facts).chat()) lines.add([].concat(l)[0]);
-  assert.ok(lines.size >= 50, `${lines.size} different openings`);
-  for (const l of [...lines, ...Object.values(SPOTTED).flat(2)]) assert.ok(!/undefined|NaN|null/.test(l) && l.length < 135, l);
+  for (const o of [...TOYS, ...STAGE.on, ...SIGNS]) assert.ok(SPOTTED[o.id]?.length >= 2, o.id);
+  const lines = new Set(); for (let i = 0; i < 60; i++) for (const l of commentary(FACTS).chat()) { good(l); lines.add([].concat(l)[0]); }
+  assert.ok(lines.size >= 100, `${lines.size} different openings`);
+  Object.values(SPOTTED).flat().forEach(good); Object.values(WEATHER).flat().forEach(good); Object.values(SAGAS).flat().forEach(good); DUELS.forEach(d => good(d('a', 'b')));
+  for (const k of [-2, -1, 0, 1, 2]) good(BETS.tally(k)); for (const p of POSTERS) assert.ok(p.split('\n').length <= 2, p);
+});
+test('the world is dealt anew: other toys, all in a place that is big enough', () => {
+  const seen = new Set();
+  for (let i = 0; i < 12; i++) { const was = STAGE.on.filter(t => t.slot !== undefined).map(t => t.id); recast(); const on = STAGE.on.filter(t => t.slot !== undefined); assert.equal(new Set(on.map(t => t.id)).size, on.length); assert.ok(on.filter(t => !was.includes(t.id)).length >= 10); for (const t of on) { seen.add(t.id); assert.ok(t.room <= SLOTS[t.slot].room); } }
+  assert.equal(seen.size, TOYS.length, 'everybody gets a turn'); for (const m of TURNS) assert.ok(MOODS[m] && WEATHER[m], m);
+});
+test('every cutscene has dialogue, a camera and a stage, from start to end', () => {
+  assert.deepEqual(Object.keys(ACTS).sort(), Object.keys(SCENES).sort());
+  for (const id of Object.keys(ACTS)) {
+    const r = new Race(); r.set(['a', 'b', 'c'].map((q, i) => ({ id: q, owner: q, rate: 150 + 40 * i, racing: true, started: true, share: .4, label: '4 of 10 tasks', lit: i, lights: 20 }))); const [star, rival] = r.cars, D = 24, act = ACTS[id]({ race: r, star, rival, D });
+    assert.ok(act.note); for (let i = 0; i < 8; i++) { const l = commentary(FACTS).scene(id, star, rival); assert.ok(l.length >= 6, id); good(l); }
+    let most = 0;
+    for (let f = 0; f <= D * 30; f++) {
+      const t = f / 30; act.step?.(t); r.step(1 / 30); const v = act.cam(t);
+      for (const n of [...v.t, v.dist, v.yaw, v.down, v.focal]) assert.ok(Number.isFinite(n), `${id} camera at ${t}`); assert.ok(v.dist < 420, `${id}: scenery is still there (${v.dist})`);
+      const things = act.things(t).filter(Boolean); most = Math.max(most, things.length); for (const o of things) assert.ok((o.mesh || o.car) && o.at.every(Number.isFinite), `${id} thing at ${t}`);
+      const o = { x: 0, y: 0, z: 0, h: 0, tilt: 0, roll: 0, size: 1 }; act.pose?.(star, o, t); assert.ok(Object.values(o).every(q => typeof q !== 'number' || Number.isFinite(q)), id);
+    }
+    assert.ok(most > 0 || act.pose || id === 'photo', id);
+  }
 });

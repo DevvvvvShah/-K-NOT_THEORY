@@ -44,6 +44,7 @@ New reports flash white. Live figures belong to the world (boards, gantries, roa
 visitor cannot drag the picture. With reduced motion there are no laps, no stunts and no automatic shots.
 
 ## Humour
+The world is never the same twice: toys, signs, weather and cutscenes rotate, and nothing repeats before everything had its turn.
 Jokes come from knots, lattices, proofs and GitHub, and are never needed to understand the page. Nothing asks for a quick
 click: the commentators point things out. A joke never states a false figure.
 

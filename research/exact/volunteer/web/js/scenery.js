@@ -2,7 +2,7 @@
 
 import { NAVY, PAPAYA, WHITE, mod, label } from './draw.js';
 import { LENGTH, BOX, beside, bend, clearance } from './track.js';
-import { TOYS, free } from './shenanigans.js';
+import { SLOTS, free } from './shenanigans.js';
 
 let seed = 11;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -18,7 +18,7 @@ export const SIGNS = [
 export const BOARDS = [];
 for (let s = 90; s < LENGTH - 60; s += 118) {
   const b = bend(s), first = Math.abs(b) > 1 / 200 ? -Math.sign(b) : BOARDS.length % 2 ? 1 : -1;
-  const p = [first, -first].map(d => spot(s, d * 46)).find(q => clearance(q.x, q.y, s, 160) > 62 && !TOYS.some(t => t.room && Math.sign(q.side) === t.d && mod(t.s - s, LENGTH) < 125) && SIGNS.every(g => Math.hypot(g.x - q.x, g.y - q.y) > 40) && TOYS.every(t => !t.room || Math.hypot(t.x - q.x, t.y - q.y) > t.room + 23));
+  const p = [first, -first].map(d => spot(s, d * 46)).find(q => clearance(q.x, q.y, s, 160) > 62 && !SLOTS.some(t => Math.sign(q.side) === t.d && mod(t.s - s, LENGTH) < 125) && SIGNS.every(g => Math.hypot(g.x - q.x, g.y - q.y) > 40) && SLOTS.every(t => Math.hypot(t.x - q.x, t.y - q.y) > t.room + 23));
   if (p) BOARDS.push({ ...p, n: BOARDS.length });
 }
 export const GANTRIES = [0, .235, .375, .5, .705, .8].map((f, n) => ({ ...spot(f * LENGTH, 0), n }));

@@ -103,8 +103,9 @@ function serve(routes) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-async function openPage(browser, base, controllerPath, statusPath, { webgl = true, ...options } = {}) {
+async function openPage(browser, base, controllerPath, statusPath, { webgl = true, acts = false, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options });
+  if (!acts) await context.addInitScript(() => { window.__acts = false; });
   if (!webgl) await context.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : get.call(this, kind, ...a); }; });
   await context.route('https://github.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG }));
   const page = await context.newPage();
@@ -192,9 +193,10 @@ async function main() {
       for (const want of ['11.9% of N48 verified', '51 VMs computing right now', '307,747 tasks to go in N48', '41,700 tasks in the last day', '7 days left in N48 at this pace']) assert.ok(kpis.includes(want), `${want} is on the boards: ${kpis}`);
       await page.waitForTimeout(900); await shot(page, 'onboard.png');
       const heard = new Set(); for (let i = 0; i < 90; i++) { heard.add((await show()).line); await page.waitForTimeout(500); }
-      const { SPOTTED } = await page.evaluate(() => import('./js/talk.js').then(m => ({ SPOTTED: m.SPOTTED }))), sights = Object.values(SPOTTED).flat(2);
+      const { SPOTTED } = await page.evaluate(() => import('./js/script.js').then(m => ({ SPOTTED: m.SPOTTED }))), sights = Object.values(SPOTTED).flat(2);
       assert.ok([...heard].filter(l => sights.includes(l)).length >= 2, `the commentators mention what the car passes: ${[...heard]}`);
       assert.equal(await page.locator('text=/click anything/i').count(), 0);
+      await page.click('[data-quality="hd"]'); await page.waitForTimeout(200);      // a slow test machine may be in SD already
       const wide = () => page.evaluate(() => document.getElementById('scene').width), hd = await wide();
       await page.click('[data-quality="sd"]'); await page.waitForTimeout(200); assert.ok(await wide() < hd, 'SD draws fewer pixels');
       assert.equal(await page.getAttribute('[data-quality="sd"]', 'aria-pressed'), 'true');
@@ -208,6 +210,18 @@ async function main() {
       await shot(page, 'range.png');
       assert.deepEqual(errors, []);
       await context.close();
+    }
+
+    step = 'cutscenes';
+    {
+      const { context, page, errors } = await openPage(browser, base, '/fixture/range', '/fixture/range/ledger.json', { acts: true });
+      await page.waitForFunction(() => window.__show.act, null, { timeout: 70000 });
+      const act = await page.evaluate(() => window.__show.act), title = await hud(page), lines = new Set();
+      while (await page.evaluate(a => window.__show.act === a, act)) { lines.add(await page.textContent('#subtitle')); await page.waitForTimeout(400); }
+      assert.ok(lines.size >= 6, `${act}: ${[...lines]}`); assert.ok(title.length > 3 && !/N48/.test(title)); console.log(`  cutscene: ${act}, "${title}", ${lines.size} lines`);
+      const a = await page.evaluate(() => window.__show.laps); await page.waitForTimeout(1500); const b = await page.evaluate(() => window.__show.laps);
+      b.forEach((l, i) => assert.ok(l > a[i], 'everybody races on afterwards'));
+      assert.deepEqual(errors, []); await context.close();
     }
 
     step = 'two campaigns';

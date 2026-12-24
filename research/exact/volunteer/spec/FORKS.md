@@ -314,10 +314,15 @@ node rate of its run (softened, so that a lap takes 11 to 20 s), and the page sa
 4. **The scene** (`js/scene.js`, `js/cockpit.js`): plain WebGL 2, no library. Boards, gantries, the words on the road and
    two banners in the sky carry the live figures (`boards` in `js/talk.js`). The steering wheel shows the node rate, the
    share, and one light per VM. Without WebGL 2 a flat map stands in.
-5. **Shenanigans** (`js/shenanigans.js`): toys beside the road, fans with signs, cars that show off, falling cubes. None
-   needs a click. A new toy needs an entry in `SPOTTED` (`js/talk.js`); the tests check that.
-   **Subtitles** (`js/talk.js`): two commentators in two colours, with figures, quips, exchanges, and a word about what the
-   car passes. Whatever they state about the search comes from `/status` and the ledger.
+5. **Shenanigans.** Nothing needs a click, and not everything is on at once.
+   - `js/shenanigans.js`: more toys than places. `recast` deals them anew, with new signs for the fans, whenever the camera
+     is far away. A new toy needs an entry in `SPOTTED` (`js/script.js`). Models are in `js/shapes.js`.
+   - `js/acts.js`: cutscenes, dealt from a shuffled deck about every half minute. Each has a cast, a choreography, a camera,
+     and dialogue in `SCENES` (`js/script.js`) that sets its length. The tests play every one from start to end.
+   - `js/moods.js`: weather and light. The view from far above always stays the same.
+   **Subtitles**: two commentators, Al (white) and Polly (yellow). `js/script.js` holds what they know by heart, with stories in
+   instalments (the place is remembered in the browser) and bets on real overtakes. `js/talk.js` holds the lines with live
+   figures; whatever they state about the search comes from `/status` and the ledger.
 6. **Join in three steps**, with the username field (remembered in the browser) and the state of that fork with what to
    do (`need`: `actions`, `sync`, `own`, `resume`, or suspended).
 

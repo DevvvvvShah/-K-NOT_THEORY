@@ -83,7 +83,7 @@ const PACE = (() => {
 const pace = s => { const f = mod(s, LENGTH) / LENGTH * PACE.length, i = Math.floor(f); return mix(PACE[i], PACE[mod(i + 1, PACE.length)], f - i); };
 
 export class Race {
-  constructor() { this.cars = []; this.events = []; }
+  constructor() { this.cars = []; this.events = []; this.tempo = 1; }
 
   /** runs: [{id, owner, color, rate, racing, share, camp}]. A car keeps its place on the road between polls. */
   set(runs) {
@@ -97,14 +97,16 @@ export class Race {
   get racing() { return this.cars.filter(c => c.racing); }
   get(id) { return this.cars.find(c => c.id === id); }
 
-  step(dt) {
-    const on = this.racing;
+  /** tempo slows time down; a car's hold (0 to 1) slows that car. Cutscenes use both. */
+  step(real) {
+    const on = this.racing, dt = real * this.tempo;
     for (const c of on) {
       // Move off the line of a slower car ahead, then settle back.
       let want = c.base;
       for (const o of on) if (o !== c) { const gap = mod(o.s - c.s, LENGTH); if (gap < 80 && gap > 0 && Math.abs(o.side - want) < 7) want = o.side > 0 ? o.side - 9 : o.side + 9; }
       c.side += (want - c.side) * (1 - Math.exp(-dt * 2.4));
-      const v = c.cruise * pace(c.s), before = c.s;
+      c.grip = (c.grip ?? 1) + ((c.hold ?? 1) - (c.grip ?? 1)) * (1 - Math.exp(-dt * 5));
+      const v = c.cruise * pace(c.s) * (c.grip < .004 ? 0 : c.grip), before = c.s;
       c.v = v; c.s += v * dt;
       for (const o of on) if (o !== c) {
         const was = mod(o.s - before + LENGTH / 2, LENGTH) - LENGTH / 2, is = mod(o.s - c.s + LENGTH / 2, LENGTH) - LENGTH / 2;
