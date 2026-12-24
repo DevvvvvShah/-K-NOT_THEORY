@@ -215,6 +215,7 @@ class Outcome:
     wus_disputed: list[int] = field(default_factory=list)    # a part differs from a trusted part
     tasks_accepted: int = 0                                  # range mode: total tasks covered in this run
     ranges_accepted: list[list[int]] = field(default_factory=list)  # range mode: [[lo, hi], ...]
+    telemetry: dict | None = None                            # range mode: verified {nodes, core_s}
     witness: bool = False                                    # valid attested run reported ok=false (quarantined)
 
     def to_json(self) -> dict:
@@ -223,6 +224,8 @@ class Outcome:
         if self.tasks_accepted or self.ranges_accepted:
             d["tasks_accepted"] = self.tasks_accepted
             d["ranges_accepted"] = self.ranges_accepted
+        if self.telemetry:
+            d["telemetry"] = self.telemetry
         if self.witness:
             d["witness"] = True
             d["status"] = "witness"
@@ -446,6 +449,8 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
             return Outcome(True, "no ranges completed")
         perm = str(result.get("perm") or "identity")
         out = Outcome(True)
+        total_nodes = 0
+        total_elapsed_s = 0.0
         for v in verified:
             ledger.append_range({
                 "lo": v["lo"], "hi": v["hi"], "canon": v["canon"],
@@ -459,6 +464,10 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
             })
             out.tasks_accepted += (v["hi"] - v["lo"])
             out.ranges_accepted.append([v["lo"], v["hi"]])
+            total_nodes += int(v["nodes"] or 0)
+            total_elapsed_s += float(v["elapsed_s"] or 0.0)
+        if total_nodes > 0 or total_elapsed_s > 0:
+            out.telemetry = {"nodes": total_nodes, "core_s": round(total_elapsed_s * 4.0, 2)}
         if out.ranges_accepted:
             ledger.write_attestation(bhash, bundle)
         return out

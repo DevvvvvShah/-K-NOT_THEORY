@@ -9,7 +9,7 @@ import {
 import { budgetForkSlices } from '../lib/velocity.mjs';
 import {
   DEFAULT_INTERVAL_MIN, LIVE_SQL, MAX_DEADLINE_HOURS, PRUNE_AFTER_MS, PRUNE_EVERY_MS,
-  campaignUrls, exec, finish, getSettings, log, one, q, rows, setSetting,
+  acquireLease, campaignUrls, casSetting, exec, finish, getSettings, log, one, q, releaseLease, rows, setSetting,
 } from '../infra/db.mjs';
 import {
   cancelRun, dispatchCollect, ensureOwnFork, forkCurrent, getJson, gh, installationToken, ownerPaused, syncFork,
@@ -238,6 +238,12 @@ export async function schedule(env, opts = {}) {
   if (!forks.length) reasons.push('no idle active forks');
 
   const isRange = c.mode === 'range' && Number(c.total_tasks) >= 1;
+  const leaseKey = isRange ? `sched_lock:${c.id}` : null;
+  const leaseVal = leaseKey ? await acquireLease(env, leaseKey, randomId()) : null;
+  if (leaseKey && !leaseVal) {
+    return { assigned: 0, reasons: ['range scheduler busy'] };
+  }
+  try {
   const readTaken = async () => new Set((await rows(env, 'SELECT wu FROM live_wus WHERE campaign = ?', c.id)).map(x => x.wu));
   let taken = isRange ? new Set() : await readTaken();
   let freeRangePool = [];
@@ -248,12 +254,14 @@ export async function schedule(env, opts = {}) {
       try { liveIvs.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
     }
     const accKey = `accepted_ranges:${c.id}`;
-    let accRaw = [];
-    try { accRaw = parseRanges(JSON.parse(set[accKey] || '[]')); } catch { accRaw = []; }
-    const accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
-    if (accRaw.length && JSON.stringify(accActive) !== JSON.stringify(accRaw)) {
-      await setSetting(env, accKey, accActive.length ? JSON.stringify(accActive) : '');
-    }
+    let accActive = [];
+    await casSetting(env, accKey, prevStr => {
+      let accRaw = [];
+      try { accRaw = parseRanges(JSON.parse(prevStr || '[]')); } catch { accRaw = []; }
+      accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
+      if (!accRaw.length) return prevStr;
+      return accActive.length ? JSON.stringify(accActive) : null;
+    });
     freeRangePool = subtractRanges(subtractRanges(st.remaining || [], liveIvs), accActive);
   }
 
@@ -462,4 +470,7 @@ export async function schedule(env, opts = {}) {
     }
   }
   return { assigned, reasons };
+  } finally {
+    if (leaseKey && leaseVal) await releaseLease(env, leaseKey, leaseVal);
+  }
 }

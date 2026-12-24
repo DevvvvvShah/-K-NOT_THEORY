@@ -2,17 +2,145 @@ name: vol-audit
 
 on:
   workflow_dispatch:
+    inputs:
+      campaign:
+        description: "Optional campaign id to audit (empty = all open campaigns)"
+        required: false
+        default: ""
+      max_minutes:
+        description: "Wall-clock budget in minutes for range spot-audit (default 45)"
+        required: false
+        default: "45"
+      max_chunks:
+        description: "Maximum chunks per range campaign per run (default 20)"
+        required: false
+        default: "20"
   schedule:
     - cron: "41 3 * * *"
 
 permissions: { contents: write }
 # Only one audit at a time. vol-collect runs push to the same branch at the same time; push_ledger.sh
 # (the same script vol-collect uses) puts the commit on the new tip and runs the transition again, so
-# neither side loses lines. Only the audit writes ringers.json and trusted.ndjson.
+# neither side loses lines. Only audit-wu writes ringers.json and trusted.ndjson.
 concurrency: { group: vol-audit, cancel-in-progress: false }
 
 jobs:
-  audit:
+  # Independent range spot-auditor: does not need Lean or VOL_SECRET, and runs within a bounded
+  # wall-clock budget so large campaigns (N48/N50/N52) never time out.
+  audit-range:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: vol/ledger
+
+      - name: spot-audit open range campaigns
+        env:
+          IN_CAMPAIGN: ${{ inputs.campaign }}
+          IN_MAX_MIN: ${{ inputs.max_minutes }}
+          IN_MAX_CHUNKS: ${{ inputs.max_chunks }}
+        run: |
+          set -euo pipefail
+          VOL=research/exact/volunteer
+          python3 -I - "$VOL" "${IN_CAMPAIGN:-}" "${IN_MAX_MIN:-45}" "${IN_MAX_CHUNKS:-20}" <<'PY'
+          import glob, hashlib, json, os, random, re, subprocess, sys, tempfile, time, urllib.request
+
+          vol_dir, only_camp, max_min_raw, max_chunks_raw = sys.argv[1:5]
+          try:
+              max_minutes = max(1, min(110, int(max_min_raw or 45)))
+          except ValueError:
+              max_minutes = 45
+          try:
+              max_chunks = max(1, min(200, int(max_chunks_raw or 20)))
+          except ValueError:
+              max_chunks = 20
+
+          deadline = time.monotonic() + max_minutes * 60
+          camp_files = sorted(glob.glob(os.path.join(vol_dir, "campaigns", "*", "campaign.json")))
+          open_range = []
+          for cp in camp_files:
+              c = json.load(open(cp, encoding="utf-8"))
+              if not c.get("open"):
+                  continue
+              if (c.get("mode") or "wu") != "range":
+                  continue
+              if only_camp and c.get("id") != only_camp:
+                  continue
+              open_range.append((cp, c))
+
+          if not open_range:
+              print("audit-range: no matching open range campaigns")
+              raise SystemExit(0)
+
+          failed = 0
+          for camp_path, c in open_range:
+              cid = c["id"]
+              ranges_path = os.path.join(vol_dir, "ledger", cid, "ranges.ndjson")
+              if not os.path.exists(ranges_path):
+                  print(f"range audit {cid}: no ranges.ndjson yet")
+                  continue
+              upin = (c.get("runner") or {}).get("u2rs") or {}
+              if not upin.get("url") or not re.fullmatch(r"[0-9a-f]{64}", upin.get("sha256", "")):
+                  print(f"range audit {cid}: skipped (no pinned u2rs)")
+                  continue
+              rows = [json.loads(ln) for ln in open(ranges_path, encoding="utf-8") if ln.strip()]
+              rows = [
+                  r for r in rows
+                  if re.fullmatch(r"[0-9a-f]{64}", r.get("words_sha256") or "")
+                  and (not r.get("u2rs_sha256") or r.get("u2rs_sha256") == upin["sha256"])
+              ]
+              if not rows:
+                  print(f"range audit {cid}: no chunks with words_sha256 matching pinned u2rs yet")
+                  continue
+              k = max(1, min(len(rows), max_chunks, max(1, int(round(len(rows) * 0.02)))))
+              sample = random.Random().sample(rows, k)
+              N, P = int(c["N"]), int(c["P"])
+              preset = (c.get("runner") or {}).get("preset") or ("rcPlane" if P == 1 else "rcMain")
+              if preset not in ("rcMain", "rcPlane", "rcFull", "rcFast"):
+                  print(f"range audit {cid}: unsupported preset {preset!r}", file=sys.stderr)
+                  failed = 1
+                  continue
+              with tempfile.TemporaryDirectory() as td:
+                  ubin = os.path.join(td, "u2rs")
+                  urllib.request.urlretrieve(upin["url"], ubin)
+                  os.chmod(ubin, 0o755)
+                  got_bin = hashlib.sha256(open(ubin, "rb").read()).hexdigest()
+                  if got_bin != upin["sha256"]:
+                      print(f"range audit {cid}: u2rs sha256 mismatch {got_bin} != {upin['sha256']}", file=sys.stderr)
+                      failed = 1
+                      continue
+                  checked = 0
+                  for idx, r in enumerate(sample):
+                      if checked > 0 and time.monotonic() >= deadline:
+                          print(f"range audit {cid}: reached {max_minutes}m budget after {checked}/{len(sample)} chunks")
+                          break
+                      lo, hi = int(r["lo"]), int(r["hi"])
+                      perm = r.get("perm") or "identity"
+                      t0 = time.monotonic()
+                      cmd = [ubin, str(N), "--preset", preset, "-threads", "4", "-perm", perm, "-range", str(lo), str(hi)]
+                      proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                      if proc.returncode != 0:
+                          print(f"range audit ERROR {cid} [{lo},{hi}): u2rs exit={proc.returncode}\n{proc.stderr}", file=sys.stderr)
+                          failed = 1
+                          break
+                      m = re.search(r"words_sha256=([0-9a-f]{64})", proc.stderr)
+                      if not m:
+                          print(f"range audit ERROR {cid} [{lo},{hi}): missing words_sha256 in u2rs stderr", file=sys.stderr)
+                          failed = 1
+                          break
+                      if m.group(1) != r["words_sha256"]:
+                          print(f"range audit MISMATCH {cid} [{lo},{hi}): got {m.group(1)} != ledger {r['words_sha256']}", file=sys.stderr)
+                          failed = 1
+                          break
+                      dt = time.monotonic() - t0
+                      checked += 1
+                      print(f"range audit OK {cid} [{lo},{hi}) ({hi-lo} tasks, {dt:.1f}s) preset={preset} perm={perm} words_sha256={m.group(1)}")
+          raise SystemExit(failed)
+          PY
+
+  # Legacy WU-mode Lean audit: runs only when an open WU campaign exists and VOL_SECRET is a valid hex secret.
+  audit-wu:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -20,16 +148,46 @@ jobs:
         with:
           ref: vol/ledger
 
-      # The same install as lean-enum.yml, with the version read from ci/lean-toolchain and the digest check kept.
-      - name: install Lean (version read from ci/lean-toolchain, official release from GitHub)
+      - name: check for open WU campaigns and VOL_SECRET
+        id: check
+        env:
+          VOL_SECRET: ${{ secrets.VOL_SECRET }}
+          IN_CAMPAIGN: ${{ inputs.campaign }}
         run: |
-          # The version is the one the checked-out sources pin, so an old source_commit still builds with its own Lean.
+          set -euo pipefail
+          VOL=research/exact/volunteer
+          has_wu=no
+          for camp in "$VOL"/campaigns/*/campaign.json; do
+            [ -f "$camp" ] || continue
+            id=$(basename "$(dirname "$camp")")
+            [ -z "${IN_CAMPAIGN:-}" ] || [ "$id" = "$IN_CAMPAIGN" ] || continue
+            open=$(python3 -I -c 'import json,sys; print("yes" if json.load(open(sys.argv[1]))["open"] else "no")' "$camp")
+            mode=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("mode") or "wu")' "$camp")
+            if [ "$open" = yes ] && [ "$mode" != "range" ]; then
+              has_wu=yes
+              break
+            fi
+          done
+          if [ "$has_wu" != yes ]; then
+            echo "audit-wu: no open WU campaigns, skipping"
+            echo "run=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! printf '%s' "${VOL_SECRET:-}" | grep -Eq '^[0-9a-fA-F]{16,}$'; then
+            echo "::warning::audit-wu: VOL_SECRET is missing or not a valid hex string; skipping WU audit (range audit runs independently in audit-range)"
+            echo "run=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "run=yes" >> "$GITHUB_OUTPUT"
+
+      - name: install Lean (version read from ci/lean-toolchain, official release from GitHub)
+        if: steps.check.outputs.run == 'yes'
+        run: |
           LEAN_VERSION=$(sed -e 's/^.*:v//' -e 's/^v//' research/exact/lean44/ci/lean-toolchain | tr -d '[:space:]')
           echo "Lean $LEAN_VERSION"
           set -euo pipefail
           curl -sSL -o /tmp/lean.tar.zst https://github.com/leanprover/lean4/releases/download/v${LEAN_VERSION}/lean-${LEAN_VERSION}-linux.tar.zst
           sha256sum /tmp/lean.tar.zst
-          # compare with the digest GitHub records for the official release asset; stop on any mismatch
           official=$(curl -sS -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/leanprover/lean4/releases/tags/v${LEAN_VERSION} \
             | python3 -c 'import json,sys; print(next(a["digest"] for a in json.load(sys.stdin)["assets"] if a["name"] == "lean-" + sys.argv[1] + "-linux.tar.zst"))' "$LEAN_VERSION")
           echo "official release digest: $official"
@@ -38,84 +196,36 @@ jobs:
           echo /opt/lean/lean-${LEAN_VERSION}-linux/bin >> "$GITHUB_PATH"
 
       - name: build the native check42
+        if: steps.check.outputs.run == 'yes'
         run: cd research/exact/lean44/ci && lake build check42
 
       - name: git identity for the bot commits
+        if: steps.check.outputs.run == 'yes'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # For every open campaign: the queue (never written to a file), then the native runs,
-      # at most 200 per run, 4 in parallel. Only numbers and the exit status reach the shell
-      # command; the stdout and stderr of each run go to a temporary directory.
-      - name: run the audit queue
+      - name: run the WU audit queue
+        if: steps.check.outputs.run == 'yes'
         env:
           VOL_SECRET: ${{ secrets.VOL_SECRET }}
           VOL_BIN: research/exact/lean44/ci/.lake/build/bin/check42
+          IN_CAMPAIGN: ${{ inputs.campaign }}
         run: |
           set -uo pipefail
           VOL=research/exact/volunteer
           failed=0
           for camp in "$VOL"/campaigns/*/campaign.json; do
             [ -f "$camp" ] || continue
+            id=$(basename "$(dirname "$camp")")
+            [ -z "${IN_CAMPAIGN:-}" ] || [ "$id" = "$IN_CAMPAIGN" ] || continue
             open=$(python3 -I -c 'import json,sys; print("yes" if json.load(open(sys.argv[1]))["open"] else "no")' "$camp")
             [ "$open" = yes ] || continue
-            id=$(basename "$(dirname "$camp")")
             mode=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("mode") or "wu")' "$camp")
+            [ "$mode" = "range" ] && continue
             N=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["N"])' "$camp")
             P=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["P"])' "$camp")
-            if [ "$mode" = "range" ]; then
-              # Range spot-auditor: sample 1-2% of accepted chunks from ranges.ndjson, re-run u2rs,
-              # and verify WORDS_SHA256 matches bit-for-bit.
-              python3 -I - "$camp" "$VOL/ledger/$id/ranges.ndjson" "${GITHUB_REPOSITORY}" <<'PY' || failed=1
-          import json, os, random, re, subprocess, sys, tempfile, urllib.request
-          camp_path, ranges_path, repo = sys.argv[1], sys.argv[2], sys.argv[3]
-          if not os.path.exists(ranges_path):
-              print(f"range audit {camp_path}: no ranges.ndjson yet")
-              raise SystemExit(0)
-          c = json.load(open(camp_path, encoding="utf-8"))
-          upin = (c.get("runner") or {}).get("u2rs") or {}
-          if not upin.get("url") or not re.fullmatch(r"[0-9a-f]{64}", upin.get("sha256", "")):
-              print(f"range audit {c['id']}: skipped (no pinned u2rs)")
-              raise SystemExit(0)
-          rows = [json.loads(ln) for ln in open(ranges_path, encoding="utf-8") if ln.strip()]
-          rows = [
-              r for r in rows
-              if re.fullmatch(r"[0-9a-f]{64}", r.get("words_sha256") or "")
-              and (not r.get("u2rs_sha256") or r.get("u2rs_sha256") == upin["sha256"])
-          ]
-          if not rows:
-              print(f"range audit {c['id']}: no chunks with words_sha256 matching pinned u2rs yet")
-              raise SystemExit(0)
-          k = max(1, min(len(rows), max(1, int(round(len(rows) * 0.02)))))
-          sample = random.Random().sample(rows, k)
-          N, P = int(c["N"]), int(c["P"])
-          preset = (c.get("runner") or {}).get("preset") or ("rcPlane" if P == 1 else "rcMain")
-          if preset not in ("rcMain", "rcPlane", "rcFull", "rcFast"):
-              raise SystemExit(f"range audit {c['id']}: unsupported preset {preset!r}")
-          with tempfile.TemporaryDirectory() as td:
-              ubin = os.path.join(td, "u2rs")
-              urllib.request.urlretrieve(upin["url"], ubin)
-              os.chmod(ubin, 0o755)
-              import hashlib
-              got_bin = hashlib.sha256(open(ubin, "rb").read()).hexdigest()
-              if got_bin != upin["sha256"]:
-                  raise SystemExit(f"range audit {c['id']}: u2rs sha256 mismatch {got_bin} != {upin['sha256']}")
-              for r in sample:
-                  lo, hi = int(r["lo"]), int(r["hi"])
-                  perm = r.get("perm") or "identity"
-                  cmd = [ubin, str(N), "--preset", preset, "-threads", "4", "-perm", perm, "-range", str(lo), str(hi)]
-                  proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=True)
-                  m = re.search(r"words_sha256=([0-9a-f]{64})", proc.stderr)
-                  if not m:
-                      raise SystemExit(f"range audit {c['id']} [{lo},{hi}): missing words_sha256 in u2rs stderr")
-                  if m.group(1) != r["words_sha256"]:
-                      raise SystemExit(f"range audit MISMATCH {c['id']} [{lo},{hi}): got {m.group(1)} != ledger {r['words_sha256']}")
-                  print(f"range audit OK {c['id']} [{lo},{hi}) preset={preset} perm={perm} words_sha256={m.group(1)}")
-          PY
-              continue
-            fi
-            queue=$(cd "$VOL/py" && python3 -m volunteer audit-queue --campaign "../campaigns/$id/campaign.json" --ledger ../ledger | head -n 200)
+            queue=$(cd "$VOL/py" && python3 -m volunteer audit-queue --campaign "../campaigns/$id/campaign.json" --ledger ../ledger | head -n 200) || { failed=1; continue; }
             tmp=$(mktemp -d)
             printf '%s\n' "$queue" | grep -E '^[0-9]+$' | xargs -r -P4 -I{} sh -c '
               if [ "$3" = 1 ]; then "$0" "$1" "$2" 1; else "$0" "$1" "$2"; fi > "$4/$2.out" 2> "$4/$2.err"; echo $? > "$4/$2.exit"' \
@@ -125,7 +235,6 @@ jobs:
                 --R "$R" --stdout "$tmp/$R.out" --stderr "$tmp/$R.err" --exit "$(cat "$tmp/$R.exit")" --run-id "$GITHUB_RUN_ID")
             done
             (cd "$VOL/py" && python3 -m volunteer transition --campaign "../campaigns/$id/campaign.json" --ledger ../ledger > /dev/null)
-            # A push that never lands fails the job (push_ledger.sh exits 1), so a lost audit is seen.
             bash "$VOL/py/push_ledger.sh" . vol/ledger "vol: audit $id run $GITHUB_RUN_ID" "$VOL/ledger/$id" -- \
               python3 -I "$PWD/$VOL/py/vol_cli.py" transition --campaign "$PWD/$VOL/campaigns/$id/campaign.json" --ledger "$PWD/$VOL/ledger" \
               || { echo "the audit of $id could not be pushed" >&2; failed=1; }

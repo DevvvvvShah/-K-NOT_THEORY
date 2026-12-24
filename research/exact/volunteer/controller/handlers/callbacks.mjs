@@ -3,7 +3,7 @@
 import { ID_RE, iso, json, now, sameSecret } from '../lib/util.mjs';
 import { parseRanges, rangeLen, sliceRangesByOffset } from '../lib/intervals.mjs';
 import { updateForkVelocity } from '../lib/velocity.mjs';
-import { LIVE, alert, exec, finish, getSettings, log, one, q, setSetting } from '../infra/db.mjs';
+import { LIVE, alert, casSetting, exec, finish, getSettings, log, one, q, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH } from '../infra/github.mjs';
 import { verifyOidc } from '../infra/auth.mjs';
 import { drainCollectQueue, schedule } from './scheduler.mjs';
@@ -206,11 +206,11 @@ export async function collected(request, env, ctx) {
     if (isRangeAsg) {
       if (rangesAcc.length) {
         const setKey = `accepted_ranges:${a.campaign}`;
-        const curSet = await getSettings(env);
-        let prev = [];
-        try { prev = parseRanges(JSON.parse(curSet[setKey] || '[]')); } catch { prev = []; }
-        const merged = parseRanges([...prev, ...rangesAcc]);
-        await setSetting(env, setKey, JSON.stringify(merged));
+        await casSetting(env, setKey, prevStr => {
+          let prev = [];
+          try { prev = parseRanges(JSON.parse(prevStr || '[]')); } catch { prev = []; }
+          return JSON.stringify(parseRanges([...prev, ...rangesAcc]));
+        });
       }
       const extra = [];
       try {

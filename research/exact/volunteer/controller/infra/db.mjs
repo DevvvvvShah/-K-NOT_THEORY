@@ -85,6 +85,50 @@ export async function setSetting(env, k, v) {
   else await exec(env, 'INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v));
 }
 
+/** Atomic compare-and-swap update on a settings row (prevents lost updates under concurrent Workers). */
+export async function casSetting(env, k, transform, maxRetries = 8) {
+  for (let i = 0; i < maxRetries; i++) {
+    const row = await one(env, 'SELECT v FROM settings WHERE k = ?', k);
+    const prev = row ? row.v : null;
+    const next = transform(prev);
+    const nextStr = (next === null || next === undefined || next === '') ? null : String(next);
+    if (nextStr === prev) return nextStr;
+    if (prev === null) {
+      const res = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, nextStr);
+      if (res?.meta?.changes) return nextStr;
+    } else if (nextStr === null) {
+      const res = await exec(env, 'DELETE FROM settings WHERE k = ? AND v = ?', k, prev);
+      if (res?.meta?.changes) return null;
+    } else {
+      const res = await exec(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', nextStr, k, prev);
+      if (res?.meta?.changes) return nextStr;
+    }
+  }
+  return null;
+}
+
+/** Acquire a short-lived D1 lease in settings; returns lease token on success or null if held. */
+export async function acquireLease(env, k, token, ttlMs = 45000) {
+  const t = now(env);
+  const val = `${token}:${t + ttlMs}`;
+  const ins = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
+  if (ins?.meta?.changes) return val;
+  const row = await one(env, 'SELECT v FROM settings WHERE k = ?', k);
+  if (!row || !row.v) {
+    const ins2 = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
+    return ins2?.meta?.changes ? val : null;
+  }
+  const exp = Number(String(row.v).split(':').pop()) || 0;
+  if (exp > t) return null;
+  const upd = await exec(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', val, k, row.v);
+  return upd?.meta?.changes ? val : null;
+}
+
+export async function releaseLease(env, k, val) {
+  if (!val) return;
+  try { await exec(env, 'DELETE FROM settings WHERE k = ? AND v = ?', k, val); } catch { /* ignore */ }
+}
+
 export function campaignUrls(env, settings) {
   const id = settings && CAMPAIGN_ID_RE.test(settings.campaign || '') ? settings.campaign : null;
   if (!id) return { campaignUrl: env.CAMPAIGN_URL, statusUrl: env.STATUS_URL };

@@ -183,6 +183,50 @@ async function setSetting(env, k, v) {
   else await exec(env, 'INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v));
 }
 
+/** Atomic compare-and-swap update on a settings row (prevents lost updates under concurrent Workers). */
+async function casSetting(env, k, transform, maxRetries = 8) {
+  for (let i = 0; i < maxRetries; i++) {
+    const row = await one(env, 'SELECT v FROM settings WHERE k = ?', k);
+    const prev = row ? row.v : null;
+    const next = transform(prev);
+    const nextStr = (next === null || next === undefined || next === '') ? null : String(next);
+    if (nextStr === prev) return nextStr;
+    if (prev === null) {
+      const res = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, nextStr);
+      if (res?.meta?.changes) return nextStr;
+    } else if (nextStr === null) {
+      const res = await exec(env, 'DELETE FROM settings WHERE k = ? AND v = ?', k, prev);
+      if (res?.meta?.changes) return null;
+    } else {
+      const res = await exec(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', nextStr, k, prev);
+      if (res?.meta?.changes) return nextStr;
+    }
+  }
+  return null;
+}
+
+/** Acquire a short-lived D1 lease in settings; returns lease token on success or null if held. */
+async function acquireLease(env, k, token, ttlMs = 45000) {
+  const t = now(env);
+  const val = `${token}:${t + ttlMs}`;
+  const ins = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
+  if (ins?.meta?.changes) return val;
+  const row = await one(env, 'SELECT v FROM settings WHERE k = ?', k);
+  if (!row || !row.v) {
+    const ins2 = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
+    return ins2?.meta?.changes ? val : null;
+  }
+  const exp = Number(String(row.v).split(':').pop()) || 0;
+  if (exp > t) return null;
+  const upd = await exec(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', val, k, row.v);
+  return upd?.meta?.changes ? val : null;
+}
+
+async function releaseLease(env, k, val) {
+  if (!val) return;
+  try { await exec(env, 'DELETE FROM settings WHERE k = ? AND v = ?', k, val); } catch { /* ignore */ }
+}
+
 function campaignUrls(env, settings) {
   const id = settings && CAMPAIGN_ID_RE.test(settings.campaign || '') ? settings.campaign : null;
   if (!id) return { campaignUrl: env.CAMPAIGN_URL, statusUrl: env.STATUS_URL };
@@ -229,7 +273,7 @@ async function finish(env, id, state, outcome, extra = []) {
     ...extra,
   ]);
 }
-return { LIVE: LIVE, LIVE_SQL: LIVE_SQL, MAX_DEADLINE_HOURS: MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN: DEFAULT_INTERVAL_MIN, PRUNE_AFTER_MS: PRUNE_AFTER_MS, PRUNE_EVERY_MS: PRUNE_EVERY_MS, ALERT_KINDS: ALERT_KINDS, ALERT_GAP_MS: ALERT_GAP_MS, q: q, one: one, rows: rows, exec: exec, resetDbCaches: resetDbCaches, ensureIndexes: ensureIndexes, getSettings: getSettings, setSetting: setSetting, campaignUrls: campaignUrls, alert: alert, log: log, finish: finish };
+return { LIVE: LIVE, LIVE_SQL: LIVE_SQL, MAX_DEADLINE_HOURS: MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN: DEFAULT_INTERVAL_MIN, PRUNE_AFTER_MS: PRUNE_AFTER_MS, PRUNE_EVERY_MS: PRUNE_EVERY_MS, ALERT_KINDS: ALERT_KINDS, ALERT_GAP_MS: ALERT_GAP_MS, q: q, one: one, rows: rows, exec: exec, resetDbCaches: resetDbCaches, ensureIndexes: ensureIndexes, getSettings: getSettings, setSetting: setSetting, casSetting: casSetting, acquireLease: acquireLease, releaseLease: releaseLease, campaignUrls: campaignUrls, alert: alert, log: log, finish: finish };
 })();
 // --- infra/github.mjs ---
 const __m_infra_github = (() => {
@@ -1053,13 +1097,16 @@ const LIVE_SQL = __m_infra_db.LIVE_SQL;
 const MAX_DEADLINE_HOURS = __m_infra_db.MAX_DEADLINE_HOURS;
 const PRUNE_AFTER_MS = __m_infra_db.PRUNE_AFTER_MS;
 const PRUNE_EVERY_MS = __m_infra_db.PRUNE_EVERY_MS;
+const acquireLease = __m_infra_db.acquireLease;
 const campaignUrls = __m_infra_db.campaignUrls;
+const casSetting = __m_infra_db.casSetting;
 const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
 const getSettings = __m_infra_db.getSettings;
 const log = __m_infra_db.log;
 const one = __m_infra_db.one;
 const q = __m_infra_db.q;
+const releaseLease = __m_infra_db.releaseLease;
 const rows = __m_infra_db.rows;
 const setSetting = __m_infra_db.setSetting;
 const cancelRun = __m_infra_github.cancelRun;
@@ -1302,6 +1349,12 @@ async function schedule(env, opts = {}) {
   if (!forks.length) reasons.push('no idle active forks');
 
   const isRange = c.mode === 'range' && Number(c.total_tasks) >= 1;
+  const leaseKey = isRange ? `sched_lock:${c.id}` : null;
+  const leaseVal = leaseKey ? await acquireLease(env, leaseKey, randomId()) : null;
+  if (leaseKey && !leaseVal) {
+    return { assigned: 0, reasons: ['range scheduler busy'] };
+  }
+  try {
   const readTaken = async () => new Set((await rows(env, 'SELECT wu FROM live_wus WHERE campaign = ?', c.id)).map(x => x.wu));
   let taken = isRange ? new Set() : await readTaken();
   let freeRangePool = [];
@@ -1312,12 +1365,14 @@ async function schedule(env, opts = {}) {
       try { liveIvs.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
     }
     const accKey = `accepted_ranges:${c.id}`;
-    let accRaw = [];
-    try { accRaw = parseRanges(JSON.parse(set[accKey] || '[]')); } catch { accRaw = []; }
-    const accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
-    if (accRaw.length && JSON.stringify(accActive) !== JSON.stringify(accRaw)) {
-      await setSetting(env, accKey, accActive.length ? JSON.stringify(accActive) : '');
-    }
+    let accActive = [];
+    await casSetting(env, accKey, prevStr => {
+      let accRaw = [];
+      try { accRaw = parseRanges(JSON.parse(prevStr || '[]')); } catch { accRaw = []; }
+      accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
+      if (!accRaw.length) return prevStr;
+      return accActive.length ? JSON.stringify(accActive) : null;
+    });
     freeRangePool = subtractRanges(subtractRanges(st.remaining || [], liveIvs), accActive);
   }
 
@@ -1526,6 +1581,9 @@ async function schedule(env, opts = {}) {
     }
   }
   return { assigned, reasons };
+  } finally {
+    if (leaseKey && leaseVal) await releaseLease(env, leaseKey, leaseVal);
+  }
 }
 return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, schedule: schedule };
 })();
@@ -1718,6 +1776,7 @@ const sliceRangesByOffset = __m_lib_intervals.sliceRangesByOffset;
 const updateForkVelocity = __m_lib_velocity.updateForkVelocity;
 const LIVE = __m_infra_db.LIVE;
 const alert = __m_infra_db.alert;
+const casSetting = __m_infra_db.casSetting;
 const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
 const getSettings = __m_infra_db.getSettings;
@@ -1936,11 +1995,11 @@ async function collected(request, env, ctx) {
     if (isRangeAsg) {
       if (rangesAcc.length) {
         const setKey = `accepted_ranges:${a.campaign}`;
-        const curSet = await getSettings(env);
-        let prev = [];
-        try { prev = parseRanges(JSON.parse(curSet[setKey] || '[]')); } catch { prev = []; }
-        const merged = parseRanges([...prev, ...rangesAcc]);
-        await setSetting(env, setKey, JSON.stringify(merged));
+        await casSetting(env, setKey, prevStr => {
+          let prev = [];
+          try { prev = parseRanges(JSON.parse(prevStr || '[]')); } catch { prev = []; }
+          return JSON.stringify(parseRanges([...prev, ...rangesAcc]));
+        });
       }
       const extra = [];
       try {

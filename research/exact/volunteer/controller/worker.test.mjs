@@ -2104,3 +2104,40 @@ test('POST /claim rejects non-range (WU) assignment with 400', async () => {
   }), env);
   assert.equal(r.status, 400);
 });
+
+test('range mode: concurrent schedule() passes never double-assign ranges and /collected telemetry updates EWMA via CAS', async () => {
+  gh.campaign.mode = 'range';
+  gh.campaign.total_tasks = 20000;
+  gh.status.mode = 'range';
+  gh.status.remaining = [[0, 20000]];
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  interleave();
+  const [r1, r2] = await Promise.all([schedule(env, {}), schedule(env, {})]);
+  assert.equal(r1.assigned + r2.assigned, 2);
+  const asgs = all('SELECT id, repo, wus FROM assignments ORDER BY created');
+  assert.equal(asgs.length, 2);
+  const ivs = asgs.flatMap(a => JSON.parse(a.wus).map(s => s.split(':').map(Number))).sort((a, b) => a[0] - b[0]);
+  assert.equal(ivs.length, 2);
+  assert.ok(ivs[0][1] <= ivs[1][0], `overlapping ranges assigned: ${JSON.stringify(ivs)}`);
+
+  const postCol = (asg, lo, hi, nodes, core_s) => worker.fetch(new Request('https://c.example/collected', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.COLLECTOR_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      assignment: asg.id, status: 'accepted',
+      tasks_accepted: hi - lo, ranges_accepted: [[lo, hi]],
+      telemetry: { nodes, core_s },
+    }),
+  }), env, { waitUntil() {} });
+  const [c1, c2] = await Promise.all([
+    postCol(asgs[0], ivs[0][0], ivs[0][1], 5e9, 36000),
+    postCol(asgs[1], ivs[1][0], ivs[1][1], 6e9, 36000),
+  ]);
+  assert.equal(c1.status, 200);
+  assert.equal(c2.status, 200);
+  const accRow = all(`SELECT v FROM settings WHERE k = 'accepted_ranges:${gh.campaign.id}'`)[0];
+  assert.deepEqual(JSON.parse(accRow.v), [[ivs[0][0], ivs[1][1]]]);
+  const fks = all('SELECT repo, ewma_tasks_ch, ewma_samples FROM forks ORDER BY repo');
+  assert.ok(fks.every(f => f.ewma_samples === 1 && f.ewma_tasks_ch > 0), `EWMA not updated from telemetry: ${JSON.stringify(fks)}`);
+});
