@@ -102,7 +102,7 @@ theorem finishHyps_of_tables (F : TableHyps) : FinishHyps := by
     rw [e]
   exact ⟨env, P0, envMatch_of_inv hT hB hW' Iw, hV, ew, by rw [hhd]; exact hq, hm, hd, h1, h2, ha, h0', hw⟩
 
-/-- The campaign misses no surviving word of length `n` (6 to 50), given `TableHyps`. -/
+/-- The campaign misses no surviving word of length `n` (6 to 52), given `TableHyps`. -/
 theorem campaign_misses_nothing_of_walk_tables (F : TableHyps) {c : u2rs.cfg.Cfg} (hc : Opts c)
     {s0 s_col : Srch} (h0 : u2rs.search.Search.new c = ok s0)
     {split : Std.I32} (hs1 : 1 ≤ split.val) (hs2 : split.val + 1 ≤ c.n.val)

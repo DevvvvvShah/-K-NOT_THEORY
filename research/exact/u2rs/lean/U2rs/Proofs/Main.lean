@@ -1147,7 +1147,7 @@ structure RefinementHyps (cfg : L42.Cfg) (w : List Nat) (NodeInv : Srch → _roo
     u2rs.search.Search.step_body s side d t r = ok s' → DfsRestore s s' → NodeInv s' occ st
   node_scope : ∀ s occ st, NodeInv s occ st → InScope s.c ∧ ∀ p < 131072, (s.cinf.val[p]!).val &&& 127 = 0
   node_cfg : ∀ s occ st, NodeInv s occ st →
-    s.c.alt.val = 4 ∧ s.c.adapt.val = 1 ∧ s.c.n.val = cfg.N ∧ cfg.N ≤ 50 ∧
+    s.c.alt.val = 4 ∧ s.c.adapt.val = 1 ∧ s.c.n.val = cfg.N ∧ cfg.N ≤ 52 ∧
     (s.nh.val + s.nt.val ≥ 4 → 1 ≤ st.H ∧ 1 ≤ st.T)
   closing_sound : ∀ s occ st s', NodeInv s occ st → st.H + st.T + 1 = cfg.N →
     w ∈ (L42.closeLeaf occ st L42.TreeL42.emptyAcc).out →

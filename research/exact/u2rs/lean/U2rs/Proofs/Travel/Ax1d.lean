@@ -668,7 +668,7 @@ theorem need3_ax1d_spec (li np : Std.Usize) (hp : PreOK s w H T li np) (hm : Mul
       rw [hr, e, ← U2rs.gb _ _ (by omega)]
     rw [get l, bind_ok, get h, bind_ok]
     have hNx : TNode x w H T := by
-      rw [hx]; exact ⟨hN.surv, hN.len50, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
+      rw [hx]; exact ⟨hN.surv, hN.len52, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
     have hpx : PreOK x w H T li np := by
       rw [hx]; exact ⟨hp.hli, hp.hnp, hp.hoi0, hp.hoi1, hp.single, hp.ray⟩
     have hmx : MultiOK x w H T li np := by rw [hx]; exact hm
@@ -689,7 +689,7 @@ theorem need3_ax1d_spec (li np : Std.Usize) (hp : PreOK s w H T li np) (hm : Mul
     rw [if_pos hk0, get c0, bind_ok, get ct, bind_ok]
     have hNx1 : TNode x1 w H T := by
       obtain ⟨d', e⟩ := hx1'
-      rw [e]; exact ⟨hN.surv, hN.len50, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
+      rw [e]; exact ⟨hN.surv, hN.len52, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
     apply WP.spec_bind (best_spec hNx1 x1 q.val hq k (by omega) lst _ _ _ _ (box.h0 _ hq) (box.ht _ hq)
       (box.hl _ hq) (box.hh _ hq) (box.l0 _ hq) (box.h0' _ hq) (box.lt _ hq) (box.ht' _ hq))
     rintro ⟨best, x2⟩ ⟨hbest, suf, hx2⟩

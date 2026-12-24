@@ -65,7 +65,7 @@ theorem irem_inv {p q k : Std.I32} (h : p % k = ok q) (hk : k.val ≠ 0) : q.val
   have := ok_post (IScalar.rem_spec p hk) h
   exact this
 
-variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 50)
+variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ 52)
 include hS hN
 
 theorem no_back_ok {s : Srch} (hA : Arr w s) {b : Bool} (h : u2rs.search.Search.full_no_back s 0#usize = ok b) :

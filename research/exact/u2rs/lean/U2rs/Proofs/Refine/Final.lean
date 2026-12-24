@@ -1,7 +1,7 @@
 import U2rs.Proofs.Refine.Top
 import U2rs.Proofs.Refine.WalkLive
 
-/-! # The campaign (any N from 6 to 50) misses no surviving word, given `WalkFinish` only -/
+/-! # The campaign (any N from 6 to 52) misses no surviving word, given `WalkFinish` only -/
 
 set_option maxRecDepth 20000
 
@@ -10,7 +10,7 @@ open Aeneas Aeneas.Std Result ControlFlow
 namespace U2rs.Refine
 open U2rs U2rs.Main
 
-/-- One unsplit run (`new`, `start`, `dfs`) that returns outputs every surviving word of length `n` (6 to 50). -/
+/-- One unsplit run (`new`, `start`, `dfs`) that returns outputs every surviving word of length `n` (6 to 52). -/
 theorem search_misses_nothing (W : WalkFinish) {c : u2rs.cfg.Cfg} {s s1 s2 : Srch} (hc : Opts c)
     (h0 : u2rs.search.Search.new c = ok s) (h1 : u2rs.search.Search.start s = ok s1)
     (h2 : u2rs.search.Search.dfs s1 = ok s2) {w : List Nat} (hS : Lean42.Spec.Survive w) (hNc : (w.length : Int) = c.n.val)

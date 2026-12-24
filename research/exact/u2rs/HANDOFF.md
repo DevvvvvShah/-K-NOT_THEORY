@@ -128,6 +128,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- F-D (unbuilt), `claude/uproof-fd`: length bounds raised 50 -> 52 in the u2rs proofs and bridge, `t.L <= 54` in `lean44`. Sweep next.
 - E verified and on `claude/issues`: the top theorem has every `rcFast` rule on. F-D claimed: it touches most files,
   please leave proof files alone until it lands.
 - Item E done on `claude/uproof-e`: `Opts` requires tau = 1, tauz, tauax, prime, stair, plane4 (`opts_any_n` meets it with every `rcFast` flag); `lake build U2rs`, bridge `lake build` and the three standard axioms pass. Runs with tau = 0 or without -prime are no longer covered. N stays <= 50 until F-D.

@@ -134,7 +134,7 @@ theorem lib_bad_from_spec {w : List Nat} {s : Srch} (hw : LibWord w) (hL : LibLe
 /-- no arc of the word that starts at letter `i` is violated -/
 theorem lib_bad_at_spec {w : List Nat} {s : Srch} (hw : LibWord w) (hL : LibLeaf s w) (i : Std.Usize)
     (hi : i.val < w.length) : u2rs.search.Search.lib_bad_at s i ⦃ b => b = false ⦄ := by
-  have h50 := hw.len50
+  have h50 := hw.len52
   have h8 := hw.len8
   unfold u2rs.search.Search.lib_bad_at
   have hn := hL.hn
@@ -232,7 +232,7 @@ theorem lib_bad_at_spec {w : List Nat} {s : Srch} (hw : LibWord w) (hL : LibLeaf
 /-- **`-lib`, leaf form.** `lib_leaf_ok` accepts the finished representative word. -/
 theorem lib_leaf_ok_spec {w : List Nat} {s : Srch} (hw : LibWord w) (hL : LibLeaf s w) :
     u2rs.search.Search.lib_leaf_ok s ⦃ b => b = true ⦄ := by
-  have h50 := hw.len50
+  have h50 := hw.len52
   have h8 := hw.len8
   have hn := hL.hn
   unfold u2rs.search.Search.lib_leaf_ok

@@ -19,7 +19,7 @@ open Lean42 Lean42.Spec Lean42.LemmaM L42 L42.Col L42.SP
 
 theorem prime_planes : PlaneStmt := plane sweep geodesic runs
 
-theorem lower_bound_main (t : Target) (w0 : List ℕ) (hw0 : IsPolygon w0) (hL : t.L ≤ 52)
+theorem lower_bound_main (t : Target) (w0 : List ℕ) (hw0 : IsPolygon w0) (hL : t.L ≤ 54)
     (href : ∀ qa ∈ t.qs, LQValid qa.1 ∧ refCheck qa.1 qa.2 w0 = true ∧ ∀ v ∈ qa.2, qa.1.p ^ qa.1.k < v)
     (rc : RunCfg) (hpos : ∀ n, 0 < rc.parts n) (hComp : CompCert2 t rc)
     (hprime : ∀ n, n < t.L → rc.plane n = true → PlanePrime (wpoly w0)) :

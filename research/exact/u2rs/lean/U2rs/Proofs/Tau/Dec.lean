@@ -16,7 +16,7 @@ namespace U2rs.Tau
 open U2rs.Face
 
 section
-variable {s : Srch} {w : List Nat} {H T : Nat} (hL : FaceNode s w H T) (hp : IsPolygon w) (hN : w.length ≤ 50)
+variable {s : Srch} {w : List Nat} {H T : Nat} (hL : FaceNode s w H T) (hp : IsPolygon w) (hN : w.length ≤ 52)
 include hL hp hN
 
 /-- the head letter at index `j < H` -/
@@ -434,7 +434,7 @@ structure DecPost (s : Srch) (w : List Nat) (H : Nat) (p : Std.I32 × Srch) : Pr
   one : p.1.val = 1 → p.2.tk.val = leadE w ∧ leadE w < H ∧ Big w
 
 theorem tau_dec_spec (s : Srch) (w : List Nat) (H T : Nat) (hL : FaceNode s w H T) (hp : IsPolygon w)
-    (hN : w.length ≤ 50) : u2rs.search.Search.tau_dec s ⦃ p => DecPost s w H p ⦄ := by
+    (hN : w.length ≤ 52) : u2rs.search.Search.tau_dec s ⦃ p => DecPost s w H p ⦄ := by
   have hH := hL.hH
   have hT := hL.hT
   have hg := hL.gap

@@ -87,7 +87,7 @@ theorem index_mut_ok {α : Type} {n : Std.Usize} {a : Std.Array α n} {i : Std.U
 
 /-- **The tau rule never cuts the node of a representative word** (for the runs that return). -/
 theorem upd_tau_pspec (s : Srch) (w : List Nat) (H T : Nat) (t : Std.Usize) (r1 : Std.I32) (nn : Std.Usize)
-    (hL : TauNode s w H T) (hs : Survive w) (hτ : TauOK w) (hlen : w.length ≤ 50)
+    (hL : TauNode s w H T) (hs : Survive w) (hτ : TauOK w) (hlen : w.length ≤ 52)
     (ht : t.val = H + T) (ht1 : 1 ≤ t.val) (hr1 : r1.val = (w.length - H - T : Int))
     (hnn : nn.val ≤ 224) (hobl : s.obs.val.length = 224) (hnobs : s.nobs.val ≤ 224) (hpend : t.val < s.pend.val.length)
     (hzr : s.c.tauz = true → s.c.stair = true → ZrHyp s w H T) :

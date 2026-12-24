@@ -28,7 +28,7 @@ theorem face_inner {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL :
     u2rs.search.Search.face_check_loop0_loop0 s dir nx a c 0#i32 k ⦃ r => ∃ ex : Bool,
       r = (s.c, s.allowed, s.occ, s.cinf, s.cobl, s.pb, s.lb, s.nh, s.nt, s.cnt, s.fa, s.la, s.obs, s.nobs, s.pend, s.npend, s.ws, s.nwit, s.tour_giveup, s.st, s.red, s.out, s.hd, s.tl, s.tst, s.zr4, s.rayidx, s.tk, s.crs, s.cmn, s.cmx, s.cdef, s.nlo, s.nhi, s.badl, s.runm, s.aot_l, s.occ_clean, s.dirs, s.pos, s.code, s.split_depth, s.replay_len, s.replay, s.collect_on, s.collected, s.gw, s.scr, ex) ∧ (ex = true → ∃ L, Run w H T a.val.toNat c.val kn.val dir.val L) ⦄ := by
   have h4 := hw.len4
-  have h48 := hw.len50
+  have h48 := hw.len52
   have hgap := hL.gap
   have hH := hL.hH
   have hT := hL.hT
@@ -202,7 +202,7 @@ theorem face_outer {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL :
     (hnx : nx.val = (Pv w (idx w kn.val) : Int)) :
     u2rs.search.Search.face_check_loop0 s kn dir nx false 0#i32 ⦃ r => FacePost w s r ⦄ := by
   have h4 := hw.len4
-  have h48 := hw.len50
+  have h48 := hw.len52
   have hgap := hL.gap
   have hN : 0 < w.length := by omega
   have hpn : idx w kn.val < w.length := idx_lt w hN _
@@ -407,7 +407,7 @@ theorem face_check_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) 
     (hdir : (dir.val = 1 ∧ kn.val = H) ∨ (dir.val = -1 ∧ kn.val = -(T : Int))) :
     u2rs.search.Search.face_check s kn dir ⦃ p =>
       p.1.1 = true ∧ Widened w s p.2 ∧ (p.1.2 = false → p.2 = s) ⦄ := by
-  have h48 := hw.len50
+  have h48 := hw.len52
   have hgap := hL.gap
   have hr : -(T : Int) ≤ kn.val ∧ kn.val ≤ H := by
     rcases hdir with ⟨_, d2⟩ | ⟨_, d2⟩ <;> omega
@@ -425,7 +425,7 @@ crossing count is not proved here.  `face_check_spec` is its input.) -/
 theorem step_face_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : FaceNode s w H T)
     (side r : Std.I32) (hp : s.c.prime = false) :
     u2rs.search.Search.step_face s side r ⦃ p => p.1.1 = true ∧ Widened w s p.2 ⦄ := by
-  have h48 := hw.len50
+  have h48 := hw.len52
   have hgap := hL.gap
   have hH := hL.hH
   have hT := hL.hT

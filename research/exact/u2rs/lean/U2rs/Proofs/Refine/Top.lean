@@ -1,7 +1,7 @@
 import U2rs.Proofs.Refine.Restore
 import U2rs.Proofs.Refine.StartNode
 
-/-! # The Rust search misses no surviving word, for every length from 6 to 50
+/-! # The Rust search misses no surviving word, for every length from 6 to 52
 
 The only assumption is `WalkAlive` (the walk search, surface D).
 
@@ -54,7 +54,7 @@ theorem side_congr {N : Nat} {w : List Nat} {o1 o2 : _root_.Array Bool} {s1 s2 :
   unfold sideAt L42.chooseSide
   simp only [k1, k2]
 
-theorem PathNode.good {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) {occ : _root_.Array Bool} {st : L42.St}
+theorem PathNode.good {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) {occ : _root_.Array Bool} {st : L42.St}
     (h : PathNode w occ st) : L42.SP.Good w occ st := by
   cases h with
   | root => exact L42.SP.good_root hS (show w.length ≤ 52 by omega)
@@ -78,7 +78,7 @@ theorem PathNode.unique {w : List Nat} {o1 : _root_.Array Bool} {s1 : L42.St} (h
       rw [side_congr hg hg' a b, b] at e2
       exact ⟨e1.trans e1'.symm, e2.trans e2'.symm⟩
 
-theorem letter_congr {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) {o1 o2 : _root_.Array Bool} {s1 s2 : L42.St}
+theorem letter_congr {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) {o1 o2 : _root_.Array Bool} {s1 s2 : L42.St}
     (h1 : PathNode w o1 s1) (h2 : PathNode w o2 s2) (e : s1.H + s1.T = s2.H + s2.T) : letterAt w o1 s1 = letterAt w o2 s2 := by
   obtain ⟨a, b⟩ := h1.unique h2 e
   unfold letterAt
@@ -151,7 +151,7 @@ theorem search_finds (W : WalkAlive) {c : u2rs.cfg.Cfg} {s s1 s2 : Srch} (hc : O
     (h0 : u2rs.search.Search.new c = ok s) (h1 : u2rs.search.Search.start s = ok s1)
     (h2 : u2rs.search.Search.dfs s1 = ok s2) {w : List Nat} (hS : Lean42.Spec.Survive w) (hNc : (w.length : Int) = c.n.val)
     (hτ : Lean42.Spec.TauOK w) (hW : WordHyps c w) : wordInOut w s2 := by
-  have hN : w.length ≤ 50 := by have := hc.n.2; omega
+  have hN : w.length ≤ 52 := by have := hc.n.2; omega
   obtain ⟨hI, hco, hrl, -⟩ := start_node hS hN (by rw [(ready_new hc h0).2]; exact hNc) (ready_new hc h0).1 (by rw [(ready_new hc h0).2]; exact hW) h1
   refine dfs_finds treeFacts (walkFacts W) hS hN hτ (closing_finds hS hN hτ) (w.length - 1) s1 s2 _ _ hI .root (by show 0 + 0 + (w.length - 1 + 1) = w.length; have := hS.1.1; omega) hco ?_ h2
   intro occ st _ _ hlt
@@ -226,14 +226,14 @@ theorem collect_adds {s s' : Srch} {t : Std.I32} (h0 : 0 ≤ t.val) (h : u2rs.se
       v.val = (List.range (t.val.toNat + 1)).map (fun i => s.code.val[i]!) := (collect_word_letters s t h0 h).2
 
 /-- the child records the letter of the path -/
-theorem child_code {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) {s s_pre sc : Srch}
+theorem child_code {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) {s s_pre sc : Srch}
     {occ : _root_.Array Bool} {st : L42.St} (hI : NodeInv w s occ st) (hP : PathNode w occ st) (hge : st.H + st.T + 2 ≤ w.length)
     (hL : Log s s_pre) {t d : Std.I32} (e : ChildOf s_pre sc t d) (ht : t.val = (st.H + st.T : Int))
     (hd : d.val = (letterAt w occ st : Int)) (hpc : PathTo w (fun i => s.code.val[i]!) (st.H + st.T)) :
     PathTo w (fun i => sc.code.val[i]!) (st.H + st.T + 1) := by
   intro o' s' hp' hlt
   have et : (IScalar.hcast UScalarTy.Usize t).val = st.H + st.T := by rw [hcast_nonneg (by omega)]; omega
-  have hl : 50 ≤ s_pre.code.val.length := by rw [Std.Array.length_eq]; decide
+  have hl : 52 ≤ s_pre.code.val.length := by rw [Std.Array.length_eq]; decide
   show (sc.code.val[s'.H + s'.T]!).val = _
   rw [e.code, Std.Array.set_val_eq, et, gsetv _ _ _ _ (by omega)]
   by_cases heq : s'.H + s'.T = st.H + st.T
@@ -241,7 +241,7 @@ theorem child_code {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length �
   · rw [if_neg heq, hL.code _ (by rw [hI.rel.hH, hI.rel.hT]; omega)]
     exact hpc o' s' hp' (by omega)
 
-theorem collect_path (W : WalkAlive) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50)
+theorem collect_path (W : WalkAlive) {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52)
     (hτ : Lean42.Spec.TauOK w) {k : Nat} (hk : k + 1 ≤ w.length) :
     ∀ f (s s_out : Srch) occ st, NodeInv w s occ st → PathNode w occ st → st.H + st.T + (f + 1) = k →
       s.collect_on = true → s.split_depth.val = (k : Int) → s.replay_len.val = 0 →
@@ -297,7 +297,7 @@ theorem NodeInv.flags {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : 
 theorem collect_finds (W : WalkAlive) {s0 s_col : Srch} {split : Std.I32} (hr : Ready s0)
     (h1 : 1 ≤ split.val) (h2 : split.val + 1 ≤ s0.c.n.val)
     (hcol : u2rs.search.Search.collect_prefixes s0 split = ok s_col)
-    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hNc : (w.length : Int) = s0.c.n.val) (hτ : Lean42.Spec.TauOK w)
+    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hNc : (w.length : Int) = s0.c.n.val) (hτ : Lean42.Spec.TauOK w)
     (hW : WordHyps s0.c w) : ∃ v ∈ s_col.collected.val, IsTask w split.val.toNat v.val := by
   unfold u2rs.search.Search.collect_prefixes at hcol
   obtain ⟨s1, hs, hcol⟩ := ok_bind_inv hcol
@@ -314,7 +314,7 @@ theorem collect_finds (W : WalkAlive) {s0 s_col : Srch} {split : Std.I32} (hr : 
 /-- **The task of `w` outputs `w`.** -/
 theorem run_prefix_finds (W : WalkAlive) {s0 s_run : Srch} {pre : Slice Std.I32} {k : Nat} (hr : Ready s0)
     (hrun : u2rs.search.Search.run_prefix s0 pre = ok s_run)
-    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hNc : (w.length : Int) = s0.c.n.val) (hτ : Lean42.Spec.TauOK w) (hk : k + 1 ≤ w.length)
+    {w : List Nat} (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hNc : (w.length : Int) = s0.c.n.val) (hτ : Lean42.Spec.TauOK w) (hk : k + 1 ≤ w.length)
     (ht : IsTask w k pre.val) (hW : WordHyps s0.c w) : wordInOut w s_run := by
   unfold u2rs.search.Search.run_prefix at hrun
   obtain ⟨s1, hs, hrun⟩ := ok_bind_inv hrun
@@ -354,7 +354,7 @@ theorem Worker.ready {c : u2rs.cfg.Cfg} (hc : Opts c) {w : List Nat} (hS : Lean4
     obtain ⟨v0, -, hrun⟩ := ok_bind_inv hrun
     obtain ⟨v1, -, hrun⟩ := ok_bind_inv hrun
     obtain ⟨i1, -, hrun⟩ := ok_bind_inv hrun
-    have hN : w.length ≤ 50 := by have := hc.n.2; omega
+    have hN : w.length ≤ 52 := by have := hc.n.2; omega
     obtain ⟨hI, -⟩ := start_node hS hN (by rw [ihc]; exact hNc) ih (by rw [ihc]; exact hW) hs
     have hI' := hI.flags s1.split_depth i1 v1 s1.collect_on s1.collected
     have hK := kept_sound.2.1 _ _ ⟨hI'.nodeOk, hI'.cfg, hI'.gw, hI'.clean.congr rfl rfl, hI'.tstOk⟩ hrun
@@ -383,7 +383,7 @@ theorem campaign_finds (W : WalkAlive) {c : u2rs.cfg.Cfg} (hc : Opts c) {s0 s_co
     {w : List Nat} (hS : Lean42.Spec.Survive w) (hNc : (w.length : Int) = c.n.val) (hτ : Lean42.Spec.TauOK w)
     (hW : WordHyps c w) : ∃ v ∈ s_col.collected.val, ∀ s_w pre s_run, Worker c s_w → pre.val = v.val →
       u2rs.search.Search.run_prefix s_w pre = ok s_run → wordInOut w s_run := by
-  have hN : w.length ≤ 50 := by have := hc.n.2; omega
+  have hN : w.length ≤ 52 := by have := hc.n.2; omega
   have hc0 := (ready_new hc h0).2
   obtain ⟨v, hv, hT⟩ := collect_finds W (ready_new hc h0).1 hs1 (by rw [hc0]; exact hs2) hcol hS hN
     (by rw [hc0]; exact hNc) hτ (by rw [hc0]; exact hW)
@@ -402,10 +402,10 @@ def optsCfg (c : u2rs.cfg.Cfg) (n hi : Std.I32) (gk : Std.Usize) : u2rs.cfg.Cfg 
       gwlim := 100000#u64, face := true, cycleaf := true, gwk := gk, gwsel := 2#i32, crank := true, lib := true,
       prime := true, stair := true, plane4 := true }
 
-/-- `Opts` is satisfiable with every rule of `rcFast` on, for every length `n` from 6 to 50, every walk bound
+/-- `Opts` is satisfiable with every rule of `rcFast` on, for every length `n` from 6 to 52, every walk bound
 `hi <= 32` that keeps the walk away from the first tail letter (`hi + 2 <= n` or `hi < 8`) and every `gwk <= 10` -/
 theorem opts_any_n {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) (n hi : Std.I32) (gk : Std.Usize)
-    (hn : 6 ≤ n.val ∧ n.val ≤ 50) (hh : hi.val ≤ 32) (hw : hi.val + 2 ≤ n.val ∨ hi.val < 8) (hg : gk.val ≤ 10) :
+    (hn : 6 ≤ n.val ∧ n.val ≤ 52) (hh : hi.val ≤ 32) (hw : hi.val + 2 ≤ n.val ∨ hi.val < 8) (hg : gk.val ≤ 10) :
     Opts (optsCfg c n hi gk) := by
   unfold u2rs.cfg.Cfg.new at h
   rw [← Aeneas.Std.Result.ok_injective h]
@@ -417,17 +417,17 @@ theorem opts_any_n {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) (n hi : Std.
     | exact hw
     | exact hg
 
-/-- the options of `--preset rcFast` at `N = 48`: `walk_hi = N/2 + 6`, `gwk = 7` -/
+/-- the options of `--preset rcFast` at `N = 36` (`walk_hi = N/2 + 6`, `split = 12`) -/
+example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 36#i32 24#i32 7#usize) :=
+  opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
+/-- the options of `--preset rcFast` at `N = 48`: `gwk = 7` -/
 example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 48#i32 30#i32 7#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
 /-- the options of `--preset rcFast` at `N = 50`: `gwk = 8` -/
 example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 50#i32 31#i32 8#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
-/-- the walk bound and `gwk` that `rcFast` sets at `N = 52`; the length itself is still capped at 50 by `Opts.n` -/
-example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 50#i32 32#i32 9#usize) :=
-  opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
-/-- the walk bound at `N = 36` -/
-example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 36#i32 24#i32 7#usize) :=
+/-- the options of `--preset rcFast` at `N = 52`: `gwk = 9` -/
+example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 52#i32 32#i32 9#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)
 example {c : u2rs.cfg.Cfg} (h : u2rs.cfg.Cfg.new = ok c) : Opts (optsCfg c 6#i32 5#i32 9#usize) :=
   opts_any_n h _ _ _ (by decide) (by decide) (by decide) (by decide)

@@ -207,7 +207,7 @@ set_option maxHeartbeats 1000000 in
 /-- The tail of `update2` at a node of `w`: it accepts, and leaves a node of `w`. -/
 theorem tail_node (W : WalkFacts) {w : List Nat} {s2 s4 s3 : Srch} {occ0 : _root_.Array Bool} {nx : Nat}
     {st1 : L42.St} {t nn4 : Std.Usize} {r1 : Std.I32} {b : Bool} {P2 : List (List Nat)}
-    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hnx : nx < occ0.size)
+    (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hnx : nx < occ0.size)
     (hG : L42.SP.Good w (occ0.set! nx true) st1) (hR2 : Rel s2 (occ0.set! nx true) st1 w.length)
     (hT : L42.TreeL42.TInv st1) (hO : U2rsLeaf.OInv (occ0.set! nx true) st1) (hnd : U2rsLeaf.PendNodup st1.pend)
     (hla : LaOk s2 st1) (hfa : FaOk s2 st1) (hc : Opts s2.c) (hwd : WordHyps s2.c w) (hcl : CinfClean s2)

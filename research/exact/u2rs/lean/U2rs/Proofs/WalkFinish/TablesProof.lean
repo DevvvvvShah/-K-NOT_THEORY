@@ -46,7 +46,7 @@ def covAt (w : List Nat) (st : L42.St) (x : Srch) (t : Nat) : Nat := (x.cobl.val
 
 section
 variable {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st : L42.St}
-  (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 50) (hG : L42.SP.Good w occ st) (hrel : Rel s occ st w.length)
+  (hS : Lean42.Spec.Survive w) (hN : w.length ≤ 52) (hG : L42.SP.Good w occ st) (hrel : Rel s occ st w.length)
   (hH1 : 1 ≤ st.H) (hT1 : 1 ≤ st.T)
 include hS hN hG
 

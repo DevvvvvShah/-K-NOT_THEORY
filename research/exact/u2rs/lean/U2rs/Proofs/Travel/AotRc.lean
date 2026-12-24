@@ -254,7 +254,7 @@ theorem aot_ok_of_need3 (li nn : Std.Usize)
     u2rs.search.Search.aot_ok s li nn ⦃ r => r.1 = true ∧
       ∃ d l, r.2 = { s with scr := d, aot_l := l } ∧ ∀ j < 3, (l.val[j]!).val ≤ (countAxis j w : Int) ⦄ := by
   have hgap := hN.gap
-  have h48 := hN.len50
+  have h48 := hN.len52
   have hhd := hN.hd0
   have htl := hN.tl0
   unfold u2rs.search.Search.aot_ok
@@ -263,7 +263,7 @@ theorem aot_ok_of_need3 (li nn : Std.Usize)
   dsimp only at hs1 hcor htq ⊢
   -- only the scratch differs
   have hN1 : TNode s1 w H T := by
-    subst hs1; exact ⟨hN.surv, hN.len50, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
+    subst hs1; exact ⟨hN.surv, hN.len52, hN.gap, hN.hn, hN.hhd, hN.htl, hN.hcnt⟩
   unfold u2rs.search.Search.aot_ok_loop
   apply WP.spec_bind (loop.spec_decr_nat (fun p => 3 - p.2.val)
       (fun p => p.2.val ≤ 3 ∧ ∀ j < p.2.val,
@@ -341,14 +341,14 @@ theorem aot_ok_of_need3 (li nn : Std.Usize)
     have ll3 : l3.val.length = 3 := l3.property
     have h1v : (1#i32 : Std.I32).val = 1 := rfl
     have h1u : (1#usize).val = 1 := by simp
-    have g48 : gq w H T q.val ≤ 50 := by
+    have g48 : gq w H T q.val ≤ 52 := by
       have := countAxis_le q.val (gapL w H T)
       have := length_gapL w (Nat.le_of_lt hgap)
       unfold gq; omega
-    have cnt48 : 0 ≤ (s1.cnt.val[q.val]!).val ∧ (s1.cnt.val[q.val]!).val ≤ 50 := by
+    have cnt48 : 0 ≤ (s1.cnt.val[q.val]!).val ∧ (s1.cnt.val[q.val]!).val ≤ 52 := by
       rw [hcnt]
       have := countAxis_le q.val (placed w H T)
-      have : (placed w H T).length ≤ 50 := by
+      have : (placed w H T).length ≤ 52 := by
         unfold placed; simp only [List.length_append, List.length_take, List.length_drop]; omega
       omega
     apply WP.spec_bind (add32 (s1.cnt.val[q.val]!) t2 (by omega))

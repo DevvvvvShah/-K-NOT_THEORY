@@ -140,7 +140,7 @@ theorem crank_loop_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) 
     (v0 : alloc.vec.Vec u2rs.search.Ob) (hv0 : v0.val.length = s.obs.val.length)
     (hv0o : ∀ q, q ≠ oi.val → v0.val[q]! = s.obs.val[q]!) (hv0c : (v0.val[oi.val]!).cnt.val = 0) :
     u2rs.search.Search.crank_row_loop s.c s.allowed s.occ s.cinf s.cobl s.pb s.lb s.nh s.nt s.cnt s.fa s.la v0 s.nobs s.pend s.npend s.ws s.nwit s.tour_giveup s.st s.red s.out s.hd s.tl s.tst s.zr4 s.rayidx s.tk s.crs s.cmn s.cmx s.cdef s.nlo s.nhi s.badl s.runm s.aot_l s.occ_clean s.dirs s.pos s.code s.split_depth s.replay_len s.replay s.collect_on s.collected s.gw s.scr base b k c oi 0#i32 ⦃ p => RowPost w H T s oi.val p.1 p.2 ⦄ := by
-  have h48 := hw.len50
+  have h48 := hw.len52
   have hb4 := h.hb
   have hkN := h.hk2
   have hc4 : c.val.toNat < 4 := by omega
@@ -167,7 +167,7 @@ theorem crank_loop_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) 
         have : c.val.toNat = 0 ∨ c.val.toNat = 1 ∨ c.val.toNat = 2 ∨ c.val.toNat = 3 := by omega
         rcases this with e | e | e | e <;> rw [e] <;> decide
       have hmul : -4000 ≤ t.val * i12.val ∧ t.val * i12.val ≤ 4000 := by
-        have h1 : t.val ≤ 48 := by omega
+        have h1 : t.val ≤ 50 := by omega
         rw [hi12']
         constructor <;> nlinarith [hdb.1, hdb.2]
       step as ⟨i13, hi13⟩
@@ -629,7 +629,7 @@ theorem scan_back {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : 
       0 ≤ p.1.val ∧ p.2.val = j.val - p.1.val ∧ -(T : Int) - 1 ≤ p.2.val ∧
       (∀ m : Int, p.2.val < m → m ≤ j.val → (s.lb.val[(60 + m).toNat]!).val = b.val) ∧
       (-(T : Int) ≤ p.2.val → (s.lb.val[(60 + p.2.val).toNat]!).val ≠ b.val) ⦄ := by
-  have h48 := hw.len50
+  have h48 := hw.len52
   have hgap := hL.gap
   have hT := hL.hT
   unfold u2rs.search.Search.upd_crank_loop0
@@ -673,7 +673,7 @@ theorem scan_fwd {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (hL : F
       0 ≤ p.1.val ∧ p.2.val = j.val + p.1.val ∧ p.2.val ≤ H ∧
       (∀ m : Int, j.val ≤ m → m < p.2.val → (s.lb.val[(60 + m).toNat]!).val = b.val) ∧
       (p.2.val ≤ (H : Int) - 1 → (s.lb.val[(60 + p.2.val).toNat]!).val ≠ b.val) ⦄ := by
-  have h48 := hw.len50
+  have h48 := hw.len52
   have hgap := hL.gap
   have hH := hL.hH
   unfold u2rs.search.Search.upd_crank_loop4
@@ -725,7 +725,7 @@ theorem upd_crank_spec {w : List Nat} {H T : Nat} {s : Srch} (hw : FaceWord w) (
     (he : e = s.lb.val[(60 + li.val).toNat]!)
     (ht : t.val < s.pend.val.length) (hobs' : s.obs.val.length ≤ 224) :
     PSpec (u2rs.search.Search.upd_crank s side li t nn e) (fun p => CrankPost w H T s t.val nn.val p) := by
-  have h48 := hw.len50
+  have h48 := hw.len52
   have h4 := hw.len4
   have hN : 0 < w.length := by omega
   have hgap := hL.gap

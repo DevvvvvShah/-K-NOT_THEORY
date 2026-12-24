@@ -34,7 +34,7 @@ of `aot_ok_full_spec` and `pre1_ok_spec` -/
 theorem owed_spec (a : Std.Usize) (ha : a.val < 3) (hps : PlaneState s w H T a.val) :
     u2rs.search.Search.owed s a ⦃ r => r.val ≤ gq w H T a.val ⦄ := by
   have hgap := hN.gap
-  have h48 := hN.len50
+  have h48 := hN.len52
   have mnl := hps.mn_lo
   have mnh := hps.mn_hi
   have mxl := hps.mx_lo
