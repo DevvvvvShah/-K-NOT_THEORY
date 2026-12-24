@@ -46,7 +46,8 @@ so fetches would pass 50 at roughly 9 forks.  CPU time is not measured: after de
 | Range audit | reads sealed and unsealed rows (it saw none of the new ones before), runs them with an overflow-checked build of `source_commit`, records them, pauses and alerts on a mismatch |
 | Word archive | part of `vol-collect`; also sealed for campaigns with fewer than 2,000 rows, when they are complete |
 | Quorum-2 | removed.  It would have been on by default for all range campaigns |
-| Proof | `research/exact/u2rs` (Lean), `research/exact/lean44` |
+| Proof | `research/exact/u2rs` (Lean), `research/exact/lean44`; definitions and references for a referee in `u2rs/DEFINITIONS.md` |
+| Longer N | the length limit is in `lean44/L42/Limits.lean`; what else limits N is listed in `u2rs/SCALING.md` |
 
 N=52 is in the pin but gets no campaign: no target is longer than 52, so there is nothing to search.
 
