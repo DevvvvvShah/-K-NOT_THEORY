@@ -9,6 +9,10 @@ open Aeneas Aeneas.Std Result
 namespace U2rs
 namespace Aot
 
+private local instance : Inhabited u2rs.search.Ob :=
+  ⟨⟨0#usize, Array.repeat 3#usize 0#i32, Array.repeat 3#usize 0#u64, Array.repeat 56#usize 0#i32⟩⟩
+
+
 theorem need3_multi_loop0_spec (s : Srch) (li np : Std.Usize) (pl : List L42.Ob)
     (from_p tl_p : Nat) (hfrom : from_p < 131072) (htl : tl_p < 131072)
     (hpr : PendRel s li np pl)

@@ -11,6 +11,10 @@ open Aeneas Aeneas.Std Result Lean42.Spec L42 L42.SP U2rs.Aot
 namespace U2rs
 namespace Travel
 
+private local instance : Inhabited u2rs.search.Ob :=
+  ⟨⟨0#usize, Array.repeat 3#usize 0#i32, Array.repeat 3#usize 0#u64, Array.repeat 56#usize 0#i32⟩⟩
+
+
 theorem take_spec (s : Srch) (P : Array Std.I32 226#usize) (n : Array Std.Usize 58#usize) (x : Srch)
     (i1 k m2 : Std.Usize) (sp : Std.I32) (h1 : i1.val < s.ws.val.length) (hk : k.val ≤ 224)
     (hx : Wit s P n i1.val x) (hP : ∀ i < k.val, V (P.val[2 + i]!))

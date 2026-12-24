@@ -10,6 +10,10 @@ set_option maxRecDepth 20000
 namespace U2rs
 namespace WalkGap
 open Aeneas L42 L42.SP Lean42.Spec
+
+private local instance : Inhabited u2rs.search.Ob :=
+  ⟨⟨0#usize, Std.Array.repeat 3#usize 0#i32, Std.Array.repeat 3#usize 0#u64, Std.Array.repeat 56#usize 0#i32⟩⟩
+
 section Entries
 variable {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%)
   {occ : Array Bool} {st : L42.St} (hG : Good w occ st)

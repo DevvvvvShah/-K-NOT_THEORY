@@ -11,6 +11,10 @@ namespace U2rs
 namespace WalkGap
 open Aeneas L42 L42.SP Lean42.Spec
 
+private local instance : Inhabited u2rs.search.Ob :=
+  ⟨⟨0#usize, Std.Array.repeat 3#usize 0#i32, Std.Array.repeat 3#usize 0#u64, Std.Array.repeat 56#usize 0#i32⟩⟩
+
+
 /-- Rust `w_hv` one-sided leg bound with Rust's `w_f` mask at the target site `gapV w st b`. -/
 theorem gap_rust_legHalf_le {w : List Nat} (hS : Survive w) (hN : w.length ≤ maxN%)
     {occ : Array Bool} {st : L42.St} (hG : Good w occ st)

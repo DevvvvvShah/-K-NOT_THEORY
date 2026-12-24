@@ -11,6 +11,10 @@ open Aeneas Aeneas.Std Result Lean42.Spec L42 L42.SP U2rs.Aot
 namespace U2rs
 namespace Travel
 
+private local instance : Inhabited u2rs.search.Ob :=
+  ⟨⟨0#usize, Array.repeat 3#usize 0#i32, Array.repeat 3#usize 0#u64, Array.repeat 56#usize 0#i32⟩⟩
+
+
 theorem tour_ok_spec (s : Srch) (w : List Nat) (H T : Nat) (hN : TNode s w H T) (i1 li nn : Std.Usize)
     (nx r1 : Std.I32) (h : TourOK s w H T li nn) (hnx : nx.val = (Pv w H : Int))
     (hr1 : ((w.length - T - H : ℕ) : ℤ) ≤ r1.val) (hhkk : s.c.hkk.val ≤ 8)
