@@ -4,8 +4,8 @@
 //
 // Tests range mode (N48, 349,447 tasks, 4 forks) and work-unit mode:
 // - the driver list and the paint on the track: measured progress only, one colour per fork
-// - the race: cars lap, the director changes shots and cars by itself, subtitles run, pause stops everything
-// - every camera by hand, the first-person view with the live figures and what stands beside the road
+// - the race: cars lap, the director changes shots and cars by itself, subtitles run
+// - following one driver, SD and HD, full screen, the first-person view with the live figures and what stands beside the road
 // - the join steps with a fork in every state, a second campaign with its own ledger
 // - a controller that is down, no runs, reduced motion, and phone viewports.
 'use strict';
@@ -176,13 +176,13 @@ async function main() {
       await row(page, '2').locator('.run-top').click();
       assert.equal(await row(page, '2').locator('.run-top').getAttribute('aria-expanded'), 'true');
       await page.waitForFunction(() => window.__show.car === '2'.repeat(32));
-      await page.click('[data-shot="chase"]'); await page.waitForTimeout(2500);
+      await page.waitForTimeout(2500);
       assert.equal((await show()).kind, 'chase');
       assert.equal(await hud(page), 'theoryknot69'); assert.match(await page.textContent('#hud-p'), /4,950 of 10,000 tasks reported/);
       await shot(page, 'chase.png');
       const box = await page.locator('#glass').boundingBox();
       await page.mouse.move(box.x + 500, box.y + 420); await page.mouse.down(); await page.mouse.move(box.x + 200, box.y + 300, { steps: 5 }); await page.mouse.up(); await page.mouse.wheel(0, 40);
-      const f = await show(); assert.equal(f.mode, 'chase', 'the picture cannot be dragged'); assert.equal(f.car, '2'.repeat(32));
+      const f = await show(); assert.ok(['chase', 'onboard'].includes(f.kind), 'the picture cannot be dragged'); assert.equal(f.car, '2'.repeat(32));
 
       step = 'onboard';
       await row(page, '2').locator('.ride').click();
@@ -195,11 +195,14 @@ async function main() {
       const { SPOTTED } = await page.evaluate(() => import('./js/talk.js').then(m => ({ SPOTTED: m.SPOTTED }))), sights = Object.values(SPOTTED).flat(2);
       assert.ok([...heard].filter(l => sights.includes(l)).length >= 2, `the commentators mention what the car passes: ${[...heard]}`);
       assert.equal(await page.locator('text=/click anything/i').count(), 0);
-      await page.click('#pause'); await page.waitForTimeout(100);
-      const p0 = await show(); await page.waitForTimeout(700); const p1 = await show();
-      assert.deepEqual([p1.laps, p1.line], [p0.laps, p0.line], 'pause stops the cars and the subtitles');
-      await page.click('#pause');
-      await page.click('[data-shot="wide"]');
+      const wide = () => page.evaluate(() => document.getElementById('scene').width), hd = await wide();
+      await page.click('[data-quality="sd"]'); await page.waitForTimeout(200); assert.ok(await wide() < hd, 'SD draws fewer pixels');
+      assert.equal(await page.getAttribute('[data-quality="sd"]', 'aria-pressed'), 'true');
+      await page.click('[data-quality="hd"]'); await page.waitForTimeout(200); assert.equal(await wide(), hd);
+      await page.click('#full'); await page.waitForFunction(() => document.fullscreenElement?.id === 'circuit');
+      await page.click('#full'); await page.waitForFunction(() => !document.fullscreenElement);
+      await row(page, '2').locator('.run-top').click();
+      await page.waitForFunction(() => window.__show.kind === 'wide', null, { timeout: 60000 });
       await page.waitForFunction(() => /^N48 is/.test(document.getElementById('hud-h').textContent));
       await page.mouse.move(5, 5); await page.waitForTimeout(2300);
       await shot(page, 'range.png');
@@ -281,7 +284,7 @@ async function main() {
       const before = await laps(); await page.waitForTimeout(800);
       assert.deepEqual(await laps(), before, 'nothing moves');
       assert.equal(before[1], 0);
-      await page.click('[data-shot="wide"]');
+      await row(page, '1').locator('.run-top').click();
       await page.waitForFunction(() => !window.__show.inside);
       assert.deepEqual(errors, []);
       await context.close();
@@ -293,7 +296,7 @@ async function main() {
       assert.equal(await page.evaluate(() => window.__show.webgl), false);
       const a = await page.evaluate(() => window.__show.laps[0]); await page.waitForTimeout(1200);
       assert.ok(await page.evaluate(() => window.__show.laps[0]) > a, 'the flat map races too');
-      await page.click('[data-shot="onboard"]'); assert.equal(await page.evaluate(() => window.__show.kind), 'wide');
+      await page.click('.run-top'); assert.equal(await page.evaluate(() => window.__show.kind), 'wide');
       await shot(page, 'flat.png'); assert.deepEqual(errors, []);
       await context.close();
     }
@@ -302,7 +305,7 @@ async function main() {
     for (const [width, height] of [[1440, 900], [1280, 600], [1000, 520], [820, 700], [600, 480], [390, 844], [390, 660], [320, 568], [844, 390]]) {
       const { context, page } = await openPage(browser, base, '/fixture/two', '/fixture/two/ledger/N48/status.json', { viewport: { width, height } });
       await page.waitForFunction(() => document.querySelector('#subtitle span'));
-      const r = await page.evaluate(() => { const q = s => document.querySelector(s).getBoundingClientRect(); return { sub: q('#subtitle span').bottom, buttons: q('#shots').bottom, hud: q('.hud').bottom, top: q('#subtitle span').top, bar: q('.bar').height, map: q('#circuit').top }; });
+      const r = await page.evaluate(() => { const q = s => document.querySelector(s).getBoundingClientRect(); return { sub: q('#subtitle span').bottom, buttons: q('#view').bottom, hud: q('.hud').bottom, top: q('#subtitle span').top, bar: q('.bar').height, map: q('#circuit').top }; });
       assert.ok(r.sub <= height && r.buttons <= height, `${width}x${height}: subtitles end at ${r.sub}, buttons at ${r.buttons}`);
       assert.ok(r.hud <= r.top, `${width}x${height}: the caption (${r.hud}) meets the subtitles (${r.top})`);
       await context.close();

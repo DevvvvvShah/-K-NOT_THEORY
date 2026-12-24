@@ -306,14 +306,14 @@ node rate of its run (softened, so that a lap takes 11 to 20 s), and the page sa
 1. **The drivers.** One row per live run. A click opens the facts of the run and keeps the camera on that car.
 2. **The broadcast** (`js/director.js`). By itself it goes from the whole track to a chase, on board with the same car, to
    a duel when two cars are close, and on to the car that has waited longest. One camera does it all and never cuts. The
-   visitor can ask for a shot (Wide, Chase, Onboard) or a car, pause everything, or go back with Live. The picture
-   cannot be dragged or zoomed.
+   visitor can follow one car (a click on it or on its driver; again to let go). The picture cannot be dragged or zoomed.
+   Controls: SD or HD (a slow device starts in HD and is moved to SD unless the visitor chose), and full screen.
 3. **The circuit** (`js/track.js`) is a trefoil knot: it crosses itself three times, over and under in turn, on floating
    roads. `tests/track.test.mjs` proves it. With live runs in several campaigns the page reads the `status.json` of each,
    and the track shows one campaign at a time (`js/paint.js`).
 4. **The scene** (`js/scene.js`, `js/cockpit.js`): plain WebGL 2, no library. Boards, gantries, the words on the road and
    two banners in the sky carry the live figures (`boards` in `js/talk.js`). The steering wheel shows the node rate, the
-   share, and one light per VM. Without WebGL 2 a flat map stands in. When frames run long the resolution drops first.
+   share, and one light per VM. Without WebGL 2 a flat map stands in.
 5. **Shenanigans** (`js/shenanigans.js`): toys beside the road, fans with signs, cars that show off, falling cubes. None
    needs a click. A new toy needs an entry in `SPOTTED` (`js/talk.js`); the tests check that.
    **Subtitles** (`js/talk.js`): two commentators in two colours, with figures, quips, exchanges, and a word about what the

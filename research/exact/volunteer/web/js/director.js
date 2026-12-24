@@ -49,7 +49,7 @@ export class Director {
   _next() {
     const n = this.turn++, lock = this.lock && this.race.get(this.lock);
     if (!this.race.cars.length || !this.scene.ok || (reduced() && !lock)) { this._go({ kind: 'wide' }); return; }
-    if (lock) { this._go({ kind: reduced() ? 'heli' : ROUND[n % 3], car: lock.id }); return; }
+    if (lock) { this._go({ kind: reduced() && ROUND[n % 3] === 'chase' ? 'heli' : ROUND[n % 3], car: lock.id }); return; }
     // wide, chase a car, ride with it, then a duel if two cars are close, and on to the next car
     const step = n % 4, battle = this.race.battle(), fresh = kind => { const c = this._pick(); c.seen = this.clock + 1; this.star = c.id; this._go({ kind, car: c.id }); };
     if (step === 0 && n) this._go({ kind: 'wide' });

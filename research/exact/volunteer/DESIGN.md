@@ -38,7 +38,7 @@ Square corners, except the steering wheel and the tyres. No shadows, no cards, n
 driver list. The 3D scene has flat faces, no textures except words, and soft navy shadows under the bridges. Buttons are solid, at least 44 px high.
 
 ## Motion
-The page is a broadcast and always moving, so Pause is always in reach. One camera flies from the whole circuit into a
+The page is a broadcast and always moving. One camera flies from the whole circuit into a
 cockpit without a cut; scenery grows out of the ground as it comes down. Cars brake for corners and move aside to pass.
 New reports flash white. Live figures belong to the world (boards, gantries, road, sky), never stuck on the glass. The
 visitor cannot drag the picture. With reduced motion there are no laps, no stunts and no automatic shots.
