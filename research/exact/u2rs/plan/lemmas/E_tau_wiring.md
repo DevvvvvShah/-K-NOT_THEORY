@@ -78,3 +78,18 @@ flowchart TD
 - `nhi[2]` changes inside `upd_tau` when `zr4` flips to `1`, and `step_pop` unconditionally restores it — do **not** put `nhi` into `Restore.Core`.
 - `r1` in `upd_tau` is the remaining length **after** the step (`w.length - H - T` with updated `H, T`).
 - `Bridge` needs **no** new word hypothesis (`TauOK` is already threaded through, and `up_of_plane4` uses `PrimeWord.plane4`).
+
+---
+
+## 5. Done: where the code differed from this plan
+
+- `Upd2.lean` cannot call `Tau.upd2Rest_tau` (`Tau/Ray` imports it): `upd2Mid_head_pre`/`tail_pre` are in the new
+  `Refine/Upd2Tau.lean`, and `upd2Rest` is deleted.
+- `Tau/Frame` imported `Refine/OblKeep`, which is above `Refine/Enter`: `OblKeep`, `At`, `mut_eq` moved to the new
+  `Refine/OblBase.lean`. `RayOk` and `TstAt` moved to `Tau/Inv.lean`, below `Refine/Node`.
+- `upd2Rest_tau` did not give `TstAt` for the child; it now takes it for the parent row and returns it.
+- `pre1_accepts` is in `Enter.lean`, not `Step.lean`. `tests_gw` moved from `TestsGw.lean` to `Restore.lean`.
+- Phase 3 cannot use `upd_tau_shape` alone while `Opts` has `tau = 0`: it was built with a lemma for `tau` 0 or 1,
+  dropped in phase 4.
+- `leaf` has the output code twice per `-cycleaf` branch for `-tau` on; equating the copies before the proof
+  (`rfl`, then `ite_self`) keeps one pass per branch and avoids a heartbeat timeout.

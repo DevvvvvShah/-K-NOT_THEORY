@@ -97,7 +97,7 @@ Order: **B -> C (alone) -> D and F-A in parallel -> E -> F-D -> G.**
 | C. source `a5a24329` + L42 box | [`C_source_switch.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/C_source_switch.md) | `04_source_switch.md`, `04_lean44_box.patch` | `src/`, generated Lean, about 17 proof files | B; nothing else building | done |
 | D. prime phase 4 | [`D_prime_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/D_prime_wiring.md) | `02_prime.md` | `Proofs/Refine`, `Bridge/Join` | C | done |
 | F-A. 32-step walk | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part A | `05_n52_smallN.md` part A | `WalkTables`, `WalkFinish`, `WalkDfs` | C | done |
-| E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | **taken**: `claude/uproof-e` |
+| E. tau phases 3, 4 | [`E_tau_wiring.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/E_tau_wiring.md) | `03_tau.md` | `Refine` | B, C, D | done on `claude/uproof-e` (not yet merged into `claude/issues`) |
 | F-D. bounds N <= 52, L <= 54 | [`F_n52_walk32.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/F_n52_walk32.md) part D | `05_n52_smallN.md` part D | rule bases, `lean44`, `bridge` | D, E, F-A | free |
 | G. final theorem, certificates | [`G_top_bridge_certs.md`](https://github.com/srinjoysom11/-K-NOT_THEORY/blob/claude/issues/research/exact/u2rs/plan/lemmas/G_top_bridge_certs.md) | `07_top.md` | `Refine/Kernel.lean`, `bridge` | E, F-D | free |
 
@@ -129,6 +129,7 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- Item E done on `claude/uproof-e`: `Opts` requires tau = 1, tauz, tauax, prime, stair, plane4 (`opts_any_n` meets it with every `rcFast` flag); `lake build U2rs`, bridge `lake build` and the three standard axioms pass. Runs with tau = 0 or without -prime are no longer covered. N stays <= 50 until F-D.
 - Item E phase 4 (unbuilt): `Opts` has tau = 1, tauz, tauax, prime, stair, plane4; `Refine/Upd2Tau.lean` and `Refine/OblBase.lean` are new (import cycle otherwise). Sweep running.
 - Item E phase 3, `claude/uproof-e` (with `claude/issues` cbe9f7b3 merged): restore side takes `-tau` 0 or 1 (`TstOk` in the node invariant, `tst` rows kept, `InScope` empty); `lake build U2rs`, bridge `lake build` pass.
 - G, first step: `bridge/Bridge/Kernel.lean` proves `kernelFinds` from `Opts`; `lower_bound_of_campaigns` no longer assumes
