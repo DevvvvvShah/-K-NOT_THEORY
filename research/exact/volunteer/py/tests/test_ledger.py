@@ -36,7 +36,7 @@ class TestLedger(TempDirCase):
         self.L.write_blob(0, "alice", {"a": 1})
         self.assertEqual(first, p1.read_bytes())
         self.assertEqual(self.L.read_blob(0, "alice"), {"a": 1})
-        self.assertTrue(str(p1).endswith("blobs/0/alice.json.gz"))
+        self.assertTrue(p1.as_posix().endswith("blobs/0/alice.json.gz"))
 
     def test_bad_account_names_raise(self):
         for bad in ("bad_name", "bad name", "", "x" * 40):

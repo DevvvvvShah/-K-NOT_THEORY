@@ -372,8 +372,7 @@ jobs:
               status: (if .witness then "witness" elif .accepted then "accepted" elif .error then "error" else "refused" end),
               kind: (.kind // ""), reason: .reason, wus_accepted: .wus_accepted, wus_unfinished: .wus_unfinished,
               wus_disputed: .wus_disputed, tasks_accepted: (.tasks_accepted // 0),
-              ranges_accepted: (.ranges_accepted // []),
-              telemetry: (.telemetry // null)}' work/outcome.json > body.json
+              ranges_accepted: (.ranges_accepted // []), telemetry: (.telemetry // null)}' work/outcome.json > body.json
           else
             jq -nc --arg a "$ASSIGNMENT" '{assignment: $a, status: "error", kind: "", reason: "the collector failed",
               wus_accepted: [], wus_unfinished: [], wus_disputed: []}' > body.json

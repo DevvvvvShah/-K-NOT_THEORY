@@ -61,8 +61,10 @@ export function buildLeaderboard(st, liveRows = []) {
 }
 
 export async function pace(env, totals) {
-  const r = await one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`,
-    iso(now(env) - 24 * 3600 * 1000));
+  const since = iso(now(env) - 24 * 3600 * 1000);
+  const r = totals?.mode === 'range'
+    ? await one(env, `SELECT COALESCE(SUM(COALESCE(CAST(json_extract(outcome, '$.tasks_accepted') AS INTEGER), tasks_done, 0)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, since)
+    : await one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, since);
   const perDay = r?.n || 0;
   const left = totals && Number.isFinite(totals.n_wus) ? Math.max(0, totals.n_wus - (totals.accepted || 0)) : null;
   return { wus_per_day: perDay, eta_hours: perDay && left !== null ? Math.round((left / perDay) * 24 * 10) / 10 : null };

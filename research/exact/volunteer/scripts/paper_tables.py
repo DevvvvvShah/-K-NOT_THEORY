@@ -31,13 +31,18 @@ def _ndjson(path: Path) -> list[dict]:
 
 def summary(status: dict, audits: list[dict]) -> str:
     totals = status.get("totals") or {}
+    done = status.get("done", status.get("covered_tasks", status.get("accepted", 0)))
+    nodes_dict = status.get("nodes") if isinstance(status.get("nodes"), dict) else {}
+    total_nodes = status.get("total_nodes", totals.get("nodes", sum(int(v) for v in nodes_dict.values())))
+    elapsed_dict = status.get("elapsed_s") if isinstance(status.get("elapsed_s"), dict) else {}
+    total_core_s = status.get("total_core_s", totals.get("core_s", 4.0 * sum(float(v) for v in elapsed_dict.values())))
     rows = [
         ("Campaign", status["campaign"]),
-        ("Tasks covered", f"{status['done']} of {status['total_tasks']}"),
+        ("Tasks covered", f"{done} of {status['total_tasks']}"),
         ("Chunks", status.get("chunks_accepted", status.get("total_chunks", 0))),
-        ("Search nodes", status.get("total_nodes", totals.get("nodes", 0))),
+        ("Search nodes", total_nodes),
         ("Surviving words", status.get("total_words", totals.get("words", 0))),
-        ("CPU hours", f"{status.get('total_core_s', totals.get('core_s', 0.0)) / 3600:.2f}"),
+        ("CPU hours", f"{total_core_s / 3600:.2f}"),
         ("Audited chunks", len(audits)),
         ("Audit mismatches", sum(1 for a in audits if not a.get("match", False))),
     ]
@@ -45,7 +50,7 @@ def summary(status: dict, audits: list[dict]) -> str:
     out += [f"{tex(k)} & {tex(v)} \\\\" for k, v in rows]
     out += [r"\hline", r"\end{tabular}", "", r"\begin{tabular}{lrr}", r"\hline",
             r"Account & Tasks & CPU hours \\", r"\hline"]
-    cores = status.get("core_s") or {}
+    cores = status.get("core_s") or {k: 4.0 * float(v) for k, v in elapsed_dict.items()}
     for acc, n in sorted((status.get("credit") or {}).items(), key=lambda kv: (-kv[1], kv[0])):
         out.append(f"{tex(acc)} & {n} & {float(cores.get(acc, 0.0)) / 3600:.2f} \\\\")
     out += [r"\hline", r"\end{tabular}", ""]

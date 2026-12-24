@@ -530,6 +530,8 @@ def collect(c: Campaign, ledger: Ledger, *, result_bytes: bytes, attestation: ob
         if not verified:
             return Outcome(True, "no ranges completed")
         out = Outcome(True)
+        total_nodes = 0
+        total_elapsed_s = 0.0
         for v in verified:
             ledger.append_range({
                 "lo": v["lo"], "hi": v["hi"], "canon": v["canon"],

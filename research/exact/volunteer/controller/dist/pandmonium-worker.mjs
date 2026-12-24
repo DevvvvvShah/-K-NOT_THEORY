@@ -150,6 +150,7 @@ async function ensureIndexes(env) {
     'tasks_done INTEGER DEFAULT 0',
     'nodes_done INTEGER DEFAULT 0',
     'cpu_secs INTEGER DEFAULT 0',
+    'claim_cursor INTEGER DEFAULT 0',
   ]) {
     try { await exec(env, `ALTER TABLE assignments ADD COLUMN ${col}`); }
     catch (e) {
@@ -180,6 +181,50 @@ async function getSettings(env) {
 async function setSetting(env, k, v) {
   if (v === null || v === undefined || v === '') await exec(env, 'DELETE FROM settings WHERE k = ?', k);
   else await exec(env, 'INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v));
+}
+
+/** Atomic compare-and-swap update on a settings row (prevents lost updates under concurrent Workers). */
+async function casSetting(env, k, transform, maxRetries = 8) {
+  for (let i = 0; i < maxRetries; i++) {
+    const row = await one(env, 'SELECT v FROM settings WHERE k = ?', k);
+    const prev = row ? row.v : null;
+    const next = transform(prev);
+    const nextStr = (next === null || next === undefined || next === '') ? null : String(next);
+    if (nextStr === prev) return nextStr;
+    if (prev === null) {
+      const res = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, nextStr);
+      if (res?.meta?.changes) return nextStr;
+    } else if (nextStr === null) {
+      const res = await exec(env, 'DELETE FROM settings WHERE k = ? AND v = ?', k, prev);
+      if (res?.meta?.changes) return null;
+    } else {
+      const res = await exec(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', nextStr, k, prev);
+      if (res?.meta?.changes) return nextStr;
+    }
+  }
+  return null;
+}
+
+/** Acquire a short-lived D1 lease in settings; returns lease token on success or null if held. */
+async function acquireLease(env, k, token, ttlMs = 45000) {
+  const t = now(env);
+  const val = `${token}:${t + ttlMs}`;
+  const ins = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
+  if (ins?.meta?.changes) return val;
+  const row = await one(env, 'SELECT v FROM settings WHERE k = ?', k);
+  if (!row || !row.v) {
+    const ins2 = await exec(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', k, val);
+    return ins2?.meta?.changes ? val : null;
+  }
+  const exp = Number(String(row.v).split(':').pop()) || 0;
+  if (exp > t) return null;
+  const upd = await exec(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', val, k, row.v);
+  return upd?.meta?.changes ? val : null;
+}
+
+async function releaseLease(env, k, val) {
+  if (!val) return;
+  try { await exec(env, 'DELETE FROM settings WHERE k = ? AND v = ?', k, val); } catch { /* ignore */ }
 }
 
 function campaignUrls(env, settings) {
@@ -241,7 +286,7 @@ async function finish(env, id, state, outcome, extra = []) {
     ...extra,
   ]);
 }
-return { LIVE: LIVE, LIVE_SQL: LIVE_SQL, MAX_DEADLINE_HOURS: MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN: DEFAULT_INTERVAL_MIN, PRUNE_AFTER_MS: PRUNE_AFTER_MS, PRUNE_EVERY_MS: PRUNE_EVERY_MS, ALERT_KINDS: ALERT_KINDS, ALERT_GAP_MS: ALERT_GAP_MS, q: q, one: one, rows: rows, exec: exec, resetDbCaches: resetDbCaches, ensureIndexes: ensureIndexes, getSettings: getSettings, setSetting: setSetting, campaignUrls: campaignUrls, alert: alert, noteConflicts: noteConflicts, log: log, finish: finish };
+return { LIVE: LIVE, LIVE_SQL: LIVE_SQL, MAX_DEADLINE_HOURS: MAX_DEADLINE_HOURS, DEFAULT_INTERVAL_MIN: DEFAULT_INTERVAL_MIN, PRUNE_AFTER_MS: PRUNE_AFTER_MS, PRUNE_EVERY_MS: PRUNE_EVERY_MS, ALERT_KINDS: ALERT_KINDS, ALERT_GAP_MS: ALERT_GAP_MS, q: q, one: one, rows: rows, exec: exec, resetDbCaches: resetDbCaches, ensureIndexes: ensureIndexes, getSettings: getSettings, setSetting: setSetting, casSetting: casSetting, acquireLease: acquireLease, releaseLease: releaseLease, campaignUrls: campaignUrls, alert: alert, noteConflicts: noteConflicts, log: log, finish: finish };
 })();
 // --- infra/github.mjs ---
 const __m_infra_github = (() => {
@@ -673,6 +718,29 @@ function rangeLen(ivs) {
   return s;
 }
 
+/** Deterministically slice [startOffset, endOffset) in flattened task-index space out of `ivs`. */
+function sliceRangesByOffset(ivs, startOffset, endOffset) {
+  const norm = parseRanges(ivs);
+  const start = Math.max(0, Math.floor(Number(startOffset) || 0));
+  const end = Math.max(start, Math.floor(Number(endOffset) || 0));
+  if (end <= start || !norm.length) return [];
+  const out = [];
+  let pos = 0;
+  for (const [lo, hi] of norm) {
+    const len = hi - lo;
+    if (pos + len <= start) {
+      pos += len;
+      continue;
+    }
+    if (pos >= end) break;
+    const s = lo + Math.max(0, start - pos);
+    const e = lo + Math.min(len, end - pos);
+    if (e > s) out.push([s, e]);
+    pos += len;
+  }
+  return out;
+}
+
 /** Hole-first range allocation: take small leftover holes whole (smallest first) before slicing
  *  large intervals, strictly capped at `maxSegments` intervals per dispatch. */
 function takeRanges(pool, want, maxSegments = MAX_RANGE_INTERVALS) {
@@ -765,7 +833,7 @@ function coverageBins(total, remaining, liveIvs = [], nBins = 100) {
   }
   return bins;
 }
-return { MAX_RANGE_INTERVALS: MAX_RANGE_INTERVALS, parseRanges: parseRanges, subtractRanges: subtractRanges, intersectRanges: intersectRanges, rangeLen: rangeLen, takeRanges: takeRanges, takePending: takePending, coverageBins: coverageBins };
+return { MAX_RANGE_INTERVALS: MAX_RANGE_INTERVALS, parseRanges: parseRanges, subtractRanges: subtractRanges, intersectRanges: intersectRanges, rangeLen: rangeLen, sliceRangesByOffset: sliceRangesByOffset, takeRanges: takeRanges, takePending: takePending, coverageBins: coverageBins };
 })();
 // --- lib/sizing.mjs ---
 const __m_lib_sizing = (() => {
@@ -906,38 +974,39 @@ const ALPHA_RATE = 0.35;
 const ALPHA_VAR = 0.25;
 const ALPHA_EFF = 0.30;
 const SAFETY_Z = 1.0;
+const DEFAULT_BOOTSTRAP_CAP = 10000;
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 /** Pure EWMA state update called inside callbacks.mjs `collected()`. */
 function updateForkVelocity(fork, camp, tel) {
   const { tasks = 0, nodes = 0, core_s = 0, vm_cv = null, mean_eff = null } = tel || {};
-  if (core_s < 600 || tasks <= 0) return null; // skip <10 core-min aborted/empty runs
+  if (!Number.isFinite(core_s) || !Number.isFinite(tasks) || core_s < 600 || tasks <= 0) return null; // skip <10 core-min aborted/empty/non-finite runs
 
   const obsTasksCh = tasks / (core_s / 3600);
-  const obsMnodesCs = nodes > 0 ? (nodes / 1e6) / core_s : null;
+  const obsMnodesCs = Number.isFinite(nodes) && nodes > 0 ? (nodes / 1e6) / core_s : null;
   const obsCv = vm_cv != null && Number.isFinite(vm_cv) ? clamp(vm_cv, 0.03, 0.35) : null;
   const obsEff = mean_eff != null && Number.isFinite(mean_eff) ? clamp(mean_eff, 0.50, 0.98) : null;
 
   // Hardware speed (Mnodes/core-s) persists across campaigns
-  let ewmaMnodes = fork?.ewma_mnodes_cs ?? null;
+  let ewmaMnodes = Number.isFinite(fork?.ewma_mnodes_cs) && fork.ewma_mnodes_cs > 0 ? fork.ewma_mnodes_cs : null;
   if (obsMnodesCs != null) {
-    ewmaMnodes = ewmaMnodes == null
+    ewmaMnodes = !(ewmaMnodes > 0)
       ? obsMnodesCs
       : ALPHA_RATE * clamp(obsMnodesCs, 0.5 * ewmaMnodes, 2.0 * ewmaMnodes) + (1 - ALPHA_RATE) * ewmaMnodes;
   }
 
   // Task velocity resets on campaign change
-  const sameCamp = fork?.ewma_campaign === camp && (fork?.ewma_samples || 0) > 0 && fork?.ewma_tasks_ch > 0;
+  const sameCamp = fork?.ewma_campaign === camp && (fork?.ewma_samples || 0) > 0 && Number.isFinite(fork?.ewma_tasks_ch) && fork.ewma_tasks_ch > 0;
   const prevTasks = sameCamp ? fork.ewma_tasks_ch : null;
   const ewmaTasks = prevTasks == null
     ? obsTasksCh
     : ALPHA_RATE * clamp(obsTasksCh, 0.5 * prevTasks, 2.0 * prevTasks) + (1 - ALPHA_RATE) * prevTasks;
 
-  const prevCv = sameCamp && fork?.ewma_cv != null ? fork.ewma_cv : 0.10;
+  const prevCv = sameCamp && Number.isFinite(fork?.ewma_cv) ? fork.ewma_cv : 0.10;
   const ewmaCv = obsCv == null ? prevCv : ALPHA_VAR * obsCv + (1 - ALPHA_VAR) * prevCv;
 
-  const prevEff = fork?.ewma_eff != null ? fork.ewma_eff : 0.90;
+  const prevEff = Number.isFinite(fork?.ewma_eff) ? fork.ewma_eff : 0.90;
   const ewmaEff = obsEff == null ? prevEff : ALPHA_EFF * obsEff + (1 - ALPHA_EFF) * prevEff;
 
   return {
@@ -951,16 +1020,19 @@ function updateForkVelocity(fork, camp, tel) {
 }
 
 /** Per-fork slice budget (tasks) replacing fleet-wide `estPerFork * 1.5` in scheduler.mjs. */
-function budgetForkSlices(idleForks, camp, remLen, statusTotals) {
+function budgetForkSlices(idleForks, camp, remLen, statusTotals, opts = {}) {
   if (!idleForks.length || remLen <= 0) return new Map();
+
+  const allForks = Array.isArray(opts.allForks) && opts.allForks.length ? opts.allForks : idleForks;
+  const bootstrapCap = Number.isFinite(opts.bootstrapCap) && opts.bootstrapCap > 0 ? opts.bootstrapCap : DEFAULT_BOOTSTRAP_CAP;
 
   // Campaign-wide nodes/task (if any work done on this campaign) for hardware-projected cold starts
   const campDoneTasks = statusTotals?.done || 0;
   const campNodes = statusTotals?.total_nodes || 0;
   const nodesPerTask = campDoneTasks > 0 && campNodes > 0 ? campNodes / campDoneTasks : null;
 
-  const knownRates = idleForks
-    .filter(f => f.ewma_campaign === camp && f.ewma_tasks_ch > 0)
+  const knownRates = allForks
+    .filter(f => f.ewma_campaign === camp && Number.isFinite(f.ewma_tasks_ch) && f.ewma_tasks_ch > 0)
     .map(f => f.ewma_tasks_ch)
     .sort((a, b) => a - b);
   const fleetPrior = knownRates.length ? knownRates[knownRates.length >> 1] : null;
@@ -970,10 +1042,10 @@ function budgetForkSlices(idleForks, camp, remLen, statusTotals) {
     const maxJobs = clamp(f.max_jobs ?? 20, 1, 20);
     const eff = clamp(f.ewma_eff ?? 0.90, 0.50, 0.98);
     const cv = clamp(f.ewma_cv ?? 0.10, 0.03, 0.35);
-    const same = f.ewma_campaign === camp && (f.ewma_samples || 0) > 0 && f.ewma_tasks_ch > 0;
+    const same = f.ewma_campaign === camp && (f.ewma_samples || 0) > 0 && Number.isFinite(f.ewma_tasks_ch) && f.ewma_tasks_ch > 0;
 
     // Hardware projection for Sprint-1 of a new campaign
-    const hwProj = (f.ewma_mnodes_cs > 0 && nodesPerTask)
+    const hwProj = (Number.isFinite(f.ewma_mnodes_cs) && f.ewma_mnodes_cs > 0 && nodesPerTask)
       ? (3.6e9 * f.ewma_mnodes_cs) / nodesPerTask
       : null;
 
@@ -997,10 +1069,20 @@ function budgetForkSlices(idleForks, camp, remLen, statusTotals) {
     return { repo: f.repo, maxJobs, cap5h, steady };
   });
 
-  // Fallback on very first sprint of brand-new campaign: proportional to max_jobs, capped cleanly
+  // Fallback on very first sprint of brand-new campaign: proportional to idle max_jobs, capped so a lone idle fork cannot hijack a huge pool
   if (caps.every(c => c.cap5h == null)) {
     const sumJobs = caps.reduce((s, c) => s + c.maxJobs, 0);
-    return new Map(caps.map(c => [c.repo, Math.max(c.maxJobs, Math.ceil((remLen * c.maxJobs) / sumJobs))]));
+    let left = remLen;
+    const out = new Map();
+    for (const c of caps) {
+      if (left <= 0) { out.set(c.repo, 0); continue; }
+      const share = Math.ceil((remLen * c.maxJobs) / Math.max(1, sumJobs));
+      const want = Math.min(bootstrapCap, Math.max(c.maxJobs, share));
+      const alloc = Math.min(left, Math.max(1, want));
+      out.set(c.repo, alloc);
+      left -= alloc;
+    }
+    return out;
   }
 
   const totalCap5h = caps.reduce((s, c) => s + (c.cap5h ?? 0), 0);
@@ -1017,7 +1099,7 @@ function budgetForkSlices(idleForks, camp, remLen, statusTotals) {
         ? left
         : Math.ceil(remLen * ((c.cap5h ?? 0) / Math.max(1, totalCap5h)));
     } else {
-      want = c.steady ?? Math.ceil(remLen / caps.length);
+      want = c.steady ?? Math.min(bootstrapCap, Math.ceil(remLen / Math.max(allForks.length, caps.length)));
     }
     const alloc = Math.min(left, Math.max(1, want));
     budgets.set(c.repo, alloc);
@@ -1051,7 +1133,9 @@ const LIVE_SQL = __m_infra_db.LIVE_SQL;
 const MAX_DEADLINE_HOURS = __m_infra_db.MAX_DEADLINE_HOURS;
 const PRUNE_AFTER_MS = __m_infra_db.PRUNE_AFTER_MS;
 const PRUNE_EVERY_MS = __m_infra_db.PRUNE_EVERY_MS;
+const acquireLease = __m_infra_db.acquireLease;
 const campaignUrls = __m_infra_db.campaignUrls;
+const casSetting = __m_infra_db.casSetting;
 const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
 const getSettings = __m_infra_db.getSettings;
@@ -1059,6 +1143,7 @@ const log = __m_infra_db.log;
 const noteConflicts = __m_infra_db.noteConflicts;
 const one = __m_infra_db.one;
 const q = __m_infra_db.q;
+const releaseLease = __m_infra_db.releaseLease;
 const rows = __m_infra_db.rows;
 const setSetting = __m_infra_db.setSetting;
 const cancelRun = __m_infra_github.cancelRun;
@@ -1079,6 +1164,7 @@ const syncFork = __m_infra_github.syncFork;
 
 
 const PAUSE_RETRY_MS = 6 * 3600 * 1000;
+const ACTIONS_RETRY_MS = 14 * 60 * 1000;
 const COLLECT_RETRY_MS = 20 * 60 * 1000;
 const MAX_COLLECT_DISPATCHES = 3;
 const MAX_COLLECT_IN_FLIGHT = 2;
@@ -1291,7 +1377,7 @@ async function schedule(env, opts = {}) {
     await cancelRun(env, a);
   }
   await unstick(env, t);
-  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
+  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND ((COALESCE(suspended_reason, '') LIKE 'Actions are off%' AND updated < ?) OR updated < ?)`, iso(t), iso(t - ACTIONS_RETRY_MS), iso(t - PAUSE_RETRY_MS));
   await ensureOwnFork(env);
 
   const forks = await rows(env, `
@@ -1308,6 +1394,12 @@ async function schedule(env, opts = {}) {
   if (!forks.length) reasons.push('no idle active forks');
 
   const isRange = c.mode === 'range' && Number(c.total_tasks) >= 1;
+  const leaseKey = isRange ? `sched_lock:${c.id}` : null;
+  const leaseVal = leaseKey ? await acquireLease(env, leaseKey, randomId()) : null;
+  if (leaseKey && !leaseVal) {
+    return { assigned: 0, reasons: ['range scheduler busy'] };
+  }
+  try {
   const readTaken = async () => new Set((await rows(env, 'SELECT wu FROM live_wus WHERE campaign = ?', c.id)).map(x => x.wu));
   let taken = isRange ? new Set() : await readTaken();
   let freeRangePool = [];
@@ -1320,12 +1412,14 @@ async function schedule(env, opts = {}) {
       try { liveIvs.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
     }
     const accKey = `accepted_ranges:${c.id}`;
-    let accRaw = [];
-    try { accRaw = parseRanges(JSON.parse(set[accKey] || '[]')); } catch { accRaw = []; }
-    const accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
-    if (accRaw.length && JSON.stringify(accActive) !== JSON.stringify(accRaw)) {
-      await setSetting(env, accKey, accActive.length ? JSON.stringify(accActive) : '');
-    }
+    let accActive = [];
+    await casSetting(env, accKey, prevStr => {
+      let accRaw = [];
+      try { accRaw = parseRanges(JSON.parse(prevStr || '[]')); } catch { accRaw = []; }
+      accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
+      if (!accRaw.length) return prevStr;
+      return accActive.length ? JSON.stringify(accActive) : null;
+    });
     freeRangePool = subtractRanges(subtractRanges(st.remaining || [], liveIvs), accActive);
     if (isQuorum) {
       notForSecondRun = [...liveIvs];
@@ -1344,19 +1438,22 @@ async function schedule(env, opts = {}) {
   const useStride = !isRange && !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
   const freeOpenCount = isRange ? freeRangePool.reduce((s, [a, b]) => s + (b - a), 0) : st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
-  const totalActiveRow = await one(env, `SELECT COUNT(*) AS n FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
-  const totalActiveForks = Math.max(forks.length, Number(totalActiveRow?.n) || 0);
+  const totalActiveRows = await rows(env, `SELECT repo, ewma_campaign, ewma_tasks_ch FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
+  const totalActiveForks = Math.max(forks.length, totalActiveRows.length);
   const sizing = opts.dry || isRange
     ? { wus: r.assignment_wus }
     : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts);
   r.assignment_wus = sizing.wus;
   let remForks = (useStride || isRange) ? forks.length : 1;
+  const stTotalNodes = st.total_nodes ?? st.totals?.nodes
+    ?? (st.nodes && typeof st.nodes === 'object' ? Object.values(st.nodes).reduce((s, v) => s + (Number(v) || 0), 0) : 0);
   const rangeBudgets = isRange
     ? budgetForkSlices(
         forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
         c.id,
         freeRangePool.reduce((s, [a, b]) => s + (b - a), 0),
-        { done: runTasks, total_nodes: st.total_nodes ?? st.totals?.nodes ?? 0 },
+        { done: isQuorum ? runTasks : st.done ?? st.covered_tasks ?? st.accepted ?? 0, total_nodes: stTotalNodes },
+        { allForks: totalActiveRows.map(fk => ({ ...fk, max_jobs: r.max_jobs ?? 20 })) },
       )
     : null;
 
@@ -1446,7 +1543,7 @@ async function schedule(env, opts = {}) {
         const pendingLen = (st.pending || []).reduce((s, [a, b]) => s + (b - a), 0);
         if (secondBudgets === null) {
           secondBudgets = budgetForkSlices(forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
-            c.id, pendingLen, { done: runTasks, total_nodes: st.total_nodes ?? 0 });
+            c.id, pendingLen, { done: runTasks, total_nodes: stTotalNodes });
         }
         const share = Math.max(1, secondBudgets.get(f.repo) || Math.ceil(pendingLen / forks.length));
         slice = takePending(st.pending, f.repo.split('/')[0], notForSecondRun, share, MAX_RANGE_INTERVALS);
@@ -1547,7 +1644,7 @@ async function schedule(env, opts = {}) {
         : res.status === 409
           ? 'fork main has diverged (status 409): press "Sync fork" -> "Discard commits"'
           : (res.status === 403 || /disabled|not enabled/i.test(msg))
-            ? `Actions are off in the fork (status ${res.status}): enable them on its Actions tab`
+            ? `Actions are off in the fork (status ${res.status}): enable them on its Actions tab${msg ? ' (GitHub: ' + msg.slice(0, 160) + ')' : ''}`
             : `dispatch failed (status ${res.status}${msg ? ': ' + msg.slice(0, 100) : ''})`;
       await finish(env, made.id, 'failed', { reason: why });
       await exec(env, `UPDATE forks SET state = 'paused', suspended_reason = ?, updated = ? WHERE installation_id = ?`, why, iso(now(env)), f.installation_id);
@@ -1556,8 +1653,11 @@ async function schedule(env, opts = {}) {
     }
   }
   return { assigned, reasons };
+  } finally {
+    if (leaseKey && leaseVal) await releaseLease(env, leaseKey, leaseVal);
+  }
 }
-return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, PENDING_SETTLE_MS: PENDING_SETTLE_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, schedule: schedule };
+return { PAUSE_RETRY_MS: PAUSE_RETRY_MS, ACTIONS_RETRY_MS: ACTIONS_RETRY_MS, COLLECT_RETRY_MS: COLLECT_RETRY_MS, MAX_COLLECT_DISPATCHES: MAX_COLLECT_DISPATCHES, MAX_COLLECT_IN_FLIGHT: MAX_COLLECT_IN_FLIGHT, STUCK_MS: STUCK_MS, PENDING_SETTLE_MS: PENDING_SETTLE_MS, drainCollectQueue: drainCollectQueue, runCompleted: runCompleted, unstick: unstick, prune: prune, schedule: schedule };
 })();
 // --- handlers/webhooks.mjs ---
 const __m_handlers_webhooks = (() => {
@@ -1743,9 +1843,12 @@ const json = __m_lib_util.json;
 const now = __m_lib_util.now;
 const sameSecret = __m_lib_util.sameSecret;
 const parseRanges = __m_lib_intervals.parseRanges;
+const rangeLen = __m_lib_intervals.rangeLen;
+const sliceRangesByOffset = __m_lib_intervals.sliceRangesByOffset;
 const updateForkVelocity = __m_lib_velocity.updateForkVelocity;
 const LIVE = __m_infra_db.LIVE;
 const alert = __m_infra_db.alert;
+const casSetting = __m_infra_db.casSetting;
 const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
 const getSettings = __m_infra_db.getSettings;
@@ -1758,7 +1861,7 @@ const WORKFLOW_PATH = __m_infra_github.WORKFLOW_PATH;
 const verifyOidc = __m_infra_auth.verifyOidc;
 const drainCollectQueue = __m_handlers_scheduler.drainCollectQueue;
 const schedule = __m_handlers_scheduler.schedule;
-// POST /progress (OIDC from fork VMs) and POST /collected (bearer token from vol-collect) (Layer 3).
+// POST /progress, POST /claim (OIDC from fork VMs), and POST /collected (bearer token from vol-collect) (Layer 3).
 
 
 
@@ -1768,35 +1871,118 @@ const schedule = __m_handlers_scheduler.schedule;
 
 
 const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
+const CLAIM_CAS_RETRIES = 16;
 
-async function progress(request, env) {
+const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(x)) : 0);
+
+async function verifyVmRequest(request, env, allowedStates = LIVE) {
   const m = /^Bearer (\S+)$/.exec(request.headers.get('Authorization') || '');
-  if (!m) return json({ error: 'no token' }, 401);
+  if (!m) return { err: json({ error: 'no token' }, 401) };
   let claims = null;
   try { claims = await verifyOidc(env, m[1]); } catch { claims = null; }
-  if (!claims) return json({ error: 'bad token' }, 401);
+  if (!claims) return { err: json({ error: 'bad token' }, 401) };
   const text = await request.text();
-  if (text.length > 65536) return json({ error: 'too large' }, 413);
+  if (text.length > 65536) return { err: json({ error: 'too large' }, 413) };
   let b;
-  try { b = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400); }
-  if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
+  try { b = JSON.parse(text); } catch { return { err: json({ error: 'bad json' }, 400) }; }
+  if (!b || !ID_RE.test(String(b.assignment))) return { err: json({ error: 'bad assignment' }, 400) };
   const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
-  if (!a) return json({ error: 'unknown assignment' }, 404);
+  if (!a) return { err: json({ error: 'unknown assignment' }, 404) };
   const repo = String(claims.repository || '').toLowerCase();
   const ref = String(claims.workflow_ref || '').toLowerCase();
-  if (repo !== String(a.repo).toLowerCase()) return json({ error: 'wrong repository' }, 403);
-  if (!ref.startsWith(`${repo}/${WORKFLOW_PATH}@`)) return json({ error: 'wrong workflow' }, 403);
-  if (claims.runner_environment !== 'github-hosted') return json({ error: 'runner is not github-hosted' }, 403);
-  if (!LIVE.includes(a.state)) return json({ error: 'assignment is not live' }, 409);
+  if (repo !== String(a.repo).toLowerCase()) return { err: json({ error: 'wrong repository' }, 403) };
+  if (!ref.startsWith(`${repo}/${WORKFLOW_PATH}@`)) return { err: json({ error: 'wrong workflow' }, 403) };
+  if (claims.runner_environment !== 'github-hosted') return { err: json({ error: 'runner is not github-hosted' }, 403) };
+  if (!allowedStates.includes(a.state)) return { err: json({ error: 'assignment is not live' }, 409) };
+  return { a, b };
+}
+
+async function claim(request, env) {
+  const auth = await verifyVmRequest(request, env, ['dispatched', 'running']);
+  if (auth.err) return auth.err;
+  const { a, b } = auth;
+  let assigned;
+  try { assigned = parseRanges(JSON.parse(a.wus || '[]')); } catch { assigned = []; }
+  const total = rangeLen(assigned);
+  if (total <= 0) return json({ error: 'not a range assignment' }, 400);
+
+  const doneTasks = int0(b.done_tasks);
+  const doneNodes = int0(b.done_nodes);
+  const doneSecs = int0(b.done_secs);
+  const want = int0(b.want);
+  const defaultChunk = Math.max(1, Math.ceil(total / 160));
+  const maxClaim = Math.max(1, Math.ceil(total / 10));
+  const reqTasks = want > 0 ? Math.max(1, Math.min(want, maxClaim)) : defaultChunk;
+
+  let row = a;
+  for (let attempt = 0; attempt < CLAIM_CAS_RETRIES; attempt++) {
+    if (attempt > 0) {
+      row = await one(env, 'SELECT state, claim_cursor, requests FROM assignments WHERE id = ?', a.id);
+    }
+    if (!row || (row.state !== 'dispatched' && row.state !== 'running')) {
+      return json({ error: 'assignment is not live' }, 409);
+    }
+    if ((Number(row.requests) || 0) >= MAX_REQUESTS_PER_ASSIGNMENT) {
+      return json({ error: 'rate limit' }, 429);
+    }
+    const cur = Math.max(0, Math.floor(Number(row.claim_cursor) || 0));
+    if (cur >= total) {
+      const upd = await exec(env, `UPDATE assignments SET
+          tasks_done = COALESCE(tasks_done, 0) + ?,
+          nodes_done = COALESCE(nodes_done, 0) + ?,
+          cpu_secs = COALESCE(cpu_secs, 0) + ?,
+          requests = requests + 1
+        WHERE id = ? AND state IN ('dispatched', 'running') AND requests < ?`,
+        doneTasks, doneNodes, doneSecs, a.id, MAX_REQUESTS_PER_ASSIGNMENT);
+      if (!upd.meta?.changes) {
+        const curRow = await one(env, 'SELECT state, requests FROM assignments WHERE id = ?', a.id);
+        if (!curRow || (curRow.state !== 'dispatched' && curRow.state !== 'running')) {
+          return json({ error: 'assignment is not live' }, 409);
+        }
+        return json({ error: 'rate limit' }, 429);
+      }
+      return json({ ok: true, ranges: [], tasks: 0, remaining: 0, done: true });
+    }
+    const next = Math.min(total, cur + reqTasks);
+    const used = await exec(env, `UPDATE assignments SET
+        claim_cursor = ?,
+        state = CASE WHEN state = 'dispatched' THEN 'running' ELSE state END,
+        tasks_done = COALESCE(tasks_done, 0) + ?,
+        nodes_done = COALESCE(nodes_done, 0) + ?,
+        cpu_secs = COALESCE(cpu_secs, 0) + ?,
+        requests = requests + 1
+      WHERE id = ?
+        AND state IN ('dispatched', 'running')
+        AND COALESCE(claim_cursor, 0) = ?
+        AND requests < ?`,
+      next, doneTasks, doneNodes, doneSecs, a.id, cur, MAX_REQUESTS_PER_ASSIGNMENT);
+    if (used.meta?.changes) {
+      const slice = sliceRangesByOffset(assigned, cur, next);
+      return json({
+        ok: true,
+        ranges: slice.map(([lo, hi]) => `${lo}:${hi}`),
+        tasks: next - cur,
+        remaining: total - next,
+        done: false,
+      });
+    }
+  }
+  return json({ error: 'contended, retry' }, 503, { 'Retry-After': '1' });
+}
+
+async function progress(request, env) {
+  const auth = await verifyVmRequest(request, env, LIVE);
+  if (auth.err) return auth.err;
+  const { a, b } = auth;
   const used = await exec(env, 'UPDATE assignments SET requests = requests + 1 WHERE id = ? AND requests < ?', a.id, MAX_REQUESTS_PER_ASSIGNMENT);
   if (!used.meta?.changes) return json({ error: 'rate limit' }, 429);
 
   const t = iso(now(env));
   const R = b.R;
-  const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
-  const int0 = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
   if (b.event === 'built') {
     await exec(env, `UPDATE assignments SET state = 'running' WHERE id = ? AND state = 'dispatched'`, a.id);
+    return json({ ok: true, claim_v1: true });
   } else if (b.event === 'vm_done') {
     await exec(env, `UPDATE assignments SET
         vms_done = COALESCE(vms_done, 0) + 1,
@@ -1883,11 +2069,11 @@ async function collected(request, env, ctx) {
     if (isRangeAsg) {
       if (rangesAcc.length) {
         const setKey = `accepted_ranges:${a.campaign}`;
-        const curSet = await getSettings(env);
-        let prev = [];
-        try { prev = parseRanges(JSON.parse(curSet[setKey] || '[]')); } catch { prev = []; }
-        const merged = parseRanges([...prev, ...rangesAcc]);
-        await setSetting(env, setKey, JSON.stringify(merged));
+        await casSetting(env, setKey, prevStr => {
+          let prev = [];
+          try { prev = parseRanges(JSON.parse(prevStr || '[]')); } catch { prev = []; }
+          return JSON.stringify(parseRanges([...prev, ...rangesAcc]));
+        });
       }
       const extra = [];
       try {
@@ -1949,7 +2135,7 @@ async function collected(request, env, ctx) {
   if (ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true }));
   return json({ ok: true });
 }
-return { progress: progress, collected: collected };
+return { claim: claim, progress: progress, collected: collected };
 })();
 // --- handlers/status.mjs ---
 const __m_handlers_status = (() => {
@@ -2026,8 +2212,10 @@ function buildLeaderboard(st, liveRows = []) {
 }
 
 async function pace(env, totals) {
-  const r = await one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`,
-    iso(now(env) - 24 * 3600 * 1000));
+  const since = iso(now(env) - 24 * 3600 * 1000);
+  const r = totals?.mode === 'range'
+    ? await one(env, `SELECT COALESCE(SUM(COALESCE(CAST(json_extract(outcome, '$.tasks_accepted') AS INTEGER), tasks_done, 0)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, since)
+    : await one(env, `SELECT COALESCE(SUM(json_array_length(wus)), 0) AS n FROM assignments WHERE state = 'done' AND finished > ?`, since);
   const perDay = r?.n || 0;
   const left = totals && Number.isFinite(totals.n_wus) ? Math.max(0, totals.n_wus - (totals.accepted || 0)) : null;
   return { wus_per_day: perDay, eta_hours: perDay && left !== null ? Math.round((left / perDay) * 24 * 10) / 10 : null };
@@ -4113,6 +4301,7 @@ const resetAuthCaches = __m_infra_auth.resetAuthCaches;
 const prune = __m_handlers_scheduler.prune;
 const schedule = __m_handlers_scheduler.schedule;
 const webhook = __m_handlers_webhooks.webhook;
+const claim = __m_handlers_callbacks.claim;
 const collected = __m_handlers_callbacks.collected;
 const progress = __m_handlers_callbacks.progress;
 const badge = __m_handlers_status.badge;
@@ -4166,8 +4355,9 @@ const __default = {
       if (b && request.method === 'GET') return await badge(env, b[1]);
       if (request.method !== 'POST') return json({ error: 'not found' }, 404);
       if (pathname === '/webhook') { await ensureIndexes(env); return await webhook(request, env, ctx); }
-      if (pathname === '/progress') return await progress(request, env);
-      if (pathname === '/collected') return await collected(request, env, ctx);
+      if (pathname === '/progress') { await ensureIndexes(env); return await progress(request, env); }
+      if (pathname === '/claim') { await ensureIndexes(env); return await claim(request, env); }
+      if (pathname === '/collected') { await ensureIndexes(env); return await collected(request, env, ctx); }
       return json({ error: 'not found' }, 404);
     } catch (e) {
       console.error('controller error:', e && e.message);
@@ -4182,7 +4372,7 @@ const __default = {
     })());
   },
 };
-return { resetCaches: resetCaches, resetAdminCaches: resetAdminCaches, alert: __m_infra_db.alert, campaignUrls: __m_infra_db.campaignUrls, pkcs1ToPkcs8: __m_infra_github.pkcs1ToPkcs8, appJwt: __m_infra_github.appJwt, verifyOidc: __m_infra_auth.verifyOidc, orderHint: __m_lib_sizing.orderHint, maxAssignmentWus: __m_lib_sizing.maxAssignmentWus, parseRanges: __m_lib_intervals.parseRanges, subtractRanges: __m_lib_intervals.subtractRanges, intersectRanges: __m_lib_intervals.intersectRanges, takeRanges: __m_lib_intervals.takeRanges, coverageBins: __m_lib_intervals.coverageBins, prune: __m_handlers_scheduler.prune, schedule: __m_handlers_scheduler.schedule, default: __default };
+return { resetCaches: resetCaches, resetAdminCaches: resetAdminCaches, alert: __m_infra_db.alert, campaignUrls: __m_infra_db.campaignUrls, pkcs1ToPkcs8: __m_infra_github.pkcs1ToPkcs8, appJwt: __m_infra_github.appJwt, verifyOidc: __m_infra_auth.verifyOidc, orderHint: __m_lib_sizing.orderHint, maxAssignmentWus: __m_lib_sizing.maxAssignmentWus, parseRanges: __m_lib_intervals.parseRanges, subtractRanges: __m_lib_intervals.subtractRanges, intersectRanges: __m_lib_intervals.intersectRanges, takeRanges: __m_lib_intervals.takeRanges, sliceRangesByOffset: __m_lib_intervals.sliceRangesByOffset, coverageBins: __m_lib_intervals.coverageBins, prune: __m_handlers_scheduler.prune, schedule: __m_handlers_scheduler.schedule, default: __default };
 })();
-export const { resetCaches, resetAdminCaches, alert, campaignUrls, pkcs1ToPkcs8, appJwt, verifyOidc, orderHint, maxAssignmentWus, parseRanges, subtractRanges, intersectRanges, takeRanges, coverageBins, prune, schedule } = __m_worker;
+export const { resetCaches, resetAdminCaches, alert, campaignUrls, pkcs1ToPkcs8, appJwt, verifyOidc, orderHint, maxAssignmentWus, parseRanges, subtractRanges, intersectRanges, takeRanges, sliceRangesByOffset, coverageBins, prune, schedule } = __m_worker;
 export default __m_worker.default;

@@ -9,13 +9,14 @@ import {
 import { budgetForkSlices } from '../lib/velocity.mjs';
 import {
   DEFAULT_INTERVAL_MIN, LIVE_SQL, MAX_DEADLINE_HOURS, PRUNE_AFTER_MS, PRUNE_EVERY_MS,
-  campaignUrls, exec, finish, getSettings, log, noteConflicts, one, q, rows, setSetting,
+  acquireLease, campaignUrls, casSetting, exec, finish, getSettings, log, noteConflicts, one, q, releaseLease, rows, setSetting,
 } from '../infra/db.mjs';
 import {
   cancelRun, dispatchCollect, ensureOwnFork, forkCurrent, getJson, gh, installationToken, ownerPaused, syncFork,
 } from '../infra/github.mjs';
 
 export const PAUSE_RETRY_MS = 6 * 3600 * 1000;
+export const ACTIONS_RETRY_MS = 14 * 60 * 1000;
 export const COLLECT_RETRY_MS = 20 * 60 * 1000;
 export const MAX_COLLECT_DISPATCHES = 3;
 export const MAX_COLLECT_IN_FLIGHT = 2;
@@ -228,7 +229,7 @@ export async function schedule(env, opts = {}) {
     await cancelRun(env, a);
   }
   await unstick(env, t);
-  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
+  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND ((COALESCE(suspended_reason, '') LIKE 'Actions are off%' AND updated < ?) OR updated < ?)`, iso(t), iso(t - ACTIONS_RETRY_MS), iso(t - PAUSE_RETRY_MS));
   await ensureOwnFork(env);
 
   const forks = await rows(env, `
@@ -245,6 +246,12 @@ export async function schedule(env, opts = {}) {
   if (!forks.length) reasons.push('no idle active forks');
 
   const isRange = c.mode === 'range' && Number(c.total_tasks) >= 1;
+  const leaseKey = isRange ? `sched_lock:${c.id}` : null;
+  const leaseVal = leaseKey ? await acquireLease(env, leaseKey, randomId()) : null;
+  if (leaseKey && !leaseVal) {
+    return { assigned: 0, reasons: ['range scheduler busy'] };
+  }
+  try {
   const readTaken = async () => new Set((await rows(env, 'SELECT wu FROM live_wus WHERE campaign = ?', c.id)).map(x => x.wu));
   let taken = isRange ? new Set() : await readTaken();
   let freeRangePool = [];
@@ -257,12 +264,14 @@ export async function schedule(env, opts = {}) {
       try { liveIvs.push(...parseRanges(JSON.parse(row.wus || '[]'))); } catch { /* ignore */ }
     }
     const accKey = `accepted_ranges:${c.id}`;
-    let accRaw = [];
-    try { accRaw = parseRanges(JSON.parse(set[accKey] || '[]')); } catch { accRaw = []; }
-    const accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
-    if (accRaw.length && JSON.stringify(accActive) !== JSON.stringify(accRaw)) {
-      await setSetting(env, accKey, accActive.length ? JSON.stringify(accActive) : '');
-    }
+    let accActive = [];
+    await casSetting(env, accKey, prevStr => {
+      let accRaw = [];
+      try { accRaw = parseRanges(JSON.parse(prevStr || '[]')); } catch { accRaw = []; }
+      accActive = accRaw.length ? intersectRanges(accRaw, st.remaining || []) : [];
+      if (!accRaw.length) return prevStr;
+      return accActive.length ? JSON.stringify(accActive) : null;
+    });
     freeRangePool = subtractRanges(subtractRanges(st.remaining || [], liveIvs), accActive);
     if (isQuorum) {
       notForSecondRun = [...liveIvs];
@@ -281,19 +290,22 @@ export async function schedule(env, opts = {}) {
   const useStride = !isRange && !opts.only && !opts.dry && !(Array.isArray(opts.wus) && opts.wus.length);
   const targetMin = set.target_run_minutes === undefined || set.target_run_minutes === '' ? DEFAULT_TARGET_RUN_MIN : Number(set.target_run_minutes);
   const freeOpenCount = isRange ? freeRangePool.reduce((s, [a, b]) => s + (b - a), 0) : st.need0.filter(w => !taken.has(w) && !held.has(w)).length;
-  const totalActiveRow = await one(env, `SELECT COUNT(*) AS n FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
-  const totalActiveForks = Math.max(forks.length, Number(totalActiveRow?.n) || 0);
+  const totalActiveRows = await rows(env, `SELECT repo, ewma_campaign, ewma_tasks_ch FROM forks WHERE state IN ('active', 'needs_sync', 'owner_paused')`);
+  const totalActiveForks = Math.max(forks.length, totalActiveRows.length);
   const sizing = opts.dry || isRange
     ? { wus: r.assignment_wus }
     : await estimateAssignmentWus(env, c.id, c.wu_size, r.assignment_wus, targetMin, freeOpenCount, totalActiveForks, targetMin === 0 ? HARD_MAX_PARTS_PER_RUN : maxParts);
   r.assignment_wus = sizing.wus;
   let remForks = (useStride || isRange) ? forks.length : 1;
+  const stTotalNodes = st.total_nodes ?? st.totals?.nodes
+    ?? (st.nodes && typeof st.nodes === 'object' ? Object.values(st.nodes).reduce((s, v) => s + (Number(v) || 0), 0) : 0);
   const rangeBudgets = isRange
     ? budgetForkSlices(
         forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
         c.id,
         freeRangePool.reduce((s, [a, b]) => s + (b - a), 0),
-        { done: runTasks, total_nodes: st.total_nodes ?? st.totals?.nodes ?? 0 },
+        { done: isQuorum ? runTasks : st.done ?? st.covered_tasks ?? st.accepted ?? 0, total_nodes: stTotalNodes },
+        { allForks: totalActiveRows.map(fk => ({ ...fk, max_jobs: r.max_jobs ?? 20 })) },
       )
     : null;
 
@@ -383,7 +395,7 @@ export async function schedule(env, opts = {}) {
         const pendingLen = (st.pending || []).reduce((s, [a, b]) => s + (b - a), 0);
         if (secondBudgets === null) {
           secondBudgets = budgetForkSlices(forks.map(fk => ({ ...fk, max_jobs: fk.max_jobs ?? r.max_jobs ?? 20 })),
-            c.id, pendingLen, { done: runTasks, total_nodes: st.total_nodes ?? 0 });
+            c.id, pendingLen, { done: runTasks, total_nodes: stTotalNodes });
         }
         const share = Math.max(1, secondBudgets.get(f.repo) || Math.ceil(pendingLen / forks.length));
         slice = takePending(st.pending, f.repo.split('/')[0], notForSecondRun, share, MAX_RANGE_INTERVALS);
@@ -484,7 +496,7 @@ export async function schedule(env, opts = {}) {
         : res.status === 409
           ? 'fork main has diverged (status 409): press "Sync fork" -> "Discard commits"'
           : (res.status === 403 || /disabled|not enabled/i.test(msg))
-            ? `Actions are off in the fork (status ${res.status}): enable them on its Actions tab`
+            ? `Actions are off in the fork (status ${res.status}): enable them on its Actions tab${msg ? ' (GitHub: ' + msg.slice(0, 160) + ')' : ''}`
             : `dispatch failed (status ${res.status}${msg ? ': ' + msg.slice(0, 100) : ''})`;
       await finish(env, made.id, 'failed', { reason: why });
       await exec(env, `UPDATE forks SET state = 'paused', suspended_reason = ?, updated = ? WHERE installation_id = ?`, why, iso(now(env)), f.installation_id);
@@ -493,4 +505,7 @@ export async function schedule(env, opts = {}) {
     }
   }
   return { assigned, reasons };
+  } finally {
+    if (leaseKey && leaseVal) await releaseLease(env, leaseKey, leaseVal);
+  }
 }

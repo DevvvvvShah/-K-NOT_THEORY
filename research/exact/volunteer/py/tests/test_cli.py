@@ -82,8 +82,8 @@ class TestCli(TempDirCase):
     def test_audit_record_writes_trusted(self):
         part = make_part(self.c, 2)
         stdout, stderr = self.tmp / "o.txt", self.tmp / "e.txt"
-        stdout.write_text(part.stdout)
-        stderr.write_text(part.stderr)
+        stdout.write_text(part.stdout, encoding="utf-8", newline="\n")
+        stderr.write_text(part.stderr, encoding="utf-8", newline="\n")
         code, _, _ = run_cli("audit-record", "--campaign", str(self.camp_file), "--ledger", str(self.ledger_root),
                              "--R", "2", "--stdout", str(stdout), "--stderr", str(stderr), "--exit", "0",
                              "--run-id", "42", env={"VOL_SECRET": SECRET})

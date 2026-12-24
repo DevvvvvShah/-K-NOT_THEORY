@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 // BUNDLE=1 runs the same tests against the one-file bundle that is pasted into Cloudflare.
 const mod = await import(process.env.BUNDLE ? './dist/pandmonium-worker.mjs' : './worker.mjs');
-const { default: worker, resetCaches, schedule, pkcs1ToPkcs8, campaignUrls, alert, orderHint } = mod;
+const { default: worker, resetCaches, schedule, pkcs1ToPkcs8, campaignUrls, alert, orderHint, parseRanges } = mod;
 const { resetAdminCaches } = process.env.BUNDLE ? mod : await import('./admin/index.mjs');
 
 const SCHEMA = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
@@ -884,6 +884,28 @@ test('a dispatch refused because Actions are off is shown to the owner as need =
   assert.match(forks()[0].suspended_reason, /Actions are off/);
   const st = await (await worker.fetch(new Request('https://c.example/status'), env)).json();
   assert.equal(st.forks[0].need, 'actions');
+});
+
+test('a dispatch refused with 422 for disabled Actions keeps GitHub\'s message and retries on the 15-minute cron', async () => {
+  let t = T0;
+  let actionsEnabled = false;
+  env.CLOCK = () => t;
+  extraRoutes([[/\/dispatches$/, () => actionsEnabled
+    ? new Response(null, { status: 204 })
+    : new Response(JSON.stringify({ message: 'Actions has been disabled for this user.' }), { status: 422 })]]);
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  assert.match(forks()[0].suspended_reason, /status 422.*GitHub: Actions has been disabled for this user/);
+  // Still paused within the 14-minute retry window
+  t += 5 * 60 * 1000;
+  await schedule(env, {});
+  assert.equal(forks()[0].state, 'paused');
+  // Once Actions are re-enabled, the next 15-minute cron pass resumes and dispatches automatically
+  actionsEnabled = true;
+  t += 15 * 60 * 1000;
+  await schedule(env, {});
+  assert.equal(forks()[0].state, 'active');
+  assert.equal(forks()[0].suspended_reason, null);
 });
 
 test('alerts: posted to ALERT_WEBHOOK, at most one per kind in 15 minutes, the next one counts the held ones', async () => {
@@ -2069,4 +2091,121 @@ test('range_quorum: /collected with conflicts pauses at once', async () => {
   await collectedReq({ assignment: id, status: 'accepted', conflicts: 1 });
   assert.equal(all(`SELECT v FROM settings WHERE k = 'paused'`)[0].v, '1');
   assert.ok(events().some(e => e.kind === 'conflict'));
+});
+
+test('POST /claim: built advertises claim_v1; dynamic claims partition multi-interval slice cleanly with telemetry', async () => {
+  gh.campaign.mode = 'range';
+  gh.campaign.total_tasks = 500;
+  gh.status.remaining = [[10, 40], [100, 170]]; // total 100 tasks
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  const a = all('SELECT * FROM assignments')[0];
+  const claimReq = (tok, body) => worker.fetch(new Request('https://c.example/claim', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }), env);
+
+  // 1. built event advertises claim_v1: true
+  const builtRes = await progressReq(await oidc(), { assignment: a.id, event: 'built' });
+  assert.equal(builtRes.status, 200);
+  const builtJson = await builtRes.json();
+  assert.equal(builtJson.claim_v1, true);
+
+  // 2. Concurrent claims from 12 VMs (want=10 each) drain all 100 tasks with zero overlap
+  const tok = await oidc();
+  const responses = await Promise.all(Array.from({ length: 12 }, (_, i) =>
+    claimReq(tok, { assignment: a.id, want: 10, done_tasks: i === 0 ? 5 : 0, done_nodes: i === 0 ? 1000 : 0, done_secs: i === 0 ? 60 : 0 })
+      .then(async r => ({ status: r.status, body: await r.json() })),
+  ));
+  assert.ok(responses.every(r => r.status === 200), `unexpected status: ${JSON.stringify(responses)}`);
+  const claimedIntervals = [];
+  let sumTasks = 0;
+  let doneCount = 0;
+  for (const r of responses) {
+    if (r.body.done) {
+      doneCount++;
+      assert.deepEqual(r.body.ranges, []);
+      assert.equal(r.body.tasks, 0);
+    } else {
+      sumTasks += r.body.tasks;
+      for (const s of r.body.ranges) {
+        const [lo, hi] = s.split(':').map(Number);
+        assert.ok(hi > lo);
+        claimedIntervals.push([lo, hi]);
+      }
+    }
+  }
+  assert.equal(sumTasks, 100);
+  assert.equal(doneCount, 2);
+  // Verify pairwise disjointness and exact equality with assigned intervals
+  claimedIntervals.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  for (let i = 1; i < claimedIntervals.length; i++) {
+    assert.ok(claimedIntervals[i - 1][1] <= claimedIntervals[i][0], 'claimed intervals overlapped');
+  }
+  assert.deepEqual(parseRanges(claimedIntervals), [[10, 40], [100, 170]]);
+
+  // 3. Final drain claim with unreported telemetry still records telemetry cleanly
+  const finalRes = await claimReq(tok, { assignment: a.id, want: 10, done_tasks: 95, done_nodes: 9000, done_secs: 540 });
+  assert.equal(finalRes.status, 200);
+  assert.equal((await finalRes.json()).done, true);
+  assert.deepEqual(
+    all(`SELECT claim_cursor, tasks_done, nodes_done, cpu_secs FROM assignments WHERE id = '${a.id}'`)[0],
+    { claim_cursor: 100, tasks_done: 100, nodes_done: 10000, cpu_secs: 600 },
+  );
+
+  // 4. Auth & state guards: collecting -> 409, wrong repo -> 403
+  env.DB.raw.exec(`UPDATE assignments SET state = 'collecting' WHERE id = '${a.id}'`);
+  assert.equal((await claimReq(tok, { assignment: a.id, want: 10 })).status, 409);
+  env.DB.raw.exec(`UPDATE assignments SET state = 'running' WHERE id = '${a.id}'`);
+  assert.equal((await claimReq(await oidc({ repository: 'bob/-K-NOT_THEORY', workflow_ref: 'bob/-K-NOT_THEORY/.github/workflows/vol-run.yml@refs/heads/main' }), { assignment: a.id, want: 10 })).status, 403);
+});
+
+test('POST /claim rejects non-range (WU) assignment with 400', async () => {
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  const a = all('SELECT * FROM assignments')[0];
+  const r = await worker.fetch(new Request('https://c.example/claim', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${await oidc()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assignment: a.id, want: 5 }),
+  }), env);
+  assert.equal(r.status, 400);
+});
+
+test('range mode: concurrent schedule() passes never double-assign ranges and /collected telemetry updates EWMA via CAS', async () => {
+  gh.campaign.mode = 'range';
+  gh.campaign.total_tasks = 20000;
+  gh.status.mode = 'range';
+  gh.status.remaining = [[0, 20000]];
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await addFork(8, 'bob/-K-NOT_THEORY');
+  interleave();
+  const [r1, r2] = await Promise.all([schedule(env, {}), schedule(env, {})]);
+  assert.equal(r1.assigned + r2.assigned, 2);
+  const asgs = all('SELECT id, repo, wus FROM assignments ORDER BY created');
+  assert.equal(asgs.length, 2);
+  const ivs = asgs.flatMap(a => JSON.parse(a.wus).map(s => s.split(':').map(Number))).sort((a, b) => a[0] - b[0]);
+  assert.equal(ivs.length, 2);
+  assert.ok(ivs[0][1] <= ivs[1][0], `overlapping ranges assigned: ${JSON.stringify(ivs)}`);
+
+  const postCol = (asg, lo, hi, nodes, core_s) => worker.fetch(new Request('https://c.example/collected', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.COLLECTOR_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      assignment: asg.id, status: 'accepted',
+      tasks_accepted: hi - lo, ranges_accepted: [[lo, hi]],
+      telemetry: { nodes, core_s },
+    }),
+  }), env, { waitUntil() {} });
+  const [c1, c2] = await Promise.all([
+    postCol(asgs[0], ivs[0][0], ivs[0][1], 5e9, 36000),
+    postCol(asgs[1], ivs[1][0], ivs[1][1], 6e9, 36000),
+  ]);
+  assert.equal(c1.status, 200);
+  assert.equal(c2.status, 200);
+  const accRow = all(`SELECT v FROM settings WHERE k = 'accepted_ranges:${gh.campaign.id}'`)[0];
+  assert.deepEqual(JSON.parse(accRow.v), [[ivs[0][0], ivs[1][1]]]);
+  const fks = all('SELECT repo, ewma_tasks_ch, ewma_samples FROM forks ORDER BY repo');
+  assert.ok(fks.every(f => f.ewma_samples === 1 && f.ewma_tasks_ch > 0), `EWMA not updated from telemetry: ${JSON.stringify(fks)}`);
 });
