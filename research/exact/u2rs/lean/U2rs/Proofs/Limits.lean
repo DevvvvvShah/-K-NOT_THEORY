@@ -23,7 +23,7 @@ example : maxN ≤ rustMaxN := by decide
 example : maxCoord ≤ boxXY ∧ maxZ ≤ boxZ := by decide
 /-- a coordinate fits the `+ 32` index of the masks and tables -/
 example : maxCoord < coordOffset := by decide
-/-- `--preset rcFast` sets `walk_hi = n / 2 + 6` (`main.rs`), which the walk proof allows up to `maxWalkHi` -/
-example : maxN / 2 + 6 ≤ maxWalkHi := by decide
+/-- `--preset rcFast` sets `walk_hi = min (n / 2 + 6) maxWalkHi` (`main.rs`), and `main.rs` rejects a larger one -/
+example : min (maxN / 2 + 6) maxWalkHi = maxWalkHi := by decide
 
 end U2rs.Limits
