@@ -1,10 +1,10 @@
 // POST /progress, POST /claim (OIDC from fork VMs), and POST /collected (bearer token from vol-collect) (Layer 3).
 
-import { ID_RE, iso, json, now, sameSecret } from '../lib/util.mjs';
+import { CAMPAIGN_ID_RE, ID_RE, iso, json, now, sameSecret } from '../lib/util.mjs';
 import { parseRanges, rangeLen, subtractRanges } from '../lib/intervals.mjs';
 import { VMS_PER_RUN, claimSize, planBlock, readRow, sliceOrdered, tokens, vmRate, waitingElsewhere } from '../lib/alloc.mjs';
 import { updateForkVelocity } from '../lib/velocity.mjs';
-import { ACTIVE, CLAIMABLE, CLAIMABLE_SQL, LIVE, alert, casSetting, exec, finish, log, one, q, setSetting } from '../infra/db.mjs';
+import { ACTIVE, CLAIMABLE, CLAIMABLE_SQL, LIVE, alert, casSetting, exec, finish, getSettings, log, noteAuditMismatches, one, q, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH } from '../infra/github.mjs';
 import { verifyOidc } from '../infra/auth.mjs';
 import { freeNow, moveStatements, snapshot } from './pool.mjs';
@@ -253,6 +253,10 @@ export async function collected(request, env, ctx) {
   if (!m || !env.COLLECTOR_TOKEN || !(await sameSecret(m[1], env.COLLECTOR_TOKEN))) return json({ error: 'unauthorized' }, 401);
   let b;
   try { b = JSON.parse(await request.text()); } catch { return json({ error: 'bad json' }, 400); }
+  if (b?.audit) {     // from vol-audit.yml: a chunk that was run again gave another answer
+    if (!CAMPAIGN_ID_RE.test(String(b.audit.campaign))) return json({ error: 'bad campaign' }, 400);
+    return json({ ok: true, paused: await noteAuditMismatches(env, b.audit.campaign, b.audit.mismatches, await getSettings(env)) });
+  }
   if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
   const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
   if (!a) return json({ error: 'unknown assignment' }, 404);

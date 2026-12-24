@@ -273,8 +273,8 @@ jobs:
               --campaign "$W/ledger/$VOLUNTEER/campaigns/$campaign/campaign.json" --ledger "$W/ledger/$VOLUNTEER/ledger"
 
       # Race-free epoch sealing: only runs after the unsealed append commit has landed on origin/vol/ledger.
-      # If two collects hit the 2000-row threshold simultaneously, the loser fetches the new tip and retries
-      # cleanly (seeing <2000 active rows and exiting 0 with zero epoch collisions).
+      # An epoch has 2000 rows; the last one of a complete campaign has what is left. If two collects seal at the
+      # same time, the loser fetches the new tip, finds nothing to seal any more and exits 0.
       - name: seal Merkle epoch if needed
         if: steps.verify.outputs.verified == 'yes'
         env:
@@ -297,7 +297,8 @@ jobs:
             git fetch -q --depth 1 origin vol/ledger
             git reset -q --hard origin/vol/ledger
             pending=$(cli sealable --campaign "$camp_json" --ledger "$W/ledger/$VOLUNTEER/ledger")
-            [ "${pending:-0}" -ge 2000 ] || exit 0
+            # 0 until an epoch is full or the campaign is complete
+            [ "${pending:-0}" -gt 0 ] || exit 0
             # The staged words.  "No release" means no words; any other failure waits for the next
             # collect, because an epoch sealed without its words stays without them.
             if gh api "repos/$OURS/releases/tags/$tag" > "$W/work/release.json" 2> "$W/work/release.err"; then

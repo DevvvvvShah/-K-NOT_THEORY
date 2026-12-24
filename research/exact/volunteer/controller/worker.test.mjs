@@ -1927,21 +1927,21 @@ test('range mode: each fork gets a part of the free tasks, some stay free, and c
   assert.equal(sr.assigned, 3);
   const asgs = all(`SELECT id, repo, wus FROM assignments WHERE state = 'dispatched' ORDER BY repo`);
   assert.equal(asgs.length, 3);
-  // half of an even share of what is free each time, at least one task per lane
-  assert.deepEqual(JSON.parse(asgs[0].wus), ['0:167']);
-  assert.deepEqual(JSON.parse(asgs[1].wus), ['167:306']);
-  assert.deepEqual(JSON.parse(asgs[2].wus), ['306:422']);
-  // Alice finishes [0, 120) and returns with telemetry; status.json updates to remaining [[120, 1000]].
-  gh.status.covered_tasks = 120;
-  gh.status.remaining = [[120, 1000]];
+  // one task for each lane; the rest is claimed
+  assert.deepEqual(JSON.parse(asgs[0].wus), ['0:80']);
+  assert.deepEqual(JSON.parse(asgs[1].wus), ['80:160']);
+  assert.deepEqual(JSON.parse(asgs[2].wus), ['160:240']);
+  // Alice finishes [0, 60) and returns with telemetry; status.json updates to remaining [[120, 1000]].
+  gh.status.covered_tasks = 60;
+  gh.status.remaining = [[60, 1000]];
   const colRes = await worker.fetch(new Request('https://c.example/collected', {
     method: 'POST',
     headers: { Authorization: 'Bearer collector-secret', 'Content-Type': 'application/json' },
     body: JSON.stringify({
       assignment: asgs[0].id, status: 'accepted', kind: '', reason: '',
       wus_accepted: [], wus_unfinished: [], wus_disputed: [],
-      tasks_accepted: 120, ranges_accepted: [[0, 120]],
-      telemetry: { tasks: 120, nodes: 120000000, core_s: 1200, vm_cv: 0.08, mean_eff: 0.94 },
+      tasks_accepted: 60, ranges_accepted: [[0, 60]],
+      telemetry: { tasks: 60, nodes: 120000000, core_s: 1200, vm_cv: 0.08, mean_eff: 0.94 },
     }),
   }), env);
   assert.equal(colRes.status, 200);
@@ -1953,7 +1953,7 @@ test('range mode: each fork gets a part of the free tasks, some stay free, and c
   const sr2 = await schedule(env, {});
   assert.equal(sr2.assigned, 1);
   const aliceNext = all(`SELECT wus FROM assignments WHERE repo = 'alice/-K-NOT_THEORY' AND state = 'dispatched'`)[0];
-  assert.deepEqual(JSON.parse(aliceNext.wus), ['120:167', '422:480']);
+  assert.deepEqual(JSON.parse(aliceNext.wus), ['60:80', '240:300']);
 });
 
 test('collected: witness status auto-pauses controller and fires alert without suspending fork', async () => {
@@ -1985,16 +1985,16 @@ test('PR2: accepted_ranges CDN-lag guard, collect cap=2, failure without artifac
   const asgs = all(`SELECT id, repo, wus FROM assignments ORDER BY repo`);
   assert.equal(asgs.length, 3);
 
-  // 1. Alice finishes [0, 100) while status.json still lags at [[0, 1000]].
-  await collectedReq({ assignment: asgs[0].id, status: 'accepted', tasks_accepted: 100, ranges_accepted: [[0, 100]] });
+  // 1. Alice finishes [0, 50) while status.json still lags at [[0, 1000]].
+  await collectedReq({ assignment: asgs[0].id, status: 'accepted', tasks_accepted: 50, ranges_accepted: [[0, 50]] });
   const savedAcc = JSON.parse(all(`SELECT v FROM settings WHERE k = 'accepted_ranges:C'`)[0].v);
-  assert.deepEqual(savedAcc, [[0, 100]]);
+  assert.deepEqual(savedAcc, [[0, 50]]);
   await schedule(env, {});
   const aliceNext = all(`SELECT wus FROM assignments WHERE repo = 'alice/-K-NOT_THEORY' AND state = 'dispatched'`)[0];
-  assert.deepEqual(JSON.parse(aliceNext.wus), ['100:167', '422:463']);
+  assert.deepEqual(JSON.parse(aliceNext.wus), ['50:80', '240:290']);
 
-  // Once status.json catches up past 100, accepted_ranges is trimmed automatically.
-  gh.status.remaining = [[100, 1000]];
+  // Once status.json catches up past 50, accepted_ranges is trimmed automatically.
+  gh.status.remaining = [[50, 1000]];
   await schedule(env, {});
   assert.equal(all(`SELECT v FROM settings WHERE k = 'accepted_ranges:C'`).length, 0);
 
@@ -2006,13 +2006,13 @@ test('PR2: accepted_ranges CDN-lag guard, collect cap=2, failure without artifac
   await hook('workflow_run', { ...runEvent('completed', asgs[2].id, { id: 1003 }), repository: { full_name: 'carol/-K-NOT_THEORY' } });
   assert.equal(collectCalls().length, 2);
   assert.equal(all(`SELECT dispatches FROM collecting WHERE assignment = '${asgs[2].id}'`)[0].dispatches, 0);
-  await collectedReq({ assignment: aliceId, status: 'accepted', tasks_accepted: 108, ranges_accepted: [[100, 167], [422, 463]] });
+  await collectedReq({ assignment: aliceId, status: 'accepted', tasks_accepted: 80, ranges_accepted: [[50, 80], [240, 290]] });
   assert.equal(collectCalls().length, 3);
   assert.equal(all(`SELECT dispatches FROM collecting WHERE assignment = '${asgs[2].id}'`)[0].dispatches, 1);
 
   // 3. Failure run with total_count: 0 skips vol-collect and fails immediately.
   extraRoutes([[/\/actions\/runs\/2001\/artifacts\?name=result/, () => reply({ total_count: 0, artifacts: [] })]]);
-  gh.status.remaining = [[463, 1200]];
+  gh.status.remaining = [[290, 1200]];
   await schedule(env, {});
   const aliceFailId = all(`SELECT id FROM assignments WHERE repo = 'alice/-K-NOT_THEORY' AND state = 'dispatched'`)[0].id;
   const callsBefore = collectCalls().length;
@@ -2125,7 +2125,7 @@ test('POST /claim, older vol-run.yml: claims partition the slice, telemetry adds
 });
 
 test('POST /claim: the first claims follow the size of the campaign, not a constant', async () => {
-  for (const [total, slice, first] of [[5832, 2916, 10], [22442, 11221, 36], [326566, 163283, 511]]) {
+  for (const [total, first] of [[5832, 9], [22442, 35], [326566, 511]]) {
     resetCaches();
     env.DB.raw.exec('DELETE FROM assignments; DELETE FROM jobs; DELETE FROM forks;');
     env.DB.raw.exec(`DELETE FROM settings WHERE k LIKE '%:C'`);
@@ -2133,7 +2133,8 @@ test('POST /claim: the first claims follow the size of the campaign, not a const
     await addFork(7, 'alice/-K-NOT_THEORY');
     await schedule(env, {});
     const a = all('SELECT * FROM assignments')[0];
-    assert.equal(lenOf(JSON.parse(a.wus)), slice);
+    assert.equal(lenOf(JSON.parse(a.wus)), 80);
+    env.DB.raw.exec(`UPDATE assignments SET claim_cursor = 80`);      // the first tasks are out
     const r = await claimReq(a, lane(0));
     assert.equal(r.tasks, first);
     assert.equal(r.limit, 600);
@@ -2265,6 +2266,24 @@ test('a run with nothing left to claim does not keep its fork from the next run,
   await hook('workflow_run', runEvent('completed', a.id));
   assert.equal(rowOf(a.id).state, 'collecting');
   assert.equal((await schedule(env, {})).assigned, 0, 'one active run per fork');
+});
+
+test('collected: the range audit reports a chunk with another answer: the scheduler pauses', async () => {
+  assert.equal((await collectedReq({ audit: { campaign: 'N36-rc', mismatches: 1 } }, 'wrong')).status, 401);
+  assert.equal((await collectedReq({ audit: { campaign: 'N36-rc', mismatches: 1 } })).status, 200);
+  assert.equal(all(`SELECT v FROM settings WHERE k = 'paused'`)[0].v, '1');
+  assert.ok(events().some(e => e.kind === 'audit' && /N36-rc/.test(e.detail)));
+});
+
+test('an ending run keeps one of the 20 jobs of the account for its result', async () => {
+  rangeCampaign(5000);
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  env.DB.raw.exec(`UPDATE assignments SET state = 'draining'`);
+  await schedule(env, {});
+  assert.deepEqual(all('SELECT wus FROM assignments ORDER BY rowid').map(x => lenOf(JSON.parse(x.wus))), [80, 76]);
+  env.DB.raw.exec(`UPDATE assignments SET state = 'draining'`);
+  assert.equal((await schedule(env, {})).assigned, 0, 'no third one');
 });
 
 test('collected: an error of the collector is tried again; only the third one gives the run up', async () => {

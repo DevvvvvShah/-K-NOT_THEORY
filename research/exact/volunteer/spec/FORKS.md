@@ -510,9 +510,45 @@ the transition, so nothing already recorded is lost.
   10 minutes) and, per assignment, `repo`, `campaign`, `run_id`, `finished`, and per part `since` (when it last
   changed state).
 
+### Range mode: who runs which task
+
+Code: `controller/lib/alloc.mjs` (arithmetic), `controller/handlers/pool.mjs` (database), `claim` in
+`controller/handlers/callbacks.mjs`, `newRangeRun` in `controller/handlers/scheduler.mjs`, the lanes in `vol-run.yml`.
+
+- **Assignment.** `wus` lists the ranges in hand-out order; the first `claim_cursor` tasks are with the VMs, the
+  others wait. A new run gets one task per lane, 80 at most. Only what was handed out may be collected.
+- **Claim.** A lane (one core) asks with `POST /claim` and gets half of an even share of all waiting tasks, at least a
+  minute and at most an hour of work at the measured speed. If no speed is known, it gets an eighth of a share and
+  ten minutes. What it has not done after `limit` seconds it gives back with the next claim. No constant depends on
+  the size of the campaign or on the binary.
+- **Taking over.** A run without waiting tasks takes free ones, else half of what waits in the run where most waits.
+- **Lost answers.** Each request has a nonce; the last answer to each lane is kept (table `jobs`) and repeated.
+- **Atomicity.** Tasks move between runs in one D1 batch that first replaces a random token (`alloc:<campaign>`).
+  If another request changed it since the rows were read, the batch changes nothing and is planned again. No lock.
+- **States.** `draining`: the run found nothing to claim, or its time is over; its last tasks are ending. A draining
+  or collecting run does not keep its fork from the next one. The next one uses 19 VMs, because the result job of the
+  earlier run needs one of the 20 jobs an account can run. A run of the main repository leaves two more free, for
+  vol-collect and vol-audit.
+- **Collect.** If GitHub does not start vol-collect, or it reports an error of its own, it is tried again (three
+  reported errors end it). `deadline_hours` is at least 8 in range mode and does not apply while collecting.
+- **Older vol-run.yml.** One claimer per VM, without nonce: still served. A run whose `built` message got no answer
+  does not claim; it works through its first tasks only.
+
+`node controller/sim.mjs` runs a simulated fleet against the Worker code.
+
+### Range audit
+
+Every night `vol-audit.yml` runs recorded chunks again (`py/volunteer/range_audit.py`): sealed and unsealed rows of all
+open range campaigns whose `u2rs_sha256` is the pinned one. The binary is built in the job from `runner.source_commit`
+with `RUSTFLAGS="-C overflow-checks=on"`; it takes about 2.2 times the CPU time of the fleet's. `words_sha256`,
+`words_count` and `nodes` must agree. A chunk with another answer or a run that stops goes into `audits.ndjson` with
+`match: false`, fails the job, pauses the scheduler and calls `ALERT_WEBHOOK`. No secret but the controller token is used.
+No chunk is started after 120 minutes; one that runs at 320 minutes is stopped and not counted.
+
 ### Surviving words
 
 `vol-run.yml` uploads an artifact `words` (one file `<words_sha256>.txt` per chunk). `vol-collect.yml`
 keeps the files that match the attested hashes, stages them on the release `ledger-<campaign>-words`,
-and uploads `epoch-NNNN-words.bin.zst` there when the epoch is sealed. Chunks without words are counted
+and uploads `epoch-NNNN-words.bin.zst` there when the epoch is sealed: every 2000 rows, and the rest when the
+campaign is complete. Chunks without words are counted
 in the header's `words_missing`.

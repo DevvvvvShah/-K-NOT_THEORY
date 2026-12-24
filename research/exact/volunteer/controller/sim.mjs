@@ -19,12 +19,23 @@ const subtle = globalThis.crypto.subtle;
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
 const b64u = b => Buffer.from(b).toString('base64url');
 let keys = null;
-async function getKeys() {
+export async function testKeys() {
   if (keys) return keys;
   const pair = await subtle.generateKey(RSA, true, ['sign', 'verify']);
   const jwks = { keys: [{ ...(await subtle.exportKey('jwk', pair.publicKey)), kid: 'k', alg: 'RS256' }] };
   const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await subtle.exportKey('pkcs8', pair.privateKey)).toString('base64')}\n-----END PRIVATE KEY-----\n`;
   return (keys = { pair, jwks, pem });
+}
+
+/** An OIDC token as a vol-run job of the fork `repo` gets it; valid for a day from `ms`. */
+export async function oidcToken(repo, ms) {
+  const { pair } = await testKeys();
+  const claims = {
+    iss: 'https://token.actions.githubusercontent.com', aud: 'knot-controller', exp: Math.floor(ms / 1000) + 86400, repository: repo,
+    workflow_ref: `${repo}/.github/workflows/vol-run.yml@refs/heads/main`, runner_environment: 'github-hosted',
+  };
+  const msg = `${b64u(JSON.stringify({ alg: 'RS256', kid: 'k' }))}.${b64u(JSON.stringify(claims))}`;
+  return `${msg}.${b64u(new Uint8Array(await subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, Buffer.from(msg))))}`;
 }
 
 export function rng(seed) {      // mulberry32
@@ -72,7 +83,7 @@ const toIv = tok => tok.split(':').map(Number);
  * faults: {lost: chance that the answer of a claim is lost, die: chance per chunk that the VM dies}.
  */
 export async function simulate(worker, { campaigns, forks, model = 'lanes', seed = 1, faults = {}, concurrent = false, maxHours = 400 }) {
-  const { pair, jwks, pem } = await getKeys();
+  const { jwks, pem } = await testKeys();
   const rand = rng(seed);
   const normal = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
   let clock = Date.parse('2026-12-24T00:00:00Z');
@@ -174,10 +185,7 @@ export async function simulate(worker, { campaigns, forks, model = 'lanes', seed
   };
   const tokenOf = async f => {
     if (f.token && f.tokenExp - nowS() > 60) return f.token;
-    const sec = Math.floor(clock / 1000);
-    const claims = { iss: 'https://token.actions.githubusercontent.com', aud: 'knot-controller', exp: sec + 86400, repository: f.repo, workflow_ref: `${f.repo}/.github/workflows/vol-run.yml@refs/heads/main`, runner_environment: 'github-hosted' };
-    const msg = `${b64u(JSON.stringify({ alg: 'RS256', kid: 'k' }))}.${b64u(JSON.stringify(claims))}`;
-    f.token = `${msg}.${b64u(new Uint8Array(await subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, Buffer.from(msg))))}`;
+    f.token = await oidcToken(f.repo, clock);
     f.tokenExp = nowS() + 86400;
     return f.token;
   };
@@ -330,13 +338,15 @@ export async function simulate(worker, { campaigns, forks, model = 'lanes', seed
   // --- go
   env.DB.raw.prepare('INSERT INTO settings (k, v) VALUES (?, ?), (?, ?)').run('queue', campaigns.map(c => c.id).join(','), 'campaign', campaigns[0].id);
   env.DB.raw.prepare(`INSERT INTO forks (installation_id, repo, owner, state, suspended_reason) VALUES (1, ?, 'main', 'paused', 'paused by admin')`).run(REPO);
-  for (const f of fk) at(f.join, () => hook('installation', { action: 'created', installation: { id: f.id }, repositories: [{ full_name: f.repo }] }));
+  // forks that are there from the start are served together by the first pass; the others join by the webhook
+  for (const f of fk.filter(x => !x.join)) env.DB.raw.prepare(`INSERT INTO forks (installation_id, repo, owner, state, default_branch) VALUES (?, ?, ?, 'active', 'main')`).run(f.id, f.repo, f.repo.split('/')[0]);
+  for (const f of fk.filter(x => x.join)) at(f.join, () => hook('installation', { action: 'created', installation: { id: f.id }, repositories: [{ full_name: f.repo }] }));
   const all = [...camp.values()];
   const cron = () => {
     worker.scheduled({}, env, ctx);
     if (all.some(c => c.finishedAt === null)) at(nowS() + 900, cron);
   };
-  at(60, cron);
+  at(1, cron);
   while (heap.length && nowS() < maxHours * 3600) {
     const batch = [pop()];
     // concurrent: requests within one second are served at the same time

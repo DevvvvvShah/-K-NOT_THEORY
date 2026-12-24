@@ -472,9 +472,9 @@ jobs:
           RUNNER_CPU=${RUNNER_CPU:-$(uname -m 2>/dev/null || echo unknown)}
           JOB_START=$(date +%s)
           JITTER_MIN=$(ASG="$ASSIGNMENT" python3 -I -c 'import hashlib,os; print(int(hashlib.sha256(os.environ["ASG"].encode()).hexdigest()[:8],16)%15)')
-          SOFT_LIMIT_SECS=$(( (290 + JITTER_MIN) * 60 ))
+          SOFT_LIMIT_SECS=${TEST_SOFT_S:-$(( (290 + JITTER_MIN) * 60 ))}      # the TEST_ variables are for the tests only
           SOFT_LIMIT=$((JOB_START + SOFT_LIMIT_SECS))
-          HARD_WAIT_LIMIT=$((JOB_START + 325 * 60))
+          HARD_WAIT_LIMIT=$((JOB_START + ${TEST_HARD_S:-19500}))      # 325 minutes; the job is stopped after 340
           if [ "${MODE:-wu}" = "range" ]; then
             SETUP_S=$(( $(date +%s) - JOB_START ))
             split=12

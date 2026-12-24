@@ -181,16 +181,30 @@ def sealed_word_hashes(camp_dir: Path) -> set:
             for r in _epoch_rows(camp_dir, int(m["epoch"]))}
 
 
-def sealable(camp_dir: Path) -> int:
-    """How many unsealed rows there are."""
-    return len(_read_ndjson(camp_dir / "ranges.ndjson")) + len(_read_ndjson(camp_dir / "active.ndjson"))
+def is_complete(camp_dir: Path, total_tasks: int) -> bool:
+    """Is every task in the ledger?"""
+    covered: List[List[int]] = []
+    rows = _read_ndjson(camp_dir / "ranges.ndjson") + _read_ndjson(camp_dir / "active.ndjson")
+    ivs = [iv for m in _read_ndjson(camp_dir / "epochs" / "manifest.ndjson") for iv in m["covered"]]
+    for lo, hi in ivs + [[r["lo"], r["hi"]] for r in rows]:
+        insert_interval_bisect(covered, int(lo), int(hi))
+    return not subtract_from_total(total_tasks, covered)
+
+
+def sealable(camp_dir: Path, total_tasks: int, epoch_size: int = EPOCH_SIZE) -> int:
+    """How many rows are to be sealed now: none until an epoch is full or the campaign is complete.  Without the
+    last, partly filled epoch a small campaign would never get a words archive."""
+    n = len(_read_ndjson(camp_dir / "ranges.ndjson")) + len(_read_ndjson(camp_dir / "active.ndjson"))
+    return n if n >= epoch_size or is_complete(camp_dir, total_tasks) else 0
 
 
 def seal_epoch_if_needed(
     camp_dir: Path, epoch_size: int = EPOCH_SIZE, words_dir: Path | None = None, archive_dir: Path | None = None,
+    tail: bool = False,
 ) -> List[Dict[str, Any]]:
     """Seal full `epoch_size`-row prefixes of `active.ndjson` (migrating legacy `ranges.ndjson`
     first if present) into immutable deterministic gzipped epochs.
+    With `tail`, what is left over becomes a smaller last epoch.
     With `words_dir` and `archive_dir`, each new epoch also gets `archive_dir/epoch-NNNN-words.bin.zst`
     (to be uploaded as a release asset, not committed) and pins its hash in the header.
     Returns the list of newly sealed manifest headers."""
@@ -200,7 +214,7 @@ def seal_epoch_if_needed(
     manifest_path = epochs_dir / "manifest.ndjson"
 
     active = _read_ndjson(active_path)
-    if len(active) < epoch_size:
+    if len(active) < epoch_size and not (tail and active):
         return []
 
     epochs_dir.mkdir(parents=True, exist_ok=True)
@@ -212,7 +226,7 @@ def seal_epoch_if_needed(
             insert_interval_bisect(cum_covered, int(lo), int(hi))
 
     sealed_new: List[Dict[str, Any]] = []
-    while len(active) >= epoch_size:
+    while len(active) >= epoch_size or (tail and active):
         batch = active[:epoch_size]
         active = active[epoch_size:]
 

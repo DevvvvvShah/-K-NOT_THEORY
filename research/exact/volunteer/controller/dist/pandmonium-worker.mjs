@@ -1418,20 +1418,23 @@ async function housekeeping(env, t, poll) {
 }
 
 /**
- * Take tasks for a new run of fork `f` and record them.  The slice is half of an even share of the free tasks among
- * the active forks: a run that uses it up takes more (POST /claim), so its size matters little, and what stays free
- * serves the next fork at once.  With nothing free it is part of what waits in the live runs, if a run is worth
- * starting for that.  Returns {id, wus, tasks} or null.
+ * Record a new run of fork `f` with its first tasks, one for each lane: vol-run.yml starts as many VMs as these need.
+ * It takes everything else with POST /claim, so a run that has not started yet, or never does, holds next to nothing.
+ * With nothing free the tasks come from what waits in the live runs, if a run is worth starting for that.
+ * Returns {id, wus, tasks} or null.
  */
-async function newRangeRun(env, c, st, f, nForks, hours, reasons) {
+async function newRangeRun(env, c, st, f, maxVms, hours, reasons) {
+  // GitHub runs 20 jobs of an account at a time.  An earlier run of the fork that is still ending needs one for its
+  // result; without it, that run would wait for hours.  The main repository also collects and audits.
+  const main = String(f.repo).toLowerCase() === String(env.REPO || '').toLowerCase();
+  const vms = Math.max(1, Math.min(maxVms, VMS_PER_RUN - (f.ending ? 1 : 0) - (main ? 2 : 0)));
   for (let i = 0; i < PLAN_TRIES; i++) {
     const snap = await snapshot(env, c.id);
     const free = await freeNow(env, c.id, snap, st);
     if (free === null) { reasons.push(`${f.repo}: status.json is older than one already used`); return null; }
     const nFree = rangeLen(free);
     if (!nFree && !worthJoining(snap.live)) break;
-    const want = Math.max(Math.ceil(nFree / (2 * nForks)), VMS_PER_RUN * LANES_PER_VM);
-    const plan = planBlock({ free, live: snap.live, want, maxSegments: MAX_RANGE_INTERVALS });
+    const plan = planBlock({ free, live: snap.live, want: vms * LANES_PER_VM, maxSegments: MAX_RANGE_INTERVALS });
     if (!plan) break;
     const made = { id: randomId(), wus: tokens(plan.taken), tasks: rangeLen(plan.taken) };
     const move = moveStatements(env, c.id, snap, plan.victim, plan.victim ? 0 : nFree - made.tasks);
@@ -1612,7 +1615,7 @@ async function schedule(env, opts = {}) {
 
     let made = null;
     if (isRange) {
-      made = await newRangeRun(env, c, st, f, totalActiveForks, r.deadline_hours, reasons);
+      made = await newRangeRun(env, c, st, f, Number(r.max_jobs) || VMS_PER_RUN, r.deadline_hours, reasons);
     } else {
       for (let attempt = 0; attempt < 3 && !made; attempt++) {
         if (attempt > 0) taken = await readTaken();
@@ -1937,6 +1940,7 @@ return { updateForkVelocity: updateForkVelocity };
 })();
 // --- handlers/callbacks.mjs ---
 const __m_handlers_callbacks = (() => {
+const CAMPAIGN_ID_RE = __m_lib_util.CAMPAIGN_ID_RE;
 const ID_RE = __m_lib_util.ID_RE;
 const iso = __m_lib_util.iso;
 const json = __m_lib_util.json;
@@ -1962,7 +1966,9 @@ const alert = __m_infra_db.alert;
 const casSetting = __m_infra_db.casSetting;
 const exec = __m_infra_db.exec;
 const finish = __m_infra_db.finish;
+const getSettings = __m_infra_db.getSettings;
 const log = __m_infra_db.log;
+const noteAuditMismatches = __m_infra_db.noteAuditMismatches;
 const one = __m_infra_db.one;
 const q = __m_infra_db.q;
 const setSetting = __m_infra_db.setSetting;
@@ -2228,6 +2234,10 @@ async function collected(request, env, ctx) {
   if (!m || !env.COLLECTOR_TOKEN || !(await sameSecret(m[1], env.COLLECTOR_TOKEN))) return json({ error: 'unauthorized' }, 401);
   let b;
   try { b = JSON.parse(await request.text()); } catch { return json({ error: 'bad json' }, 400); }
+  if (b?.audit) {     // from vol-audit.yml: a chunk that was run again gave another answer
+    if (!CAMPAIGN_ID_RE.test(String(b.audit.campaign))) return json({ error: 'bad campaign' }, 400);
+    return json({ ok: true, paused: await noteAuditMismatches(env, b.audit.campaign, b.audit.mismatches, await getSettings(env)) });
+  }
   if (!b || !ID_RE.test(String(b.assignment))) return json({ error: 'bad assignment' }, 400);
   const a = await one(env, 'SELECT * FROM assignments WHERE id = ?', b.assignment);
   if (!a) return json({ error: 'unknown assignment' }, 404);
