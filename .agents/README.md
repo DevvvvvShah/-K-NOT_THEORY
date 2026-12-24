@@ -1,10 +1,28 @@
 # `.agents/` — Agent Onboarding & Repository Map
 
-Welcome to **`chai314/-K-NOT_THEORY`**, a formally verified cubic-lattice knot minimal-length project establishing exact minimum polygon lengths up to **$L = 50$ ($N = 48$)** (expandable to $L = 52 / N = 50$) by combining:
+Welcome to **`chai314/-K-NOT_THEORY`**, a cubic-lattice knot minimal-length project that aims at formally verified exact minimum polygon lengths. **The verification is not complete**: read the table below before quoting any result. The parts are:
 
 1. **Rust Search Engine (`u2rs`)** + **Aeneas → Lean 4 Formal Proofs** (`u2rs-proofs`),
 2. **Lean 4 Linear Quandle Separator (`check42` & `L42/Targets.lean`)**, and
 3. **PanDMONium**, a zero-cost, untrusted-fork distributed compute platform (Cloudflare Worker + D1 + GitHub Actions + Sigstore Artifact Attestations + append-only `vol/ledger`).
+
+---
+
+## What is verified (as of 2026-12-24)
+
+Coverage is from `status.json` on `vol/ledger`. "Attested" means a signed GitHub Actions run of a pinned binary; it is not a proof that the search missed nothing.
+
+| Campaign | Prime test `P` | Search that ran | Ledger coverage | What is missing for a theorem |
+| :--- | :--- | :--- | :--- | :--- |
+| `N36` | 0 | `check42` (compiled Lean) | 16 / 16 units | Trusts the Lean compiler and the pinned run |
+| `N42` | 0 | `u2rs`, words checked by `check42` | 2048 / 2048 units | No Lean theorem that this Rust search misses no word |
+| `N48` | 0 | `u2rs`, words checked by `check42` | 20943 / 349447 tasks | Incomplete, and the same search theorem |
+| `N48-prime` | 1 | `u2rs --preset rcFull` | 324710 / 324710 tasks | Lemma 3 (below); the binary is not covered by the Lean code theorem |
+| `N50-prime` | 1 | `u2rs --preset rcFast` | in progress | Lemma 3; no end-to-end theorem for `rcFast` |
+
+- **Lemma 3 (plane test).** Every `P = 1` result assumes it. It is proved in the paper, not in Lean (`research/exact/volunteer/README.md`, `PlaneHyp` in `research/exact/lean44/README.md`).
+- **Code theorem.** The strongest one, `campaign_misses_nothing_opts`, is for N = 48 with prime, plane and tau off. It and the list of open items are in `research/exact/u2rs/HANDOFF.md` on branch `claude/issues` of `srinjoysom11/-K-NOT_THEORY`, not on `main`.
+- **Audit.** `vol-audit.yml` had not completed successfully when this was written, so no range result has been re-run independently.
 
 ---
 

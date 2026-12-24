@@ -220,7 +220,7 @@ export async function schedule(env, opts = {}) {
     await cancelRun(env, a);
   }
   await unstick(env, t);
-  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
+  await exec(env, `UPDATE forks SET state = 'active', suspended_reason = NULL, updated = ? WHERE state = 'paused' AND COALESCE(suspended_reason, '') NOT IN ('paused by admin', 'by the operator') AND COALESCE(suspended_reason, '') NOT LIKE '%Actions has been disabled%' AND updated < ?`, iso(t), iso(t - PAUSE_RETRY_MS));
   await ensureOwnFork(env);
 
   const forks = await rows(env, `
@@ -452,7 +452,7 @@ export async function schedule(env, opts = {}) {
         : res.status === 409
           ? 'fork main has diverged (status 409): press "Sync fork" -> "Discard commits"'
           : (res.status === 403 || /disabled|not enabled/i.test(msg))
-            ? `Actions are off in the fork (status ${res.status}): enable them on its Actions tab`
+            ? `Actions are off in the fork (status ${res.status}): enable them on its Actions tab${msg ? ' (GitHub: ' + msg.slice(0, 160) + ')' : ''}`
             : `dispatch failed (status ${res.status}${msg ? ': ' + msg.slice(0, 100) : ''})`;
       await finish(env, made.id, 'failed', { reason: why });
       await exec(env, `UPDATE forks SET state = 'paused', suspended_reason = ?, updated = ? WHERE installation_id = ?`, why, iso(now(env)), f.installation_id);

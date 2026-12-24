@@ -1,5 +1,7 @@
 # Repository Architecture Map
 
+> **Parts of this map are not on `main`.** As of 2026-12-24 `main` has no `verify_paper_bundle.py`, and range results are written to `ranges.ndjson` rather than to `active.ndjson` and sealed epochs. `vol-collect` sends no telemetry. Check a path or feature exists before relying on it. For what is proved, see the table in [README.md](README.md).
+
 ```text
 -K-NOT_THEORY/
 ├── .agents/                                  # Agent onboarding, architecture, conventions, merge safety

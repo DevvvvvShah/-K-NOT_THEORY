@@ -886,6 +886,19 @@ test('a dispatch refused because Actions are off is shown to the owner as need =
   assert.equal(st.forks[0].need, 'actions');
 });
 
+test('a dispatch refused with 422 for disabled Actions is not retried by itself, and GitHub\'s message is kept', async () => {
+  let t = T0;
+  env.CLOCK = () => t;
+  gh.dispatchStatus = 422;
+  extraRoutes([[/\/dispatches$/, () => new Response(JSON.stringify({ message: 'Actions has been disabled for this user.' }), { status: 422 })]]);
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  assert.match(forks()[0].suspended_reason, /status 422.*GitHub: Actions has been disabled for this user/);
+  t += 7 * 3600 * 1000;
+  await schedule(env, {});
+  assert.equal(forks()[0].state, 'paused');
+});
+
 test('alerts: posted to ALERT_WEBHOOK, at most one per kind in 15 minutes, the next one counts the held ones', async () => {
   const sent = [];
   env.ALERT_WEBHOOK = 'https://discord.example/hook';

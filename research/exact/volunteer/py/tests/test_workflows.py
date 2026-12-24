@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import subprocess
-import time
 import unittest
 from pathlib import Path
 
@@ -34,7 +33,8 @@ def bash(script: str, env: dict, cwd: Path | None = None) -> subprocess.Complete
 
 
 class TestInputChecks(TempDirCase):
-    GOOD_COLLECT = {"IN_FORK": "alice/-K-NOT_THEORY", "IN_RUN": "123", "IN_ASSIGNMENT": "ab" * 16, "IN_WUS": "0,1,2"}
+    GOOD_COLLECT = {"IN_FORK": "alice/-K-NOT_THEORY", "IN_RUN": "123", "IN_ASSIGNMENT": "ab" * 16,
+                    "IN_CAMPAIGN": "N36-pilot", "IN_WUS": "0,1,2"}
     GOOD_RUN = {"IN_ASSIGNMENT": "ab" * 16, "IN_CAMPAIGN": "N36-pilot", "IN_WUS": "0,1,2",
                 "IN_CONTROLLER": "https://c.example.workers.dev", "IN_ORDER": "5,3,4"}
 
@@ -114,13 +114,12 @@ class TestRunParts(TempDirCase):
         r = self.run_step("0")
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertIn("does not match its hash", r.stderr)
-        self.assertFalse((self.tmp / "out").exists())
+        self.assertEqual(list((self.tmp / "out").glob("part-*.json")), [])
 
     def test_a_bin_runs_its_parts_side_by_side(self):
-        put_binary(self.tmp)
-        t0 = time.time()
+        stamp = f'date +%s.%N >> {self.tmp}/$2.times\n'
+        put_binary(self.tmp, FAKE_CHECK42.replace("sleep 1\n", stamp + "sleep 1\n" + stamp))
         r = self.run_step("3 7 11 13")
-        took = time.time() - t0
         self.assertEqual(r.returncode, 0, r.stderr)
         recs = {int(p.stem.split("-")[1]): json.loads(p.read_text()) for p in (self.tmp / "out").glob("part-*.json")}
         self.assertEqual(sorted(recs), [3, 7, 11, 13])
@@ -128,9 +127,10 @@ class TestRunParts(TempDirCase):
         self.assertIn("nodes=49", recs[7]["stderr"])
         self.assertEqual((recs[3]["exit"], recs[13]["exit"]), (0, 1))
         self.assertEqual((recs[3]["N"], recs[3]["P"]), (24, 0))
-        # four parts of one second each, on at least two cores, take well under four seconds
-        if os.cpu_count() and os.cpu_count() >= 2:
-            self.assertLess(took, 3.5)
+        # with two or more cores, the second part starts before the first one ends
+        if (os.cpu_count() or 1) >= 2:
+            spans = sorted([float(x) for x in (self.tmp / f"{R}.times").read_text().split()] for R in (3, 7, 11, 13))
+            self.assertLess(spans[1][0], spans[0][1])
 
     def test_a_bad_parts_list_is_refused(self):
         put_binary(self.tmp)
@@ -152,29 +152,31 @@ class TestCampaignStep(TempDirCase):
                   "PATH": fake_tools(self.tmp, campaign)}, cwd=self.tmp)
         return r, dict(line.split("=", 1) for line in out.read_text().splitlines() if "=" in line)
 
-    def test_parts_are_dealt_into_bins_of_four(self):
+    def test_a_small_run_gets_one_bin_per_part(self):
         r, o = self.run_step(self.campaign(), "0,1")
         self.assertEqual(r.returncode, 0, r.stderr)
-        bins = json.loads(o["bins"])
-        self.assertEqual(len(bins), 4)
-        self.assertEqual(sorted(R for b in bins for R in b), list(range(16)))
-        self.assertEqual(bins[0], [0, 4, 8, 12])
+        self.assertEqual(json.loads(o["bins"]), [[R] for R in range(16)])
         self.assertEqual(o["pinned"], "0")
 
-    def test_order_hint_deals_a_snake(self):
+    def test_whole_work_units_are_dealt_in_a_snake(self):
+        r, o = self.run_step(self.campaign(max_jobs=2), "0,1,2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(o["bins"]), [list(range(8)), list(range(8, 24))])
+
+    def test_the_order_hint_does_not_change_the_bins(self):
         r, o = self.run_step(self.campaign(), "0", order="7,6,5,4,3,2,1,0")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(o["bins"]), [[7, 4, 3, 0], [6, 5, 2, 1]])
+        self.assertEqual(json.loads(o["bins"]), [[R] for R in range(8)])
 
     def test_an_order_with_other_parts_is_refused(self):
         for bad in ("7,6,5,4,3,2,1", "7,6,5,4,3,2,1,9", "7,6,5,4,3,2,1,1"):
             r, _ = self.run_step(self.campaign(), "0", order=bad)
             self.assertNotEqual(r.returncode, 0, bad)
 
-    def test_parts_per_job_and_a_short_last_bin(self):
-        r, o = self.run_step(self.campaign(parts_per_job=3), "2")
-        bins = json.loads(o["bins"])
-        self.assertEqual([len(b) for b in bins], [3, 3, 2])
+    def test_parts_per_job_out_of_range_is_refused(self):
+        for k in (0, 9):
+            r, _ = self.run_step(self.campaign(parts_per_job=k), "2")
+            self.assertNotEqual(r.returncode, 0, k)
 
     def test_pinned_binary(self):
         url = "https://github.com/chai314/-K-NOT_THEORY/releases/download/check42-dddddddddddd/check42-dddddddddddd"
