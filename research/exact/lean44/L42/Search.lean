@@ -441,8 +441,8 @@ def tauCmp (N : Nat) (hw tr : List Nat) : Nat :=
   else if Lean42.Spec.leadE hw = 0 then cmp0 N hw tr N 0
   else cmpK N (Lean42.Spec.leadE hw) hw tr (N - Lean42.Spec.leadE hw) 0
 
-/-- the cells of the ray y = z = 0, k < x <= 25 -/
-def raySites (k : Nat) : Ob := ((List.range 25).filter fun x => k < x + 1).map fun x => ORG + x + 1
+/-- the cells of the ray y = z = 0, k < x <= maxCoord -/
+def raySites (k : Nat) : Ob := ((List.range maxCoord%).filter fun x => k < x + 1).map fun x => ORG + x + 1
 
 /-- DMON8 after a step that placed nx (`occ` without nx): the new tau state and the obligations -/
 def tauStep (occ : Array Bool) (N : Nat) (s1 : St) (nx : Nat) (p : List Ob) : Nat × List Ob :=
