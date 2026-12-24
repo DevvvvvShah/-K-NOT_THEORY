@@ -23,7 +23,7 @@ not run before the first tail letter is placed).  With rcFast (`walk_hi = n/2 + 
 - n = 16 to 52: the condition holds.
 - n = 8, 10, 12, 14: it fails, so these rcFast runs are NOT covered.  At n = 8 the walk cannot run at depth 1
   (`r = 7 < 8`), so only the form of the condition excludes it.  At 10, 12, 14 the walk does run with an empty tail;
-  plan/05_n52_smallN.md part B expects the proof to go through (`t0 = -1`), which is not yet proved.
+  the proof is expected to go through (`t0 = -1`) but is not done.
 - n = 4, 6: no surviving word exists (`L42.SP.survive_len8`), so there is nothing to find.
 - n above 52: not covered (`n <= 52`).  The lower-bound theorems allow `t.L <= 54`.
 
