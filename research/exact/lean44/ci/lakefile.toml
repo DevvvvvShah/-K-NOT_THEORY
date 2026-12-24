@@ -16,7 +16,7 @@ roots = ["Lean42.Spec"]
 # LemmaM and MathPath need Mathlib: they are built by the parent package only.
 name = "L42"
 srcDir = ".."
-globs = ["L42.Batch", "L42.Final", "L42.LibCheck", "L42.LibTable", "L42.Limits", "L42.NormalForm", "L42.NormalForm2", "L42.RangePerm", "L42.Reduce", "L42.Search", "L42.Spec2", "L42.Split", "L42.Targets", "L42.TargetsTest", "L42.WitnessCheck", "L42.WitnessData", "L42.WitnessPart0", "L42.WitnessPart1", "L42.WitnessPart10", "L42.WitnessPart11", "L42.WitnessPart12", "L42.WitnessPart13", "L42.WitnessPart14", "L42.WitnessPart15", "L42.WitnessPart2", "L42.WitnessPart3", "L42.WitnessPart4", "L42.WitnessPart5", "L42.WitnessPart6", "L42.WitnessPart7", "L42.WitnessPart8", "L42.WitnessPart9", "L42.Witnesses", "L42.Col.+", "L42.Face.+", "L42.NF.+", "L42.SP.+"]
+globs = ["L42.Batch", "L42.Final", "L42.LibCheck", "L42.LibTable", "L42.Limits", "L42.NormalForm", "L42.NormalForm2", "L42.RangePerm", "L42.Reduce", "L42.Search", "L42.Spec2", "L42.Split", "L42.Targets", "L42.TargetsTest", "L42.WitnessCheck", "L42.WitnessData", "L42.WitnessPart0", "L42.WitnessPart1", "L42.WitnessPart10", "L42.WitnessPart11", "L42.WitnessPart12", "L42.WitnessPart13", "L42.WitnessPart14", "L42.WitnessPart15", "L42.WitnessPart16", "L42.WitnessPart17", "L42.WitnessPart18", "L42.WitnessPart19", "L42.WitnessPart20", "L42.WitnessPart21", "L42.WitnessPart22", "L42.WitnessPart23", "L42.WitnessPart24", "L42.WitnessPart25", "L42.WitnessPart2", "L42.WitnessPart3", "L42.WitnessPart4", "L42.WitnessPart5", "L42.WitnessPart6", "L42.WitnessPart7", "L42.WitnessPart8", "L42.WitnessPart9", "L42.Witnesses", "L42.Col.+", "L42.Face.+", "L42.NF.+", "L42.SP.+"]
 
 [[lean_exe]]
 name = "search42"

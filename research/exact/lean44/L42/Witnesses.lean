@@ -9,12 +9,12 @@
   L42/TargetsTest.lean, which keeps the knot type; that the word has the knot type of the name is not
   proved here.  Regenerate with tools/witness_gen.py.
 -/
-import L42.WitnessPart15
+import L42.WitnessPart25
 
 namespace L42
 open L42.Col Lean42.Spec
 
-private theorem lengths_ok : (targets.length == witnesses.length && decide (targets.length ≤ 64)) = true := by
+private theorem lengths_ok : (targets.length == witnesses.length && decide (targets.length ≤ 104)) = true := by
   decide +kernel
 
 theorem witnesses_ok :
@@ -22,7 +22,7 @@ theorem witnesses_ok :
   have hlen := lengths_ok
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hlen ⊢
   refine ⟨hlen.1, List.all_eq_true.2 fun x hx => ?_⟩
-  have hc : ∀ k < 16, chunkOk k = true := by
+  have hc : ∀ k < 26, chunkOk k = true := by
     intro k hk
     match k, hk with
     | 0, _ => exact witnessChunk0
@@ -41,9 +41,19 @@ theorem witnesses_ok :
     | 13, _ => exact witnessChunk13
     | 14, _ => exact witnessChunk14
     | 15, _ => exact witnessChunk15
-    | k + 16, h => omega
+    | 16, _ => exact witnessChunk16
+    | 17, _ => exact witnessChunk17
+    | 18, _ => exact witnessChunk18
+    | 19, _ => exact witnessChunk19
+    | 20, _ => exact witnessChunk20
+    | 21, _ => exact witnessChunk21
+    | 22, _ => exact witnessChunk22
+    | 23, _ => exact witnessChunk23
+    | 24, _ => exact witnessChunk24
+    | 25, _ => exact witnessChunk25
+    | k + 26, h => omega
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-  have h64 : i < 64 := by rw [List.length_zip] at hi; omega
+  have h64 : i < 104 := by rw [List.length_zip] at hi; omega
   refine List.all_eq_true.1 (hc (i / 4) (by omega)) _ (List.mem_iff_getElem.2 ⟨i % 4, ?_, ?_⟩)
   · rw [List.length_take, List.length_drop]; omega
   · rw [List.getElem_take, List.getElem_drop]
