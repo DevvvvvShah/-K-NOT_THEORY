@@ -65,8 +65,8 @@ Proved and on `claude/issues`:
 - [x] Lower bound from finished searches: `lower_bound_of_finished` (same `Opts` limits).
 - [x] Prime phases 1-3 (`Plane/Undo.lean`, `Plane/NodeInv.lean`: `planeAt_step`).
 - [x] Tau phases 1 and 2 (`Tau/{Frame,Node,Ray,Plane}.lean`: `gapOK_ray`, `zrHyp_of_inv`, `inv_of_zrHyp_tauPut`).
-- [x] Range driver: `driver_perm_bijective`, `reported_range_done`; `lower_bound_of_campaigns` (still takes the
-      kernel theorem as a hypothesis).
+- [x] Range driver: `driver_perm_bijective`, `reported_range_done`; `lower_bound_of_campaigns` (no kernel hypothesis;
+      `bridge/Bridge/Kernel.lean`).
 
 ## Definition of done
 1. The translated source is that of `a5a24329`.
@@ -129,6 +129,8 @@ The line numbers in the older notes are stale: search by name. They mention `shi
 5. Stay current with chai314: `git pull https://github.com/chai314/-K-NOT_THEORY claude/issues`.
 
 ## Log (newest first)
+- G, first step: `bridge/Bridge/Kernel.lean` proves `kernelFinds` from `Opts`; `lower_bound_of_campaigns` no longer assumes
+  anything about the kernel (bridge builds, standard axioms). Still `tau = 0` and N <= 50, as `Opts` is.
 - D and F-A verified together and on `claude/issues`: prime rules allowed, walk_hi <= 32. E claimed.
 - Item D done on `claude/uproof-d`, with F-A merged: the top theorem allows `-prime -stair -plane4` with `-face -aotc -aotp` (`opts_prime_any_n`); `lake build U2rs`, bridge `lake build` and the three standard axioms pass on the combined tree. Tau is what is left of rcFast; N stays <= 50.
 - Item D (unbuilt): F-A merged into `claude/uproof-d`; `WalkStages` repaired (the new `Node` import made the generated `frm` macros clash) and `WordHyps.prime` filled in `Bridge/Join`. Combined build next.

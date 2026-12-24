@@ -1,4 +1,5 @@
 import Bridge.Bound
+import Bridge.Kernel
 import U2rs.Proofs.RangeCover
 import L42.SP.Len8
 
@@ -8,8 +9,9 @@ import L42.SP.Len8
 (`FinishedRange`), no polygon of the knot type of the reference is shorter than `t.L`.  The calls of one campaign may
 have different options (`threads`): the task found by one call can be run by any other (`KernelFinds`).
 
-The statement about the translated kernel enters as the hypothesis `FinishedRange.kernel`.  It is still to be proved
-from `Opts` for every `n` (plan/07_top.md, step 1); until then these theorems are conditional on it. -/
+The statement about the translated kernel is `kernelFinds` (`Bridge/Kernel.lean`): it is proved for every call
+whose options satisfy `Opts`, so the theorems here assume nothing about the kernel.  What they still assume is that the
+listed calls ran (`RangeCall.tasks`, `RangeCall.ran`). -/
 
 set_option autoImplicit false
 
@@ -17,16 +19,6 @@ namespace U2rsBridge
 open Aeneas Aeneas.Std Result
 open Lean42 Lean42.Spec Lean42.LemmaM Lean42.MathPath L42 L42.SP L42.Col
 open U2rs U2rs.Refine
-
-/-- what the code theorem gives for one configuration, in two halves.  The task is described by `IsTask`, which does not
-mention the configuration; so the task found by one call can be run by another call (they differ in `threads`). -/
-structure KernelFinds (c : u2rs.cfg.Cfg) (k : Nat) : Prop where
-  lists : ∀ s0 s_col, u2rs.search.Search.new c = ok s0 → u2rs.search.Search.collect_prefixes s0 c.split = ok s_col →
-    ∀ w, AllRules w → (w.length : Int) = c.n.val → (∃ T : List Nat → Prop, KnotClass T ∧ T w) →
-      ∃ v ∈ s_col.collected.val, IsTask w k v.val
-  runs : ∀ s_w pre s_run, Worker c s_w → u2rs.search.Search.run_prefix s_w pre = ok s_run →
-    ∀ w, AllRules w → (w.length : Int) = c.n.val → (∃ T : List Nat → Prop, KnotClass T ∧ T w) →
-      IsTask w k pre.val → U2rs.Main.wordInOut w s_run
 
 /-- one accepted call `u2rs N --preset .. -range lo target -perm affine-phi-v1`, reported as `[lo, hi)`.
 `L` is the task list and `A` the multiplier, the same for all calls of the campaign. -/
@@ -51,7 +43,10 @@ structure FinishedRange (n : Nat) (t : Target) where
   /-- the split depth, the same for all calls -/
   k : Nat
   calls : List (RangeCall L A n t)
-  kernel : ∀ r ∈ calls, KernelFinds r.c k
+  /-- every call ran with options the code theorem covers, at split depth `k` -/
+  opts : ∀ r ∈ calls, Opts r.c ∧ r.c.split.val = (k : Int)
+  k1 : 1 ≤ k
+  kn : k + 1 ≤ n
   coprime : Nat.Coprime A L.length
   cover : RangeCover.coversCheck L.length (calls.map fun r => ⟨r.lo, r.hi⟩) = true
 
@@ -74,11 +69,19 @@ theorem sep_of_sepW {t : Target} {w : List Nat} (h : sepW t w = true) : Sep t w 
 theorem sep_of_finishedRange {n : Nat} {t : Target} (F : FinishedRange n t) {w : List Nat} (h : AllRules w)
     (hl : w.length = n) (hk : ∃ T : List Nat → Prop, KnotClass T ∧ T w) (hne : F.L ≠ []) : Sep t w := by
   have hT : 0 < F.L.length := List.length_pos_iff.2 hne
+  have h8 : 8 ≤ n := hl ▸ survive_len8 h.2.1.1.1 (by
+    obtain ⟨iv, hiv, -⟩ := RangeCover.coversCheck_sound _ _ F.cover 0 hT
+    obtain ⟨r, hr, -⟩ := List.mem_map.1 hiv
+    have := (F.opts r hr).1.n.2
+    have := r.hn
+    omega)
+  have kernel : ∀ r ∈ F.calls, KernelFinds r.c F.k := fun r hr =>
+    kernelFinds (F.opts r hr).1 (F.opts r hr).2 F.k1 (by rw [r.hn]; exact_mod_cast F.kn) (fun _ => by rw [r.hn]; exact_mod_cast h8)
   -- some call lists a task `v` of `w`; it is entry `j` of the common list
   obtain ⟨iv0, hiv0, -⟩ := RangeCover.coversCheck_sound _ _ F.cover 0 hT
   obtain ⟨r0, hr0, -⟩ := List.mem_map.1 hiv0
   obtain ⟨s0, s_col, h0, hcol, hL⟩ := r0.tasks
-  obtain ⟨v, hv, hv2⟩ := (F.kernel r0 hr0).lists s0 s_col h0 hcol w h (by rw [r0.hn, hl]) hk
+  obtain ⟨v, hv, hv2⟩ := (kernel r0 hr0).lists s0 s_col h0 hcol w h (by rw [r0.hn, hl]) hk
   obtain ⟨j, hj, hjv⟩ := List.getElem_of_mem (show v.val ∈ F.L by rw [← hL]; exact List.mem_map_of_mem hv)
   -- `j` is the image of a logical index `i`, and `i` lies in a finished call
   obtain ⟨⟨i, hi⟩, hij⟩ := RangeCover.affinePerm_surjective hT F.coprime ⟨j, hj⟩
@@ -88,7 +91,7 @@ theorem sep_of_finishedRange {n : Nat} {t : Target} (F : FinishedRange n t) {w :
   obtain ⟨s_w, pre, s_run, hW, hpre, hrun, hsep⟩ := r.ran i hlo hhi hi
   have hpv : pre.val = v.val := by rw [hpre]; simp only [hij']; exact hjv
   exact sep_of_sepW (hsep w h.1 hl
-    ((F.kernel r hr).runs s_w pre s_run hW hrun w h (by rw [r.hn, hl]) hk (by rw [hpv]; exact hv2)))
+    ((kernel r hr).runs s_w pre s_run hW hrun w h (by rw [r.hn, hl]) hk (by rw [hpv]; exact hv2)))
 
 /-- **The lower bound from finished campaigns.** -/
 theorem lower_bound_of_campaigns (t : Target) (w0 : List Nat) (hw0 : IsPolygon w0) (hP : PlanePrime (wpoly w0))
