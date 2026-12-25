@@ -97,7 +97,7 @@ const toIv = tok => tok.split(':').map(Number);
  * join in seconds).  model: 'lanes' (this vol-run.yml) or 'vm' (one 4-thread search per VM, the former one).
  * faults: {lost: chance that the answer of a claim is lost, die: chance per chunk that the VM dies}.
  */
-export async function simulate(plainWorker, { campaigns, forks, model = 'lanes', seed = 1, faults = {}, concurrent = false, maxHours = 400 }) {
+export async function simulate(plainWorker, { campaigns, forks, model = 'lanes', seed = 1, faults = {}, concurrent = false, maxHours = 400, db = null }) {
   const { worker, count, max } = counted(plainWorker);
   const { jwks, pem } = await testKeys();
   const rand = rng(seed);
@@ -157,7 +157,7 @@ export async function simulate(plainWorker, { campaigns, forks, model = 'lanes',
   let runNo = 1000;
   const slow = concurrent ? () => new Promise(r => setImmediate(r)) : null;
   const env = {
-    DB: fakeD1(slow), REPO, APP_ID: '1', APP_PRIVATE_KEY: pem, WEBHOOK_SECRET: 's', COLLECTOR_TOKEN: 'c', CONTROLLER_URL: 'https://c.example',
+    DB: db || fakeD1(slow), REPO, APP_ID: '1', APP_PRIVATE_KEY: pem, WEBHOOK_SECRET: 's', COLLECTOR_TOKEN: 'c', CONTROLLER_URL: 'https://c.example',
     CAMPAIGN_URL: `https://led.example/campaigns/${campaigns[0].id}/campaign.json`, STATUS_URL: `https://led.example/ledger/${campaigns[0].id}/status.json`,
     CLOCK: () => clock,
   };

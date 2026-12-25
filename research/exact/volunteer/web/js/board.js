@@ -11,7 +11,7 @@ import { Director } from './director.js';
 import { boards, commentary } from './talk.js';
 
 const $ = id => document.getElementById(id);
-const POLL_MS = 15 * 1000;
+const POLL_MS = 60 * 1000;      // every poll is a request of the Worker's 100,000 a day; its answer is a minute old at most
 const LEDGER_POLL_MS = 3 * 60 * 1000;
 const PATIENCE = 4;               // failed polls in a row before the page gives up on the last answer
 const CAMP_ID = /^[A-Za-z0-9-]{1,40}$/;

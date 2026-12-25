@@ -78,7 +78,11 @@ export async function claim(request, env, ctx) {
   const left = nonce && Number.isFinite(b.left) ? Math.max(1, b.left) : Infinity;
   const report = [int0(b.done_tasks), int0(b.done_nodes), secs3(b.done_secs)];
   const COUNT = `tasks_done = COALESCE(tasks_done, 0) + ?, nodes_done = COALESCE(nodes_done, 0) + ?,
-        cpu_secs = COALESCE(cpu_secs, 0) + ?, requests = requests + 1, run_id = COALESCE(run_id, ?)`;
+        cpu_secs = COALESCE(cpu_secs, 0) + ?, requests = requests + 1`;
+
+  // D1 bills a row for every index that has a column of the SET list, changed or not.  A column with an index (state,
+  // run_id) is therefore set only when it changes: with both of them in it a claim cost 7 written rows instead of 2.
+  if (runId && !a.run_id) await exec(env, 'UPDATE assignments SET run_id = ? WHERE id = ? AND run_id IS NULL', runId, a.id);
 
   for (let attempt = 0; attempt < CLAIM_TRIES; attempt++) {
     if (attempt) await pause(env, 20 + Math.random() * 60 * Math.min(attempt, 5));
@@ -113,9 +117,9 @@ export async function claim(request, env, ctx) {
     if (own > 0 && !undone.length && !b.stop) {
       const n = Math.min(want, own);
       const r = await one(env, `UPDATE assignments SET claim_cursor = COALESCE(claim_cursor, 0) + ?,
-          state = CASE WHEN state = 'dispatched' THEN 'running' ELSE state END, ${COUNT}
+          ${me.state === 'dispatched' ? "state = 'running', " : ''}${COUNT}
         WHERE id = ? AND state IN (${CLAIMABLE_SQL}) AND wus = ? AND COALESCE(claim_cursor, 0) + ? <= ? AND requests < ?
-        RETURNING claim_cursor`, n, ...report, runId, a.id, me.wus, n, me.total, MAX_REQUESTS_PER_ASSIGNMENT);
+        RETURNING claim_cursor`, n, ...report, a.id, me.wus, n, me.total, MAX_REQUESTS_PER_ASSIGNMENT);
       if (!r) continue;
       const answer = {
         ok: true, ranges: tokens(sliceOrdered(me.ivs, r.claim_cursor - n, r.claim_cursor)), tasks: n,
@@ -168,9 +172,9 @@ export async function claim(request, env, ctx) {
         a.id, me.state, me.wus, me.cursor, MAX_REQUESTS_PER_ASSIGNMENT, ...move.when.slice(1)));
       when = ['EXISTS (SELECT 1 FROM jobs WHERE assignment = ? AND job_id = ? AND status = ?)', a.id, lane, record];
     }
-    stmts.push(q(env, `UPDATE assignments SET wus = ?, claim_cursor = ?, state = ?, ${COUNT}
+    stmts.push(q(env, `UPDATE assignments SET wus = ?, claim_cursor = ?, ${state === me.state ? '' : `state = '${state}', `}${COUNT}
       WHERE id = ? AND state = ? AND wus = ? AND COALESCE(claim_cursor, 0) = ? AND requests < ? AND ${when[0]}`,
-      wus, next, state, ...report, runId, a.id, me.state, me.wus, me.cursor, MAX_REQUESTS_PER_ASSIGNMENT, ...when.slice(1)));
+      wus, next, ...report, a.id, me.state, me.wus, me.cursor, MAX_REQUESTS_PER_ASSIGNMENT, ...when.slice(1)));
     const res = await env.DB.batch(stmts);
     if (!res[res.length - 1].meta.changes) continue;
     // every lane finds nothing now, so the fork can get its next run while the last tasks end
@@ -184,7 +188,7 @@ export async function progress(request, env, ctx) {
   const auth = await verifyVmRequest(request, env, LIVE);
   if (auth.err) return auth.err;
   const { a, b, runId } = auth;
-  const used = await exec(env, 'UPDATE assignments SET requests = requests + 1, run_id = COALESCE(run_id, ?) WHERE id = ? AND requests < ?', runId, a.id, MAX_REQUESTS_PER_ASSIGNMENT);
+  const used = await exec(env, `UPDATE assignments SET requests = requests + 1${runId && !a.run_id ? `, run_id = ${runId}` : ''} WHERE id = ? AND requests < ?`, a.id, MAX_REQUESTS_PER_ASSIGNMENT);
   if (!used.meta?.changes) return json({ error: 'rate limit' }, 429);
 
   const t = iso(now(env));
