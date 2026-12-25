@@ -23,7 +23,7 @@ typography:
 A race weekend in daylight. The search is a circuit, a run is a car, a campaign is a round of the season.
 
 ## Colour
-Fields own whole regions: papaya for the bar and Join; powder blue for the circuit from afar, green up close and on board;
+Fields own whole regions: papaya for the bar and Join; in HD the circuit lies in a land of fields and water that follows the weather, in SD powder blue from afar and green up close;
 white for the driver list; navy for the subtitles, the camera buttons and the footer. Text is navy, or `soft` on white.
 On papaya, text is navy. Red means failed, refused or disputed.
 The commentators speak in white and in yellow. Each fork has one livery (`COLORS` in `js/telemetry.js`), different from
@@ -41,9 +41,11 @@ driver list. The 3D scene has flat faces, no textures except words, and soft nav
 The page is a broadcast and always moving. One camera flies from the whole circuit into a
 cockpit without a cut; scenery grows out of the ground as it comes down. Cars brake for corners and move aside to pass.
 New reports flash white. Live figures belong to the world (boards, gantries, road, sky), never stuck on the glass. The
-visitor cannot drag the picture. With reduced motion there are no laps, no stunts and no automatic shots.
+visitor cannot drag the picture. What is solid collides: things fly, tumble, come apart
+and mend. From above the road is lit even at night, because its paint is the news. With reduced motion there are no laps, no stunts and no automatic shots.
 
 ## Humour
+The world is never the same twice: toys, signs, weather and cutscenes rotate, and nothing repeats before everything had its turn.
 Jokes come from knots, lattices, proofs and GitHub, and are never needed to understand the page. Nothing asks for a quick
 click: the commentators point things out. A joke never states a false figure.
 

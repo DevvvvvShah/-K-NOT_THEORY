@@ -117,6 +117,8 @@ theorem cell_range {w : List Nat} (hw : LibWord w) {i : Nat} (hi : i ≤ w.lengt
     (hs : -3 ≤ s.x ∧ s.x ≤ 3 ∧ -3 ≤ s.y ∧ s.y ≤ 3 ∧ -2 ≤ s.z ∧ s.z ≤ 3) :
     0 ≤ (Pv w i : Int) + off s ∧ (Pv w i : Int) + off s < 131072 := by
   have hv := vtx_VB hw.surv (by have := hw.lenMax; omega) hi
+  -- the grid has 32 layers: the height of a representative word is bounded much more sharply than its width
+  have hz := vtx_z8 hw.surv hw.lenMax hi
   unfold VB at hv
   unfold Pv pk off
   omega

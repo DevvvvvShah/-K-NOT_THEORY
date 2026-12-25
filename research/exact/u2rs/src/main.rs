@@ -79,7 +79,9 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
                 c.walk_lo = 8;
                 c.walk_hi = c.n / 2 + 2;
                 if fast {
-                    c.walk_hi = c.n / 2 + 6;
+                    // at most 32: the walk packs its three step counts 5 bits each (a longer walk bound changes only
+                    // the speed, and the proof covers walk_hi <= 32)
+                    c.walk_hi = (c.n / 2 + 6).min(32);
                     c.gwk = match c.n {
                         n if n >= 52 => 9,
                         n if n >= 50 => 8,
@@ -209,8 +211,12 @@ fn parse(args: &Vec<String>) -> Result<(Cfg, driver::RunOpts), String> {
         }
         i += 1;
     }
-    if c.n < 4 || c.n > 52 || (c.n & 1) != 0 {
-        return Err("N must be even, 4..52".to_string());
+    if c.n < 4 || c.n > 56 || (c.n & 1) != 0 {
+        return Err("N must be even, 4..56".to_string());
+    }
+    // counts of 32 or more do not fit the 5-bit fields of the walk
+    if c.walk && c.walk_hi > 32 {
+        return Err("-walk LO HI needs HI <= 32".to_string());
     }
     if !c.mstonly {
         return Err("u2rs requires -mstonly".to_string());

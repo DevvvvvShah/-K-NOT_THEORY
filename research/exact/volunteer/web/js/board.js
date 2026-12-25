@@ -130,7 +130,8 @@ function drawTrack() {
 
 function drawHud() {
   let title, text; const s = ledgers.get(campShown), car = facts.cars.find(c => c.id === shot.car);
-  if (car && shot.kind !== 'wide' && shot.kind !== 'duel') { title = car.owner; text = `${car.camp}: ${car.started ? `${car.label} reported` : 'no report yet'}`; }
+  if (shot.kind === 'act') { title = shot.note; text = car ? `Starring ${car.owner}` : ''; }
+  else if (car && shot.kind !== 'wide' && shot.kind !== 'duel') { title = car.owner; text = `${car.camp}: ${car.started ? `${car.label} reported` : 'no report yet'}`; }
   else if (!facts.total) { title = campShown || (control || failures ? 'No campaign yet' : 'Loading the campaign'); text = s === null ? 'The campaign status could not be loaded.' : ''; }
   else { const pc = 100 * facts.verified / facts.total; title = `${campShown} is ${pc >= 100 ? '100' : pc.toFixed(pc > 0 && pc < 1 ? 2 : 1)}% verified`; text = `${nf(facts.verified)} of ${pl(facts.total, facts.unit)}, in order from the start line.`; }
   setText('hud-h', title); setText('hud-p', text);

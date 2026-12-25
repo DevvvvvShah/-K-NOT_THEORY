@@ -47,7 +47,7 @@ theorem n1_unit (d : Nat) : (unit d).x.natAbs + (unit d).y.natAbs + (unit d).z.n
 def pk (v : V3) : Nat := (v.x + 32).toNat + 64 * (v.y + 32).toNat + 4096 * (v.z + 3).toNat
 
 /-- the range in which the packing is faithful -/
-def InB (v : V3) : Prop := -30 ≤ v.x ∧ v.x ≤ 30 ∧ -30 ≤ v.y ∧ v.y ≤ 30 ∧ -2 ≤ v.z ∧ v.z ≤ 27
+def InB (v : V3) : Prop := -30 ≤ v.x ∧ v.x ≤ 30 ∧ -30 ≤ v.y ∧ v.y ≤ 30 ∧ -2 ≤ v.z ∧ v.z ≤ 28
 
 theorem cx_pk {v : V3} (h : InB v) : cx (pk v) = v.x := by unfold cx pk InB at *; omega
 theorem cy_pk {v : V3} (h : InB v) : cy (pk v) = v.y := by unfold cy pk InB at *; omega

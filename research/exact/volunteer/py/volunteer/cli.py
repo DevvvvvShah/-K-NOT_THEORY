@@ -87,12 +87,22 @@ def cmd_campaign_pin(a: argparse.Namespace) -> int:
     for key, cid in sorted(pin["campaigns"].items(), key=lambda kv: int(kv[0])):
         N = int(key)
         runner = dict(pin["runner"])
+        own = pin.get("by_n", {}).get(key)        # this length has binaries of its own
+        if own:
+            if not all(own[k].get("sha256") for k in own):
+                print(f"note: no campaign {cid}: the pin lacks {' and '.join(k for k in own if not own[k].get('sha256'))}"
+                      f" for N = {N} (build with vol-build)", file=sys.stderr)
+                continue
+            runner.update(own)
         if a.min_commit:
             runner["min_commit"] = a.min_commit   # forks need the vol-run.yml that passes -split
         if key in pin.get("split", {}):
             runner["split"] = pin["split"][key]
         c = camp.new(cid, N, pin["P"], pin["wu_size"], a.targets, a.repo, runner=runner,
                      mode="range", total_tasks=pin["total_tasks"][key])
+        if not (own and "check42" in own):
+            # a checker reports only the targets it was built with, and the collector wants all that are listed
+            c.targets = [t for t in c.targets if t["L"] <= pin.get("check42_max_L", t["L"])]
         if not camp.expected_targets(c):
             continue
         out = Path(a.out) / cid / "campaign.json"
