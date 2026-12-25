@@ -3,7 +3,7 @@
 // An assignment's `wus` lists its task ranges in the order they are handed out: the first `claim_cursor` tasks
 // have been given to its VMs, the rest wait.  Waiting tasks of a run that claims may be moved to another run.  A run
 // whose cursor is 0 either has not started or works through its whole slice without claiming, so it keeps its slice.
-// A lane is one claimer: a core of a VM (vol-run.yml), or a whole VM of an older vol-run.yml.
+// A claimer is a VM (vol-run.yml), which shares its tasks between its cores.  In an older vol-run.yml it is one core.
 
 import { parseRanges, rangeLen, subtractRanges, takeRanges } from './intervals.mjs';
 
@@ -76,16 +76,17 @@ export function vmRate(live) {
 }
 
 /**
- * How much a lane gets: {n, limit}.  Guided self-scheduling: half of an even share of everything that waits, so
- * claims shrink towards the end of a campaign and all lanes finish together.  `rate` is in tasks per lane-second.
+ * How much a claimer gets: {n, limit}.  Guided self-scheduling: half of an even share of everything that waits, so
+ * claims shrink towards the end of a campaign and all finish together, but no shorter than `minSecs`, which the daily
+ * limits of Cloudflare ask for (lib/quota.mjs).  `rate` is in tasks per second of one claimer.
  * `limit` is the time after which the lane stops and gives back what it has not done, so a wrong guess of the
  * speed or a heavy task costs nothing but another claim.
  */
-export function claimSize({ waiting, lanes, rate = null, left = Infinity }) {
-  const L = Math.max(1, lanes);
+export function claimSize({ waiting, claimers, rate = null, left = Infinity, minSecs = 0 }) {
+  const L = Math.max(1, claimers);
   if (!(rate > 0)) return { n: Math.max(1, Math.ceil(waiting / (8 * L))), limit: Math.max(1, Math.min(FIRST_CLAIM_LIMIT_S, left)) };
   const fairS = waiting / (2 * L) / rate;
-  const secs = Math.max(1, Math.min(MAX_CLAIM_S, left, Math.max(MIN_CLAIM_S, fairS)));
+  const secs = Math.max(1, Math.min(left, Math.max(minSecs, MIN_CLAIM_S, Math.min(MAX_CLAIM_S, fairS))));
   return { n: Math.max(1, Math.round(secs * rate)), limit: Math.max(1, Math.ceil(Math.min(1.5 * secs, left))) };
 }
 

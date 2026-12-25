@@ -1,7 +1,7 @@
 // GitHub App webhook handler (Layer 3).
 
 import { dec, iso, json, now } from '../lib/util.mjs';
-import { LIVE, LIVE_SQL, exec, finish, log, one, q, rows, setSetting } from '../infra/db.mjs';
+import { LIVE, LIVE_SQL, exec, finish, log, one, batch, q, rows, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH, checkFork, syncFork } from '../infra/github.mjs';
 import { signatureOk } from '../infra/auth.mjs';
 import { fetchesLeft } from '../infra/net.mjs';
@@ -22,7 +22,7 @@ async function registerInstallation(env, installationId, fullNames) {
     if (!c.ok) { await log(env, 'ignored', `${name}: ${c.why}`); continue; }
     const old = await one(env, 'SELECT installation_id, state FROM forks WHERE repo = ?', c.info.repo);
     const state = old && old.state === 'suspended' ? 'suspended' : 'active';
-    await env.DB.batch([
+    await batch(env, [
       q(env, 'DELETE FROM forks WHERE repo = ? AND installation_id != ?', c.info.repo, installationId),
       q(env, `INSERT INTO forks (installation_id, repo, owner, state, created, default_branch, updated) VALUES (?, ?, ?, ?, ?, ?, ?)
               ON CONFLICT(installation_id) DO UPDATE SET repo = excluded.repo, owner = excluded.owner, state = excluded.state,

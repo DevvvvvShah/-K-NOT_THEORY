@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS progress (
 );
 
 -- Range mode: the last answer of POST /claim to each lane of a run (job_id = lane, status = JSON), so that a
--- repeated request gets the same tasks. The workflow_job webhook that filled this table before is ignored now.
+-- repeated request gets the same tasks, with the tasks that are out. The workflow_job webhook that filled this table before is ignored now.
 CREATE TABLE IF NOT EXISTS jobs (
   assignment TEXT,
   job_id INTEGER,
@@ -122,7 +122,6 @@ CREATE INDEX IF NOT EXISTS idx_assignments_created ON assignments(created DESC);
 CREATE INDEX IF NOT EXISTS idx_assignments_repo_created ON assignments(repo, created DESC);
 CREATE INDEX IF NOT EXISTS idx_assignments_state_created ON assignments(state, created);
 CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, finished);
-CREATE INDEX IF NOT EXISTS idx_assignments_run_id ON assignments(run_id);
 CREATE INDEX IF NOT EXISTS idx_live_wus_assignment ON live_wus(assignment);
 CREATE INDEX IF NOT EXISTS idx_progress_asg_state ON progress(assignment, state);
 CREATE INDEX IF NOT EXISTS idx_forks_state ON forks(state);

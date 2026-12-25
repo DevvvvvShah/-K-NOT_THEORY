@@ -4,10 +4,11 @@ import { CAMPAIGN_ID_RE, ID_RE, iso, json, now, sameSecret } from '../lib/util.m
 import { parseRanges, rangeLen, subtractRanges } from '../lib/intervals.mjs';
 import { VMS_PER_RUN, claimSize, planBlock, readRow, sliceOrdered, tokens, vmRate, waitingElsewhere } from '../lib/alloc.mjs';
 import { updateForkVelocity } from '../lib/velocity.mjs';
-import { ACTIVE, CLAIMABLE, CLAIMABLE_SQL, LIVE, alert, casSetting, exec, finish, getSettings, log, noteAuditMismatches, one, q, setSetting } from '../infra/db.mjs';
+import { ACTIVE, CLAIMABLE, CLAIMABLE_SQL, LIVE, alert, casSetting, exec, finish, getSettings, log, noteAuditMismatches, one, batch, q, setSetting } from '../infra/db.mjs';
 import { WORKFLOW_PATH } from '../infra/github.mjs';
 import { verifyOidc } from '../infra/auth.mjs';
 import { freeNow, moveStatements, snapshot } from './pool.mjs';
+import { minClaimSecs } from '../lib/quota.mjs';
 import { continuePass, drainCollectQueue, retryCollect, schedule } from './scheduler.mjs';
 
 const MAX_REQUESTS_PER_ASSIGNMENT = 5000;
@@ -53,31 +54,46 @@ async function priorRate(env, campaign) {
 }
 
 /**
- * POST /claim: the next tasks for one lane of a run.
+ * POST /claim: the next tasks for one claimer of a run.
  *
- *   {assignment, lane, nonce, lanes, left, undone, stop, done_tasks, done_nodes, done_secs}
+ *   {assignment, lane, nonce, vm, lanes, left, undone, stop, vm_done, done_tasks, done_nodes, done_secs}
  *
- * lane    number of the lane in the run; nonce: new for each request, the same when it is sent again.  The answer to
- *         a lane's last request is kept (table jobs), so an answer that got lost is given again.
- * lanes   lanes per VM; left: seconds until the lane stops
- * undone  tasks of the lane's last answer that it has not run.  They wait again and may go to any run.
- * stop    the lane takes nothing more
+ * lane    number of the claimer in the run; nonce: new for each request, the same when it is sent again.  The answer
+ *         to its last request is kept (table jobs), so an answer that got lost is given again.
+ * vm      true: the claimer is a VM; otherwise it is one of the `lanes` cores of a VM (an older vol-run.yml)
+ * left    seconds until the claimer stops
+ * undone  tasks it was given and will not run.  They wait again and may go to any run.
+ * stop    it takes nothing more; vm_done: the VM has ended
  *
  * Answer: {ok, ranges, tasks, remaining, done, limit, wait}.  limit: seconds after which the lane should come back
  * even if tasks are left.  wait: nothing now, ask again in so many seconds.  An older vol-run.yml sends {assignment,
  * want} instead and needs only ranges and done.
+ *
+ * 503 with unchanged: true means that the database refused before anything was changed: the claimer still holds what it
+ * would have given back, and may go on with it.
  */
 export async function claim(request, env, ctx) {
+  const step = { wrote: false };
+  try { return await claimOnce(request, env, ctx, step); }
+  catch (e) {
+    console.error('claim:', e && e.message);
+    const refused = /D1_ERROR|limit|quota|exceeded/i.test(String(e?.message));      // a refused batch changes nothing
+    if (step.wrote && !refused) throw e;
+    return json({ error: 'try again later', unchanged: true }, 503, { 'Retry-After': '300' });
+  }
+}
+
+async function claimOnce(request, env, ctx, step) {
   const auth = await verifyVmRequest(request, env, CLAIMABLE);
   if (auth.err) return auth.err;
   const { a, b, runId } = auth;
   if (!readRow(a).total) return json({ error: 'not a range assignment' }, 400);
   const nonce = Number.isInteger(b.lane) && b.lane >= 0 && b.lane < 1024 && NONCE_RE.test(String(b.nonce)) ? b.nonce : null;
   const lane = nonce ? b.lane : -1;
-  const perVm = nonce ? Math.min(64, Math.max(1, int0(b.lanes))) : 1;
+  const perVm = nonce && b.vm !== true ? Math.min(64, Math.max(1, int0(b.lanes))) : 1;
   const left = nonce && Number.isFinite(b.left) ? Math.max(1, b.left) : Infinity;
   const report = [int0(b.done_tasks), int0(b.done_nodes), secs3(b.done_secs)];
-  const COUNT = `tasks_done = COALESCE(tasks_done, 0) + ?, nodes_done = COALESCE(nodes_done, 0) + ?,
+  const COUNT = `${b.vm_done === true ? 'vms_done = COALESCE(vms_done, 0) + 1, ' : ''}tasks_done = COALESCE(tasks_done, 0) + ?, nodes_done = COALESCE(nodes_done, 0) + ?,
         cpu_secs = COALESCE(cpu_secs, 0) + ?, requests = requests + 1`;
 
   // D1 bills a row for every index that has a column of the SET list, changed or not.  A column with an index (state,
@@ -95,9 +111,10 @@ export async function claim(request, env, ctx) {
     try { last = nonce && snap.lane ? JSON.parse(snap.lane) : null; } catch { last = null; }
     if (last?.nonce === nonce && nonce) return json(last.answer);
 
-    // what the lane gives back: only tasks of its own last answer
+    // what it gives back: only tasks that are out to it
+    const out = parseRanges(last?.out || last?.answer?.ranges || []);
     let undone = nonce && Array.isArray(b.undone) ? parseRanges(b.undone.slice(0, 256)) : [];
-    if (undone.length && (subtractRanges(undone, last?.answer?.ranges || []).length || subtractRanges(undone, me.given).length)) undone = [];
+    if (undone.length && (subtractRanges(undone, out).length || subtractRanges(undone, me.given).length)) undone = [];
     let ivs = me.ivs, cursor = me.cursor;
     if (undone.length) {
       const given = subtractRanges(me.given, undone);
@@ -107,15 +124,19 @@ export async function claim(request, env, ctx) {
     const own = me.total - cursor;
 
     const runs = Math.max(1, snap.live.filter(r => ACTIVE.includes(r.state)).length);
-    const lanes = runs * VMS_PER_RUN * perVm;
+    const claimers = runs * VMS_PER_RUN * perVm;
     const waiting = own + waitingElsewhere(snap.live, a.id) + snap.pool;
     const speed = vmRate([me]) || vmRate(snap.live) || await priorRate(env, a.campaign);
-    const size = claimSize({ waiting, lanes, rate: speed ? speed / perVm : null, left });
+    const size = claimSize({
+      waiting, claimers, rate: speed ? speed / perVm : null, left, minSecs: minClaimSecs(snap.usage, claimers, now(env)),
+    });
+    const stillOut = answer => tokens(parseRanges([...subtractRanges(out, undone), ...answer.ranges]));
     const want = nonce ? size.n : int0(b.want) > 0 ? Math.min(int0(b.want), size.n) : size.n;
 
     // the usual case, one statement: many lanes do this at the same time without disturbing each other
     if (own > 0 && !undone.length && !b.stop) {
       const n = Math.min(want, own);
+      step.wrote = true;
       const r = await one(env, `UPDATE assignments SET claim_cursor = COALESCE(claim_cursor, 0) + ?,
           ${me.state === 'dispatched' ? "state = 'running', " : ''}${COUNT}
         WHERE id = ? AND state IN (${CLAIMABLE_SQL}) AND wus = ? AND COALESCE(claim_cursor, 0) + ? <= ? AND requests < ?
@@ -127,7 +148,7 @@ export async function claim(request, env, ctx) {
       };
       if (nonce) {
         await exec(env, `INSERT INTO jobs (assignment, job_id, status) VALUES (?, ?, ?)
-          ON CONFLICT(assignment, job_id) DO UPDATE SET status = excluded.status`, a.id, lane, JSON.stringify({ nonce, answer }));
+          ON CONFLICT(assignment, job_id) DO UPDATE SET status = excluded.status`, a.id, lane, JSON.stringify({ nonce, answer, out: stillOut(answer) }));
       }
       return json(answer);
     }
@@ -160,7 +181,7 @@ export async function claim(request, env, ctx) {
     // The lane's record is written first and names this request, so the row changes for no other request.  (Two lanes
     // can plan the very same change; a condition on the changed row itself would let both of them believe they made it.)
     let when = move.when;
-    const record = JSON.stringify({ nonce, answer });
+    const record = JSON.stringify({ nonce, answer, out: stillOut(answer) });
     const stmts = [...move.stmts];
     if (nonce) {
       stmts.push(q(env, `INSERT INTO jobs (assignment, job_id, status) SELECT ?, ?, ?
@@ -175,7 +196,8 @@ export async function claim(request, env, ctx) {
     stmts.push(q(env, `UPDATE assignments SET wus = ?, claim_cursor = ?, ${state === me.state ? '' : `state = '${state}', `}${COUNT}
       WHERE id = ? AND state = ? AND wus = ? AND COALESCE(claim_cursor, 0) = ? AND requests < ? AND ${when[0]}`,
       wus, next, ...report, a.id, me.state, me.wus, me.cursor, MAX_REQUESTS_PER_ASSIGNMENT, ...when.slice(1)));
-    const res = await env.DB.batch(stmts);
+    step.wrote = true;
+    const res = await batch(env, stmts);
     if (!res[res.length - 1].meta.changes) continue;
     // every lane finds nothing now, so the fork can get its next run while the last tasks end
     if (state === 'draining' && me.state !== 'draining' && ctx?.waitUntil) ctx.waitUntil(schedule(env, { event: true }));
@@ -236,7 +258,7 @@ export async function progress(request, env, ctx) {
             nodes = COALESCE(excluded.nodes, progress.nodes),
             updated = excluded.updated`, ...args));
       }
-      await env.DB.batch(stmts);
+      await batch(env, stmts);
     }
   } else if (['started', 'done', 'failed'].includes(b.event) && Number.isInteger(R) && R >= 0) {
     const state = b.event === 'started' ? 'running' : b.event;

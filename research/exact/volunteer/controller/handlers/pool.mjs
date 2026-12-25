@@ -7,7 +7,8 @@
 import { now, randomId } from '../lib/util.mjs';
 import { intersectRanges, parseRanges, rangeLen } from '../lib/intervals.mjs';
 import { freeRanges, readRow } from '../lib/alloc.mjs';
-import { LIVE_SQL, campaignUrls, casSetting, q, setSetting } from '../infra/db.mjs';
+import { usageOf } from '../lib/quota.mjs';
+import { LIVE_SQL, campaignUrls, casSetting, batch, q, setSetting } from '../infra/db.mjs';
 import { getJson } from '../infra/github.mjs';
 
 const STATUS_AGE_MS = 60 * 1000;
@@ -31,16 +32,17 @@ const parse = (s, dflt) => { try { return JSON.parse(s) ?? dflt; } catch { retur
 /** Live runs, settings and one lane record of a campaign, read in one transaction. */
 export async function snapshot(env, campaign, assignment = '', lane = -1) {
   const keys = ['alloc', 'pool', 'accepted_ranges', 'ledger_seen'].map(k => `${k}:${campaign}`);
-  const [rs, ss, ls] = await env.DB.batch([
+  const [rs, ss, ls] = await batch(env, [
     q(env, `SELECT id, repo, state, wus, claim_cursor, tasks_done, cpu_secs, requests, created FROM assignments
             WHERE campaign = ? AND state IN (${LIVE_SQL})`, campaign),
-    q(env, 'SELECT k, v FROM settings WHERE k IN (?, ?, ?, ?, ?, ?, ?)', 'paused', 'pass_more', 'pass_again', ...keys),
+    q(env, 'SELECT k, v FROM settings WHERE k IN (?, ?, ?, ?, ?, ?, ?, ?)', 'usage', 'paused', 'pass_more', 'pass_again', ...keys),
     q(env, 'SELECT status FROM jobs WHERE assignment = ? AND job_id = ?', assignment, lane),
   ]);
   const set = Object.fromEntries(ss.results.map(x => [x.k, x.v]));
   return {
     live: rs.results.map(readRow),
     paused: set.paused === '1',
+    usage: usageOf(set.usage, now(env)),
     passNoted: Boolean(set.pass_more || set.pass_again),
     alloc: set[keys[0]] ?? null,
     pool: Number(set[keys[1]]) || 0,       // free tasks at the last look; only sizes depend on it

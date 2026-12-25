@@ -3,6 +3,7 @@
 import { CORS, iso, now } from '../lib/util.mjs';
 import { DEFAULT_INTERVAL_MIN, LIVE, LIVE_SQL, campaignUrls, getSettings, one, rows } from '../infra/db.mjs';
 import { getJson } from '../infra/github.mjs';
+import { pressure, usageOf } from '../lib/quota.mjs';
 
 export const STATUS_CACHE_S = 60;
 export const FINISHED_SHOWN = 20;
@@ -146,7 +147,12 @@ export async function status(env) {
     return { id, state };
   });
   const count = st => out.reduce((n, a) => n + Object.values(a.parts).filter(p => p.state === st).length, 0);
+  // the page asks again after poll_s: when a daily limit of Cloudflare comes near, the page is the first to wait
+  const load = pressure(usageOf(set.usage, now(env)));
+  const poll_s = load > 0.6 ? 900 : load > 0.4 ? 300 : STATUS_CACHE_S;
   return {
+    poll_s,
+    load: Math.round(load * 100) / 100,
     campaign,
     queue,
     info,
@@ -191,16 +197,17 @@ export async function badge(env, owner) {
 
 export async function cachedStatus(request, env, ctx) {
   const t = now(env);
-  const headers = { ...CORS, 'Cache-Control': `public, max-age=${STATUS_CACHE_S}, s-maxage=120, stale-while-revalidate=300` };
-  if (statusMemo && statusMemo.db === env.DB && t - statusMemo.t < STATUS_CACHE_S * 1000) {
-    return new Response(statusMemo.body, { status: 200, headers: { 'Content-Type': 'application/json', ...headers } });
+  const headersFor = s => ({ ...CORS, 'Cache-Control': `public, max-age=${s}, s-maxage=${Math.max(120, s)}, stale-while-revalidate=300` });
+  if (statusMemo && statusMemo.db === env.DB && t - statusMemo.t < statusMemo.s * 1000) {
+    return new Response(statusMemo.body, { status: 200, headers: { 'Content-Type': 'application/json', ...headersFor(statusMemo.s) } });
   }
   const cache = globalThis.caches?.default;
   const key = new Request(new URL('/status', request.url).toString());
   if (cache) { try { const hit = await cache.match(key); if (hit) return hit; } catch { /* no cache */ } }
-  const body = JSON.stringify(await status(env));
-  statusMemo = { t, db: env.DB, body };
-  const res = new Response(body, { status: 200, headers: { 'Content-Type': 'application/json', ...headers } });
+  const data = await status(env);
+  const body = JSON.stringify(data);
+  statusMemo = { t, db: env.DB, body, s: data.poll_s };
+  const res = new Response(body, { status: 200, headers: { 'Content-Type': 'application/json', ...headersFor(data.poll_s) } });
   if (cache) {
     const put = Promise.resolve().then(() => cache.put(key, res.clone())).catch(() => {});
     if (ctx?.waitUntil) ctx.waitUntil(put); else await put;

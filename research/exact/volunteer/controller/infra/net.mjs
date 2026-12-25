@@ -8,7 +8,7 @@ export const MAX_FETCHES = 50;
 // GitHub answers a renamed repository with a redirect, which counts as well
 const REDIRECT_MARGIN = 4;
 
-export const newInvocation = env => ({ ...env, FETCHES: { used: 0 } });
+export const newInvocation = env => ({ ...env, FETCHES: { used: 0 }, USED: { w: 0, r: 0 } });
 
 export const fetchesLeft = env => (env.FETCHES ? MAX_FETCHES - REDIRECT_MARGIN - env.FETCHES.used : Infinity);
 

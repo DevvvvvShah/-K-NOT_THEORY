@@ -1,6 +1,7 @@
 // D1 database helpers, settings, event logging, alerts, and assignment completion (Layer 2).
 
 import { CAMPAIGN_ID_RE, iso, now } from '../lib/util.mjs';
+import { dayOf } from '../lib/quota.mjs';
 import { request } from './net.mjs';
 
 // draining: nothing is left to claim, the last tasks of the run are ending.  The fork can already get its next run.
@@ -19,15 +20,26 @@ export const ALERT_KINDS = new Set(['error', 'expired', 'paused', 'refused', 'ne
 export const ALERT_GAP_MS = 15 * 60 * 1000;
 
 export const q = (env, sql, ...args) => env.DB.prepare(sql).bind(...args);
-export const one = (env, sql, ...args) => q(env, sql, ...args).first();
+
+/** Add the rows that D1 bills for a result to the counter of this invocation (infra/net.mjs). */
+function count(env, res) {
+  if (env.USED) for (const r of Array.isArray(res) ? res : [res]) {
+    env.USED.w += r?.meta?.rows_written || 0;
+    env.USED.r += r?.meta?.rows_read || 0;
+  }
+  return res;
+}
+export const batch = async (env, stmts) => count(env, await env.DB.batch(stmts));
+const run = async (env, sql, args) => count(env, await q(env, sql, ...args).all());
+export const one = async (env, sql, ...args) => (await run(env, sql, args)).results?.[0] ?? null;
 export const rows = async (env, sql, ...args) => {
-  const res = await q(env, sql, ...args).all();
+  const res = await run(env, sql, args);
   if (res?.meta?.rows_read > 500) {
     console.warn(`D1 high scan: ${res.meta.rows_read} rows_read on ${String(sql).slice(0, 100)}`);
   }
   return res.results || [];
 };
-export const exec = (env, sql, ...args) => q(env, sql, ...args).run();
+export const exec = async (env, sql, ...args) => count(env, await q(env, sql, ...args).run());
 
 let indexedDbs = new WeakSet();
 
@@ -36,7 +48,7 @@ export function resetDbCaches() {
 }
 
 // Raise this when ensureIndexes changes, so that it runs once more.
-const DB_VERSION = '2';
+const DB_VERSION = '3';
 
 /** Bring an existing database up to date (idempotent).  An isolate that finds the version in place does one read. */
 export async function ensureIndexes(env) {
@@ -46,14 +58,14 @@ export async function ensureIndexes(env) {
   } catch { /* old database */ }
   let ok = true;
   try {
-    await env.DB.batch([
+    await batch(env, [
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_campaign_created ON assignments(campaign, created DESC)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_campaign_state ON assignments(campaign, state)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_created ON assignments(created DESC)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_repo_created ON assignments(repo, created DESC)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_state_created ON assignments(state, created)'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_state_finished ON assignments(state, finished)'),
-      q(env, 'CREATE INDEX IF NOT EXISTS idx_assignments_run_id ON assignments(run_id)'),
+      q(env, 'DROP INDEX IF EXISTS idx_assignments_run_id'),      // nothing looks a run up by it
       q(env, 'CREATE INDEX IF NOT EXISTS idx_live_wus_assignment ON live_wus(assignment)'),
       q(env, 'DROP INDEX IF EXISTS idx_progress_state_updated'),
       q(env, 'CREATE INDEX IF NOT EXISTS idx_progress_asg_state ON progress(assignment, state)'),
@@ -87,7 +99,7 @@ export async function ensureIndexes(env) {
   }
   // The old rule was one live assignment per fork.  A run that drains or is being collected no longer blocks its fork.
   try {
-    await env.DB.batch([
+    await batch(env, [
       q(env, `CREATE UNIQUE INDEX IF NOT EXISTS one_active_assignment_per_fork ON assignments(repo) WHERE state IN (${ACTIVE_SQL})`),
       q(env, 'DROP INDEX IF EXISTS one_live_assignment_per_fork'),
     ]);
@@ -127,6 +139,19 @@ export async function casSetting(env, k, transform, maxRetries = 8) {
     }
   }
   return null;
+}
+
+const FLUSH_ONE_IN = 20;
+
+/** Add this invocation to the day's usage.  One in twenty does, for twenty: the count itself must cost next to nothing. */
+export async function recordUsage(env) {
+  if (!env.USED || Math.random() * FLUSH_ONE_IN >= 1) return;
+  const d = dayOf(now(env)), n = FLUSH_ONE_IN;
+  const add = [env.USED.w * n, env.USED.r * n, n];
+  await exec(env, `INSERT INTO settings (k, v) VALUES ('usage', json_object('d', ?, 'w', ?, 'r', ?, 'q', ?))
+    ON CONFLICT(k) DO UPDATE SET v = CASE WHEN json_extract(v, '$.d') = ?
+      THEN json_object('d', ?, 'w', json_extract(v, '$.w') + ?, 'r', json_extract(v, '$.r') + ?, 'q', json_extract(v, '$.q') + ?)
+      ELSE excluded.v END`, d, ...add, d, d, ...add);
 }
 
 export function campaignUrls(env, settings) {
@@ -180,7 +205,7 @@ export async function log(env, kind, detail) {
 
 /** Close an assignment and immediately free its live_wus, collecting, and progress rows. */
 export async function finish(env, id, state, outcome, extra = []) {
-  await env.DB.batch([
+  await batch(env, [
     q(env, `UPDATE assignments SET state = ?, outcome = ?, finished = ? WHERE id = ? AND state IN (${LIVE_SQL})`, state, JSON.stringify(outcome || {}), iso(now(env)), id),
     q(env, 'DELETE FROM live_wus WHERE assignment = ?', id),
     q(env, 'DELETE FROM collecting WHERE assignment = ?', id),

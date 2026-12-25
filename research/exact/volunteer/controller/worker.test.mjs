@@ -410,6 +410,7 @@ test('deadline expiry: the assignment expires, its run is cancelled and its work
   await addFork(7, 'alice/-K-NOT_THEORY');
   await schedule(env);
   env.DB.raw.exec(`UPDATE assignments SET run_id = 555, state = 'running'`);
+  gh.runs['alice/-K-NOT_THEORY#555'] = { id: 555, status: 'in_progress' };
   env.CLOCK = () => T0 + 7 * 3600e3;   // deadline_hours is 6
   gh.calls.length = 0;
   await schedule(env);
@@ -2154,14 +2155,16 @@ test('POST /claim: with a measured speed a claim is an hour of work, less when l
   assert.deepEqual([r.tasks, r.limit], [360, 5400]);
   r = await claimReq(a, lane(2, { left: 900 }));
   assert.deepEqual([r.tasks, r.limit], [90, 900]);
-  // 1600 tasks wait for 80 lanes: half of 20 tasks each
+  // 1600 tasks wait for 80 lanes: half of 20 tasks each would be 100 s, but at noon the daily limits ask for 346 s
   const cur = rowOf(a.id).claim_cursor;
   env.DB.raw.prepare('UPDATE assignments SET wus = ?').run(JSON.stringify([`0:${cur + 1600}`]));
   env.DB.raw.exec(`UPDATE settings SET v = '0' WHERE k = 'pool:C'`);
-  assert.equal((await claimReq(a, lane(3))).tasks, 10);
-  env.DB.raw.prepare('UPDATE assignments SET wus = ?').run(JSON.stringify([`0:${cur + 10 + 80}`]));
+  assert.equal((await claimReq(a, lane(3))).tasks, 35);
+  // a VM that claims for its four cores is one claimer of 20
+  assert.equal((await claimReq(a, lane(33, { vm: true }))).tasks, 39);
+  env.DB.raw.prepare('UPDATE assignments SET wus = ?').run(JSON.stringify([`0:${cur + 75 + 80}`]));
   r = await claimReq(a, lane(4));
-  assert.deepEqual([r.tasks, r.limit], [6, 90]);
+  assert.deepEqual([r.tasks, r.limit], [35, 519]);
 });
 
 test('POST /claim: a request sent again gets the same tasks and is counted once', async () => {
