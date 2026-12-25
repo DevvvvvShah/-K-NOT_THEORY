@@ -13,7 +13,7 @@ checks `maxN` against the sizes of the Rust tables and fails first when one of t
 namespace L42
 
 /-- longest search length `N`: the theorems cover words of at most `maxN` letters -/
-def maxN : Nat := 52
+def maxN : Nat := 56
 
 /-- longest target length: finished searches at every even length below `L` bound a knot by `L`, so `L <= maxN + 2` -/
 def maxL : Nat := maxN + 2

@@ -103,7 +103,7 @@ theorem faceRng_of_rel {w : List Nat} {s : Srch} {occ : _root_.Array Bool} {st :
   have nh := hR.hH
   have nt := hR.hT
   have cell : ∀ k : Int, Pv w (((w.length : Int) + k).toNat % w.length) < 131072 ∧ ∀ a, a < 3 →
-      -25 ≤ axC a (Pv w (((w.length : Int) + k).toNat % w.length)) ∧
+      -(maxCoord% : Int) ≤ axC a (Pv w (((w.length : Int) + k).toNat % w.length)) ∧
       axC a (Pv w (((w.length : Int) + k).toNat % w.length)) ≤ maxCoord% := by
     intro k
     have h := vtx_cell hS (by omega) (Nat.le_of_lt (Nat.mod_lt (((w.length : Int) + k).toNat) (by omega : 0 < w.length)))

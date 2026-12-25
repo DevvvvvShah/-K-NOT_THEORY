@@ -3,37 +3,26 @@
 This branch is `chai314` `main` (`42b6e9b6`) plus the additions below.  It is meant to be merged into `main` as it is.
 This file is the PR description: **whoever commits updates it.**
 
-## What to implement
-Tick each box in a PR comment as it is done.
+## What to implement (PR 27: N = 54 and 56)
+`main` already has PR 26 (proof, rcFast pin, scheduler, targets of length 54).  This branch adds N = 54 and 56.
 
-- [ ] **1. Deploy the controller first**: paste `research/exact/volunteer/controller/dist/pandmonium-worker.mjs` of this
-  branch into the Cloudflare worker (or `npx wrangler deploy` in `controller/`).  It serves the old `vol-run.yml` too;
-  the old Worker would waste claims of the new one.  The Worker migrates the database itself on its first request: one
-  unique index is replaced (`one_active_assignment_per_fork`), no column changes.
-- [ ] **2. Merge** this branch into `main`.
-  ```bash
-  git pull https://github.com/srinjoysom11/-K-NOT_THEORY claude/issues
-  ```
-- [ ] **3a. Build `check42` from the merged `main`** (it knows only the targets it was built with): run `vol-build`,
-  then put the printed `check42` url and sha256 into `volunteer/pins/rcfast.json` and commit.  Do **not** replace the
-  pinned `u2rs`: it stays the released `a5a24329` binary.
-- [ ] **3b. Make the campaigns**: Actions tab, `vol-campaign`, spec `{"action":"pin","id":"rcfast"}`.  It reads
-  `volunteer/pins/rcfast.json`, makes `N36-rc` to `N48-rc` and `N52-rc`, keeps `N50-prime`, and sets `min_commit` to the merge, so
-  that forks sync before they run.
-- [ ] **4. Start the queue**: on `/admin`, set "Campaign queue" to
-  `N36-rc,N38-rc,N40-rc,N42-rc,N44-rc,N46-rc,N48-rc,N50-prime,N52-rc` and save.
-- [ ] **5. Watch the first runs**: each run starts with 80 tasks or fewer and claims the rest; `N36-rc` should finish in
-  minutes.  On `/admin`, a run in state `draining` next to a new run of the same fork is normal.
-- [ ] **6. Start `vol-audit` once by hand** (Actions tab) when a campaign has rows, and check that `audits.ndjson` appears.
-  It needs no `VOL_SECRET`.  `ALERT_WEBHOOK` must be set in the Worker for alerts.
+- [ ] **1. Merge** `claude/n54` into `main`.
+- [ ] **2. Build the binaries for N = 54 and 56** (one build serves both) from the merged `main` with `vol-build`: a `u2rs` (the released `a5a24329` one
+  rejects 54) and a `check42` (it knows only the targets it was built with).  Put their url and sha256 into
+  `volunteer/pins/rcfast.json` under `by_n` -> `"54"` and `"56"`.  Leave `runner.u2rs` and `runner.check42` alone.
+- [ ] **3. Make the campaign**: `vol-campaign`, spec `{"action":"pin","id":"rcfast"}`.  It makes `N54-rc`
+  (1,298,236 tasks, split 13) and `N56-rc` (5,006,691 tasks, split 14), and keeps the others.
+- [ ] **4. Queue** `N54-rc` after `N52-rc`, then `N56-rc`, and watch its first runs: the longest task is estimated at about 3 hours of
+  one core, extrapolated from N = 50, against a 5-hour run.  A task longer than a run never finishes.
 
-`N=52` can run now: `Targets.lean` has 19 prime targets of length 54 (Scharein et al. 2009, table A1), which a
-length-52 search tests.  Six more knots of length 54 are left out (10_130, 10_133, 10_136, 10_141, 10_143, 10_147):
-no linear quandle tells them from 7_5, 7_6, 8_21, 8_5, 8_10, 8_11.
+**A bound of 56 needs every even length from 8 to 54 tested against the 40 targets of length 56.**  The campaigns up
+to N = 52 use a `check42` that does not know them, so those lengths need a new run, or their archived words need
+checking with the new `check42`, if the archive has them.  Bounds up to 54 are not affected.
 
-A bound of 54 also needs every shorter length tested against these targets.  `N50-prime` was made with the old target
-list and checker, and words are not kept, so **for the 54-step bounds length 50 has to be run again** (for example as
-`N50-rc`); its own 52-step bounds are unaffected.
+`walk_hi` is capped at 32 (`main.rs`): the walk packs its counts 5 bits each.  It changes speed only.
+N = 56 is roughly five times N = 54: an estimated 400,000 core-hours, about two months at the fleet rate measured on
+N = 48.  A bound of 58 (10 targets) needs every even length from 8 to 56 tested against them.
+Six knots of length 54, five of length 56 and one of length 58 are left out: no linear quandle separates them from a shorter knot.
 
 **The account is on Cloudflare's Free plan.**  Limits per invocation, read on 24 Dec 2026 from Cloudflare's D1 and
 Workers limits pages: 50 external subrequests, 1,000 D1 queries (a `batch()` counts as one), 10 ms CPU.  Per day:

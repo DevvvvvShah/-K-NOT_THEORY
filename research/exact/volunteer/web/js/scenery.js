@@ -2,7 +2,7 @@
 
 import { NAVY, PAPAYA, WHITE, mod, label } from './draw.js';
 import { LENGTH, BOX, beside, bend, clearance } from './track.js';
-import { TOYS, free } from './shenanigans.js';
+import { SLOTS, free } from './shenanigans.js';
 
 let seed = 11;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -18,7 +18,7 @@ export const SIGNS = [
 export const BOARDS = [];
 for (let s = 90; s < LENGTH - 60; s += 118) {
   const b = bend(s), first = Math.abs(b) > 1 / 200 ? -Math.sign(b) : BOARDS.length % 2 ? 1 : -1;
-  const p = [first, -first].map(d => spot(s, d * 46)).find(q => clearance(q.x, q.y, s, 160) > 62 && !TOYS.some(t => t.room && Math.sign(q.side) === t.d && mod(t.s - s, LENGTH) < 125) && SIGNS.every(g => Math.hypot(g.x - q.x, g.y - q.y) > 40) && TOYS.every(t => !t.room || Math.hypot(t.x - q.x, t.y - q.y) > t.room + 23));
+  const p = [first, -first].map(d => spot(s, d * 46)).find(q => clearance(q.x, q.y, s, 160) > 62 && !SLOTS.some(t => Math.sign(q.side) === t.d && mod(t.s - s, LENGTH) < 125) && SIGNS.every(g => Math.hypot(g.x - q.x, g.y - q.y) > 40) && SLOTS.every(t => Math.hypot(t.x - q.x, t.y - q.y) > t.room + 23));
   if (p) BOARDS.push({ ...p, n: BOARDS.length });
 }
 export const GANTRIES = [0, .235, .375, .5, .705, .8].map((f, n) => ({ ...spot(f * LENGTH, 0), n }));
@@ -26,10 +26,23 @@ export const GANTRIES = [0, .235, .375, .5, .705, .8].map((f, n) => ({ ...spot(f
 export const ROAD_WORDS = [.035, .125, .345, .545, .75, .97].map((f, n) => ({ s: f * LENGTH, n }));
 export const BALLOONS = [{ x: 790, y: 500, z: 95 }, { x: 330, y: 560, z: 105 }, { x: 760, y: 215, z: 100 }];
 
+// ---- water: a river that passes only under raised road, and lakes. Shown in HD.
+const soft = p => { let q = p; for (let r = 0; r < 3; r++) q = q.flatMap((a, i) => { const b = q[i + 1]; return b ? [[a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]] : [a]; }); return q; };
+export const RIVER = soft([[390, -700], [440, -250], [510, -210], [540, -140], [540, -70], [540, 0], [570, 70], [550, 140], [530, 210], [540, 280], [560, 350], [630, 390], [700, 410], [770, 450], [760, 520], [760, 590], [750, 660], [740, 730], [750, 800], [750, 870], [740, 940], [700, 1000], [640, 1500]]);
+export const LAKES = [[1140, 90, 74], [75, 92, 92], [30, 830, 105], [1400, 640, 120], [330, 480, 44], [1010, -110, 85]];
+/** Distance to the nearest shore, negative in the water. */
+export function shore(x, y) {
+  let d = 1e9; for (const [a, b, r] of LAKES) { const t = Math.atan2(y - b, x - a); d = Math.min(d, Math.hypot(x - a, (y - b) * 1.15) - r * (1 + .1 * Math.sin(t * 3 + a) + .06 * Math.sin(t * 5 + b))); }
+  for (let i = 0; i + 1 < RIVER.length; i++) { const p = RIVER[i], q = RIVER[i + 1], u = q[0] - p[0], v = q[1] - p[1], k = Math.max(0, Math.min(1, ((x - p[0]) * u + (y - p[1]) * v) / (u * u + v * v))); d = Math.min(d, Math.hypot(p[0] + u * k - x, p[1] + v * k - y) - 13 - 3 * Math.sin(y / 37)); }
+  return d;
+}
+
+/** Open ground for the cutscenes (LOBES in acts.js): [x, y, radius]. */
+const CLEAR = [[250, 640, 60], [1080, 470, 60], [625, 215, 62], [690, 175, 62], [715, 250, 55]];
 export const TREES = [];
-for (let tries = 0; TREES.length < 210 && tries < 4000; tries++) {
+for (let tries = 0; TREES.length < 270 && tries < 6000; tries++) {
   const x = BOX[0] - 260 + rnd() * (BOX[2] - BOX[0] + 520), y = BOX[1] - 260 + rnd() * (BOX[3] - BOX[1] + 520), r = 7 + rnd() * 7;
-  if (clearance(x, y) > 38 && free(x, y) && [...BOARDS, ...SIGNS].every(o => Math.hypot(o.x - x, o.y - y) > 34)) TREES.push({ x, y, r, tone: rnd(), cubes: TREES.length % 17 === 3 });
+  if (clearance(x, y) > 38 && free(x, y) && shore(x, y) > r + 4 && CLEAR.every(q => Math.hypot(q[0] - x, q[1] - y) > q[2]) && [...BOARDS, ...SIGNS].every(o => Math.hypot(o.x - x, o.y - y) > 34)) TREES.push({ x, y, r, tone: rnd(), cubes: TREES.length % 17 === 3 });
 }
 
 // ---- pictures
