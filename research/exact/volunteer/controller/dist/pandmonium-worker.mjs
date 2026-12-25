@@ -100,7 +100,8 @@ const __m_lib_quota = (() => {
 
 const DAILY = { w: 100_000, r: 5_000_000, q: 100_000 };      // D1 rows written, D1 rows read, Worker requests
 const TARGET = 0.4;                                          // the part of a day's limit that claims may lead to
-const CLAIM_COST = { w: 4, r: 100, q: 1.5 };                        // measured 2.6, 25 and 1; rounded up
+const CLAIM_COST = { w: 3, r: 100, q: 1.5 };                        // measured 2.6, 25 and 1; rounded up
+const HORIZON_S = 6 * 3600;
 
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
 
@@ -114,11 +115,13 @@ function usageOf(value, ms) {
 const pressure = u => Math.max(...Object.keys(DAILY).map(k => u[k] / DAILY[k]));
 
 /**
- * How long a claim must last (seconds) so that `claimers` of them reach no more than TARGET of any limit by midnight.
- * Once that is used up: as long as the run lasts, which is a few claims per VM and day.
+ * How long a claim must last (seconds) so that `claimers` of them spend, in the next six hours, no more than what is
+ * left of TARGET of each limit.  Each hour then takes at most a sixth of the rest, so the end of a campaign may use
+ * short claims, and the day still never gets to TARGET.  Once it is used up by something else, a claim lasts as long as
+ * the run, which is a few claims per VM and day.
  */
 function minClaimSecs(u, claimers, ms) {
-  const left = 86400 - Math.floor(ms / 1000) % 86400;
+  const left = Math.min(HORIZON_S, 86400 - Math.floor(ms / 1000) % 86400);
   let secs = 0;
   for (const k of Object.keys(DAILY)) {
     const budget = TARGET * DAILY[k] - u[k];
@@ -606,7 +609,9 @@ function claimSize({ waiting, claimers, rate = null, left = Infinity, minSecs = 
   if (!(rate > 0)) return { n: Math.max(1, Math.ceil(waiting / (8 * L))), limit: Math.max(1, Math.min(FIRST_CLAIM_LIMIT_S, left)) };
   const fairS = waiting / (2 * L) / rate;
   const secs = Math.max(1, Math.min(left, Math.max(minSecs, MIN_CLAIM_S, Math.min(MAX_CLAIM_S, fairS))));
-  return { n: Math.max(1, Math.round(secs * rate)), limit: Math.max(1, Math.ceil(Math.min(1.5 * secs, left))) };
+  // the budget is spent: half as much again as the estimate, so that the VM need not come back before its end
+  const more = minSecs >= left ? 1.5 : 1;
+  return { n: Math.max(1, Math.round(secs * rate * more)), limit: Math.max(1, Math.ceil(Math.min(1.5 * secs, left))) };
 }
 
 /**
@@ -1134,7 +1139,7 @@ const getJson = __m_infra_github.getJson;
 // The task pool of a range campaign (Layer 3): one consistent read of who holds what, and atomic changes of it.
 //
 // No lock is held.  Every change of which run holds which task goes through moveStatements(): the first statement of
-// the batch replaces a random token (settings `alloc:<campaign>`) that was read together with the rows, and the others
+// the batch replaces a random token (settings `alloc:<campaign>`, with the number of free tasks) that was read together with the rows, and the others
 // act only if it did.  Of two passes that planned from the same rows, one therefore changes nothing and plans again.
 
 
@@ -1163,11 +1168,11 @@ const parse = (s, dflt) => { try { return JSON.parse(s) ?? dflt; } catch { retur
 
 /** Live runs, settings and one lane record of a campaign, read in one transaction. */
 async function snapshot(env, campaign, assignment = '', lane = -1) {
-  const keys = ['alloc', 'pool', 'accepted_ranges', 'ledger_seen'].map(k => `${k}:${campaign}`);
+  const keys = ['alloc', 'accepted_ranges', 'ledger_seen'].map(k => `${k}:${campaign}`);
   const [rs, ss, ls] = await batch(env, [
     q(env, `SELECT id, repo, state, wus, claim_cursor, tasks_done, cpu_secs, requests, created FROM assignments
             WHERE campaign = ? AND state IN (${LIVE_SQL})`, campaign),
-    q(env, 'SELECT k, v FROM settings WHERE k IN (?, ?, ?, ?, ?, ?, ?, ?)', 'usage', 'paused', 'pass_more', 'pass_again', ...keys),
+    q(env, 'SELECT k, v FROM settings WHERE k IN (?, ?, ?, ?, ?, ?, ?)', 'usage', 'paused', 'pass_more', 'pass_again', ...keys),
     q(env, 'SELECT status FROM jobs WHERE assignment = ? AND job_id = ?', assignment, lane),
   ]);
   const set = Object.fromEntries(ss.results.map(x => [x.k, x.v]));
@@ -1177,9 +1182,9 @@ async function snapshot(env, campaign, assignment = '', lane = -1) {
     usage: usageOf(set.usage, now(env)),
     passNoted: Boolean(set.pass_more || set.pass_again),
     alloc: set[keys[0]] ?? null,
-    pool: Number(set[keys[1]]) || 0,       // free tasks at the last look; only sizes depend on it
-    accepted: parseRanges(parse(set[keys[2]], [])),
-    seen: parse(set[keys[3]], null),
+    pool: Number(String(set[keys[0]] ?? '').split(':')[1]) || 0,       // free tasks at the last look; only sizes depend on it
+    accepted: parseRanges(parse(set[keys[1]], [])),
+    seen: parse(set[keys[2]], null),
     lane: ls.results[0]?.status ?? null,
   };
 }
@@ -1222,15 +1227,11 @@ async function trimAccepted(env, campaign, st) {
  * `poolLeft` is the number of tasks that stay free (null: unchanged).
  */
 function moveStatements(env, campaign, snap, victim, poolLeft) {
-  const key = `alloc:${campaign}`, token = randomId();
+  const key = `alloc:${campaign}`, token = `${randomId()}:${poolLeft ?? snap.pool}`;
   const mine = ['EXISTS (SELECT 1 FROM settings WHERE k = ? AND v = ?)', key, token];
   const stmts = [snap.alloc === null
     ? q(env, 'INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)', key, token)
     : q(env, 'UPDATE settings SET v = ? WHERE k = ? AND v = ?', token, key, snap.alloc)];
-  if (poolLeft !== null) {
-    stmts.push(q(env, `INSERT INTO settings (k, v) SELECT ?, ? WHERE ${mine[0]} ON CONFLICT(k) DO UPDATE SET v = excluded.v`,
-      `pool:${campaign}`, String(poolLeft), key, token));
-  }
   if (!victim) return { stmts, when: mine };
   // tasks below `keep` stay where they are, so claims of the victim that go no further are not disturbed
   stmts.push(q(env, `UPDATE assignments SET wus = ? WHERE id = ? AND wus = ? AND COALESCE(claim_cursor, 0) <= ? AND ${mine[0]}`,

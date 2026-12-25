@@ -44,29 +44,71 @@ export function rng(seed) {      // mulberry32
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+/** What D1 bills for a statement, as measured with workerd (see quota tests).  A changed row counts once, and once more for
+ *  each index that has a column of the SET list; an inserted or deleted one once more for each index of its table.  Rows
+ *  read are an estimate: the rows returned, a few for each index that is searched, all rows of a table that is scanned. */
+function billing(db) {
+  const plans = new Map();
+  const planOf = sql => {
+    if (plans.has(sql)) return plans.get(sql);
+    const verb = /^\s*(INSERT|UPDATE|DELETE|SELECT)/i.exec(sql)?.[1].toUpperCase();
+    const table = /(?:INTO|UPDATE|FROM)\s+(\w+)/i.exec(sql)?.[1];
+    const idx = verb && verb !== 'SELECT' && table
+      ? db.prepare(`SELECT name FROM pragma_index_list(?)`).all(table).map(x => db.prepare('SELECT name FROM pragma_index_info(?)').all(x.name).map(c => c.name)) : [];
+    const set = new Set([...(/\bSET\b([\s\S]*?)(\bWHERE\b|$)/i.exec(sql)?.[1] || '').matchAll(/(\w+)\s*=/g)].map(x => x[1]));
+    let scans = [], searches = 0;
+    try {
+      for (const { detail } of db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all()) {
+        const m = /^SCAN (\w+)/.exec(detail);
+        if (m) scans.push({ a: 'assignments', f: 'forks', b: 'assignments', c: 'collecting' }[m[1]] || m[1]); else if (/^SEARCH/.test(detail)) searches++;
+      }
+    } catch { /* DDL */ }
+    scans = scans.filter(t => db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t));
+    const p = { verb, all: 1 + idx.length, touched: 1 + idx.filter(cols => cols.some(c => set.has(c))).length, scans, searches, ins: (sql.match(/\bIN \(([^)]*)\)/i)?.[1].split(',').length || 0) };
+    plans.set(sql, p);
+    return p;
+  };
+  return (sql, changes, results, inserted) => {
+    const p = planOf(sql);
+    const read = results + p.searches * 2 + p.ins + p.scans.reduce((n, t) => n + db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0);
+    const written = !changes ? 0 : p.verb === 'UPDATE' || (p.verb === 'INSERT' && !inserted) ? changes * p.touched : changes * p.all;
+    return { rows_read: read, rows_written: written };
+  };
+}
+
 /** D1 on SQLite.  With `slow`, every statement gives way first, so requests that run at the same time interleave. */
 export function fakeD1(slow = null) {
   const db = new DatabaseSync(':memory:');
   db.exec(SCHEMA);
+  const bill = billing(db), billed = { r: 0, w: 0 };
   const cache = new Map();
   const prep = sql => { if (!cache.has(sql)) cache.set(sql, db.prepare(sql)); return cache.get(sql); };
   const isRead = sql => /^\s*SELECT/i.test(sql) || /\bRETURNING\b/i.test(sql);
   let queries = 0;
+  const lastId = db.prepare('SELECT last_insert_rowid() AS id');
+  const note = (sql, changes, results, before) => {
+    const m = bill(sql, changes, results, lastId.get().id !== before);
+    billed.r += m.rows_read; billed.w += m.rows_written;
+    return { changes, ...m };
+  };
   class Stmt {
     constructor(sql, args = []) { this.sql = sql; this.args = args; }
     bind(...args) { return new Stmt(this.sql, args); }
     exec1() {
       queries++;
-      return isRead(this.sql)
-        ? { results: prep(this.sql).all(...this.args).map(r => ({ ...r })), meta: { changes: 0 } }
-        : { results: [], meta: { changes: Number(prep(this.sql).run(...this.args).changes) } };
+      const before = lastId.get().id;
+      if (isRead(this.sql)) {
+        const results = prep(this.sql).all(...this.args).map(r => ({ ...r }));
+        return { results, meta: note(this.sql, /^\s*SELECT/i.test(this.sql) ? 0 : results.length, results.length, before) };
+      }
+      return { results: [], meta: note(this.sql, Number(prep(this.sql).run(...this.args).changes), 0, before) };
     }
     async first() { await slow?.(); return this.exec1().results[0] ?? null; }
     async all() { await slow?.(); return this.exec1(); }
     async run() { await slow?.(); return this.exec1(); }
   }
   return {
-    raw: db, get queries() { return queries; }, prepare: sql => new Stmt(sql),
+    raw: db, billed, get queries() { return queries; }, prepare: sql => new Stmt(sql),
     async batch(stmts) {
       await slow?.();
       db.exec('BEGIN');
@@ -78,9 +120,10 @@ export function fakeD1(slow = null) {
 /** The Worker with its outgoing requests counted per invocation, waitUntil included: {worker, max: {path: most}}. */
 export function counted(worker) {
   const als = new AsyncLocalStorage(), max = {};
-  const run = (name, f) => als.run({ name, n: 0 }, f);
+  const calls = {};
+  const run = (name, f) => { calls[name] = (calls[name] || 0) + 1; return als.run({ name, n: 0 }, f); };
   return {
-    max,
+    max, calls,
     count() { const s = als.getStore(); if (s) { s.n++; max[s.name] = Math.max(max[s.name] || 0, s.n); } },
     worker: {
       fetch: (req, env, ctx) => run(new URL(req.url).pathname, () => worker.fetch(req, env, ctx)),
@@ -94,11 +137,12 @@ const toIv = tok => tok.split(':').map(Number);
 
 /**
  * campaigns: [{id, tasks, mean}] served in this order (settings.queue); forks: [{speed, join}] (speed 1 = as measured,
- * join in seconds).  model: 'lanes' (this vol-run.yml) or 'vm' (one 4-thread search per VM, the former one).
- * faults: {lost: chance that the answer of a claim is lost, die: chance per chunk that the VM dies}.
+ * join in seconds).  model: 'shared' (this vol-run.yml: a VM claims for its four one-thread lanes), 'lanes' (each lane
+ * claims, 2026-12-24) or 'vm' (one 4-thread search per VM, before that).
+ * tabs: status pages that stay open.  usage: what the day has used already, {w, r, q}.  faults: {lost: chance that the answer of a claim is lost, die: chance per chunk that the VM dies}.
  */
-export async function simulate(plainWorker, { campaigns, forks, model = 'lanes', seed = 1, faults = {}, concurrent = false, maxHours = 400, db = null }) {
-  const { worker, count, max } = counted(plainWorker);
+export async function simulate(plainWorker, { campaigns, forks, model = 'shared', seed = 1, faults = {}, concurrent = false, maxHours = 400, db = null, tabs = 0, usage = null }) {
+  const { worker, count, max, calls } = counted(plainWorker);
   const { jwks, pem } = await testKeys();
   const rand = rng(seed);
   const normal = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
@@ -150,7 +194,7 @@ export async function simulate(plainWorker, { campaigns, forks, model = 'lanes',
   // --- GitHub
   const fk = forks.map((f, i) => ({ speed: 1, join: 0, ...f, id: i + 2, repo: `u${i + 1}/-K-NOT_THEORY`, free: SLOTS, queue: [], firstRun: null }));
   const byRepo = new Map(fk.map(f => [f.repo, f]));
-  const slot = (f, job) => { f.queue.push(job); pump(f); };
+  const slot = (f, job) => { f.queue.push(job); pump(f); for (let i = 0; i < 3; i++) at(nowS() + 1 + i, () => hook('workflow_job', { action: 'queued' })); };
   const pump = f => { while (f.free > 0 && f.queue.length) { f.free--; const j = f.queue.shift(); at(nowS(), j); } };
   const release = f => { f.free++; pump(f); };
   const runs = new Map();
@@ -222,18 +266,19 @@ export async function simulate(plainWorker, { campaigns, forks, model = 'lanes',
       await post('/progress', await tokenOf(f), { assignment: run.asg, event: 'built' });
       release(f);
       const total = len(inp.wus.split(',').map(toIv));
-      const vms = Math.min(20, model === 'lanes' ? Math.ceil(total / CORES) : total);
+      const vms = Math.min(20, model !== 'vm' ? Math.ceil(total / CORES) : total);
       run.left = vms;
       for (let v = 0; v < vms; v++) slot(f, () => at(nowS() + T.boot, () => startVm(run, v)));
     }));
   }
   function startVm(run, v) {
     const vm = { run, v, speed: run.f.speed * Math.exp(0.1 * normal()), soft: nowS() + SOFT_S, hard: nowS() + HARD_S, jobEnd: nowS() + 340 * 60, lanes: 0 };
-    const lanes = model === 'lanes' ? CORES : 1;
+    const lanes = model !== 'vm' ? CORES : 1;
     vm.lanes = lanes;
     for (let i = 0; i < lanes; i++) {
       const L = { vm, id: v * 32 + i, open: [], rep: [0, 0], waited: 0, tot: [0, 0] };
-      at(nowS() + rand() * 6, () => (model === 'lanes' ? laneClaim(L, false) : vmClaim(L)));
+      if (model === 'shared') at(nowS() + 3, () => sharedPiece(L));
+      else at(nowS() + rand() * 6, () => (model === 'lanes' ? laneClaim(L, false) : vmClaim(L)));
     }
   }
   const laneEnd = L => {
@@ -272,7 +317,7 @@ export async function simulate(plainWorker, { campaigns, forks, model = 'lanes',
     for (const r of rows) {
       run.ranges.push([r.lo, r.hi]);
       stat.chunks++; stat.busy += r.core;
-      run.tel.tasks += r.hi - r.lo; run.tel.core_s += (r.end - r.start) * CORES / (model === 'lanes' ? CORES : 1);
+      run.tel.tasks += r.hi - r.lo; run.tel.core_s += (r.end - r.start) * CORES / (model !== 'vm' ? CORES : 1);
       for (let i = r.lo; i < r.hi; i++) { if (run.c.runs[i]) stat.waste += run.c.cost[i]; else run.c.computed++; run.c.runs[i] = 1; }
       if (run.c.computed === run.c.tasks && run.c.computedAt === null) run.c.computedAt = nowS();
     }
@@ -311,6 +356,70 @@ export async function simulate(plainWorker, { campaigns, forks, model = 'lanes',
         L.rep = [rows.reduce((s, x) => s + x.hi - x.lo, 0), rows.reduce((s, x) => s + x.end - x.start, 0)];
         return laneClaim(L, nowS() >= vm.soft - 10);
       });
+    });
+  }
+
+  // the files of the VM in vol-run.yml: queue, end, piece, ask_at, over; its totals not yet reported
+  async function sharedAsk(vm, stop, nonce = crypto.randomBytes(8).toString('hex')) {
+    const { run } = vm;
+    stat.claims++;
+    const undone = vm.pendingReq?.undone ?? vm.queue, rep = vm.pendingReq?.rep ?? vm.rep;
+    const r = await post('/claim', await tokenOf(run.f), {
+      assignment: run.asg, lane: vm.v, nonce, vm: true, lanes: CORES, left: vm.soft - nowS(), stop, vm_done: stop,
+      undone: undone.map(iv => iv.join(':')), done_tasks: rep[0], done_nodes: 0, done_secs: rep[1] / CORES,
+    });
+    if (r.code === 409) { vm.over = true; vm.queue = []; vm.pendingReq = null; return true; }
+    if (r.body.unchanged) { vm.askAt = nowS() + 60; vm.end = nowS() + 1800; return false; }
+    if (r.code !== 200 || rand() < (faults.lost || 0)) {
+      vm.pendingReq = { nonce, stop, undone, rep }; vm.queue = []; vm.askAt = nowS() + 5;
+      return false;
+    }
+    vm.rep = [vm.rep[0] - rep[0], vm.rep[1] - rep[1]];
+    vm.pendingReq = null; vm.queue = r.body.ranges.map(toIv);
+    if (r.body.tasks) {
+      vm.end = nowS() + r.body.limit;
+      vm.piece = Math.ceil(r.body.tasks / CORES * Math.min(1, 5400 / r.body.limit));
+    } else if (r.body.wait) vm.askAt = nowS() + r.body.wait;
+    else vm.over = true;
+    return true;
+  }
+  async function sharedStop(vm, tries = 0) {
+    const p = vm.pendingReq;
+    const ok = await sharedAsk(vm, p ? p.stop : true, p?.nonce);
+    if (tries < 5 && (!ok || (p && !p.stop))) return at(nowS() + 5, () => sharedStop(vm, tries + 1));
+    release(vm.run.f);
+    if (--vm.run.left === 0) vm.run.end();
+  }
+  async function sharedPiece(L) {
+    const { vm } = L, { run } = vm;
+    vm.queue ??= []; vm.rep ??= [0, 0]; vm.end ??= 0; vm.askAt ??= 0;
+    vm.queue = [...L.open, ...vm.queue]; L.open = [];
+    const over = () => vm.soft - nowS() <= 10 || (!vm.queue.length && vm.over);
+    const leave = () => { if (!--vm.lanes) return sharedStop(vm); };
+    if (over()) return leave();
+    if (!vm.queue.length || nowS() >= vm.end || vm.pendingReq) {
+      if (vm.asking || nowS() < vm.askAt) return at(nowS() + 5, () => sharedPiece(L));
+      vm.asking = true;
+      await sharedAsk(vm, false, vm.pendingReq?.nonce);
+      vm.asking = false;
+      return at(nowS() + (vm.queue.length ? T.claim : 5), () => sharedPiece(L));
+    }
+    let n = vm.piece;
+    const got = [];
+    while (n > 0 && vm.queue.length) {
+      const [lo, hi] = vm.queue.shift();
+      const mid = Math.min(hi, lo + n);
+      if (mid < hi) vm.queue.unshift([mid, hi]);
+      got.push([lo, mid]); n -= mid - lo;
+    }
+    let { rows, open, end } = chunk(L, got, vm.end, 1, 3600);
+    if (end > vm.hard) { const cut = rows.pop(); open = [[cut.lo, cut.hi], ...open]; end = vm.hard; }
+    if (rand() < (faults.die || 0)) return at(nowS() + (end - nowS()) * rand(), leave);     // the piece is lost
+    return at(end, () => {
+      bank(run, rows);
+      vm.rep[0] += rows.reduce((s, x) => s + x.hi - x.lo, 0); vm.rep[1] += rows.reduce((s, x) => s + x.end - x.start, 0);
+      L.open = open;
+      return sharedPiece(L);
     });
   }
 
@@ -366,7 +475,14 @@ export async function simulate(plainWorker, { campaigns, forks, model = 'lanes',
     worker.scheduled({}, env, ctx);
     if (all.some(c => c.finishedAt === null)) at(nowS() + 900, cron);
   };
+  if (usage) env.DB.raw.prepare(`INSERT INTO settings (k, v) VALUES ('usage', ?)`).run(JSON.stringify({ d: '2026-12-24', ...usage }));
   at(1, cron);
+  // an open page asks when the controller told it to (web/js/board.js)
+  const page = async () => {
+    const r = await worker.fetch(new Request('https://c.example/status'), env, ctx);
+    at(nowS() + Math.max(60, (await r.json()).poll_s || 0), page);
+  };
+  for (let i = 0; i < tabs; i++) at(1 + i * 7, page);
   while (heap.length && nowS() < maxHours * 3600) {
     const batch = [pop()];
     // concurrent: requests within one second are served at the same time
@@ -381,7 +497,7 @@ export async function simulate(plainWorker, { campaigns, forks, model = 'lanes',
   const start = Math.min(...fk.map(f => f.join));
   const coreH = fk.reduce((s, f) => s + Math.max(0, end - f.join), 0) * SLOTS * CORES / 3600;
   return {
-    hours: (end - start) / 3600, use: stat.busy / 3600 / coreH, wasteH: stat.waste / 3600, ...stat, queries: env.DB.queries, maxFetches: max, allServedS: Math.max(...fk.map(f => (f.firstRun ?? Infinity) - f.join)),
+    hours: (end - start) / 3600, use: stat.busy / 3600 / coreH, wasteH: stat.waste / 3600, ...stat, queries: env.DB.queries, maxFetches: max, calls, billed: env.DB.billed, usage: env.DB.raw.prepare(`SELECT v FROM settings WHERE k = 'usage'`).get()?.v, allServedS: Math.max(...fk.map(f => (f.firstRun ?? Infinity) - f.join)),
     finished: Object.fromEntries(all.map(c => [c.id, c.finishedAt === null ? null : c.finishedAt / 3600])),
     computed: Object.fromEntries(all.map(c => [c.id, c.computedAt === null ? null : c.computedAt / 3600])), env,
   };
@@ -405,7 +521,7 @@ export const SCENARIOS = {
 if (process.argv[1] && import.meta.url === new URL(`file://${fs.realpathSync(process.argv[1])}`).href) {
   const file = process.argv[2] || './worker.mjs';
   const mod = await import(file.startsWith('/') ? `file://${file}` : file);
-  const model = process.argv[3] || 'lanes';
+  const model = process.argv[3] || 'shared';
   const only = process.argv[4];
   for (const [name, sc] of Object.entries(SCENARIOS)) {
     if (only && !name.includes(only)) continue;

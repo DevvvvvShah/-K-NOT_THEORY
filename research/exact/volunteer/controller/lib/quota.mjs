@@ -4,7 +4,8 @@
 
 export const DAILY = { w: 100_000, r: 5_000_000, q: 100_000 };      // D1 rows written, D1 rows read, Worker requests
 export const TARGET = 0.4;                                          // the part of a day's limit that claims may lead to
-const CLAIM_COST = { w: 4, r: 100, q: 1.5 };                        // measured 2.6, 25 and 1; rounded up
+const CLAIM_COST = { w: 3, r: 100, q: 1.5 };                        // measured 2.6, 25 and 1; rounded up
+const HORIZON_S = 6 * 3600;
 
 export const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
 
@@ -18,11 +19,13 @@ export function usageOf(value, ms) {
 export const pressure = u => Math.max(...Object.keys(DAILY).map(k => u[k] / DAILY[k]));
 
 /**
- * How long a claim must last (seconds) so that `claimers` of them reach no more than TARGET of any limit by midnight.
- * Once that is used up: as long as the run lasts, which is a few claims per VM and day.
+ * How long a claim must last (seconds) so that `claimers` of them spend, in the next six hours, no more than what is
+ * left of TARGET of each limit.  Each hour then takes at most a sixth of the rest, so the end of a campaign may use
+ * short claims, and the day still never gets to TARGET.  Once it is used up by something else, a claim lasts as long as
+ * the run, which is a few claims per VM and day.
  */
 export function minClaimSecs(u, claimers, ms) {
-  const left = 86400 - Math.floor(ms / 1000) % 86400;
+  const left = Math.min(HORIZON_S, 86400 - Math.floor(ms / 1000) % 86400);
   let secs = 0;
   for (const k of Object.keys(DAILY)) {
     const budget = TARGET * DAILY[k] - u[k];

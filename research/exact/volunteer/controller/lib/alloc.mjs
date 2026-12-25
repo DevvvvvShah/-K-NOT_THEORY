@@ -87,7 +87,9 @@ export function claimSize({ waiting, claimers, rate = null, left = Infinity, min
   if (!(rate > 0)) return { n: Math.max(1, Math.ceil(waiting / (8 * L))), limit: Math.max(1, Math.min(FIRST_CLAIM_LIMIT_S, left)) };
   const fairS = waiting / (2 * L) / rate;
   const secs = Math.max(1, Math.min(left, Math.max(minSecs, MIN_CLAIM_S, Math.min(MAX_CLAIM_S, fairS))));
-  return { n: Math.max(1, Math.round(secs * rate)), limit: Math.max(1, Math.ceil(Math.min(1.5 * secs, left))) };
+  // the budget is spent: half as much again as the estimate, so that the VM need not come back before its end
+  const more = minSecs >= left ? 1.5 : 1;
+  return { n: Math.max(1, Math.round(secs * rate * more)), limit: Math.max(1, Math.ceil(Math.min(1.5 * secs, left))) };
 }
 
 /**

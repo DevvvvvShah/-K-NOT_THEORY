@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -26,7 +27,7 @@ lo, hi, lim = int(a[a.index("-range") + 1]), int(a[a.index("-range") + 2]), int(
 assert a[a.index("-threads") + 1] == "1", a
 t0, t, words = time.monotonic(), lo, []
 while t < hi and (t == lo or time.monotonic() - t0 < lim):
-    time.sleep(float(os.environ.get("HEAVY_S", "2")) if t == 40 else 0.02)
+    time.sleep(float(os.environ.get("HEAVY_S", "2")) if t == 40 else float(os.environ.get("TASK_S", "0.02")))
     if t % 3 == 0:
         words.append("".join("ewnsud"[(t // 6 ** i) % 6] for i in range(48)))
     t += 1
@@ -196,6 +197,30 @@ exec {shutil.which("curl")} --noproxy '*' "${{args[@]}}"
         self.assertEqual(set(order[:a["claim_cursor"]]), done)
         self.assertEqual(subprocess.run(["pgrep", "-f", str(self.tmp)], capture_output=True, text=True).stdout.split(),
                          [str(self.server.pid)], "a search is still running")
+        self.collect(FORKS[0], result, "900", d["inputs"]["assignment"])
+
+    def test_the_vms_go_on_while_the_database_refuses(self):
+        self.api("POST", f"/test/fork?repo={FORKS[0]}")
+        self.api("POST", "/test/pass")
+        d = self.api("GET", "/test/state")["dispatches"][0]
+        run, vms = self.start_run(FORKS[0], d["inputs"], TASK_S="0.5", HEAVY_S="0.5")
+        count = lambda: len(list(run.glob("vm*/out/range-*.json")))
+        for _ in range(120):
+            if count() >= 6:       # past the first small claims: now the VMs hold more
+                break
+            time.sleep(0.25)
+        self.api("POST", "/test/down?on=1")
+        time.sleep(1.5)
+        before = count()
+        for _ in range(80):
+            if count() > before:
+                break
+            time.sleep(0.5)
+        self.assertGreater(count(), before, "no VM went on")
+        self.api("POST", "/test/down?on=0")
+        result = self.finish_run(FORKS[0], d["inputs"], run, vms, "900")
+        done = [t for r in json.loads(result.read_text())["ranges"] for t in range(r["lo"], r["hi"])]
+        self.assertEqual(sorted(done), list(range(TOTAL)))
         self.collect(FORKS[0], result, "900", d["inputs"]["assignment"])
 
     def test_two_forks_share_a_small_campaign_and_its_words_are_archived(self):

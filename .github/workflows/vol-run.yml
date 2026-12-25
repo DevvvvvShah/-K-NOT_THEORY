@@ -361,9 +361,9 @@ jobs:
                       failed_chunks += 1
               except Exception:
                   failed_chunks += 1
-          # what the lanes have reported with their claims: tasks, nodes, VM milliseconds
+          # what the VM has reported with its claims: tasks, nodes, VM milliseconds
           rep = [0, 0, 0]
-          for p in glob.glob("work/reported-*"):
+          for p in glob.glob("work/reported"):
               row = open(p).read().split()
               if len(row) == 3:
                   rep = [a + int(b) for a, b in zip(rep, row)]
@@ -484,7 +484,7 @@ jobs:
             elif [ "$N" -eq 40 ]; then split=11; fi
             hi=$(( N / 2 + 2 ))
             perm_mode="${PERM:-identity}"
-            # A lane is one core: it claims tasks and runs them with one thread.  With one search on all cores, three
+            # A lane is one core: it takes tasks and runs them with one thread.  With one search on all cores, three
             # cores wait at the end of each chunk for the last task of the fourth, and tasks differ in length by a
             # factor of a thousand.  Every lane has its own shell, so these variables are its own.
             LANE=0
@@ -615,60 +615,138 @@ jobs:
                 cur_lo=$done_hi
               done
             }
-            claim() {  # claim STOP: give back what is open and, unless STOP is true, take new tasks (work/claim-LANE.json)
-              local stop="$1" until nonce tok code attempt=0 rep
-              until=$(( $(date +%s) + 1800 ))
-              # The same nonce with every try: if an answer got lost, the controller gives the same tasks again.
-              nonce=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
-              jq -nc --arg a "$ASSIGNMENT" --argjson lane "$LANE" --arg nonce "$nonce" --argjson lanes "$LANES" \
-                --argjson left "$(( SOFT_LIMIT - $(date +%s) ))" --arg open "$(cat "work/open-$LANE" 2>/dev/null)" --argjson stop "$stop" \
-                --argjson dt "$LAST_TASKS" --argjson dn "$LAST_NODES" --argjson ms "$LAST_MS" \
-                '{assignment: $a, lane: $lane, nonce: $nonce, lanes: $lanes, left: $left, stop: $stop,
-                  undone: ($open | split(" ") | map(select(. != ""))), done_tasks: $dt, done_nodes: $dn, done_secs: ($ms / 1000)}' \
-                > "work/claim-$LANE.req" || return 1
-              while :; do
-                attempt=$(( attempt + 1 ))
-                tok=$(curl -sS --max-time 10 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-                  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=knot-controller" | jq -r .value 2>/dev/null) || tok=""
-                if [ -n "$tok" ] && [ "$tok" != "null" ]; then
-                  code=$(curl -sS --max-time 30 -o "work/claim-$LANE.json" -w '%{http_code}' -X POST \
-                    -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
-                    --data @"work/claim-$LANE.req" "$CONTROLLER/claim" 2>/dev/null || echo "000")
-                  if [ "$code" = "200" ] && jq -e '.ok == true' "work/claim-$LANE.json" > /dev/null 2>&1; then
-                    rep=(0 0 0)
-                    [ -f "work/reported-$LANE" ] && read -r -a rep < "work/reported-$LANE"
-                    echo "$(( rep[0] + LAST_TASKS )) $(( rep[1] + LAST_NODES )) $(( rep[2] + LAST_MS ))" > "work/reported-$LANE"
-                    LAST_TASKS=0; LAST_NODES=0; LAST_MS=0
-                    return 0
-                  fi
-                  case "$code" in
-                    400|403|404|409|429) return 1 ;;
+            # The VM claims for all its cores at once and keeps the tasks in files: queue (waiting here), open-LANE (what
+            # a lane is running), end (until when), piece (tasks a lane takes at a time), cum-LANE and reported
+            # (tasks, nodes, VM milliseconds).  They change only under the lock.  Each claim costs the controller a few
+            # of its daily database writes, so there are few of them.
+            get() { cat "work/$1" 2>/dev/null || echo "${2:-0}"; }
+            put() { echo "$2" > "work/$1.new" && mv "work/$1.new" "work/$1"; }
+            later() {  # later SECONDS: do not ask the controller before
+              put ask_at $(( $(date +%s) + $1 ))
+            }
+            claim() {  # claim STOP: one try, with the lock held.  Status 0: an answer.  1: this run is over.  2: ask later.
+              # 3: not known whether the request was carried out; it must be sent again as it is (work/claim.req).
+              local stop="$1" tok code cum=(0 0 0) rep row f nonce
+              if [ ! -f work/claim.req ]; then
+                for f in work/cum-*; do
+                  [[ -f $f && $f != *.new ]] && read -r -a row < "$f" && cum=($(( cum[0] + row[0] )) $(( cum[1] + row[1] )) $(( cum[2] + row[2] )))
+                done
+                read -r -a rep <<< "$(get reported '0 0 0')"
+                # The same nonce with every try: if an answer got lost, the controller gives the same tasks again.
+                nonce=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+                jq -nc --arg a "$ASSIGNMENT" --argjson lane "${VM_IDX:-0}" --arg nonce "$nonce" --argjson lanes "$LANES" \
+                  --argjson left "$(( SOFT_LIMIT - $(date +%s) ))" --arg back "$(get queue '')" --argjson stop "$stop" \
+                  --argjson dt "$(( cum[0] - rep[0] ))" --argjson dn "$(( cum[1] - rep[1] ))" --argjson ms "$(( cum[2] - rep[2] ))" \
+                  '{assignment: $a, lane: $lane, nonce: $nonce, vm: true, lanes: $lanes, left: $left, stop: $stop, vm_done: $stop,
+                    undone: ($back | split(" ") | map(select(. != ""))), done_tasks: $dt, done_nodes: $dn, done_secs: ($ms / 1000)}' \
+                  > work/claim.new && mv work/claim.new work/claim.req || return 2
+                put sent "${cum[*]}"
+                put sent_at "$(date +%s)"
+              fi
+              tok=$(curl -sS --max-time 10 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=knot-controller" | jq -r .value 2>/dev/null) || tok=""
+              code=000
+              if [ -n "$tok" ] && [ "$tok" != "null" ]; then
+                code=$(curl -sS --max-time 30 -o work/claim.json -w '%{http_code}' -X POST \
+                  -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
+                  --data @work/claim.req "$CONTROLLER/claim" 2>/dev/null) || code=000
+              elif [ ! -f work/unknown ]; then
+                rm -f work/claim.req      # nothing was sent
+                return 2
+              fi
+              if [ "$code" = 200 ] && jq -e '.ok == true' work/claim.json > /dev/null 2>&1; then
+                mv work/sent work/reported
+                rm -f work/claim.req work/unknown
+                return 0
+              fi
+              case "$code" in
+                400|403|404|409) rm -f work/claim.req work/unknown; return 1 ;;
+              esac
+              # Refused before anything was changed: by Cloudflare (429, its daily limit), for the token
+              # (401), or by the controller, which says so.
+              if [ ! -f work/unknown ] && { [ "$code" = 429 ] || [ "$code" = 401 ] || { [ "$code" = 503 ] && jq -e '.unchanged == true' work/claim.json > /dev/null 2>&1; }; }; then
+                rm -f work/claim.req
+                return 2
+              fi
+              touch work/unknown
+              return 3
+            }
+            take_answer() {  # put the tasks of work/claim.json into the queue
+              local toks n wait limit
+              toks=$(jq -r '(.ranges // []) | join(" ")' work/claim.json)
+              n=$(jq -r '.tasks // 0 | floor' work/claim.json); wait=$(jq -r '.wait // 0 | floor' work/claim.json); limit=$(jq -r '.limit // 1800 | floor' work/claim.json)
+              put queue ""
+              put fails 0
+              [[ $toks =~ ^([0-9]+:[0-9]+(\ [0-9]+:[0-9]+)*)?$ && $n =~ ^[0-9]+$ && $wait =~ ^[0-9]+$ && $limit =~ ^[0-9]+$ ]] || { echo "bad answer to a claim" >&2; put over 1; return; }
+              if [ -n "$toks" ]; then
+                put queue "$toks"
+                put end $(( $(date +%s) + limit ))
+                # a quarter for each lane, and no more than about an hour's work at a time
+                put piece $(( limit > 5400 ? (n * 5400 / limit + LANES) / LANES : (n + LANES - 1) / LANES ))
+              elif [ "$wait" -gt 0 ]; then later "$wait"
+              else put over 1; fi
+            }
+            take_piece() {  # tasks for this lane, into work/open-LANE.  Status 1: the VM has nothing more to do.  2: not now.
+              local now queue piece got="" lo hi tok fails rc
+              now=$(date +%s)
+              [ $(( SOFT_LIMIT - now )) -gt 10 ] || return 1
+              queue=$(get queue '')
+              if [ -z "${queue// /}" ] && [ "$(get over)" = 1 ]; then return 1; fi
+              if [ -z "${queue// /}" ] || [ "$now" -ge "$(get end)" ] || [ -f work/claim.req ]; then
+                if [ "$now" -ge "$(get ask_at)" ]; then
+                  claim false; rc=$?
+                  case $rc in
+                    0) take_answer ;;
+                    1) put over 1; put queue "" ;;
+                    *)
+                      fails=$(( $(get fails) + 1 )); put fails "$fails"
+                      later $(( (fails < 8 ? fails * 5 : 300) + RANDOM % 10 ))
+                      if [ "$rc" = 3 ]; then
+                        # what was given back may be with another run by now: it is not run here
+                        put queue ""
+                        if [ $(( now - $(get sent_at) )) -gt 3600 ]; then rm -f work/claim.req work/unknown; fi
+                      elif [ -n "${queue// /}" ]; then
+                        # the controller does not answer, the tasks are still ours: go on with them
+                        put end $(( now + 1800 ))
+                      fi ;;
                   esac
                 fi
-                [ "$(date +%s)" -lt "$until" ] && [ "$(date +%s)" -lt $(( SOFT_LIMIT + 120 )) ] || return 1
-                sleep $(( (attempt < 15 ? attempt * 2 : 30) + (RANDOM % 4) ))
+                queue=$(get queue '')
+                now=$(date +%s)
+                if [ -z "${queue// /}" ]; then [ "$(get over)" = 1 ] && return 1; return 2; fi
+                [ "$now" -lt "$(get end)" ] || return 2
+              fi
+              piece=$(get piece 1)
+              while [ "$piece" -gt 0 ] && [ -n "${queue// /}" ]; do
+                read -r tok queue <<< "$queue"
+                lo=${tok%%:*}; hi=${tok#*:}
+                if [ $(( hi - lo )) -gt "$piece" ]; then
+                  queue="$(( lo + piece )):$hi $queue"
+                  hi=$(( lo + piece ))
+                fi
+                got="$got $lo:$hi"
+                piece=$(( piece - hi + lo ))
               done
+              still_open "${got# }"
+              put queue "${queue% }"
+              return 0
             }
             lane_loop() {
-              local toks tok wait waited=0 limit
+              local toks tok rc
               LANE=$1
-              still_open ""
-              sleep $(( RANDOM % 6 ))
-              while [ $(( SOFT_LIMIT - $(date +%s) )) -gt 10 ]; do
-                claim false || return 0
-                toks=$(jq -r '(.ranges // []) | join(" ")' "work/claim-$LANE.json")
-                wait=$(jq -r '.wait // 0 | floor' "work/claim-$LANE.json")
-                limit=$(jq -r '.limit // 1800 | floor' "work/claim-$LANE.json")
-                [[ $toks =~ ^([0-9]+:[0-9]+(\ [0-9]+:[0-9]+)*)?$ && $wait =~ ^[0-9]+$ && $limit =~ ^[0-9]+$ ]] || { echo "bad answer to a claim" >&2; return 0; }
-                still_open "$toks"
-                if [ -z "$toks" ]; then
-                  [ "$wait" -gt 0 ] && [ "$waited" -lt 900 ] || return 0
-                  waited=$(( waited + wait ))
-                  sleep $(( wait + RANDOM % 5 ))
-                  continue
-                fi
-                waited=0
-                CLAIM_END=$(( $(date +%s) + limit ))
+              exec 9> work/lock
+              while :; do
+                flock 9
+                # what the last piece left goes back to the queue
+                toks="$(get "open-$LANE" '') $(get queue '')"
+                still_open ""
+                toks=${toks# }; put queue "${toks% }"
+                take_piece; rc=$?
+                flock -u 9
+                [ "$rc" != 1 ] || return 0
+                if [ "$rc" = 2 ]; then sleep $(( 3 + RANDOM % 5 )); continue; fi
+                CLAIM_END=$(get end)
+                toks=$(get "open-$LANE" '')
                 BATCH_PROG=0
                 while [ -n "$toks" ]; do
                   tok=${toks%% *}
@@ -677,6 +755,7 @@ jobs:
                   [ "$FATAL_ERR" = "0" ] || break
                   [ "$(date +%s)" -lt "$CLAIM_END" ] && [ "$(date +%s)" -lt "$SOFT_LIMIT" ] || break
                 done
+                put "cum-$LANE" "$LAST_TASKS $LAST_NODES $LAST_MS"
                 if [ "$FATAL_ERR" != "0" ]; then
                   echo "lane $LANE stops after an error of u2rs; its tasks come back when the run is collected" >&2
                   still_open ""
@@ -685,7 +764,7 @@ jobs:
                 if [ "$BATCH_PROG" = "0" ]; then
                   FAIL_STREAK=$(( FAIL_STREAK + 1 ))
                   if [ "$FAIL_STREAK" -ge 2 ]; then
-                    echo "lane $LANE stops after $FAIL_STREAK claims without a result" >&2
+                    echo "lane $LANE stops after $FAIL_STREAK pieces without a result" >&2
                     still_open ""
                     return 0
                   fi
@@ -693,13 +772,13 @@ jobs:
                   FAIL_STREAK=0
                 fi
               done
-              claim true && still_open ""
             }
             if [ "${CLAIM_MODE:-0}" = "1" ]; then
               LANES=$cores
               MAX_CHUNK=3600
-              echo "range mode: $LANES lanes claim tasks with POST /claim" >&2
-              for i in $(seq 0 $(( LANES - 1 ))); do lane_loop $(( ${VM_IDX:-0} * 32 + i )) & done
+              echo "range mode: the VM claims tasks with POST /claim for its $LANES lanes" >&2
+              sleep $(( RANDOM % 6 ))
+              for i in $(seq 0 $(( LANES - 1 ))); do lane_loop "$i" & done
               while [ -n "$(jobs -pr)" ]; do
                 if [ "$(date +%s)" -ge "$HARD_WAIT_LIMIT" ]; then
                   echo "hard wait limit (325m) reached; stopping the lanes that still run a long task" >&2
@@ -709,9 +788,18 @@ jobs:
                 sleep "${POLL_S:-5}"
               done
               wait || true
-              # give back what the stopped lanes had claimed and not done
-              for f in work/open-*; do
-                if [[ $f != *.new && -n "$(tr -d ' \n' < "$f" 2>/dev/null)" ]]; then LANE=${f#work/open-}; claim true || true; fi
+              # The last request: the VM's totals, and what it was given and has not done.
+              back=$(get queue '')
+              for i in $(seq 0 $(( LANES - 1 ))); do back="$back $(get "open-$i" '')"; done
+              put queue "$(echo $back)"
+              for i in 1 2 3 4 5; do
+                had_req=0; jq -e '.stop == false' work/claim.req > /dev/null 2>&1 && had_req=1
+                claim true; rc=$?
+                # an earlier request had to be finished first; its tasks go back too
+                if [ "$rc" = 0 ] && [ "$had_req" = 1 ]; then put queue "$(echo $(get queue '') $(jq -r '(.ranges // []) | join(" ")' work/claim.json))"; continue; fi
+                if [ "$rc" = 0 ]; then touch work/vm_reported; break; fi
+                [ "$rc" != 1 ] || break
+                sleep $(( i * 5 + RANDOM % 5 ))
               done
             else
               # the controller did not answer at the start: this run works through its own slice, one search per VM
@@ -773,7 +861,7 @@ jobs:
             sleep 5
           done
           wait || true
-          post_bin ok || true
+          [ -f work/vm_reported ] || post_bin ok || true      # else the last claim has said it all
           ls out | head -50 || true
 
       - uses: actions/upload-artifact@v7

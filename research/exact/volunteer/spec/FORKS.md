@@ -534,12 +534,18 @@ Code: `controller/lib/alloc.mjs` (arithmetic), `controller/handlers/pool.mjs` (d
 
 - **Assignment.** `wus` lists the ranges in hand-out order; the first `claim_cursor` tasks are with the VMs, the
   others wait. A new run gets one task per lane, 80 at most. Only what was handed out may be collected.
-- **Claim.** A lane (one core) asks with `POST /claim` and gets half of an even share of all waiting tasks, at least a
-  minute and at most an hour of work at the measured speed. If no speed is known, it gets an eighth of a share and
-  ten minutes. What it has not done after `limit` seconds it gives back with the next claim. No constant depends on
-  the size of the campaign or on the binary.
+- **Claim.** A VM asks with `POST /claim` for its four lanes (one per core) and shares the tasks between them. It gets half
+  of an even share of all waiting tasks, at least a minute and normally at most an hour of work at the measured speed.
+  If no speed is known, it gets an eighth of a share and ten minutes. What is not done after `limit` seconds it gives back
+  with the next claim. No constant depends on the size of the campaign or on the binary.
+- **Daily limits.** The Worker counts the D1 rows it is billed and its requests (`lib/quota.mjs`). In any six hours, claims
+  may use what is left of 40% of a day's limit, so they grow longer as the budget shrinks, up to the rest of the run.
+  `/status` tells the page to ask less often (`poll_s`) from 40% on. D1 bills one written row for each index that has a
+  column of the `SET` list, changed or not: a claim must not set `state` or `run_id` unless they change.
+- **Database closed.** The VM keeps the tasks it has (the answer says `unchanged`, or it is Cloudflare's 429), goes on
+  with them and asks again every five minutes. A run that ends meanwhile is collected later, also after its deadline.
 - **Taking over.** A run without waiting tasks takes free ones, else half of what waits in the run where most waits.
-- **Lost answers.** Each request has a nonce; the last answer to each lane is kept (table `jobs`) and repeated.
+- **Lost answers.** Each request has a nonce; the last answer to each VM is kept (table `jobs`) and repeated.
 - **Atomicity.** Tasks move between runs in one D1 batch that first replaces a random token (`alloc:<campaign>`).
   If another request changed it since the rows were read, the batch changes nothing and is planned again. No lock.
 - **States.** `draining`: the run found nothing to claim, or its time is over; its last tasks are ending. A draining
@@ -548,7 +554,7 @@ Code: `controller/lib/alloc.mjs` (arithmetic), `controller/handlers/pool.mjs` (d
   vol-collect and vol-audit.
 - **Collect.** If GitHub does not start vol-collect, or it reports an error of its own, it is tried again (three
   reported errors end it). `deadline_hours` is at least 8 in range mode and does not apply while collecting.
-- **Older vol-run.yml.** One claimer per VM, without nonce: still served. A run whose `built` message got no answer
+- **Older vol-run.yml.** One claimer per lane, or per VM without nonce: still served. A run whose `built` message got no answer
   does not claim; it works through its first tasks only.
 
 `node controller/sim.mjs` runs a simulated fleet against the Worker code.

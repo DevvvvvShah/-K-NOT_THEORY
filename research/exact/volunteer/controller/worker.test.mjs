@@ -2155,16 +2155,16 @@ test('POST /claim: with a measured speed a claim is an hour of work, less when l
   assert.deepEqual([r.tasks, r.limit], [360, 5400]);
   r = await claimReq(a, lane(2, { left: 900 }));
   assert.deepEqual([r.tasks, r.limit], [90, 900]);
-  // 1600 tasks wait for 80 lanes: half of 20 tasks each would be 100 s, but at noon the daily limits ask for 346 s
+  // 1600 tasks wait for 80 lanes: half of 20 tasks each would be 100 s, but the daily limits ask for 130 s
   const cur = rowOf(a.id).claim_cursor;
   env.DB.raw.prepare('UPDATE assignments SET wus = ?').run(JSON.stringify([`0:${cur + 1600}`]));
-  env.DB.raw.exec(`UPDATE settings SET v = '0' WHERE k = 'pool:C'`);
-  assert.equal((await claimReq(a, lane(3))).tasks, 35);
+  env.DB.raw.exec(`UPDATE settings SET v = 'x:0' WHERE k = 'alloc:C'`);
+  assert.equal((await claimReq(a, lane(3))).tasks, 13);
   // a VM that claims for its four cores is one claimer of 20
-  assert.equal((await claimReq(a, lane(33, { vm: true }))).tasks, 39);
-  env.DB.raw.prepare('UPDATE assignments SET wus = ?').run(JSON.stringify([`0:${cur + 75 + 80}`]));
+  assert.equal((await claimReq(a, lane(33, { vm: true }))).tasks, 40);
+  env.DB.raw.prepare('UPDATE assignments SET wus = ?').run(JSON.stringify([`0:${cur + 53 + 80}`]));
   r = await claimReq(a, lane(4));
-  assert.deepEqual([r.tasks, r.limit], [35, 519]);
+  assert.deepEqual([r.tasks, r.limit], [13, 195]);
 });
 
 test('POST /claim: a request sent again gets the same tasks and is counted once', async () => {
@@ -2560,3 +2560,67 @@ test('admin: cancel-all with more runs than one invocation can cancel says how m
   while (/left: press/.test(r.detail)) r = await press();
   assert.equal(gh.calls.filter(c => /\/cancel$/.test(c.url)).length, 40);
 });
+
+// --- the daily limits of Cloudflare's Free plan --------------------------------------------------------------------
+
+const DAY = { w: 100_000, r: 5_000_000, q: 100_000 };
+const BIG = [{ id: 'N48', tasks: 324710, mean: 11.1 }, { id: 'N50', tasks: 326566, mean: 42.7 }, { id: 'N52', tasks: 327409, mean: 180 }];
+const twelve = Array.from({ length: 12 }, () => ({ speed: 1 }));
+
+test('daily limits: 12 forks for 24 hours and five open pages use less than half of each', async () => {
+  const { simulate } = await import('./sim.mjs');
+  const r = await simulate(worker, { campaigns: BIG, forks: twelve, seed: 1, maxHours: 23.9, tabs: 5 });
+  const used = { ...r.billed, q: Object.values(r.calls).reduce((a, b) => a + b, 0) };
+  for (const k of Object.keys(DAY)) assert.ok(used[k] < DAY[k] / 2, `${k}: ${used[k]} of ${DAY[k]}`);
+  assert.ok(r.busy / 3600 / (960 * 23.9) > 0.8, 'the cores wait');
+  // the Worker's own count, taken from one invocation in twenty, is close
+  const own = JSON.parse(r.usage);
+  assert.ok(Math.abs(own.w / used.w - 1) < 0.3, `own count ${own.w}, billed ${used.w}`);
+});
+
+test('daily limits: at 90% of the written rows, the next 12 hours still fit, and the forks go on', async () => {
+  const { simulate } = await import('./sim.mjs');
+  const r = await simulate(worker, { campaigns: BIG.slice(2), forks: twelve, seed: 1, maxHours: 12, usage: { w: 90_000, r: 0, q: 0 }, tabs: 5 });
+  assert.ok(90_000 + r.billed.w < 0.98 * DAY.w, `${r.billed.w} more rows`);
+  assert.ok(r.busy / 3600 / (960 * 12) > 0.7, `cores busy ${r.busy / 3600 / (960 * 12)}`);
+  assert.ok(r.calls['/status'] <= 5 * 12 * 5, 'the pages ask less often');
+});
+
+test('daily limits: a claim writes no column that has an index, once the run is going', async () => {
+  rangeCampaign(100000);
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  const a = all('SELECT * FROM assignments')[0];
+  await claimReq(a, lane(0));
+  const indexed = new Set(env.DB.raw.prepare(`SELECT i.name AS c FROM pragma_index_list('assignments') l, pragma_index_info(l.name) i`).all().map(x => x.c));
+  const seen = [], orig = env.DB.prepare;
+  env.DB.prepare = sql => { if (/UPDATE assignments/.test(sql)) seen.push(sql); return orig(sql); };
+  for (let i = 0; i < 6; i++) await claimReq(a, lane(0, { vm: true, left: 5 }));
+  assert.ok(seen.length >= 6);
+  for (const sql of seen) for (const [, c] of /SET([\s\S]*?)WHERE/.exec(sql)[1].matchAll(/(\w+)\s*=/g)) assert.ok(!indexed.has(c), `${c} in ${sql}`);
+});
+
+test('POST /claim: the database refuses: 503 with "unchanged", and the VM may keep its tasks', async () => {
+  rangeCampaign(100000);
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env, {});
+  const a = all('SELECT * FROM assignments')[0];
+  const r0 = await claimReq(a, lane(0, { vm: true }));
+  const batch = env.DB.batch;
+  env.DB.batch = async () => { throw new Error('D1_ERROR: exceeded the maximum account daily write limit'); };
+  const r = await claimReq(a, lane(0, { vm: true, undone: r0.ranges }));
+  assert.deepEqual([r.status, r.unchanged], [503, true]);
+  env.DB.batch = batch;
+  assert.equal((await claimReq(a, lane(0, { vm: true, undone: r0.ranges }))).status, 200);
+});
+
+test('a run that ended while the database was closed is collected after its deadline', async () => {
+  await addFork(7, 'alice/-K-NOT_THEORY');
+  await schedule(env);
+  env.DB.raw.exec(`UPDATE assignments SET run_id = 556, state = 'running'`);
+  gh.runs['alice/-K-NOT_THEORY#556'] = { id: 556, status: 'completed', conclusion: 'success' };
+  env.CLOCK = () => T0 + 14 * 3600e3;
+  await schedule(env);
+  assert.equal(all('SELECT state FROM assignments ORDER BY created')[0].state, 'collecting');
+});
+
